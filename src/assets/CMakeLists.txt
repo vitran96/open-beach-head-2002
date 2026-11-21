@@ -1,0 +1,5 @@
+add_library(obh_assets STATIC path.c formats.c geom.c shape.c level.c)
+target_include_directories(obh_assets PUBLIC ${PROJECT_SOURCE_DIR}/include)
+add_library(obh_assets_rl STATIC rl.c)
+target_link_libraries(obh_assets_rl PUBLIC obh_assets raylib)
+target_compile_options(obh_assets PRIVATE -Wall -Wextra)
