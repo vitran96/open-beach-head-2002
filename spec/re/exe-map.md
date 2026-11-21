@@ -22,7 +22,7 @@ Single-threaded Win32 program. `WinMain` (0x40101D) creates a window, initialise
 | **Level loader** | 0x429201 | resets all game state, builds the level file name, parses the `Level_NN` text, fills entity slots, counts enemy "strength" | `fmt-level.md` (model/level loader agent) |
 | Hit test: segment vs shape polygons | 0x423D9D | transforms a bullet segment into an object's local space and tests it against that object's shape polygons; returns the index of the part that was hit (or -1) and the hit distance | `behaviour-weapons.md` |
 | Spawn explosion / debris | 0x4232FA | spawns N debris/fire sprites at a position when something dies | `behaviour-enemies.md` |
-| Per-tick calls (called from WinMain in this order) | 0x403CA9, 0x403D26, 0x4051C8, 0x4154B7, 0x4021C4, 0x402A1C, then (sound flag) 0x424AEF, then 0x4050F1 | player camera/turret orientation, enemy AI and movement, big projectile+collision+entity update (0x4154B7 = the core game logic, about 33 KB), effects/rendering, HUD text, per-tick counters and animation phases | below |
+| Per-tick calls (called from WinMain in this order) | 0x403CA9, 0x403D26, **0x4051C8**, **0x4154B7**, **0x4021C4**, 0x402A1C, then (sound flag) 0x424AEF, then 0x4050F1 | 0x4051C8 (about 64 KB) = enemy AI, spawning, movement and enemy fire; 0x4154B7 (about 33 KB) = player shots, projectile motion, hit tests, kills, prizes; 0x4021C4 = scene draw call setup, HUD meters, win/lose detection and level advance; 0x402A1C = HUD text; 0x4050F1 = counters | `behaviour-*.md` |
 | HUD text | 0x402A1C | GDI text on the back buffer: `SHIELD n`, `ENEMY n`, `AMMO n`, `Level n`, `FLARES n` (flares only at night) | `behaviour-player.md` |
 | Entity orientation helpers | 0x403EC6, 0x404511, 0x4045AF, 0x40464D | reset an entity's rotation matrix to identity; rotate it around X / Y / Z by its stored angle | - |
 | Math wrappers | 0x430384 (sin), 0x430434 (cos), 0x4305E4 (asin), 0x4306B4 (acos), 0x430784 (sqrt), 0x430130 (fabs), 0x430230 (random int) | C-runtime math and PRNG (`rand`-style, 15 bits) | - |
@@ -89,9 +89,10 @@ The slot ranges come from the level loader's `Object` handling and the 0x4154B7 
 8. **FU-8** `bh2.ews` exit-code protocol and save format (`.sav`).
 
 ## Open questions
-- `BeachheadIn` integers 2..6: only the first (level number) is confirmed. Likely: 2 = screen width (800), 3..5 = the three flags (sound, mouse invert, mouse adjust) read into locals, 6 = colour depth (16, not used by the game). Needs a dynamic check.
-- Where the score (points) is computed. BH2.exe has no on-screen points counter; the high-score list in `BH2002.ini` has small defaults (50 ... 5), consistent with "score = number of levels reached".
+- `BeachheadIn`: resolved, see `menu-flow.md` (level, width, MouseInvert, MouseMode, Fx, 16). BH2.exe reads the 3rd and 4th as the `A`-key and `R`-key variables (possible swap vs the menu names).
+- Score: BH2.exe has no points counter; the score is the level reached (`behaviour-scoring.md`).
 - Purpose of the 28 call sites in the Geometry parser that Ghidra could not resolve (indirect calls: D3D COM vtable).
 
 ## Revision log
 - 2026-11-22: v0 (WinMain, loaders, slot map).
+- 2026-11-22: v1 (BeachheadIn/Out mapping, enemy AI function 0x4051C8 identified, game-end logic in 0x4021C4, behaviour-*.md written).
