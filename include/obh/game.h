@@ -1,0 +1,120 @@
+/* Headless deterministic game simulation (spec/game/*.md, spec/re/behaviour-*.md).
+   Plain C, no raylib. One game_step() = one tick (TICK_HZ ~34/s). The renderer/engine only READS
+   Game (and drains events); it never writes anything except through GameInput.
+
+   World: X east, Y up, Z south-ish. Yaw in degrees; forward = (-sin yaw, 0, -cos yaw) (spec
+   SPEC-ENGINE-001); heading 0 faces -Z. Player eye = (0, GAME_EYE_Y, 0), initial yaw 180.
+   Pitch: positive = up, range -25..+80. */
+#ifndef OBH_GAME_H
+#define OBH_GAME_H
+#include "obh/assets.h"
+
+#define GAME_TICK_HZ 34
+#define GAME_EYE_Y 820.0f
+#define GAME_PLAYER_Y 800.0f        /* point enemy fire and hit tests aim at: (0,800,0) */
+#define GAME_MAX_ENTS 768
+#define GAME_LEVEL_ENTS OBH_LEVEL_SLOTS  /* ents[0..0xd9] = original slot numbers (level-declared units) */
+#define GAME_MAX_EVENTS 256
+
+typedef enum {
+    GK_NONE = 0,
+    /* hostile units (level slots) */
+    GK_TANK, GK_APC1, GK_APC2, GK_APC3, GK_JET, GK_COBRA, GK_CH53, GK_C130,
+    GK_BOMBER,                      /* friendly (key B) */
+    /* dynamic entities */
+    GK_SOLDIER,                     /* state = GameSoldierState, anim = per-entity tick counter */
+    GK_CRATE,                       /* falling prize; sub = GamePrize */
+    GK_EBULLET,                     /* enemy machine-gun / rifle bullet (-1) */
+    GK_ESHELL,                      /* tank / APC2 / soldier aimed shot (-5) */
+    GK_EROCKET,                     /* cobra / APC3 rocket (-5) */
+    GK_GRENADE,                     /* soldier grenade (-5 if lands within 200) */
+    GK_PBULLET,                     /* player bullet (MG / pistol) */
+    GK_PSHELL,                      /* player cannon shell */
+    GK_MISSILE,                     /* player missile */
+    GK_FLARE,                       /* player flare */
+    GK_BOMB,                        /* friendly bomber bomb */
+    GK_COUNT
+} GameKind;
+
+typedef enum { SO_FALL = 1, SO_WALK, SO_IDLE, SO_RIFLE, SO_CROUCH, SO_GRENADE, SO_DYING } GameSoldierState;
+/* Aircraft/ground units: state 1 = initial (spawn block runs next AI tick); GS_DEAD_FALL = shot down. */
+enum { GU_SPAWN = 1, GU_DEAD_FALL = 99 };
+typedef enum { PRIZE_SHIELD, PRIZE_BULLETS, PRIZE_SHELLS, PRIZE_MISSILES } GamePrize;
+
+typedef struct {
+    unsigned char kind;             /* GameKind; GK_NONE = free slot */
+    unsigned char active;           /* 1 = in play (draw + simulate); level units with a delay start 0 */
+    short slot;                     /* original level slot (also the index) or -1 for dynamic entities */
+    int state, timer, hp, anim, sub;
+    int delay;                      /* level units: ticks until activation (SPEC-GAME-004) */
+    float pos[3], yaw, pitch, roll;
+    float vel[3], speed;
+    float turret_yaw, gun_pitch;    /* tank/APC turret+gun, CH53 ramp pitch (gun_pitch) */
+    int i[4]; float f[4];           /* kind-private scratch (AI) */
+    int parent;
+} GameEnt;
+
+/* Sounds first, then visual effects. Positions are world coords (0 for non-positional). */
+typedef enum {
+    EV_SND_MG, EV_SND_PISTOL, EV_SND_CANNON, EV_SND_MISSILE, EV_SND_RIFLE,
+    EV_SND_EXCLOSE, EV_SND_EXFAR, EV_SND_EXMUFFLE, EV_SND_HITPLAYER, EV_SND_CRASH, EV_SND_PRIZE,
+    EV_SND_SOLDEAD, EV_SND_FLARE,
+    EV_FX_EXPLOSION, EV_FX_SMOKE, EV_FX_DUST, EV_FX_MUZZLE, EV_FX_BLOOD, EV_FX_DEBRIS,
+    EV_LEVEL_START, EV_LEVEL_WON, EV_GAME_OVER
+} GameEventType;
+typedef struct { int type; float pos[3]; int arg; /* e.g. kind of the thing that blew up */ } GameEvent;
+
+typedef enum { GS_PLAY, GS_WON_COUNT, GS_LOST_COUNT, GS_END_LOST, GS_END_QUIT, GS_END_WON } GameState;
+
+/* Input for one tick. mouse_x/mouse_y = cursor offset from the neutral point in pixels (X in
+   [-320,319] yaw RATE per spec); mouse_dy = pixel delta of the vertical axis since the last tick
+   (pitch). Key fields are edge-triggered "pressed this tick" flags; `fire` is level (held). */
+typedef struct {
+    float mouse_x, mouse_dy;
+    unsigned char fire;
+    unsigned char next_weapon, missile, flare, bomber, pistol, loose_toggle, invert, sound_toggle,
+                  cheat_ammo, cheat_shield, pause, clear_enemy, quit;
+} GameInput;
+
+typedef struct {                    /* shared, read-only after load; any member may be empty */
+    ObhMap hmap, mmap; int have_maps;
+    ObhShapeData shapes; int have_shapes;
+} GameWorld;
+int game_world_load(GameWorld *w);  /* loads whatever exists; returns number of parts loaded (0..3) */
+void game_world_free(GameWorld *w);
+
+typedef struct {
+    const GameWorld *world;         /* NULL parts => flat land at y=100 and sphere hit tests */
+    ObhLevel lv;
+    int level;                      /* level number 1..99 */
+    int state, countdown, end_state; /* end_state: 0 died, 1 quit, 2 won past last loadable level */
+    unsigned rng; unsigned tick;
+    int paused;
+    /* HUD values */
+    int shield, enemy, enemy_total;
+    int bullets, shells, missiles, flares, clip;
+    int weapon;                     /* 0 machine gun, 1 cannon, 2 pistol */
+    int msg_timer, msg_prize;       /* prize pickup message (150 ticks) */
+    int missiles_flying;            /* launcher slots busy (max 2) */
+    int bomber_ready;               /* level has Bombers and not used yet */
+    int cheat_ammo, cheat_shield, sound_on, loose, invert;
+    /* view */
+    float yaw, pitch, shake;        /* camera yaw = yaw + shake (SPEC-GAME-044) */
+    int gun_phase, cannon_cd, pistol_held; /* weapon cadence internals */
+    float rotor[4];                 /* rotor phase accumulators in degrees (+4.1, +6.0, +9.5, +12.2) */
+    /* data */
+    GameEnt ents[GAME_MAX_ENTS];
+    GameEvent events[GAME_MAX_EVENTS]; int n_events;   /* valid after game_step; cleared at next step */
+    int c130_left[8][5];            /* internal: remaining drop stock per C130 (4 crate kinds + troops) */
+    int ch53_goal[8][2];
+} Game;
+
+int game_init(Game *g, const GameWorld *w, int level, unsigned seed);   /* loads Level_NN; 0 = ok */
+int game_init_level(Game *g, const GameWorld *w, const ObhLevel *lv, int level_no, unsigned seed);
+void game_step(Game *g, const GameInput *in);
+static inline const GameEvent *game_events(const Game *g, int *n) { *n = g->n_events; return g->events; }
+float game_ground(const Game *g, float x, float z);   /* terrain height (bilinear), 0 outside map */
+int game_land(const Game *g, float x, float z);       /* 1 if material byte < 0x20 (ground units may spawn) */
+void game_view_dir(const Game *g, float out[3]);      /* camera forward unit vector incl. shake */
+int game_is_hostile(int kind);                        /* tank..c130, soldier */
+#endif
