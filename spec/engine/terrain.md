@@ -11,3 +11,8 @@
 ## Open questions
 - Texture assignment per mmap class and tile LOD (needs the draw path; see renderer.md).
 - Row direction and whether Terrain1..9 are 3x3 tiles in row-major order.
+
+## Verified by the G2 renderer (2026-11-22)
+- **SPEC-ENGINE-015 (confirmed by comparison):** Terrain1..9 vertices coincide with the height map when row 0 = minimum Z (mean error 3 units over 500 samples; the Z-flipped and transposed readings are off by 129-193). The renderer draws the nine `Geometry.3D` tiles directly (their own `SetTexture` slots 181-204 pick TerrainFar/TerrainClose), so no mmap->texture guess is needed for drawing.
+- Renderer axis choice: game axes are used unchanged in raylib (no flip), back-face culling off (winding unknown), so mouse-right (yaw decreasing, SPEC-GAME-041) turns right on screen. The picture may be mirrored relative to the original (unverifiable without a reference run).
+- Film strips: the last 16 rows of each 144-row frame are padding (junk pixels); only the top 128 rows are drawn.

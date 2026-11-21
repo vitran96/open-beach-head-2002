@@ -1,0 +1,31 @@
+/* HUD at the 640x480 base layout, drawn unscaled with dX/dY offsets (SPEC-ENGINE-006) + crosshair. */
+#include "engine.h"
+#include "gfx_priv.h"
+#include "tune.h"
+#include <raylib.h>
+
+static Color bar_color(int v) { return v > 50 ? (Color){ 0, 200, 0, 255 } : v > 25 ? (Color){ 230, 170, 0, 255 } : (Color){ 220, 0, 0, 255 }; }
+static void panel(int x, int y, int w, int pct, Color c, const char *txt) {
+    DrawRectangle(x, y, w, 22, BLACK);
+    pct = pct < 0 ? 0 : pct > 100 ? 100 : pct;
+    DrawRectangle(x + 4, y + 4, pct, 14, c);
+    DrawText(txt, x + 6, y + 4, 12, WHITE);
+}
+
+void hud_draw(const EngHud *h, int crosshair, const char *banner) {
+    int W = GetScreenWidth(), H = GetScreenHeight(), dx = W - T_HUD_W, dy = H - T_HUD_H;
+    if (crosshair) {
+        int mode; Texture2D t = gfx_tex(7, &mode);
+        if (t.id) { BeginBlendMode(BLEND_ADDITIVE); DrawTexture(t, W / 2 - t.width / 2, H / 2 - t.height / 2, WHITE); EndBlendMode(); }
+        else { DrawLine(W / 2 - 10, H / 2, W / 2 + 10, H / 2, GREEN); DrawLine(W / 2, H / 2 - 10, W / 2, H / 2 + 10, GREEN); }
+    }
+    panel(4, 4, 108, h->shield, bar_color(h->shield), TextFormat("SHIELD %d", h->shield));
+    int rem = h->enemy_total ? h->enemy * 100 / h->enemy_total : 0;
+    panel(528 + dx, 4, 108, rem, (Color){ 255, 90, 20, 255 }, TextFormat("ENEMY %d", h->enemy));
+    int am = h->ammo_max ? h->ammo * 100 / h->ammo_max : 0;
+    panel(4, 454 + dy, 108, am, bar_color(am), TextFormat("AMMO %d", h->ammo));
+    if (h->night) { DrawRectangle(116, 454 + dy, 88, 22, BLACK); DrawRectangle(120, 458 + dy, h->flares * 80 / 20, 14, (Color){ 255, 200, 80, 255 }); DrawText(TextFormat("FLARES %d", h->flares), 122, 458 + dy, 12, WHITE); }
+    DrawRectangle(W / 2 - 44, 4, 88, 22, (Color){ 0, 0, 64, 255 });
+    DrawText(TextFormat("Level %d", h->level), W / 2 - 38, 8, 14, WHITE);
+    if (banner) { int w = MeasureText(banner, 32); DrawText(banner, (W - w) / 2, H / 2 - 16, 32, WHITE); }
+}

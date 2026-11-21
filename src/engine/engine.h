@@ -1,0 +1,51 @@
+/* Engine public interface: raylib renderer, HUD, input, sound. Coordinates are the game.h axes
+   used directly in raylib (no axis flip: mouse-right = yaw decreasing then turns right on screen). */
+#ifndef OBH_ENGINE_H
+#define OBH_ENGINE_H
+#include "obh/game.h"
+
+typedef struct { int slot; float x, y, z, yaw, yaw2; } EngModel;  /* slot = Geometry.3D hull slot; yaw2 = turret / rotor angle for linked children */
+enum { FX_TRACER, FX_EXPLODE_V, FX_EXPLODE_F, FX_EXPLODE_A, FX_FIRE, FX_DIRT, FX_BLOOD, FX_SMOKE,
+       FX_SOLDIER, FX_SOLDIER2, FX_SHADOW, FX_FLARE, FX_COUNT };
+typedef struct { int kind; float x, y, z, size; int frame; } EngSprite;   /* frame: animation frame (wraps) */
+typedef struct { float yaw, pitch; } EngView;
+typedef struct { int shield, ammo, ammo_max, enemy, enemy_total, level, flares, night, weapon; } EngHud;
+
+/* gfx.c */
+int  gfx_init(void);                           /* loads Geometry.3D + maps; 0 = ok */
+void gfx_shutdown(void);
+void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const EngSprite *s, int ns);
+float gfx_ground(float x, float z);            /* terrain height (SPEC-ENGINE-010), 0 outside */
+void eng_view_dir(const EngView *v, float out[3]);   /* unit forward vector in original axes (for firing) */
+
+/* hud.c */
+void hud_draw(const EngHud *h, int crosshair, const char *banner);
+
+/* input.c: mouse + keys -> GameInput (SPEC-GAME-040..046). Mouse is relative, accumulated and clamped to the neutral-point offset. */
+typedef struct { float ox, oy, last_oy; GameInput in; } EngInput;
+void input_poll(EngInput *s);                   /* every frame: accumulates deltas, latches key presses */
+void input_take(EngInput *s, GameInput *out);   /* once per game tick: fills + clears the latched edges */
+void input_recentre(EngInput *s);
+
+/* events.c: game events -> sounds + effect sprites; looping emitters */
+void eng_events(const Game *g);                 /* call after each game_step */
+void eng_loops(const Game *g);
+typedef struct { EngModel *m; int nm, mcap; EngSprite *s; int ns, scap; } EngScene;
+void eng_scene(const Game *g, EngScene *sc);   /* entities + live effects -> draw lists (caller provides arrays) */
+void eng_fx_reset(void);
+
+/* sfx.c */
+enum { S_ANTIAIR, S_MACHINEGUN, S_TANK, S_TRUCK, S_JET, S_BOMBER, S_COBRA, S_CH53, S_C130, S_PRIZE,
+       S_METALBIG, S_METALSHORT, S_RICOCHT1, S_RICOCHT2, S_RICOCHT3, S_PISTOL, S_RIFLE, S_MISSILE,
+       S_CANNONCLOSE, S_CANNONFAR, S_EXCLOSE, S_EXFAR, S_EXMUFFLE, S_EXHIT, S_EXBIG,
+       S_SOLDEAD1, S_SOLDEAD2, S_SOLDEAD3, S_SOLDEAD4, S_COUNT };
+void sfx_init(void);
+void sfx_shutdown(void);
+void sfx_play(int s);                           /* one-shot, round-robin voices */
+void sfx_explosion(float z);                    /* ExClose/ExFar/ExMuffle by |Z| (SPEC-ENGINE-034) */
+void sfx_toggle(void);
+int  sfx_on(void);
+/* loops: group 0 tank 1 apc 2 jet 3 bomber 4 cobra 5 ch53 6 c130; d = nearest active Chebyshev distance, <0 = none */
+void sfx_loop(int group, float d);
+void sfx_silence(void);
+#endif

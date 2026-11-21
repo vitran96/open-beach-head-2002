@@ -1,0 +1,43 @@
+/* Every guessed or tunable engine value lives here (SPEC-ENGINE-004/005/006/007, SPEC-GAME-040..047). */
+#ifndef OBH_TUNE_H
+#define OBH_TUNE_H
+
+/* camera (SPEC-ENGINE-003/004, SPEC-GAME-043) */
+#define T_EYE_Y        820.0f
+#define T_NEAR         10.0f
+#define T_FAR          32700.0f
+#define T_FOVY         66.0f     /* guess: ~90 deg horizontal at 4:3 */
+#define T_TICK_HZ      34.0f
+
+/* input (SPEC-GAME-040..042); mouse is relative, accumulated and clamped to +-320/+-240 */
+#define T_MOUSE_PX_SCALE 1.0f
+#define T_YAW_TIGHT    0.02f
+#define T_YAW_LOOSE    0.002f
+#define T_PITCH_K      0.2f
+#define T_PITCH_MIN   (-25.0f)
+#define T_PITCH_MAX    80.0f
+
+/* world lighting (guess) */
+#define T_AMBIENT_DAY  0.55f
+#define T_DIFFUSE_DAY  0.60f
+#define T_AMBIENT_NIGHT 0.25f
+#define T_DIFFUSE_NIGHT 0.20f
+#define T_LIGHT_X      0.3f      /* direction towards the light, original axes */
+#define T_LIGHT_Y      0.8f
+#define T_LIGHT_Z     (-0.5f)
+
+/* sprites (guess) */
+#define T_SHADOW_SIZE  520.0f
+#define T_SHADOW_LIFT  12.0f
+#define T_EXPLODE_FPS  20.0f
+#define T_SOLDIER_W    128.0f
+
+/* HUD (SPEC-ENGINE-006) base layout */
+#define T_HUD_W        640
+#define T_HUD_H        480
+
+/* sound (SPEC-ENGINE-030..033) */
+#define T_SFX_LOOP_PERIOD_TICKS 1
+
+/* texture mode overrides by Geometry.3D texture slot: 1 additive, 2 keyed(alpha), 3 multiply */
+#endif
