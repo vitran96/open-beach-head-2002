@@ -37,3 +37,4 @@ CMakeUserPresets.json
 *.gpr
 *.rep
 *.lock~
+__pycache__/
