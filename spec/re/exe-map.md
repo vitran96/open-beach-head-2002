@@ -88,6 +88,9 @@ The slot ranges come from the level loader's `Object` handling and the 0x4154B7 
 7. **FU-7** Sound mapping: which event triggers which `.wav`, volume/pan rules (0x42AC3C + SFX calls in 0x4154B7).
 8. **FU-8** `bh2.ews` exit-code protocol and save format (`.sav`).
 
+### Follow-up status (WP-F, 2026-11-22)
+FU-5 closed -> `spec/game/spawning.md`; FU-4 -> `spec/game/enemy-ai.md` (state numbering uncertain); FU-6 -> `spec/game/camera-input.md`; FU-3 -> `spec/engine/terrain.md` (partial); FU-7 -> `spec/engine/audio.md` (partial); FU-2 -> `spec/engine/renderer.md` (least complete). Correction to the slot table above: slots 0x166-0x1C5 are the 96 infantry sprites, 0xFA-0x125 are ground shadows, 0x126-0x165 carry shots/rockets and C130 drop carriers.
+
 ## Open questions
 - `BeachheadIn`: resolved, see `menu-flow.md` (level, width, MouseInvert, MouseMode, Fx, 16). BH2.exe reads the 3rd and 4th as the `A`-key and `R`-key variables (possible swap vs the menu names).
 - Score: BH2.exe has no points counter; the score is the level reached (`behaviour-scoring.md`).
