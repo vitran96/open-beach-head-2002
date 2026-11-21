@@ -1,0 +1,23 @@
+{
+  description = "REA analysis engines (Ghidra, JADX) for this project";
+
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+
+  outputs = { nixpkgs, ... }:
+    let
+      system = "x86_64-linux";
+      pkgs = nixpkgs.legacyPackages.${system};
+      # Version and hash pinned by `rea doctor`; bump together with REA.
+      jadxMcpJar = pkgs.fetchurl {
+        url = "https://github.com/1013503897/jadx-headless-mcp/releases/download/v0.7.1/jadx-headless-mcp-0.7.1-all.jar";
+        sha256 = "6e5eacf500b64292bfb73c49797c1958f6ee44646e43e868039ae7feb573ff75";
+      };
+    in {
+      devShells.${system}.default = pkgs.mkShell {
+        packages = [ pkgs.ghidra pkgs.jdk25 ];
+        GHIDRA_INSTALL_DIR = "${pkgs.ghidra}/lib/ghidra";
+        JAVA_HOME = "${pkgs.jdk25}/lib/openjdk";
+        REA_JADX_MCP_JAR = "${jadxMcpJar}";
+      };
+    };
+}
