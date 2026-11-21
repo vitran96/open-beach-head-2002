@@ -27,5 +27,18 @@ Rule: **always break work into small tasks**. Planner decomposes -> Elephants ow
 `scripts/statusline.sh` (wired in `.claude/settings.json`) records rate limits to `out/session/limits.json` and, when **5h window <= 10% left** or **weekly <= 5% left**, writes `out/session/RESUME-<timestamp>.md` and `out/session/RESUME-LATEST.md`.
 Agents must also keep `out/session/STATE.md` current (current phase/task, done, next steps, open questions, commands to resume) after each completed task. On session start, read `out/session/STATE.md` and `RESUME-LATEST.md` if present. If a limit is close, stop spawning new work, finish the current task, update STATE.md.
 
+## Commits (jj)
+Commit early and often: after every completed task card, passing build, or meaningful spec/ADR update (a backup of the work), via `jj commit -m ...` (never leave good progress uncommitted; run `ponytail:ponytail-review` first). Keep commits small and single-purpose; never commit anything under `out/` or game data.
+Format (Conventional Commits, imperative, subject <= 72 chars, no trailing period):
+```
+<type>(<scope>): <subject>
+
+<body: what and why, wrap at 72; reference task card / spec IDs / ADRs>
+
+Refs: P1-05, SPEC-AUDIO-003, ADR-0006
+```
+Types: `feat` `fix` `spec` `re` (RE findings in spec/re) `adr` `build` `chore` `docs` `test` `refactor`. Scopes: `audio` `gfx` `terrain` `models` `levels` `ui` `engine` `platform` `scripts` `swarm` etc.
+Examples: `spec(audio): document XM music and WAV sfx loading` · `feat(gfx): load .t24 raw 24-bit images` · `re(exe): map BH2.exe level-loading subsystem`.
+
 ## Layout
 `src/` game code · `include/` headers · `cmake/` toolchains/modules · `scripts/` extract/build/tools · `spec/` specs · `adr/` decisions · `out/` ALL temp/extracted/build output (ignored).
