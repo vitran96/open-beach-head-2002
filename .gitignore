@@ -5,3 +5,35 @@ temp/
 build/
 target/
 dist/
+
+# build / tooling
+/out/
+/build*/
+.cache/
+compile_commands.json
+CMakeUserPresets.json
+.direnv/
+.idea/
+.vscode/
+
+# NEVER commit game data
+*.iso
+*.bin
+*.cue
+*.exe
+*.dll
+*.wav
+*.mp3
+*.ogg
+*.bmp
+*.tga
+*.pcx
+*.avi
+*.bik
+*.smk
+/assets/
+/game/
+/extracted/
+*.gpr
+*.rep
+*.lock~

@@ -14,7 +14,7 @@
       };
     in {
       devShells.${system}.default = pkgs.mkShell {
-        packages = [ pkgs.ghidra pkgs.jdk25 ];
+        packages = [ pkgs.ghidra pkgs.jdk25 pkgs.gcc pkgs.cmake pkgs.ninja pkgs.pkg-config pkgs.raylib pkgs.p7zip pkgs.wineWow64Packages.stable ];
         GHIDRA_INSTALL_DIR = "${pkgs.ghidra}/lib/ghidra";
         JAVA_HOME = "${pkgs.jdk25}/lib/openjdk";
         REA_JADX_MCP_JAR = "${jadxMcpJar}";
