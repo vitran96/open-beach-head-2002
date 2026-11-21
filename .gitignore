@@ -1,0 +1,7 @@
+log/
+out/
+tmp/
+temp/
+build/
+target/
+dist/
