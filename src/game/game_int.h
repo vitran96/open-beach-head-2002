@@ -1,0 +1,32 @@
+/* Internal helpers shared by game.c and ai.c. */
+#ifndef OBH_GAME_INT_H
+#define OBH_GAME_INT_H
+#include "obh/game.h"
+#include <math.h>
+#include <string.h>
+
+#define D2R(a) ((a) * 0.017453293f)
+#define R2D(a) ((a) * 57.295780f)
+
+/* C-runtime style LCG, 15 bits (deterministic; seeded in game_init). */
+static inline int rnd(Game *g) { g->rng = g->rng * 214013u + 2531011u; return (g->rng >> 16) & 0x7fff; }
+
+static inline float wrap180(float a) { while (a > 180) a -= 360; while (a < -180) a += 360; return a; }
+static inline float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
+static inline float bearing(float dx, float dz) { return R2D(atan2f(-dx, -dz)); } /* heading facing (dx,dz) */
+static inline void fwd(float yaw, float *x, float *z) { *x = -sinf(D2R(yaw)); *z = -cosf(D2R(yaw)); }
+static inline float hdist(const GameEnt *e) { return sqrtf(e->pos[0] * e->pos[0] + e->pos[2] * e->pos[2]); }
+
+void ev(Game *g, int type, const float *pos, int arg);
+GameEnt *ent_alloc(Game *g, int kind);
+void player_hurt(Game *g, int amount);
+void apply_hit(Game *g, GameEnt *e, int part);       /* player weapon hit on e (part index from shape) */
+void enemy_ai(Game *g);                              /* one tick of all enemy units */
+/* enemy projectile: dmg, radius, speed, gravity flag; aimed at P+jitter(+-jx,+-jy,+-jx) */
+GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, float jitter, int dmg, float radius);
+GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent);
+int side_of(Game *g, int group);                     /* group side code 1..4 (rolls if 0) */
+void spawn_ring(Game *g, GameEnt *e, int side, float dist, float lateral); /* sets pos x/z + yaw */
+int kind_group(int kind);                            /* TANK0 APC1 JET2 BOMBER3 COBRA4 CH53 5 C130 6, -1 */
+int shape_of(int kind);
+#endif

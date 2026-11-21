@@ -1,4 +1,4 @@
-/* Headless deterministic game simulation (spec/game/*.md, spec/re/behaviour-*.md).
+/* Headless deterministic game simulation (see spec/game and spec/re/behaviour-*).
    Plain C, no raylib. One game_step() = one tick (TICK_HZ ~34/s). The renderer/engine only READS
    Game (and drains events); it never writes anything except through GameInput.
 
