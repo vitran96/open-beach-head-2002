@@ -9,7 +9,8 @@ enum { FX_TRACER, FX_EXPLODE_V, FX_EXPLODE_F, FX_EXPLODE_A, FX_FIRE, FX_DIRT, FX
        FX_SOLDIER, FX_SOLDIER2, FX_SHADOW, FX_FLARE, FX_COUNT };
 typedef struct { int kind; float x, y, z, size; int frame; } EngSprite;   /* frame: animation frame (wraps) */
 typedef struct { float yaw, pitch; } EngView;
-typedef struct { int shield, ammo, ammo_max, enemy, enemy_total, level, flares, night, weapon; } EngHud;
+typedef struct { int shield, ammo, ammo_max, enemy, enemy_total, level, flares, night, weapon;
+                 int missiles, missiles_flying, bomber; } EngHud;   /* trailing fields: weapon group state (SPEC-ENGINE-006) */
 
 /* gfx.c */
 int  gfx_init(void);                           /* loads Geometry.3D + maps; 0 = ok */
@@ -28,6 +29,9 @@ void input_take(EngInput *s, GameInput *out);   /* once per game tick: fills + c
 void input_recentre(EngInput *s);
 
 /* events.c: game events -> sounds + effect sprites; looping emitters */
+float eng_draw_limit(int kind);                 /* per-class draw distance, 0 = unlimited (SPEC-ENGINE-008) */
+int  eng_soldier_frame(const GameEnt *e);       /* sheet frame 0..305 (strip 0 = 0..206, strip 1 = 207..) */
+void eng_hud(const Game *g, EngHud *h);         /* fills every HUD field from the game state */
 void eng_events(const Game *g);                 /* call after each game_step */
 void eng_loops(const Game *g);
 typedef struct { EngModel *m; int nm, mcap; EngSprite *s; int ns, scap; } EngScene;
@@ -36,7 +40,7 @@ void eng_fx_reset(void);
 
 /* sfx.c */
 enum { S_ANTIAIR, S_MACHINEGUN, S_TANK, S_TRUCK, S_JET, S_BOMBER, S_COBRA, S_CH53, S_C130, S_PRIZE,
-       S_METALBIG, S_METALSHORT, S_RICOCHT1, S_RICOCHT2, S_RICOCHT3, S_PISTOL, S_RIFLE, S_MISSILE,
+       S_METALBIG, S_METALSHORT, S_RICOCHT1, S_RICOCHT2, S_RICOCHT3, S_RICOCHT4, S_PISTOL, S_RIFLE, S_MISSILE,
        S_CANNONCLOSE, S_CANNONFAR, S_EXCLOSE, S_EXFAR, S_EXMUFFLE, S_EXHIT, S_EXBIG,
        S_SOLDEAD1, S_SOLDEAD2, S_SOLDEAD3, S_SOLDEAD4, S_COUNT };
 void sfx_init(void);

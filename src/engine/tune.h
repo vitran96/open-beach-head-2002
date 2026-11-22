@@ -16,6 +16,10 @@
 #define T_PITCH_MIN   (-25.0f)
 #define T_PITCH_MAX    80.0f
 
+/* view-cone culling: models farther than R outside (half-diagonal FOV 33.5 deg + margin) are skipped */
+#define T_CULL_R       2500.0f
+#define T_CULL_ANG     40.0f
+
 /* world lighting (guess) */
 #define T_AMBIENT_DAY  0.55f
 #define T_DIFFUSE_DAY  0.60f

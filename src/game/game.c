@@ -123,7 +123,8 @@ static int targetable(const GameEnt *e) {
 void player_hurt(Game *g, int amt) {
     g->shield -= amt; if (g->shield < 0) g->shield = 0;
     if (amt >= 5) g->shake = 2.0f;
-    ev(g, EV_SND_HITPLAYER, NULL, amt);
+    if (amt == 1) ev(g, EV_SND_ARMOUR, NULL, rnd(g) >> 12);   /* bullet hits sound like metal, shells like ExHit */
+    else ev(g, EV_SND_HITPLAYER, NULL, amt);
 }
 static void enemy_sub(Game *g, int w) { g->enemy -= w; if (g->enemy < 0) g->enemy = 0; }
 
@@ -152,7 +153,9 @@ void apply_hit(Game *g, GameEnt *e, int part) {
     switch (e->kind) {
     case GK_SOLDIER:
         e->state = SO_DYING; e->timer = 14; enemy_sub(g, 1);
-        ev(g, EV_FX_BLOOD, e->pos, 0); ev(g, EV_SND_SOLDEAD, e->pos, rnd(g) & 3);
+        { int c = rnd(g) & 3; e->sub = c < 2 ? 0 : c - 1; }           /* death pose chain A 50% / B 25% / C 25% (SPEC-GAME-021) */
+        ev(g, EV_FX_BLOOD, e->pos, 0);
+        { int r = rnd(g) >> 12; if (!(r & 1)) ev(g, EV_SND_SOLDEAD, e->pos, r >> 1); }   /* rand>>12 even -> Soldead1..4, odd silent */
         break;
     case GK_CRATE:
         switch (e->sub) {
@@ -334,7 +337,7 @@ static void update_projectiles(Game *g) {
         else if (b->pos[1] < gh) {
             dead = 1;
             if (k == GK_BOMB) bomb_blast(g, b->pos);
-            else if (k == GK_GRENADE) { ev(g, EV_FX_EXPLOSION, b->pos, 0); if (hypotf(b->pos[0], b->pos[2]) < b->f[0]) player_hurt(g, b->hp); }
+            else if (k == GK_GRENADE) ev(g, EV_FX_EXPLOSION, b->pos, 0);
             else { ev(g, EV_FX_DUST, b->pos, k); if (k >= GK_EBULLET && k <= GK_EROCKET && !(g->tick & 7)) ev(g, EV_SND_EXMUFFLE, b->pos, 0); }
         } else if (k == GK_PBULLET || k == GK_PSHELL) {
             for (int j = 0; j < GAME_MAX_ENTS && !dead; j++) {
@@ -343,7 +346,7 @@ static void update_projectiles(Game *g) {
                 int part = ent_hit(g, t, a, b->pos);
                 if (part >= 0) { apply_hit(g, t, part); dead = 1; if (k == GK_PSHELL) explode_snd(g, b->pos); }
             }
-        } else if (k >= GK_EBULLET && k <= GK_EROCKET) {
+        } else if ((k >= GK_EBULLET && k <= GK_GRENADE)) {      /* grenade: hits when it passes within 200 of the player (0x418950) */
             if (seg_point_dist(a, b->pos, P) < b->f[0]) { player_hurt(g, b->hp); dead = 1; }
         }
         if (dead) { if (k == GK_MISSILE) g->missiles_flying--; b->kind = GK_NONE; b->active = 0; }

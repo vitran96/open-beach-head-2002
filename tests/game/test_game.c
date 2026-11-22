@@ -1,6 +1,9 @@
 /* Headless sim tests: synthetic levels (no game data); the real-Level_01 bot runs only if assets exist. */
 #include "obh/game.h"
 void player_hurt(Game *g, int amount);   /* internal, see src/game/game_int.h */
+void apply_hit(Game *g, GameEnt *e, int part);
+GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent);
+GameEnt *ent_alloc(Game *g, int kind);
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -104,6 +107,59 @@ static void test_damage_sources(void) {
     free(g);
 }
 
+
+/* Soldier rifle = instant roll (no flying bullet): 26.75% per shot, -1 shield, armour sound with pick 0..7. */
+static void test_soldier_rifle(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 3);
+    GameEnt *s = spawn_soldier(g, 1000, 0, 0, SO_IDLE, -1); s->timer = 1;
+    g->cheat_shield = 1;
+    GameInput in = { 0 };
+    int shots = 0, armour = 0, bullets = 0, bad = 0;
+    for (int t = 0; t < 60000; t++) {
+        game_step(g, &in);
+        int n; const GameEvent *e = game_events(g, &n);
+        for (int i = 0; i < n; i++) {
+            shots += e[i].type == EV_SND_RIFLE;
+            if (e[i].type == EV_SND_ARMOUR) { armour++; bad += e[i].arg < 0 || e[i].arg > 7; }
+        }
+        for (int i = 0; i < GAME_MAX_ENTS; i++) bullets += g->ents[i].kind == GK_EBULLET;
+        if (s->kind != GK_SOLDIER) break;
+    }
+    CHECK(shots > 100 && bullets == 0 && !bad);
+    CHECK(armour * 100 > shots * 15 && armour * 100 < shots * 40);   /* 26.75% +- noise */
+    free(g);
+}
+
+static void test_sounds_and_grenade(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 5);
+    GameInput in = { 0 };
+    player_hurt(g, 1); CHECK(count_ev(g, EV_SND_ARMOUR) == 1 && count_ev(g, EV_SND_HITPLAYER) == 0);
+    g->n_events = 0; player_hurt(g, 5); CHECK(count_ev(g, EV_SND_HITPLAYER) == 1 && count_ev(g, EV_SND_ARMOUR) == 0);
+    int voiced = 0, N = 800;                                 /* kills: Soldead 1..4 each 1/8, odd rand>>12 silent */
+    for (int i = 0; i < N; i++) {
+        GameEnt *s = spawn_soldier(g, 3000, 0, 0, SO_IDLE, -1); g->n_events = 0;
+        apply_hit(g, s, 0);
+        int n; const GameEvent *e = game_events(g, &n);
+        for (int k = 0; k < n; k++) if (e[k].type == EV_SND_SOLDEAD) { voiced++; CHECK(e[k].arg >= 0 && e[k].arg < 4); }
+        s->kind = GK_NONE; s->active = 0;
+    }
+    CHECK(voiced > N * 40 / 100 && voiced < N * 60 / 100);
+    g->shield = 100; g->n_events = 0;                       /* grenade hurts when it passes within 200, not only on landing */
+    GameEnt *gr = ent_alloc(g, GK_GRENADE);
+    gr->pos[0] = 100; gr->pos[1] = 800; gr->pos[2] = 0; gr->hp = 5; gr->f[0] = 200; gr->active = 1;
+    game_step(g, &in); CHECK(g->shield == 95 && gr->kind == GK_NONE);
+    free(g);
+}
+
+static void test_tank_cannon_sound(void) {
+    Game *g = mk("Ammo 400 5 10 0\nAggression 50 3 3 3\nDaytime\nObject TANK\nEnd\n", NULL, 9);
+    GameInput in = { 0 }; int far = 0;
+    g->cheat_shield = 1;
+    for (int t = 0; t < 60000 && !far; t++) { game_step(g, &in); far += count_ev(g, EV_SND_CANNONFAR); }
+    CHECK(far > 0);
+    free(g);
+}
+
 /* ---- bot ---- */
 typedef struct { float prev[GAME_MAX_ENTS][3]; } Bot;
 static float aim_off(int k) {
@@ -174,7 +230,7 @@ static void test_bot_level1(void) {
 }
 
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_flow(); test_damage_sources();
+    test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound();
     test_bot_synthetic(); test_bot_level1();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;

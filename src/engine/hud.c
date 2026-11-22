@@ -38,8 +38,21 @@ void hud_draw(const EngHud *h, int crosshair, const char *banner) {
     if (h->night) { DrawRectangle(116, 454 + dy, 88, 22, BLACK); DrawRectangle(120, 458 + dy, h->flares * 80 / 20, 14, (Color){ 255, 200, 80, 255 }); DrawText(TextFormat("FLARES %d", h->flares), 122, 458 + dy, 12, WHITE); }
     DrawRectangle(W / 2 - 44, 4, 88, 22, (Color){ 0, 0, 64, 255 });
     DrawText(TextFormat("Level %d", h->level), W / 2 - 38, 8, 14, WHITE);
-    icon(0, 0, 39, 31, W / 2 - 20, 446 + dy, 39, 31);   /* weapon indicator; per-weapon sub-marks need the original's group state (guess) */
+    if (h->missiles > 0) {      /* missile launcher group: only drawn while missiles remain (0x4026FD) */
+        icon(0, 0, 39, 31, W / 2 - 20, 446 + dy, 39, 31);
+        int loaded = h->missiles < 2 - h->missiles_flying ? h->missiles : 2 - h->missiles_flying;   /* two launcher slots reload from stock */
+        if (loaded > 0) icon(56, 0, 7, 31, W / 2 - 18, 446 + dy, 7, 31);
+        if (loaded > 1) icon(56, 0, 7, 31, W / 2 + 10, 446 + dy, 7, 31);
+        for (int i = 0; i < h->missiles - loaded; i++) icon(56, 0, 7, 31, W / 2 + 32 + 12 * i, 446 + dy, 7, 31);   /* pips = stock beyond the loaded pair */
+    }
+    if (h->bomber) icon(63, 32, 63, 31, W / 2 - 96, 446 + dy, 63, 31);
     if (banner && !strcmp(banner, "LEVEL COMPLETE")) icon(0, 64, 127, 31, W / 2 - 64, H / 2 - 16, 127, 31);
     else if (banner && !strcmp(banner, "GAME OVER")) icon(0, 96, 127, 31, W / 2 - 128, H / 2 - 24, 255, 48);
     else if (banner) { int w = MeasureText(banner, 32); DrawText(banner, (W - w) / 2, H / 2 - 16, 32, WHITE); }
+}
+
+void eng_hud(const Game *g, EngHud *h) {
+    *h = (EngHud){ g->shield, g->weapon == 0 ? g->bullets : g->weapon == 1 ? g->shells : g->clip,
+                   g->weapon == 0 ? 500 : g->weapon == 1 ? 20 : 15, g->enemy, g->enemy_total, g->level, g->flares,
+                   !g->lv.daytime, g->weapon, g->missiles, g->missiles_flying, g->bomber_ready };
 }

@@ -4,6 +4,9 @@
 #include <math.h>
 #include <string.h>
 
+/* rand>>12 -> offset from S_METALBIG: Metalbig, Metalbig, Metalshort, Metalshort, Ricocht1..4 (jump table 0x4232be) */
+static const unsigned char ARMOUR_PICK[8] = { 0, 0, 1, 1, 2, 3, 4, 5 };
+
 #define NFX 256
 static struct { int kind, born, life, frames; float p[3], size, rise; } FX[NFX];
 static int now, nextfx;
@@ -22,7 +25,9 @@ void eng_events(const Game *g) {
     for (int i = 0; i < g->n_events; i++) {
         const GameEvent *e = &g->events[i];
         switch (e->type) {
-        case EV_SND_MG: sfx_play(g->lv.altgun ? S_ANTIAIR : S_MACHINEGUN); break;    /* AltGun variant: guess */
+        case EV_SND_MG: sfx_play(e->arg ? S_MACHINEGUN : S_ANTIAIR); break;          /* twin gun = AntiAir; AltGun/AltGun2 = MachineGun (0x41efa0 / 0x41f499 / 0x41f98b) */
+        case EV_SND_ARMOUR: sfx_play(S_METALBIG + ARMOUR_PICK[e->arg & 7]); break;   /* S_METALBIG..S_RICOCHT4 are consecutive */
+        case EV_SND_CANNONFAR: sfx_play(S_CANNONFAR); break;
         case EV_SND_PISTOL: sfx_play(S_PISTOL); break;
         case EV_SND_CANNON: sfx_play(S_CANNONCLOSE); break;
         case EV_SND_MISSILE: sfx_play(S_MISSILE); break;
@@ -33,7 +38,7 @@ void eng_events(const Game *g) {
         case EV_SND_HITPLAYER: sfx_play(S_EXHIT); break;
         case EV_SND_CRASH: sfx_play(S_EXBIG); break;
         case EV_SND_PRIZE: sfx_play(S_PRIZE); break;
-        case EV_SND_SOLDEAD: sfx_play(S_SOLDEAD1 + (e->arg & 3)); break;             /* variant choice: guess */
+        case EV_SND_SOLDEAD: sfx_play(S_SOLDEAD1 + (e->arg & 3)); break;
         case EV_FX_EXPLOSION: {
             int big = e->arg >= GK_TANK && e->arg <= GK_C130 && e->arg != GK_APC1;
             spawn(big ? FX_EXPLODE_A : FX_EXPLODE_F, e->pos, big ? 700 : 350, big ? 32 : 16, T_EXPLODE_FPS, 0);
@@ -66,6 +71,39 @@ void eng_loops(const Game *g) {                 /* SPEC-ENGINE-033: nearest acti
     for (int i = 0; i < 7; i++) sfx_loop(i, d[i]);
 }
 
+
+/* Draw distance: an entity is drawn only when its horizontal distance to the view centre is below a per-class limit
+   (visibility pass in 0x4154B7, SPEC-ENGINE-008). Returns 0 for classes without a limit. */
+float eng_draw_limit(int kind) {
+    switch (kind) {
+    case GK_TANK: return 5288; case GK_APC1: case GK_APC2: case GK_APC3: return 5268;
+    case GK_COBRA: return 5590; case GK_CH53: return 5933; case GK_C130: return 6270;
+    case GK_JET: return 5670; case GK_BOMBER: return 6100;
+    case GK_EBULLET: case GK_ESHELL: case GK_EROCKET: return 5130;
+    case GK_CRATE: return 5300;
+    case GK_MISSILE: case GK_FLARE: return 5144;
+    }
+    return 0;
+}
+
+/* Soldier sprite frame over the two film strips as one 306-frame sheet (strip 0 = 0..206, strip 1 = 207..305).
+   Sheet layout read from the art: 0-26 ready, 27-78 walk/run, 79-137 standing aim, 138-168 and 169-206 and 207-305 deaths/crouch.
+   The original indexes the sheet with a per-soldier counter (idle 87, aim up to 137); the mapping from our coarser
+   states to frames is an approximation. */
+int eng_soldier_frame(const GameEnt *e) {
+    switch (e->state) {
+    case SO_FALL: return 3;
+    case SO_WALK: return 27 + (e->anim >> 1) % 26;
+    case SO_IDLE: return 87;
+    case SO_RIFLE: return 131;
+    case SO_CROUCH: return 208;
+    case SO_GRENADE: return 192 + (e->anim >> 2) % 7;
+    case SO_DYING: { static const int start[3] = { 140, 155, 177 };
+        int f = start[e->sub % 3] + (14 - e->timer) * 3 / 2; return f > 305 ? 305 : f; }
+    }
+    return 87;
+}
+
 static void add_model(EngScene *sc, int slot, const GameEnt *e, float yaw, float yaw2) {
     if (sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ slot, e->pos[0], e->pos[1], e->pos[2], yaw, yaw2 };
 }
@@ -78,6 +116,8 @@ void eng_scene(const Game *g, EngScene *sc) {
     for (int i = 0; i < GAME_MAX_ENTS; i++) {
         const GameEnt *e = &g->ents[i];
         if (!e->kind || !e->active) continue;
+        float lim = eng_draw_limit(e->kind);
+        if (lim && hypotf(e->pos[0], e->pos[2]) > lim) continue;
         float yaw = e->yaw, v = atan2f(-e->vel[0], -e->vel[2]) * 180.0f / 3.14159265f;
         switch (e->kind) {
         case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3:
@@ -89,7 +129,8 @@ void eng_scene(const Game *g, EngScene *sc) {
         case GK_JET: case GK_BOMBER: case GK_C130: add_model(sc, e->slot, e, yaw, g->rotor[1]); break;
         case GK_SOLDIER: {
             float p[3] = { e->pos[0], e->pos[1] + 100, e->pos[2] };       /* sprite centre; frame = state/anim: guess */
-            add_sprite(sc, FX_SOLDIER, p, 200, e->state * 6 + e->anim / 4 % 6); break; }
+            int f = eng_soldier_frame(e);
+            add_sprite(sc, f < 207 ? FX_SOLDIER : FX_SOLDIER2, p, 200, f < 207 ? f : f - 207); break; }
         case GK_CRATE: add_model(sc, 454 + 4 * (e->sub & 3), e, 0, 0); break;   /* box slot per prize: guess */
         case GK_EBULLET: case GK_PBULLET: add_sprite(sc, FX_TRACER, e->pos, 140, 0); break;
         case GK_ESHELL: case GK_PSHELL: add_model(sc, 29, e, v, 0); break;

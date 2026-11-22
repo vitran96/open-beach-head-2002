@@ -162,6 +162,9 @@ static void build(int slot) {
 static Material MAT[NTEX + 1];                           /* by texture slot + 1; maps == NULL = not made yet */
 static int MATMODE[NTEX + 1];
 
+/* The original has no pure additive mode: its glow states are src*alpha + dst*(1-src colour) = "screen" (SPEC-ENGINE-009). */
+static void begin_screen(void) { rlSetBlendFactors(RL_ONE, RL_ONE_MINUS_SRC_COLOR, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM); }
+
 static void draw_slot(int slot, Matrix t, Color tint) {
     if (slot < 0 || slot >= NSLOT || !G.objects[slot].used) return;
     if (!M[slot].built) build(slot);
@@ -178,7 +181,7 @@ static void draw_slot(int slot, Matrix t, Color tint) {
         }
         mat->maps[MATERIAL_MAP_DIFFUSE].color = tint;
         int add = MATMODE[p->tex + 1] == TM_ADD;
-        if (add) { rlDisableDepthMask(); BeginBlendMode(BLEND_ADDITIVE); }
+        if (add) { rlDisableDepthMask(); begin_screen(); }
         DrawMesh(p->mesh, *mat, t);
         if (add) { EndBlendMode(); rlEnableDepthMask(); }
     }
@@ -193,12 +196,20 @@ static float tr(const ObhObject *o, int a) {              /* translate, inherite
     return 0;
 }
 
+static int kid_first[NSLOT], kid_next[NSLOT];            /* child lists by Link, built once (was an O(objects) scan per model per frame) */
+static void build_kids(void) {
+    for (int i = 0; i < NSLOT; i++) kid_first[i] = kid_next[i] = -1;
+    for (int s = G.n_objects < NSLOT ? G.n_objects - 1 : NSLOT - 1; s >= 0; s--) {
+        const ObhObject *o = &G.objects[s];
+        if (o->used && o->visible && o->link >= 0 && o->link < NSLOT) { kid_next[s] = kid_first[o->link]; kid_first[o->link] = s; }
+    }
+}
+
 static void draw_tree(int slot, Matrix parent, Color tint, float yaw2, int depth) {
     draw_slot(slot, parent, tint);
     if (depth > 4) return;
-    for (int s = 0; s < G.n_objects; s++) {
+    for (int s = slot >= 0 && slot < NSLOT ? kid_first[slot] : -1; s >= 0; s = kid_next[s]) {
         const ObhObject *o = &G.objects[s];
-        if (!o->used || o->link != slot || !o->visible) continue;
         Matrix c = MatrixMultiply(MatrixMultiply(MatrixRotateY(yaw2 * DEG), MatrixTranslate(tr(o, 0), tr(o, 1), tr(o, 2))), parent);
         draw_tree(s, c, tint, 0, depth + 1);
     }
@@ -234,15 +245,23 @@ static int by_far(const void *a, const void *b) { float d = ((const Sorted *)b)-
 
 static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
     Sorted *o = malloc((size_t)(n ? n : 1) * sizeof *o);
-    for (int i = 0; i < n; i++) { o[i].s = &sp[i]; o[i].d = (sp[i].x * sp[i].x + (sp[i].y - T_EYE_Y) * (sp[i].y - T_EYE_Y) + sp[i].z * sp[i].z); }
+    Vector3 f = Vector3Subtract(cam.target, cam.position);
+    int k = 0;
+    for (int i = 0; i < n; i++) {                                    /* skip sprites behind the eye */
+        float dx = sp[i].x - cam.position.x, dy = sp[i].y - cam.position.y, dz = sp[i].z - cam.position.z;
+        if (dx * f.x + dy * f.y + dz * f.z < -sp[i].size) continue;
+        o[k].s = &sp[i]; o[k++].d = dx * dx + dy * dy + dz * dz;
+    }
+    n = k;
     qsort(o, (size_t)n, sizeof *o, by_far);
     rlDisableDepthMask();
+    int cur = 0;                                                     /* 0 none, 1 screen, 2 alpha, 3 multiply: switch only on change (each switch flushes the batch) */
+    #define BLEND(w) do { int _w = (w); if (_w != cur) { if (cur) EndBlendMode(); cur = _w; if (_w == 1) begin_screen(); else BeginBlendMode(_w == 2 ? BLEND_ALPHA : BLEND_MULTIPLIED); } } while (0)
     for (int i = 0; i < n; i++) {
         const EngSprite *s = o[i].s; Vector3 p = { s->x, s->y, s->z };
         if (s->kind == FX_SHADOW) {
-            BeginBlendMode(BLEND_MULTIPLIED);
+            BLEND(3);
             ground_quad(gfx_tex(15, NULL), p.x, gfx_ground(s->x, s->z) + T_SHADOW_LIFT, p.z, s->size ? s->size : T_SHADOW_SIZE);
-            EndBlendMode();
             continue;
         }
         Texture2D t; Rectangle src; int mode;
@@ -257,10 +276,10 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
             t = gfx_tex(slot, &mode); src = (Rectangle){ 0, 0, (float)t.width, (float)t.height };
         }
         if (!t.id) continue;
-        BeginBlendMode(mode == TM_ADD ? BLEND_ADDITIVE : BLEND_ALPHA);
+        BLEND(mode == TM_ADD ? 1 : 2);
         DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, s->size * src.height / src.width }, WHITE);
-        EndBlendMode();
     }
+    if (cur) EndBlendMode();
     rlEnableDepthMask();
     free(o);
 }
@@ -272,6 +291,7 @@ int gfx_init(void) {
     keyed = LoadShaderFromMemory(NULL,
         "#version 330\nin vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
         "void main(){ vec4 t = texture(texture0, fragTexCoord); if (t.a < 0.5) discard; o = t * fragColor * colDiffuse; }\n");
+    build_kids();
     ready = 1;
     return 0;
 }
@@ -302,6 +322,8 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
     for (int t = 10; t <= 18; t++) draw_slot(t, MatrixIdentity(), tint);
     draw_slot(daytime ? 533 : 534, MatrixIdentity(), tint);           /* foliage / ground cover */
     for (int i = 0; i < nm; i++) {
+        float dx = m[i].x, dy = m[i].y - T_EYE_Y, dz = m[i].z, dl = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (dl > T_CULL_R && (dx * d[0] + dy * d[1] + dz * d[2]) / dl < cosf(T_CULL_ANG * DEG + asinf(T_CULL_R / dl))) continue;   /* outside the view cone */
         Matrix t = MatrixMultiply(MatrixRotateY(m[i].yaw * DEG), MatrixTranslate(m[i].x, m[i].y, m[i].z));
         draw_tree(m[i].slot, t, tint, m[i].yaw2, 0);      /* hull + linked children (turret, rotor) */
     }
