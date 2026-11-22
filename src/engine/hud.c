@@ -3,8 +3,19 @@
 #include "gfx_priv.h"
 #include "tune.h"
 #include <raylib.h>
+#include <string.h>
 
-static Color bar_color(int v) { return v > 50 ? (Color){ 0, 200, 0, 255 } : v > 25 ? (Color){ 230, 170, 0, 255 } : (Color){ 220, 0, 0, 255 }; }
+/* SPEC-ENGINE-006: exact colours from the HUD routine (0x8000, 0xA09000, 0xFF0000). */
+static Color bar_color(int v) { return v > 50 ? (Color){ 0, 128, 0, 255 } : v > 25 ? (Color){ 160, 144, 0, 255 } : (Color){ 255, 0, 0, 255 }; }
+
+/* Icons128x128 sub-rects (texels; atlas /127 in the original). Banner icons are drawn stretched to dw x dh. */
+static void icon(int sx, int sy, int sw, int sh, int x, int y, int dw, int dh) {
+    Texture2D t = gfx_tex(19, NULL);
+    if (!t.id) return;
+    BeginBlendMode(BLEND_ADDITIVE);
+    DrawTexturePro(t, (Rectangle){ sx, sy, sw, sh }, (Rectangle){ x, y, dw, dh }, (Vector2){ 0 }, 0, WHITE);
+    EndBlendMode();
+}
 static void panel(int x, int y, int w, int pct, Color c, const char *txt) {
     DrawRectangle(x, y, w, 22, BLACK);
     pct = pct < 0 ? 0 : pct > 100 ? 100 : pct;
@@ -21,11 +32,14 @@ void hud_draw(const EngHud *h, int crosshair, const char *banner) {
     }
     panel(4, 4, 108, h->shield, bar_color(h->shield), TextFormat("SHIELD %d", h->shield));
     int rem = h->enemy_total ? h->enemy * 100 / h->enemy_total : 0;
-    panel(528 + dx, 4, 108, rem, (Color){ 255, 90, 20, 255 }, TextFormat("ENEMY %d", h->enemy));
+    panel(528 + dx, 4, 108, rem, (Color){ 255, 64, 0, 255 }, TextFormat("ENEMY %d", h->enemy));
     int am = h->ammo_max ? h->ammo * 100 / h->ammo_max : 0;
     panel(4, 454 + dy, 108, am, bar_color(am), TextFormat("AMMO %d", h->ammo));
     if (h->night) { DrawRectangle(116, 454 + dy, 88, 22, BLACK); DrawRectangle(120, 458 + dy, h->flares * 80 / 20, 14, (Color){ 255, 200, 80, 255 }); DrawText(TextFormat("FLARES %d", h->flares), 122, 458 + dy, 12, WHITE); }
     DrawRectangle(W / 2 - 44, 4, 88, 22, (Color){ 0, 0, 64, 255 });
     DrawText(TextFormat("Level %d", h->level), W / 2 - 38, 8, 14, WHITE);
-    if (banner) { int w = MeasureText(banner, 32); DrawText(banner, (W - w) / 2, H / 2 - 16, 32, WHITE); }
+    icon(0, 0, 39, 31, W / 2 - 20, 446 + dy, 39, 31);   /* weapon indicator; per-weapon sub-marks need the original's group state (guess) */
+    if (banner && !strcmp(banner, "LEVEL COMPLETE")) icon(0, 64, 127, 31, W / 2 - 64, H / 2 - 16, 127, 31);
+    else if (banner && !strcmp(banner, "GAME OVER")) icon(0, 96, 127, 31, W / 2 - 128, H / 2 - 24, 255, 48);
+    else if (banner) { int w = MeasureText(banner, 32); DrawText(banner, (W - w) / 2, H / 2 - 16, 32, WHITE); }
 }

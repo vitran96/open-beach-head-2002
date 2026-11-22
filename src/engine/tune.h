@@ -6,7 +6,6 @@
 #define T_EYE_Y        820.0f
 #define T_NEAR         10.0f
 #define T_FAR          32700.0f
-#define T_FOVY         66.0f     /* guess: ~90 deg horizontal at 4:3 */
 #define T_TICK_HZ      34.0f
 
 /* input (SPEC-GAME-040..042); mouse is relative, accumulated and clamped to +-320/+-240 */

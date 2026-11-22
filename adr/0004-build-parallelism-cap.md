@@ -4,6 +4,6 @@
 ## Context
 Unbounded parallel builds froze the developer's 8-core PC.
 ## Decision
-All builds go through `scripts/build.sh`, which uses `-j${BH_JOBS:-4}` (never above 5).
+All builds go through `scripts/build.mjs`, which uses `-j${BH_JOBS:-4}` (never above 5).
 ## Consequences
 Slightly slower builds; machine stays responsive.

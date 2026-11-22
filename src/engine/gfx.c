@@ -289,7 +289,7 @@ void gfx_shutdown(void) {
 
 void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const EngSprite *s, int ns) {
     float d[3]; eng_view_dir(v, d);
-    Camera3D cam = { { 0, T_EYE_Y, 0 }, { d[0], T_EYE_Y + d[1], d[2] }, { 0, 1, 0 }, T_FOVY, CAMERA_PERSPECTIVE };
+    Camera3D cam = { { 0, T_EYE_Y, 0 }, { d[0], T_EYE_Y + d[1], d[2] }, { 0, 1, 0 }, 2 * atanf(0.5f * GetScreenHeight() / GetScreenWidth()) * RAD2DEG, CAMERA_PERSPECTIVE };   /* focal = W px (SPEC-ENGINE-004) */
     ClearBackground(daytime ? (Color){ 150, 185, 225, 255 } : (Color){ 8, 10, 30, 255 });
     if (!ready) return;
     Color tint = daytime ? WHITE : (Color){ 110, 110, 150, 255 };

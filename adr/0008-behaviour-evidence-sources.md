@@ -10,3 +10,6 @@ Fidelity checks in Phase 8 depend on the Wine decision; open question tracked in
 
 ## Update 2026-11-22
 User approved Wine in `flake.nix` (`wineWow64Packages.stable`, project-local only). Reference captures go to `out/ref/` (ignored); use a throwaway WINEPREFIX under `out/wine/`.
+
+## Update 2026-11-22 (b): Wine abandoned by user
+Wine 11 (nix wow64) starts BH2.exe but wined3d cannot create a GL context: the nix-built Wine cannot see the Fedora Mesa drivers (EGL vendor lookup fails, Vulkan enumeration returns an error), then the game faults on the missing D3D7 device. Mixing host libs via LD_LIBRARY_PATH hits glibc version clashes. The user decided to stop; fidelity work is static-only (REA). No reference captures exist; items stay `confidence: static-only`/`guess`.
