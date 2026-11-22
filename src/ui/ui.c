@@ -1,5 +1,6 @@
 #include "ui.h"
 #include "engine/engine.h"
+#include "audio/audio.h"
 #include "obh/assets_rl.h"
 #include "obh/platform.h"
 #include <math.h>
@@ -13,8 +14,6 @@ static UiConfig C;
 static RenderTexture2D RT;
 static char cfg_path[512], save_dir[512];
 static struct { char name[96]; Texture2D t; } TC[200]; static int ntc;
-static Music MU[2]; static int mu_ok[2], mu_cur = -1;
-static Sound SND[5]; static int snd_ok[5];
 static const int RES[3][2] = { { 640, 480 }, { 800, 600 }, { 1024, 768 } };
 
 /* ---- textures ---- */
@@ -46,15 +45,11 @@ static void page(const char *base, Color c) {
 }
 
 /* ---- audio ---- */
-static void play(int s) { if (C.fx && s >= 0 && s < 5 && snd_ok[s]) PlaySound(SND[s]); }
+static void play(int s) { audio_bank_play(s); }
 static void music_update(void) {
-    int want = (F.screen == US_PLAYING || F.screen == US_PAUSE || !C.music) ? -1 : F.screen == US_INTRO ? 0 : 1;
-    if (want != mu_cur) {
-        if (mu_cur >= 0 && mu_ok[mu_cur]) StopMusicStream(MU[mu_cur]);
-        mu_cur = want;
-        if (mu_cur >= 0 && mu_ok[mu_cur]) PlayMusicStream(MU[mu_cur]);
-    }
-    if (mu_cur >= 0 && mu_ok[mu_cur]) UpdateMusicStream(MU[mu_cur]);
+    audio_music_enable(C.music);
+    audio_music(F.screen == US_PLAYING || F.screen == US_PAUSE ? -1 : F.screen == US_INTRO ? 0 : 1);
+    audio_update();
 }
 
 /* ---- settings ---- */
@@ -73,22 +68,12 @@ void ui_init(void) {
     ui_flow_init(&F); rescan();
     RT = LoadRenderTexture(UI_W, UI_H); SetTextureFilter(RT.texture, TEXTURE_FILTER_BILINEAR);
     if (!IsWindowFullscreen()) SetWindowSize(RES[C.resolution][0], RES[C.resolution][1]);
-    static const char *const MF[2] = { "sfx/preludio.xm", "sfx/Menu.xm" }; char p[512];
-    for (int i = 0; i < 2; i++) if (IsAudioDeviceReady() && !obh_asset_find(MF[i], p, sizeof p)) {
-        MU[i] = LoadMusicStream(p); mu_ok[i] = MU[i].frameCount > 0; if (mu_ok[i]) SetMusicVolume(MU[i], 0.6f);
-    }
-    size_t len; unsigned char *buf = IsAudioDeviceReady() ? obh_asset_read("sfx/sonidos.dat", &len) : NULL;
-    ObhPcm pcm[OBH_SONIDOS_MAX]; int n = 0;
-    if (buf && !obh_sonidos_parse(buf, len, pcm, &n))
-        for (int i = 0; i < n && i < 5; i++) { Wave w = obh_pcm_to_wave(&pcm[i]); if (w.frameCount) { SND[i] = LoadSoundFromWave(w); snd_ok[i] = 1; } UnloadWave(w); }
-    free(buf);       /* obh_pcm_to_wave copied the samples */
+    audio_fx(C.fx);
     HideCursor();
 }
 
 void ui_shutdown(void) {
     ui_config_save(&C, cfg_path);
-    for (int i = 0; i < 2; i++) if (mu_ok[i]) UnloadMusicStream(MU[i]);
-    for (int i = 0; i < 5; i++) if (snd_ok[i]) UnloadSound(SND[i]);
     for (int i = 0; i < ntc; i++) if (TC[i].t.id) UnloadTexture(TC[i].t);
     UnloadRenderTexture(RT);
 }
@@ -100,14 +85,14 @@ void ui_pause(void) { ui_flow_pause(&F); EnableCursor(); }
 /* ---- game hand-off ---- */
 void ui_game_started(Game *g) {
     g->invert = C.mouse_invert; g->loose = C.mouse_mode; g->sound_on = C.fx;
-    if (sfx_on() != C.fx) sfx_toggle();
+    audio_fx(C.fx);
     HideCursor(); music_update();
 }
 void ui_level_won(const Game *g, int level) {
-    C.fx = sfx_on(); C.mouse_invert = g->invert; C.mouse_mode = g->loose;      /* in-game toggles carry to the next level */
+    C.fx = audio_fx_on(); C.mouse_invert = g->invert; C.mouse_mode = g->loose;      /* in-game toggles carry to the next level */
     ui_flow_level_won(&C, level); ui_config_save(&C, cfg_path); }
 void ui_game_over(const Game *g, int level, int completed) {
-    C.fx = sfx_on(); C.mouse_invert = g->invert; C.mouse_mode = g->loose;      /* in-game S / A / I toggles persist */
+    C.fx = audio_fx_on(); C.mouse_invert = g->invert; C.mouse_mode = g->loose;      /* in-game S / A / I toggles persist */
     ui_flow_game_over(&F, &C, level, completed);
     ShowCursor(); EnableCursor(); ui_config_save(&C, cfg_path);
 }

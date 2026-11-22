@@ -5,6 +5,7 @@
           controls overview keys weapons credits scores name quit end), --headless-check (= screenshot out/headless.png, hidden window). */
 #include "engine/engine.h"
 #include "engine/tune.h"
+#include "audio/audio.h"
 #include "ui/ui.h"
 #include <math.h>
 #include <stdio.h>
@@ -140,6 +141,7 @@ int main(int argc, char **argv) {
             h.night = !day;
             input_take(&in, &(GameInput){ 0 });
         }
+        audio_update();
         BeginDrawing();
         gfx_frame(&view, day, sc.m, sc.nm, sc.s, sc.ns);
         hud_draw(&h, 1, banner());
