@@ -38,3 +38,29 @@ CMakeUserPresets.json
 *.rep
 *.lock~
 
+# original game formats (belt and braces: assets only ever live under out/)
+*.t24
+*.r24
+*.hmap
+*.mmap
+*.3D
+*.3DB
+*.xm
+*.dat
+*.sav
+*.ews
+*.cab
+*.hdr
+*.ins
+*.lid
+Geometry.3D
+ShapeData
+Level_[0-9][0-9]
+BeachheadIn
+BeachheadOut
+
+# wine prefixes / reference captures / python leftovers
+/out/wine/
+/out/ref/
+__pycache__/
+*.pyc
