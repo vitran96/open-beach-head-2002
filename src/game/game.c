@@ -46,7 +46,7 @@ int game_is_hostile(int k) { return (k >= GK_TANK && k <= GK_C130) || k == GK_SO
 void ev(Game *g, int type, const float *pos, int arg) {
     if (g->n_events >= GAME_MAX_EVENTS) return;
     GameEvent *e = &g->events[g->n_events++];
-    e->type = type; e->arg = arg;
+    e->type = type; e->arg = arg; e->slot = -1; e->yaw = 0;
     for (int i = 0; i < 3; i++) e->pos[i] = pos ? pos[i] : 0;
 }
 GameEnt *ent_alloc(Game *g, int kind) {
@@ -135,6 +135,10 @@ static void explode_snd(Game *g, const float p[3]) {
 }
 /* Kill weights: the part of the level total this unit carries that is not delivered separately
    (soldiers count 1 each when they die). shortcut: APC vehicle/turret weights merged (5 or 6 + cargo). */
+void ev_unit(Game *g, int type, const GameEnt *e) {
+    ev(g, type, e->pos, e->kind);
+    if (g->n_events && g->events[g->n_events - 1].type == type) { g->events[g->n_events - 1].slot = e->slot; g->events[g->n_events - 1].yaw = e->yaw; }
+}
 static void destroy(Game *g, GameEnt *e) {
     int w = 0;
     switch (e->kind) {
@@ -146,7 +150,7 @@ static void destroy(Game *g, GameEnt *e) {
     }
     enemy_sub(g, w);
     explode_snd(g, e->pos);
-    if (e->kind <= GK_APC3) { ev(g, EV_FX_DEBRIS, e->pos, e->kind); e->kind = GK_NONE; e->active = 0; }
+    if (e->kind <= GK_APC3) { ev_unit(g, EV_FX_DEBRIS, e); e->kind = GK_NONE; e->active = 0; }
     else { e->state = GU_DEAD_FALL; e->vel[1] = 0; }
 }
 void apply_hit(Game *g, GameEnt *e, int part) {

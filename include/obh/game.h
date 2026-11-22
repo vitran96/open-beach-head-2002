@@ -66,7 +66,8 @@ typedef enum {
     EV_FX_EXPLOSION, EV_FX_SMOKE, EV_FX_DUST, EV_FX_MUZZLE, EV_FX_BLOOD, EV_FX_DEBRIS,
     EV_LEVEL_START, EV_LEVEL_WON, EV_GAME_OVER
 } GameEventType;
-typedef struct { int type; float pos[3]; int arg; /* e.g. kind of the thing that blew up */ } GameEvent;
+typedef struct { int type; float pos[3]; int arg; /* e.g. kind of the thing that blew up */
+                 int slot; float yaw; /* unit destruction events (EV_FX_DEBRIS / EV_FX_EXPLOSION with arg != 0): hull slot + heading for the polygon shatter */ } GameEvent;
 
 typedef enum { GS_PLAY, GS_WON_COUNT, GS_LOST_COUNT, GS_END_LOST, GS_END_QUIT, GS_END_WON } GameState;
 

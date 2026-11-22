@@ -243,7 +243,7 @@ static void air_dead(Game *g, GameEnt *e) {
     e->roll += rr(g, 6); e->pitch = clampf(e->pitch - 0.5f, -60, 0);
     if (!(g->tick % 3)) ev(g, EV_FX_SMOKE, e->pos, e->kind);
     if (e->pos[1] < game_ground(g, e->pos[0], e->pos[2]) + 100) {
-        ev(g, EV_FX_EXPLOSION, e->pos, e->kind); ev(g, EV_SND_CRASH, e->pos, e->kind);
+        ev_unit(g, EV_FX_EXPLOSION, e); ev(g, EV_SND_CRASH, e->pos, e->kind);
         drop_unit(g, e);
     }
 }

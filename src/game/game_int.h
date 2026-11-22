@@ -18,6 +18,7 @@ static inline void fwd(float yaw, float *x, float *z) { *x = -sinf(D2R(yaw)); *z
 static inline float hdist(const GameEnt *e) { return sqrtf(e->pos[0] * e->pos[0] + e->pos[2] * e->pos[2]); }
 
 void ev(Game *g, int type, const float *pos, int arg);
+void ev_unit(Game *g, int type, const GameEnt *e);   /* unit destroyed: carries slot + yaw for the shatter */
 GameEnt *ent_alloc(Game *g, int kind);
 void player_hurt(Game *g, int amount);
 void apply_hit(Game *g, GameEnt *e, int part);       /* player weapon hit on e (part index from shape) */

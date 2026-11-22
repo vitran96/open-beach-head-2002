@@ -15,10 +15,18 @@ typedef struct { int shield, ammo, ammo_max, enemy, enemy_total, level, flares, 
 /* gfx.c */
 int  gfx_init(void);                           /* loads Geometry.3D + maps; 0 = ok */
 void gfx_shutdown(void);
+void gfx_warm(void);                           /* build all meshes/materials/strips now (call at level load; idempotent) */
 void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const EngSprite *s, int ns);
 int  gfx_weapon_slots(int weapon, int altgun, int out[3]);   /* Geometry.3D slots of the in-view gun models */
+void gfx_shatter(int slot, const float at[3], float yaw, int count);   /* SPEC-ENGINE-041: unit polygons -> falling pieces */
+void gfx_shatter_step(void);                   /* one game tick of piece physics */
+int  gfx_shatter_live(void);
 float gfx_ground(float x, float z);            /* terrain height (SPEC-ENGINE-010), 0 outside */
 void eng_view_dir(const EngView *v, float out[3]);   /* unit forward vector in original axes (for firing) */
+
+/* Per-frame draw statistics of the last gfx_frame (for --perf); builds = lazy mesh builds so far. */
+typedef struct { int models, draws, tris, blends, sprites, sprite_tex; unsigned builds; } GfxStats;
+const GfxStats *gfx_stats(void);
 
 /* hud.c */
 void hud_draw(const EngHud *h, int crosshair, const char *banner);

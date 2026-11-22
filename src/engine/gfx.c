@@ -101,6 +101,8 @@ static Strip *strip_get(int kind) {
 typedef struct { Mesh mesh; int tex, mode, lit; } Part;   /* mode = SetTexture mode of the group's first polygon; lit = has normals */
 typedef struct { Part *p; int n, built; } Mdl;
 static Mdl M[NSLOT];
+static GfxStats ST_PERF;                 /* per-frame counters for --perf; reset in gfx_frame, builds accumulate */
+const GfxStats *gfx_stats(void) { return &ST_PERF; }
 
 static int is_textured(int t) { return t == OBH_PT_TEXTURED || t == OBH_PT_TXTRALPHA || t == OBH_PT_SORTTXTR || t == OBH_PT_TEXTUREDL || t == OBH_PT_CONVERTTEXTUREDL; }
 static int has_normal(int t) { return t == OBH_PT_SMOOTHL || t == OBH_PT_TEXTUREDL || t == OBH_PT_CONVERTTEXTUREDL || t == OBH_PT_REFLECTED || t == OBH_PT_REFLECTEDL; }
@@ -116,7 +118,7 @@ static float shade(const ObhPoly *p, const ObhVert *v) {
 
 static void build(int slot) {
     Mdl *m = &M[slot];
-    m->built = 1;
+    m->built = 1; ST_PERF.builds++;
     int cap = obh_geom_collect(&G, slot, NULL, 0);
     if (cap <= 0) return;
     int *idx = malloc((size_t)cap * sizeof *idx);
@@ -206,26 +208,45 @@ static const char *LIT_FS =
     " I = min(I, 1.0); }\n"
     "o = vec4(t.rgb * fragColor.rgb * colDiffuse.rgb * I, 1.0); }\n";
 
+/* material of a part, created on first use (gfx_warm does it up front) */
+static Material *part_mat(const Part *p) {
+    Material *mat = &MAT[p->lit][p->tex + 1];
+    if (!mat->maps) {
+        *mat = LoadMaterialDefault();
+        if (p->tex >= 0) {
+            Texture2D tx = gfx_tex(p->tex, &MATMODE[p->tex + 1]);
+            if (tx.id) mat->maps[MATERIAL_MAP_DIFFUSE].texture = tx;
+        }
+        if (p->tex >= 0 && MATMODE[p->tex + 1] == TM_KEYED) mat->shader = keyed;
+        else if (p->lit) mat->shader = lit;
+    }
+    return mat;
+}
+
+/* Level-load warm-up: build every mesh, material and effect strip now so no frame pays for a lazy load (a hitch of ~20 ms each). */
+void gfx_warm(void) {
+    if (!ready) return;
+    for (int s = 0; s < NSLOT && s < G.n_objects; s++) {
+        if (!G.objects[s].used) continue;
+        if (!M[s].built) build(s);
+        for (int i = 0; i < M[s].n; i++) part_mat(&M[s].p[i]);
+    }
+    for (int k = 0; k < FX_COUNT; k++) strip_get(k);
+    for (int s = 0; s < NTEX; s++) gfx_tex(s, NULL);
+}
+
 static void draw_slot(int slot, Matrix t, Color tint) {
     if (slot < 0 || slot >= NSLOT || !G.objects[slot].used) return;
     if (!M[slot].built) build(slot);
     for (int i = 0; i < M[slot].n; i++) {
         Part *p = &M[slot].p[i];
-        Material *mat = &MAT[p->lit][p->tex + 1];
-        if (!mat->maps) {
-            *mat = LoadMaterialDefault();
-            if (p->tex >= 0) {
-                Texture2D tx = gfx_tex(p->tex, &MATMODE[p->tex + 1]);
-                if (tx.id) mat->maps[MATERIAL_MAP_DIFFUSE].texture = tx;
-            }
-            if (p->tex >= 0 && MATMODE[p->tex + 1] == TM_KEYED) mat->shader = keyed;
-            else if (p->lit) mat->shader = lit;
-        }
+        Material *mat = part_mat(p);
         mat->maps[MATERIAL_MAP_DIFFUSE].color = tint;
         int tm = p->tex >= 0 ? MATMODE[p->tex + 1] : TM_OPAQUE;
         int special = tm == TM_ADD || tm == TM_MULT || tm == TM_INV;
         if (special) { rlDisableDepthMask(); begin_mode(tm); }
         DrawMesh(p->mesh, *mat, t);
+        ST_PERF.draws++; ST_PERF.tris += p->mesh.triangleCount; ST_PERF.blends += 2 * special;
         if (special) { EndBlendMode(); rlEnableDepthMask(); }
     }
 }
@@ -294,6 +315,81 @@ static void set_lights(const EngView *v, const float d[3], int daytime, const En
     SetShaderValue(lit, lit_loc[5], &nf, SHADER_UNIFORM_INT);
 }
 
+
+/* ---------- polygon shatter (SPEC-ENGINE-041, 0x4232FA/0x4237F2) ----------
+   A destroyed unit turns the first N drawable polygons of its hull display list into separate flying pieces: random spin of +-8 deg/tick
+   per axis, random velocity (rand-16384)/200 per axis, then (update loop 0x422D7E) gravity 3/tick, horizontal damping 0.98,
+   removed once Y <= 0. 114 piece slots (0x218..0x289), oldest overwritten. */
+#define NPIECE 114
+typedef struct { int live, n, tex; float v[8][3], uv[8][2]; Color col[8]; float pos[3], vel[3], rot[3], av[3]; } Piece;
+static Piece PC[NPIECE];
+static int pc_next;
+static int pc_rand(void) { return GetRandomValue(0, 32767); }
+
+void gfx_shatter(int slot, const float at[3], float yaw, int count) {
+    if (!ready || slot < 0 || slot >= NSLOT || !G.objects[slot].used) return;
+    int cap = obh_geom_collect(&G, slot, NULL, 0);
+    if (cap <= 0) return;
+    int *idx = malloc((size_t)cap * sizeof *idx); if (!idx) return;
+    obh_geom_collect(&G, slot, idx, cap);
+    float cy = cosf(yaw * DEG), sy = sinf(yaw * DEG);
+    for (int i = 0, made = 0; i < cap && made < count; i++) {
+        const ObhPoly *p = &G.polys[idx[i]];
+        if (!drawable(p->type) || p->n < 3 || p->n > 8) continue;
+        Piece *q = &PC[pc_next++ % NPIECE]; made++;
+        q->live = 1; q->n = p->n; q->tex = group_of(p);
+        float c[3] = { 0, 0, 0 };
+        for (int k = 0; k < p->n; k++) { const ObhVert *v = &G.verts[p->first + k]; c[0] += v->x / p->n; c[1] += v->y / p->n; c[2] += v->z / p->n; }
+        for (int k = 0; k < p->n; k++) {
+            const ObhVert *v = &G.verts[p->first + k];
+            q->v[k][0] = v->x - c[0]; q->v[k][1] = v->y - c[1]; q->v[k][2] = v->z - c[2];
+            q->uv[k][0] = v->u; q->uv[k][1] = v->v;
+            float sh = has_normal(p->type) ? fminf(1.0f, (v->ny * 0.8165f + (-v->nx + v->nz) * 0.408f + 1) * 0.5f * 1.176f) : shade(p, v);
+            int white = q->tex >= 0;
+            q->col[k] = (Color){ (unsigned char)((white ? 255 : p->r) * sh), (unsigned char)((white ? 255 : p->g) * sh), (unsigned char)((white ? 255 : p->b) * sh), 255 };
+        }
+        q->pos[0] = at[0] + c[0] * cy + c[2] * sy; q->pos[1] = at[1] + c[1]; q->pos[2] = at[2] - c[0] * sy + c[2] * cy;
+        for (int a = 0; a < 3; a++) {
+            q->vel[a] = (pc_rand() - 16384) / 200.0f;                  /* +-82 per tick */
+            q->av[a] = (pc_rand() - 16384) / 2048.0f;                  /* +-8 deg per tick */
+            q->rot[a] = 0;
+        }
+        q->rot[1] = yaw;
+    }
+    free(idx);
+}
+void gfx_shatter_step(void) {                                           /* once per game tick */
+    for (int i = 0; i < NPIECE; i++) {
+        Piece *q = &PC[i]; if (!q->live) continue;
+        if (q->pos[1] <= 0) { q->live = 0; continue; }
+        q->vel[0] *= 0.98f; q->vel[2] *= 0.98f; q->vel[1] -= 3;
+        for (int a = 0; a < 3; a++) { q->pos[a] += q->vel[a]; q->rot[a] += q->av[a]; }
+    }
+}
+int gfx_shatter_live(void) { int n = 0; for (int i = 0; i < NPIECE; i++) n += PC[i].live; return n; }
+static void draw_pieces(void) {
+    for (int i = 0; i < NPIECE; i++) {
+        const Piece *q = &PC[i]; if (!q->live) continue;
+        Matrix m = MatrixMultiply(MatrixMultiply(MatrixRotateXYZ((Vector3){ q->rot[0] * DEG, 0, q->rot[2] * DEG }), MatrixRotateY(q->rot[1] * DEG)), MatrixTranslate(q->pos[0], q->pos[1], q->pos[2]));
+        Texture2D tx = { 0 }; int mode = TM_OPAQUE;
+        if (q->tex >= 0) tx = gfx_tex(q->tex, &mode);
+        if (mode != TM_OPAQUE) tx.id = 0;                              /* keyed/blended textures: flat colour (shortcut) */
+        rlSetTexture(tx.id);
+        rlBegin(RL_TRIANGLES);
+        for (int k = 1; k + 1 < q->n; k++) {
+            const int ix[3] = { 0, k, k + 1 };
+            for (int c = 0; c < 3; c++) {
+                Vector3 w = Vector3Transform((Vector3){ q->v[ix[c]][0], q->v[ix[c]][1], q->v[ix[c]][2] }, m);
+                Color cc = tx.id ? WHITE : q->col[ix[c]];
+                if (tx.id) { cc.r = q->col[ix[c]].r; cc.g = q->col[ix[c]].g; cc.b = q->col[ix[c]].b; }
+                rlColor4ub(cc.r, cc.g, cc.b, 255); rlTexCoord2f(q->uv[ix[c]][0], q->uv[ix[c]][1]); rlVertex3f(w.x, w.y, w.z);
+            }
+        }
+        rlEnd();
+        rlSetTexture(0);
+    }
+}
+
 /* ---------- camera / helpers ---------- */
 void eng_view_dir(const EngView *v, float out[3]) {
     float a = v->yaw * DEG, p = v->pitch * DEG;
@@ -323,8 +419,8 @@ typedef struct { const EngSprite *s; float d; } Sorted;
 static int by_far(const void *a, const void *b) { float d = ((const Sorted *)b)->d - ((const Sorted *)a)->d; return d > 0 ? 1 : d < 0 ? -1 : 0; }
 
 static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
-    Sorted *o = malloc((size_t)(n ? n : 1) * sizeof *o);
-    if (!o) return;
+    static Sorted *o; static int ocap;                              /* grown, never freed: no per-frame malloc */
+    if (n > ocap) { Sorted *g = realloc(o, (size_t)n * sizeof *o); if (!g) return; o = g; ocap = n; }
     Vector3 f = Vector3Subtract(cam.target, cam.position);
     int k = 0;
     for (int i = 0; i < n; i++) {                                    /* skip sprites behind the eye */
@@ -335,8 +431,8 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
     n = k;
     qsort(o, (size_t)n, sizeof *o, by_far);
     rlDisableDepthMask();
-    int cur = 0;                                                     /* 0 none, 1 screen, 2 alpha, 3 multiply: switch only on change (each switch flushes the batch) */
-    #define BLEND(w) do { int _w = (w); if (_w != cur) { if (cur) EndBlendMode(); cur = _w; if (_w == 1) begin_screen(); else BeginBlendMode(_w == 2 ? BLEND_ALPHA : BLEND_MULTIPLIED); } } while (0)
+    unsigned last_tex = 0; int cur = 0;                                                     /* 0 none, 1 screen, 2 alpha, 3 multiply: switch only on change (each switch flushes the batch) */
+    #define BLEND(w) do { int _w = (w); if (_w != cur) { ST_PERF.blends++; if (cur) EndBlendMode(); cur = _w; if (_w == 1) begin_screen(); else BeginBlendMode(_w == 2 ? BLEND_ALPHA : BLEND_MULTIPLIED); } } while (0)
     for (int i = 0; i < n; i++) {
         const EngSprite *s = o[i].s; Vector3 p = { s->x, s->y, s->z };
         if (s->kind == FX_SHADOW) {
@@ -356,13 +452,13 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
             t = gfx_tex(slot, &mode); src = (Rectangle){ 0, 0, (float)t.width, (float)t.height };
         }
         if (!t.id) continue;
+        ST_PERF.sprites++; if (t.id != last_tex) { ST_PERF.sprite_tex++; last_tex = t.id; }
         BLEND(mode == TM_ADD ? 1 : mode == TM_MULT ? 3 : 2);
         DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, s->size * src.height / src.width },
                          night && (s->kind == FX_SOLDIER || s->kind == FX_SOLDIER2) ? (Color){ 40, 40, 40, 255 } : WHITE);   /* 0x282828 at night */
     }
     if (cur) EndBlendMode();
     rlEnableDepthMask();
-    free(o);
 }
 
 /* ---------- frame ---------- */
@@ -394,6 +490,7 @@ void gfx_shutdown(void) {
 
 void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const EngSprite *s, int ns) {
     float d[3]; eng_view_dir(v, d);
+    { unsigned b = ST_PERF.builds; ST_PERF = (GfxStats){ 0 }; ST_PERF.builds = b; ST_PERF.models = nm; }
     Camera3D cam = { { 0, T_EYE_Y, 0 }, { d[0], T_EYE_Y + d[1], d[2] }, { 0, 1, 0 }, 2 * atanf(0.5f * GetScreenHeight() / GetScreenWidth()) * RAD2DEG, CAMERA_PERSPECTIVE };   /* focal = W px (SPEC-ENGINE-004) */
     ClearBackground(daytime ? (Color){ 150, 185, 225, 255 } : (Color){ 8, 10, 30, 255 });
     if (!ready) return;
@@ -414,6 +511,7 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
         Matrix t = MatrixMultiply(MatrixRotateY(m[i].yaw * DEG), MatrixTranslate(m[i].x, m[i].y, m[i].z));
         draw_tree(m[i].slot, t, night && m[i].slot == 531 ? (Color){ 64, 64, 64, 255 } : tint, m[i].yaw2, 0);   /* 0x404040 grenade colour at night */      /* hull + linked children (turret, rotor) */
     }
+    draw_pieces();
     draw_weapons(v, tint);
     draw_sprites(cam, s, ns);
     EndMode3D();

@@ -21,7 +21,7 @@ static void spawn(int kind, const float *p, float size, int frames, float fps, f
 }
 
 void eng_events(const Game *g) {
-    now++;
+    now++; gfx_shatter_step();
     for (int i = 0; i < g->n_events; i++) {
         const GameEvent *e = &g->events[i];
         switch (e->type) {
@@ -41,7 +41,8 @@ void eng_events(const Game *g) {
         case EV_SND_SOLDEAD: sfx_play(S_SOLDEAD1 + (e->arg & 3)); break;
         /* sizes = quad size x scale from BH2.exe (SPEC-ENGINE-040); one frame per tick */
         case EV_FX_EXPLOSION:
-            if (e->arg) spawn(FX_EXPLODE_A, e->pos, 1600, 32, T_FX_FPS, 0);   /* unit destroyed: ExplodeA, 400 x 4.0 */
+            if (e->arg) { spawn(FX_EXPLODE_A, e->pos, 1600, 32, T_FX_FPS, 0);   /* unit destroyed: ExplodeA, 400 x 4.0 */
+                          gfx_shatter(e->slot, e->pos, e->yaw, 40); }           /* aircraft: 40 pieces */
             else { float p[3] = { e->pos[0], e->pos[1] + 400, e->pos[2] };    /* ground impact: ExplodeV (stands on the ground, 800 tall), 12 frames */
                    spawn(FX_EXPLODE_V, p, 800, 12, T_FX_FPS, 0); }
             break;
@@ -50,7 +51,8 @@ void eng_events(const Game *g) {
                            spawn(FX_DIRT, p, 160, 10, T_FX_FPS, 0); break; }
         case EV_FX_MUZZLE: spawn(FX_EXPLODE_F, e->pos, 400, 5, T_FX_FPS, 0); break;   /* ExplodeF 200 x 2.0, first 5 frames */
         case EV_FX_BLOOD: spawn(FX_BLOOD, e->pos, 100, 10, T_FX_FPS, 0); break;      /* Blood 200 x 0.5 */
-        case EV_FX_DEBRIS: spawn(FX_EXPLODE_V, e->pos, 260, 12, T_FX_FPS, 0); break;  /* shatter pieces are not modelled; small dust cloud */
+        case EV_FX_DEBRIS: spawn(FX_EXPLODE_V, e->pos, 260, 12, T_FX_FPS, 0);        /* ground unit: dust + 40 pieces (20 for APCs) */
+                           gfx_shatter(e->slot, e->pos, e->yaw, e->arg == GK_TANK ? 40 : 20); break;
         default: break;
         }
     }
