@@ -127,7 +127,10 @@ static void test_path(void) {
     FILE *f = fopen(p, "wb"); fputs("End", f); fclose(f);
     setenv("BH_ASSET_DIR", dir, 1);
     CHECK(strcmp(obh_asset_root(), dir) == 0);
-    CHECK(obh_asset_find("BH2Game/Geometry.3D", out, sizeof out) == 0 && strstr(out, "bh2game/GEOMETRY.3d"));
+    CHECK(obh_asset_find("BH2Game/Geometry.3D", out, sizeof out) == 0);
+#ifndef _WIN32   /* NTFS keeps the typed case; only POSIX resolves to the on-disk name */
+    CHECK(strstr(out, "bh2game/GEOMETRY.3d"));
+#endif
     CHECK(obh_asset_find("geometry.3d", out, sizeof out) == 0);       /* BH2Game/ search prefix */
     CHECK(obh_asset_find("Nope.3D", out, sizeof out) != 0);
     ObhGeom g; CHECK(obh_geom_load("Geometry.3D", &g) == 0); obh_geom_free(&g);

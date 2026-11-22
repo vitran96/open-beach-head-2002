@@ -7,6 +7,7 @@ if(NOT raylib_FOUND)
   set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)  # raylib: skip its examples
   FetchContent_Declare(raylib GIT_REPOSITORY https://github.com/raysan5/raylib.git GIT_TAG 5.5 GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(raylib)
+  target_compile_definitions(raylib PRIVATE SUPPORT_FILEFORMAT_TGA=1)   # off by default in raylib's config.h; the game's UI art is .tga
 endif()
 add_subdirectory(src/audio)
 add_library(obh_engine STATIC src/engine/gfx.c src/engine/hud.c src/engine/input.c src/engine/sfx.c src/engine/events.c)
