@@ -19,6 +19,8 @@ Windows/macOS: see `docs/BUILDING.md` (CI builds them, only Linux has been run b
 Defaults: `out/BEACHHEAD2002.iso` -> `out/assets/` (gitignored; an ISO needs `7z`). Elsewhere: set `BH_ASSET_DIR`.
 
 ## Run
+    node scripts/wine-setup.mjs     # once: original game from your ISO/folder -> out/wine (needs Wine)
+    node scripts/wine-play.mjs [N]  # play the ORIGINAL BH2.exe under Wine, level N
     node scripts/run.mjs            # menu -> play (uses the nix shell + host Mesa on Fedora)
     out/build/obh --level 12        # straight into a level
 Dev flags: `--static`, `--screenshot FILE [ticks]`, `--ui-screen NAME`, `--headless-check`. Settings and saves live in per-OS dirs (see `docs/USER-GUIDE.md`).
