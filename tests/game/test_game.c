@@ -8,6 +8,7 @@ GameEnt *ent_alloc(Game *g, int kind);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../fuzz.h"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -229,9 +230,50 @@ static void test_bot_level1(void) {
     free(g); game_world_free(&w);
 }
 
+/* every real level: bot run + random-input run must terminate cleanly (ASAN/UBSAN catch the rest) */
+static void test_all_levels(void) {
+    GameWorld w; game_world_load(&w);
+    Game *g = malloc(sizeof *g);
+    int ran = 0, wins = 0;
+    for (int l = 1; l <= 99; l++) {
+        if (game_init(g, &w, l, 777 + l) != 0) continue;
+        ran++;
+        run_bot(g, 40000); wins += g->state == GS_WON_COUNT;
+        game_init(g, &w, l, 4242 + l);
+        unsigned r = 12345u + l;
+        for (int t = 0; t < 6000 && g->state == GS_PLAY; t++) {
+            GameInput in = { 0 };
+            r = r * 1103515245u + 12345u; unsigned x = r >> 8;
+            in.mouse_x = (float)(x % 640) - 320; in.mouse_dy = (float)((x >> 10) % 200) - 100; in.fire = x & 1;
+            in.next_weapon = !(x % 97); in.missile = !(x % 53); in.flare = !(x % 59); in.bomber = !(x % 211); in.pistol = !(x % 89);
+            game_step(g, &in);
+        }
+    }
+    printf("levels run=%d bot wins=%d\n", ran, wins);
+    free(g); game_world_free(&w);
+}
+
+/* garbage level scripts (huge/negative numbers, overrun slots) must load and simulate without UB */
+static void test_fuzz_levels(void) {
+    const char *seed = "Ammo 900 5 10 0\nAggression 3 4 5 6\nBombers\nObject TANK Delay 5 ObjectInc ObjectInc\nObject JET ObjectInc\n"
+                       "Object COBRA ObjectInc\nObject CH53\nObject APC2 ObjectInc\nObject C130 passes 3 troops1 5 adrop 2 ObjectInc\nEnd\n";
+    size_t n = strlen(seed);
+    Game *g = malloc(sizeof *g);
+    for (int i = 0; i < 300; i++) {
+        unsigned char *b = fz_dup((const unsigned char *)seed, n); fz_mutate(b, n);
+        ObhLevel lv; obh_level_parse((char *)b, n, &lv);
+        if (game_init_level(g, NULL, &lv, 1, (unsigned)i) == 0) {
+            GameInput in = { 0 };
+            for (int t = 0; t < 400; t++) { in.fire = t & 1; in.mouse_x = (float)(t % 640) - 320; in.bomber = t == 50; in.missile = t % 40 == 0; game_step(g, &in); }
+        }
+        free(b);
+    }
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound();
-    test_bot_synthetic(); test_bot_level1();
+    test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;
 }

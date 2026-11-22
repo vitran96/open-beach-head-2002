@@ -3,8 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include "../compat.h"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -120,7 +119,8 @@ static void test_misc(void) {
 }
 
 static void test_path(void) {
-    char dir[] = "/tmp/obhXXXXXX"; if (!mkdtemp(dir)) { puts("mkdtemp"); fails++; return; }
+    char dir[64]; snprintf(dir, sizeof dir, "obh_assets_test_%d", (int)getpid());
+    if (mkdir(dir, 0700)) { puts("mkdir"); fails++; return; }
     char p[600], out[1024];
     snprintf(p, sizeof p, "%s/bh2game", dir); mkdir(p, 0700);
     snprintf(p, sizeof p, "%s/bh2game/GEOMETRY.3d", dir);

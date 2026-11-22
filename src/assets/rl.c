@@ -42,6 +42,10 @@ Mesh obh_geom_mesh(const ObhGeom *g, int slot, int tex) {
         m.normals = calloc((size_t)m.vertexCount * 3, sizeof(float));
         m.texcoords = calloc((size_t)m.vertexCount * 2, sizeof(float));
         m.colors = calloc((size_t)m.vertexCount * 4, 1);
+        if (!m.vertices || !m.normals || !m.texcoords || !m.colors) {   /* OOM: return an empty mesh */
+            free(m.vertices); free(m.normals); free(m.texcoords); free(m.colors); free(idx);
+            return (Mesh){0};
+        }
         int o = 0;
         for (int i = 0; i < cap; i++) {
             const ObhPoly *p = &g->polys[idx[i]];

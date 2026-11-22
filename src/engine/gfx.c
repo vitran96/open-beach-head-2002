@@ -132,6 +132,12 @@ static void build(int slot) {
         me.normals = calloc((size_t)me.vertexCount * 3, sizeof(float));
         me.texcoords = calloc((size_t)me.vertexCount * 2, sizeof(float));
         me.colors = calloc((size_t)me.vertexCount * 4, 1);
+        Part *np = realloc(m->p, (size_t)(m->n + 1) * sizeof *m->p);
+        if (!me.vertices || !me.normals || !me.texcoords || !me.colors || !np) {   /* OOM: skip this part */
+            free(me.vertices); free(me.normals); free(me.texcoords); free(me.colors); if (np) m->p = np;
+            continue;
+        }
+        m->p = np;
         int o = 0;
         for (int i = 0; i < cap; i++) {
             const ObhPoly *p = &G.polys[idx[i]];
@@ -153,7 +159,6 @@ static void build(int slot) {
             }
         }
         UploadMesh(&me, false);
-        m->p = realloc(m->p, (size_t)(m->n + 1) * sizeof *m->p);
         m->p[m->n++] = (Part){ me, g - 1 };
     }
     free(idx);
@@ -245,6 +250,7 @@ static int by_far(const void *a, const void *b) { float d = ((const Sorted *)b)-
 
 static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
     Sorted *o = malloc((size_t)(n ? n : 1) * sizeof *o);
+    if (!o) return;
     Vector3 f = Vector3Subtract(cam.target, cam.position);
     int k = 0;
     for (int i = 0; i < n; i++) {                                    /* skip sprites behind the eye */

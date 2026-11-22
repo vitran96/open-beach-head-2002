@@ -3,8 +3,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include "../compat.h"
+#include "../fuzz.h"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -26,9 +26,25 @@ static void test_config(void) {
     CHECK(!strcmp(d.hs_name[0], "ZED") && d.hs_score[0] == 60 && !strcmp(d.hs_name[3], "MID") && d.hs_score[3] == 27 && d.hs_score[9] == 9);
     ui_config_parse(&d, "[SETTINGS]\r\nResolution=9\r\nMusic=0\r\nbogus\r\nLevel=500\r\nScore01=-4\r\n");   /* clamps, CRLF, junk */
     CHECK(d.resolution == 2 && !d.music && d.progress == 99 && d.hs_score[0] == 0 && d.fx == 1);
-    char path[256]; snprintf(path, sizeof path, "/tmp/obh_ui_test_%d.ini", (int)getpid());
+    char path[256]; snprintf(path, sizeof path, "obh_ui_test_%d.ini", (int)getpid());
     CHECK(ui_config_save(&c, path) == 0 && ui_config_load(&d, path) == 0 && d.progress == 17); remove(path);
     CHECK(ui_config_load(&d, "/nonexistent/x.ini") == 0 && d.progress == 1);
+}
+
+/* garbage config/save text must never overflow or crash */
+static void test_fuzz(void) {
+    const char *seed = "[SETTINGS]\nResolution=1\nName=ACE\nLevel=17\nName01=ZED\nScore01=60\nName10=X\nScore99=1\n[SCORES]\n";
+    size_t n = strlen(seed);
+    for (int i = 0; i < 3000; i++) {
+        unsigned char *b = fz_dup((const unsigned char *)seed, n + 1); b[n] = 0;
+        if (i >= (int)n) fz_mutate(b, n); else b[i] = 0;   /* first n runs: every truncation */
+        UiConfig c; ui_config_parse(&c, (char *)b);
+        CHECK(c.progress >= 1 && c.progress <= UI_LEVELS && c.resolution >= 0 && c.resolution <= 2);
+        free(b);
+    }
+    UiConfig c; char long_line[600]; memset(long_line, 'A', sizeof long_line - 1); long_line[sizeof long_line - 1] = 0;
+    char big[700]; snprintf(big, sizeof big, "Name=%s\n%s=1\n", long_line, long_line); ui_config_parse(&c, big);
+    CHECK(strlen(c.name) < UI_NAME_MAX);
 }
 
 static void test_highscore(void) {
@@ -40,7 +56,7 @@ static void test_highscore(void) {
 }
 
 static void test_slots(void) {
-    char dir[64]; snprintf(dir, sizeof dir, "/tmp/obh_ui_slots_%d", (int)getpid());
+    char dir[64]; snprintf(dir, sizeof dir, "obh_ui_slots_%d", (int)getpid());
     CHECK(mkdir(dir, 0700) == 0);
     UiSlot s[UI_SLOTS]; ui_slots_scan(dir, s);
     CHECK(!s[0].used);
@@ -118,7 +134,7 @@ static void test_flow(void) {
 }
 
 int main(void) {
-    test_config(); test_highscore(); test_slots(); test_flow();
+    test_config(); test_fuzz(); test_highscore(); test_slots(); test_flow();
     puts(fails ? "ui: FAILED" : "ui: ok");
     return fails != 0;
 }
