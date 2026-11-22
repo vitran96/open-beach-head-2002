@@ -41,3 +41,9 @@ Goldfish read the 466 game frames by eye into `timeline.tsv`; **their bar percen
 ## Open
 - Check whether our ENEMY bar uses strength weights (differs row 5).
 - Re-shoot ours with matching camera pitch for a fair side-by-side (needs control channel).
+
+## REA pass 2 notes (2026-11-23)
+- Row 2 (flash): consistent with the code, see `weapons-render-rec1.md` REA section (30-unit quad 80..220 units from the eye).
+- Row 3 (shadows): "aircraft" = helicopters; jets, bombers and C130 have no shadow in code or data; ground vehicles do have a multiply-blended hull-shaped patch (not a black quad).
+- Row 5 (ENEMY bar): confirmed exactly: bar = 100 * ENEMY / TOTAL px with the weights tank 10, APC1 6, APC2/3 11, jet 10, cobra 10, CH53 6, soldier 1, C130 troops; level 1 total 38 reproduces 15.8 / 26.3 / 2.6 % (`spec/game/spawning.md` REA pass 2). Level end is 150 ticks (about 4.3 s) after ENEMY reaches 0, not 2.5 s.
+- Row 10 (closing movie): it is the still `final.tga` card (Digital Fusion logo and FUSIONGAMES.com banner) between door/frame animations; no video exists.

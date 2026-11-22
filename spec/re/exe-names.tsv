@@ -1,97 +1,97 @@
-0x4051c8	enemy_ai_update
-0x4154b7	projectile_and_hit_update
-0x405230	tank_state_0
-0x405235	tank_state_1
-0x405504	tank_state_2
-0x405529	tank_state_3
-0x4057bf	tank_state_4
-0x405a2e	tank_state_5
-0x405ac0	tank_state_6
-0x405b0f	tank_state_7
-0x405b6d	tank_state_8
-0x405d2f	tank_state_9
-0x406190	tank_state_a
-0x4061ee	tank_state_b
-0x406605	apc_state_0
-0x40660a	apc_state_1
-0x406b38	apc_state_2
-0x406b76	apc_state_3
-0x406f4f	apc_state_4
-0x407090	apc_state_5
-0x407122	apc_state_6
-0x407171	apc_state_7
-0x4071fc	apc_state_8
-0x40722a	apc_state_9
-0x407404	apc_state_a
-0x40745b	apc_state_b
-0x4074c9	apc_state_c
-0x40753d	apc_state_d
-0x4076ff	apc_state_e
-0x407b8f	apc_state_f
-0x407c56	apc_state_10
-0x407cef	apc_state_11
-0x407c78	apc_state_12
-0x409452	c130_state_0
-0x4094c2	c130_state_1
-0x409809	c130_state_2
-0x4099f3	c130_state_3
-0x40a2a2	c130_state_4
-0x40a36d	c130_state_5
-0x40a392	c130_state_6
-0x40aaa5	jet_state_0
-0x40aabd	jet_state_1
-0x40acf9	jet_state_2
-0x40b154	jet_state_3
-0x40b295	jet_state_4
-0x40b2fe	jet_state_5
-0x40b34d	jet_state_6
-0x40b40d	jet_state_7
-0x40b52a	jet_state_8
-0x40b635	jet_state_9
-0x40b944	jet_state_a
-0x40b9ca	jet_state_b
-0x40ba47	jet_state_c
-0x40bbf6	jet_state_d
-0x40bcfc	jet_state_e
-0x40bd69	jet_state_f
-0x40bdf2	jet_state_10
-0x40c782	bomber_state_0
-0x40c79a	bomber_state_1
-0x40c94d	bomber_state_2
-0x40c9d2	bomber_state_3
-0x40ca21	bomber_state_4
-0x40ca80	bomber_state_5
-0x40cddb	cobra_state_0
-0x40ce1f	cobra_state_1
-0x40d0bd	cobra_state_2
-0x40d66a	cobra_state_3
-0x40d7ab	cobra_state_4
-0x40d814	cobra_state_5
-0x40d863	cobra_state_6
-0x40d8ec	cobra_state_7
-0x40d95b	cobra_state_8
-0x40d99a	cobra_state_9
-0x40dc7c	cobra_state_a
-0x40dcde	cobra_state_b
-0x40df78	cobra_state_c
-0x40e044	cobra_state_d
-0x40e0d6	cobra_state_e
-0x40e15e	cobra_state_f
-0x40ecf8	ch53_state_0
-0x40ed52	ch53_state_1
-0x40f01d	ch53_state_2
-0x40f21c	ch53_state_3
-0x40f285	ch53_state_4
-0x40f3f3	ch53_state_5
-0x40f8a2	ch53_state_6
-0x40fb0d	ch53_state_7
-0x40fcc7	ch53_state_8
-0x40fd06	ch53_state_9
-0x40fd74	ch53_state_a
-0x40fe01	ch53_state_b
-0x40fe52	ch53_state_c
-0x40febb	ch53_state_d
-0x40ff43	ch53_state_e
+0x4051c8	enemy_ai_update	confirmed
+0x4154b7	projectile_and_hit_update	confirmed
+0x405230	tank_state_0	confirmed
+0x405235	tank_state_1	confirmed
+0x405504	tank_state_2	confirmed
+0x405529	tank_state_3	confirmed
+0x4057bf	tank_state_4	confirmed
+0x405a2e	tank_state_5	confirmed
+0x405ac0	tank_state_6	confirmed
+0x405b0f	tank_state_7	confirmed
+0x405b6d	tank_state_8	confirmed
+0x405d2f	tank_state_9	confirmed
+0x406190	tank_state_a	confirmed
+0x4061ee	tank_state_b	confirmed
+0x406605	apc_state_0	confirmed
+0x40660a	apc_state_1	confirmed
+0x406b38	apc_state_2	confirmed
+0x406b76	apc_state_3	confirmed
+0x406f4f	apc_state_4	confirmed
+0x407090	apc_state_5	confirmed
+0x407122	apc_state_6	confirmed
+0x407171	apc_state_7	confirmed
+0x4071fc	apc_state_8	confirmed
+0x40722a	apc_state_9	confirmed
+0x407404	apc_state_a	confirmed
+0x40745b	apc_state_b	confirmed
+0x4074c9	apc_state_c	confirmed
+0x40753d	apc_state_d	confirmed
+0x4076ff	apc_state_e	confirmed
+0x407b8f	apc_state_f	confirmed
+0x407c56	apc_state_10	confirmed
+0x407cef	apc_state_11	confirmed
+0x407c78	apc_state_12	confirmed
+0x409452	c130_state_0	confirmed
+0x4094c2	c130_state_1	confirmed
+0x409809	c130_state_2	confirmed
+0x4099f3	c130_state_3	confirmed
+0x40a2a2	c130_state_4	confirmed
+0x40a36d	c130_state_5	confirmed
+0x40a392	c130_state_6	confirmed
+0x40aaa5	jet_state_0	confirmed
+0x40aabd	jet_state_1	confirmed
+0x40acf9	jet_state_2	confirmed
+0x40b154	jet_state_3	confirmed
+0x40b295	jet_state_4	confirmed
+0x40b2fe	jet_state_5	confirmed
+0x40b34d	jet_state_6	confirmed
+0x40b40d	jet_state_7	confirmed
+0x40b52a	jet_state_8	confirmed
+0x40b635	jet_state_9	confirmed
+0x40b944	jet_state_a	confirmed
+0x40b9ca	jet_state_b	confirmed
+0x40ba47	jet_state_c	confirmed
+0x40bbf6	jet_state_d	confirmed
+0x40bcfc	jet_state_e	confirmed
+0x40bd69	jet_state_f	confirmed
+0x40bdf2	jet_state_10	confirmed
+0x40c782	bomber_state_0	confirmed
+0x40c79a	bomber_state_1	confirmed
+0x40c94d	bomber_state_2	confirmed
+0x40c9d2	bomber_state_3	confirmed
+0x40ca21	bomber_state_4	confirmed
+0x40ca80	bomber_state_5	confirmed
+0x40cddb	cobra_state_0	confirmed
+0x40ce1f	cobra_state_1	confirmed
+0x40d0bd	cobra_state_2	confirmed
+0x40d66a	cobra_state_3	confirmed
+0x40d7ab	cobra_state_4	confirmed
+0x40d814	cobra_state_5	confirmed
+0x40d863	cobra_state_6	confirmed
+0x40d8ec	cobra_state_7	confirmed
+0x40d95b	cobra_state_8	confirmed
+0x40d99a	cobra_state_9	confirmed
+0x40dc7c	cobra_state_a	confirmed
+0x40dcde	cobra_state_b	confirmed
+0x40df78	cobra_state_c	confirmed
+0x40e044	cobra_state_d	confirmed
+0x40e0d6	cobra_state_e	confirmed
+0x40e15e	cobra_state_f	confirmed
+0x40ecf8	ch53_state_0	confirmed
+0x40ed52	ch53_state_1	confirmed
+0x40f01d	ch53_state_2	confirmed
+0x40f21c	ch53_state_3	confirmed
+0x40f285	ch53_state_4	confirmed
+0x40f3f3	ch53_state_5	confirmed
+0x40f8a2	ch53_state_6	confirmed
+0x40fb0d	ch53_state_7	confirmed
+0x40fcc7	ch53_state_8	confirmed
+0x40fd06	ch53_state_9	confirmed
+0x40fd74	ch53_state_a	confirmed
+0x40fe01	ch53_state_b	confirmed
+0x40fe52	ch53_state_c	confirmed
+0x40febb	ch53_state_d	confirmed
+0x40ff43	ch53_state_e	confirmed
 0x40101d	winmain_loop_keys_and_tick	confirmed
 0x4021c4	meters_and_end_conditions	confirmed
 0x402a1c	hud_text	likely
@@ -128,3 +128,24 @@
 0x447d24	message_and_countdown_timer	confirmed
 0x4478f0	weapon_mode_bit4_is_pause	confirmed
 0x46304e	level_over_input_freeze_flag	likely
+0x42ffec	effect_sprite_instancer_template_quad_x_row_scale	confirmed
+0x4050f1	delay_activation_countdown	confirmed
+0x45fc74	sprite_frame_record_table_40B	confirmed
+0x44aa60	effect_frame_to_texture_table	likely
+0x45fc40	enemy_total_at_level_start	confirmed
+0x43b040	current_level_number	confirmed
+0x43b060	aggression_tank_apc_a_plus_320	confirmed
+0x43b064	aggression_jet_b_plus_500	confirmed
+0x43b068	aggression_cobra_gun_c_plus_40	confirmed
+0x43b06c	aggression_cobra_rocket_d_plus_50_never_read	confirmed
+0x43b058	muzzle_ring_cursor_8_to_15	confirmed
+0x447880	spark_ring_cursor_0_to_7	confirmed
+0x43b04c	brass_casing_cursor_1d_to_22	confirmed
+0x46223c	bomber_raid_available	confirmed
+0x46314c	bomber_raid_heading_deg	confirmed
+0x462254	screen_width_px	confirmed
+ews:0x401d70	menu_start_reads_beachheadout_selects_main_button	confirmed
+ews:0x4013a0	menu_select_main_button_0_file_to_7_scores	confirmed
+ews:0x409980	menu_level_beats_lowest_score	confirmed
+ews:0x4099a0	menu_score_rank_row	confirmed
+ews:0x42a6f0	menu_selected_main_button_global	confirmed

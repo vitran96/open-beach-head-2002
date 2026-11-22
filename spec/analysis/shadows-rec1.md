@@ -21,3 +21,6 @@
 ## Open
 - Y offset, alpha value, scale for the silhouette (REA `0x4051C8` shadow loop).
 - Shadows for C130/CH53/jet/parachutist.
+
+## REA pass 2 (2026-11-23): shadows
+Code and Geometry.3D data (`spec/re/behaviour-damage.md` section 7) agree with REA pass 1: shadow meshes exist only for tank, APC, cobra and CH53 (Geometry.3D objects 250..293); jets, bombers, C130, parachutists and soldiers have none. The recording does not contradict this: the only aircraft shadow actually located was the cobra's; "aircraft have a shadow" in `recording-review.md` row 3 means helicopters. The draped mesh uses a multiply blend (ground x texture colour, texture 15 `VehicleShadow64x64` for ground vehicles about 0.33 mean, texture 16 `HeliShadows128x128` for helicopters about 0.44 mean), 12 units above the terrain, X/Z and yaw of the unit, no altitude scaling, no sun offset. Open items from this file are closed except a possible depth bias.

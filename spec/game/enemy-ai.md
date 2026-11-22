@@ -60,3 +60,12 @@ Reclassification (likely): the 96 slots earlier called "debris" are the **infant
 - Whether soldier slots also hold other sprite kinds (sandbags, grenades, foliage objects exist in the model list).
 - Rocket and missile guidance: closed in `player-weapons.md` (player missile guidance 5 deg/tick, cos >= 0.8; enemy rockets are unguided; flares have no decoy role). Still open: the state numbers that trigger jet ordnance / rocket volleys.
 - Shadow loop settled (REA): slots 0xFA-0x125 are shadows for tanks, APCs, cobras, CH53 only; yaw copy, vertex Y = terrain + 12 (`behaviour-damage.md` section 7).
+
+## REA pass 2 (2026-11-23) corrections and confirmations
+See `spec/game/states.md` "REA pass 2" and `spec/game/spawning.md` "REA pass 2" for the evidence. Summary of what changes in this file (everything else in it was re-read and stands):
+- SPEC-GAME-030 (CH53): ramp opens first (+2 degrees per tick to 35), the 6 soldiers leave when it reaches 35, **then** the 90-tick wait, then the ramp closes; hover height 338 above terrain (slow-down below 700).
+- SPEC-GAME-028 (C130): speed 140 (not 136); `far` planes use lanes at least 4096 off the player's axis; troops2 becomes the second wave.
+- SPEC-GAME-023/024 (cobra): rocket run uses the fixed dice window 50..53; the level's fourth aggression value does nothing.
+- SPEC-GAME-027 (bomber): spawn distance 65000..196000; raid = 9 bombers at once from the B key, once per level.
+- SPEC-GAME-026 (jet): "when inside 12000 of the target the firing run starts" is replaced by the state table in states.md (dice-driven, aligned within 0.5 degree then `rand < 0x2000` is the old ordnance branch, dead); jets fire the gun only, every 2nd tick during state 0xD.
+- Tick = 28..29 ms (about 34.5 per second), see `spawning.md`.

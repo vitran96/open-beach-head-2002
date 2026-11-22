@@ -26,3 +26,7 @@
 ## Open
 - Flash duration and exact placement per weapon (REA).
 - Whether the M60/AA gun models exist in rec1: none seen (only MG and tube).
+
+## REA pass 2 (2026-11-23): the flash size conflict is resolved
+Both observations are true; details and the recipe are in `spec/re/behaviour-damage.md` section 6. In short: the REA value (scale 0.15 on a 200-unit template = a 30 x 30 world-unit billboard) is right, and the recording (core 14-18 % of the screen height, glow about 200 px, centred 68 px right of and 96 px below the crosshair at 1024 x 768) is right, because the flash is spawned **80 units ahead of the gun mount** for the `AltGun` weapon of level 1 (220 ahead for the twin guns) and the projection has focal length = window width: 30 units at depth 80..120 is 255..380 px on the quad, of which the first five frames of the `ExplodeF` strip fill 60..90 % as glow and 28..47 % as bright core (measured on the texture), giving about 110..180 px core and 200..340 px glow. Blend = screen (material mode 5), white tint, no fade, 5 ticks, plus brass casings (speed 6, gravity 1, spin) for the AltGun/AltGun2 paths only. My proposal above ("about 12 % of screen height core ... additive") is replaced by that recipe; the "<= 5 % of height" fallback is wrong by about 3x.
+- Still open: z-order between the flash and the gun model; launcher flash (not re-read).
