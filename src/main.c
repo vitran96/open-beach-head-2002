@@ -1,8 +1,11 @@
-/* Open Beach Head 2002: menu -> game -> level complete / game over.
+/* Open Beach Head 2002: front-end (src/ui) -> game -> result -> front-end.
    Flags: --level N, --static (render the level's units without the simulation),
-          --screenshot FILE [ticks] (run N ticks, save PNG, exit), --headless-check (= screenshot out/headless.png, hidden window). */
+          --screenshot FILE [ticks] (run N ticks, save PNG, exit),
+          --ui-screen NAME [--screenshot FILE] (front-end screen: intro main file options help level save load audio video
+          controls overview keys weapons credits scores name quit end), --headless-check (= screenshot out/headless.png, hidden window). */
 #include "engine/engine.h"
 #include "engine/tune.h"
+#include "ui/ui.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,11 +21,17 @@ void game_world_free(GameWorld *w) { (void)w; }
 
 enum { ST_MENU, ST_PLAY };
 
+
 static Game G;
 static GameWorld W;
 static int level = 1, static_mode, have_game;
 static EngModel MODELS[GAME_MAX_ENTS + 16];
 static EngSprite SPRITES[GAME_MAX_ENTS + 600];
+
+static void save_shot(const char *shot, int ticks, int nm, int ns) {
+    Image img = LoadImageFromScreen(); ExportImage(img, shot); UnloadImage(img);
+    printf("obh: wrote %s (level %d, %d ticks, %d models, %d sprites)\n", shot, level, ticks, nm, ns);
+}
 
 static int start_level(int n) {
     if (game_init(&G, &W, n, (unsigned)GetRandomValue(1, 1 << 30))) return -1;
@@ -53,10 +62,11 @@ static const char *banner(void) {
 }
 
 int main(int argc, char **argv) {
-    const char *shot = NULL; int shot_ticks = 60, hidden = 0;
+    const char *shot = NULL, *ui_shot = NULL; int shot_ticks = 60, hidden = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--level") && i + 1 < argc) level = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--static")) static_mode = 1;
+        else if (!strcmp(argv[i], "--ui-screen") && i + 1 < argc) ui_shot = argv[++i];
         else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) { shot = argv[++i]; if (i + 1 < argc && argv[i + 1][0] != '-') shot_ticks = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--headless-check")) { shot = "out/headless.png"; hidden = 1; }
     }
@@ -73,38 +83,42 @@ int main(int argc, char **argv) {
     SetTargetFPS(60);
     if (gfx_init()) { fprintf(stderr, "obh: cannot load assets (%s); run scripts/extract-assets.mjs\n", obh_err()); return 3; }
     sfx_init();
+    int use_ui = !shot || ui_shot;          /* plain --screenshot runs straight into a level, ignoring the user's settings */
+    if (use_ui) ui_init();
+    if (ui_shot && ui_debug_goto(ui_shot)) { fprintf(stderr, "obh: unknown --ui-screen %s\n", ui_shot); return 1; }
     if (have_game) game_world_load(&W);
 
-    int state = shot ? ST_PLAY : ST_MENU;
+    int state = shot && !ui_shot ? ST_PLAY : ST_MENU;
     EngInput in = { 0 };
-    double acc = 0; int ticks = 0, menu_level = level, settle = 0;
+    double acc = 0; int ticks = 0, settle = 0;
     EngScene sc = { MODELS, 0, (int)(sizeof MODELS / sizeof *MODELS), SPRITES, 0, (int)(sizeof SPRITES / sizeof *SPRITES) };
-    if (shot && !static_mode && start_level(level)) { fprintf(stderr, "obh: cannot load level %d\n", level); return 3; }
+    if (state == ST_PLAY && !static_mode && start_level(level)) { fprintf(stderr, "obh: cannot load level %d\n", level); return 3; }
 
     while (!WindowShouldClose()) {
         if (state == ST_MENU) {
-            if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_RIGHT)) menu_level = menu_level % 99 + 1;
-            if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_LEFT)) menu_level = (menu_level + 97) % 99 + 1;
-            if (IsKeyPressed(KEY_ESCAPE)) break;
-            if (IsKeyPressed(KEY_ENTER) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                if (!static_mode && start_level(menu_level)) continue;
-                level = menu_level; state = ST_PLAY; DisableCursor(); input_recentre(&in); acc = 0;
+            UiEvent e = ui_frame();
+            if (e.act == UA_QUIT) break;
+            if (e.act == UA_START) {
+                int n = e.arg < 1 || e.arg > 99 ? 1 : e.arg;
+                if (!static_mode && start_level(n)) { fprintf(stderr, "obh: cannot load level %d\n", n); ui_abort_start(); continue; }
+                level = n; state = ST_PLAY; DisableCursor(); input_recentre(&in); acc = 0; ticks = 0;
+                if (!static_mode) ui_game_started(&G);
             }
-            BeginDrawing();
-            ClearBackground((Color){ 20, 24, 20, 255 });
-            DrawText("OPEN BEACH HEAD 2002", 250, 200, 40, RAYWHITE);
-            DrawText(TextFormat("Level  < %d >   (arrows to change, Enter / click to start, Esc quits)", menu_level), 160, 300, 20, LIGHTGRAY);
-            if (static_mode) DrawText("static preview (no simulation)", 160, 340, 20, GRAY);
-            EndDrawing();
+            if (shot && ++settle >= 3) { save_shot(shot, 0, 0, 0); break; }
             continue;
         }
-        if (!shot) input_poll(&in);
+        int paused = use_ui && ui_screen() == US_PAUSE;
+        if (!shot && !paused) {
+            input_poll(&in);
+            in.in.quit = 0;                                     /* Esc opens the pause menu instead of ending the run */
+            if (IsKeyPressed(KEY_ESCAPE)) { ui_pause(); paused = 1; }
+        }
         EngView view = { 180, 0 };
         EngHud h = { 100, 0, 1, 0, 1, level, 0, 0, 0 };
         int day = 1;
         if (!static_mode) {
-            acc += GetFrameTime();
-            for (; shot ? ticks < shot_ticks : acc >= 1.0 / T_TICK_HZ; acc -= 1.0 / T_TICK_HZ) {
+            if (paused) acc = 0; else acc += GetFrameTime();
+            for (; !paused && (shot ? ticks < shot_ticks : acc >= 1.0 / T_TICK_HZ); acc -= 1.0 / T_TICK_HZ) {
                 GameInput gi; input_take(&in, &gi);
                 if (gi.sound_toggle) sfx_toggle();
                 game_step(&G, &gi); ticks++;
@@ -115,28 +129,37 @@ int main(int argc, char **argv) {
             day = G.lv.daytime;
             h = (EngHud){ G.shield, G.weapon == 0 ? G.bullets : G.weapon == 1 ? G.shells : G.clip,
                           G.weapon == 0 ? 500 : G.weapon == 1 ? 20 : 15, G.enemy, G.enemy_total, G.level, G.flares, !day, G.weapon };
-            if (G.state >= GS_END_LOST && !shot) {              /* run over: next level on a win, else back to the menu */
-                int next = G.state == GS_END_WON ? level + 1 : 0;
-                if (next >= 1 && next <= 99 && !start_level(next)) continue;
-                menu_level = next >= 1 && next <= 99 ? next : level; state = ST_MENU; EnableCursor(); sfx_silence(); continue;
+            if (G.state >= GS_END_LOST && !shot) {              /* run over: next level on a win, else the front-end */
+                int won = G.state == GS_END_WON, next = won ? level + 1 : 0;
+                if (won) ui_level_won(&G, level);
+                if (next >= 1 && next <= 99 && !start_level(next)) { ui_game_started(&G); continue; }
+                ui_game_over(&G, level, won);                   /* won with no next level = game completed */
+                state = ST_MENU; sfx_silence(); continue;
             }
         } else {
             day = static_scene(level, &sc);
             h.night = !day;
             input_take(&in, &(GameInput){ 0 });
-            if (IsKeyPressed(KEY_ESCAPE) && !shot) { state = ST_MENU; EnableCursor(); continue; }
         }
         BeginDrawing();
         gfx_frame(&view, day, sc.m, sc.nm, sc.s, sc.ns);
         hud_draw(&h, 1, banner());
         DrawFPS(GetScreenWidth() / 2 - 30, GetScreenHeight() - 24);
+        if (paused) {
+            UiEvent e = ui_pause_frame();
+            if (e.act == UA_RESUME) { DisableCursor(); input_recentre(&in); acc = 0; }
+            else if (e.act == UA_QUIT_GAME) {
+                if (static_mode) ui_abort_start(); else ui_game_over(&G, level, 0);
+                state = ST_MENU; sfx_silence();
+            }
+        }
         EndDrawing();
         if (shot && ++settle >= 3) {                            /* a few frames so textures/meshes are uploaded */
-            Image img = LoadImageFromScreen(); ExportImage(img, shot); UnloadImage(img);
-            printf("obh: wrote %s (level %d, %d ticks, %d models, %d sprites)\n", shot, level, ticks, sc.nm, sc.ns);
+            save_shot(shot, ticks, sc.nm, sc.ns);
             break;
         }
     }
+    if (use_ui) ui_shutdown();
     sfx_shutdown(); gfx_shutdown();
     if (have_game) game_world_free(&W);
     CloseWindow();
