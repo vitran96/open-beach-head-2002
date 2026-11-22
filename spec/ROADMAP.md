@@ -81,3 +81,6 @@ Stack (ADR-0001), no assets in repo (0002), swarm (0003), build cap (0004), REA/
 - Spec IDs: `SPEC-ASSET-`, `SPEC-ENGINE-`, `SPEC-GAME-`, `SPEC-AUDIO-`, `SPEC-UI-`, `SPEC-PLAT-`.
 - Escalate to planner: architecture, ambiguity, a task that failed twice.
 - Builds via `scripts/build.mjs` only (ADR-0004).
+
+## Release status
+**v0.1** (2026-11-22): all phases delivered once; builds and 7/7 ctest on Linux, Windows cross build tested under Wine. Not yet verified by hand-play; open items in `spec/KNOWN-GAPS.md`. **v1.0 is tagged only after the maintainer verifies the game by playing it.**
