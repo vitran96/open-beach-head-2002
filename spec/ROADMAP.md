@@ -87,5 +87,5 @@ Stack (ADR-0001), no assets in repo (0002), swarm (0003), build cap (0004), REA/
 
 ## Future
 - **MSVC / Visual Studio**: generate a VS solution from CMake (SPEC-PLAT-010..015, `spec/platform/platform.md`). Needs a Windows machine or CI to verify.
-- **1920x1080 / widescreen**: `spec/engine/resolution.md` (SPEC-ENGINE-060..066, SPEC-UI-070).
+- **Resolution / upscaling / fullscreen**: logical 640x480 front-end canvas + native-resolution battlefield (Hor+), integer-preferred fit, borderless fullscreen (F11/Alt+Enter), sizes 640x480..3840x2160, assets never resampled. `spec/engine/resolution.md` (SPEC-ENGINE-060..071), ADR-0011, cards R-01..R-08 in `spec/engine/resolution-tasks.md`.
 
