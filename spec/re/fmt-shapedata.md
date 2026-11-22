@@ -1,6 +1,6 @@
 # `ShapeData` hit-shape file
 - Card: P1-09   - Author tier: elephant   - Date: 2026-11-22
-- Sources: `BH2Game/ShapeData` (55,791 bytes); loader in `BH2.exe` (called from the init routine at `0x00428dc3`, file name string at `0x0043b4f4`); `scripts/re/shapedata_dump.py`
+- Sources: `BH2Game/ShapeData` (55,791 bytes); loader in `BH2.exe` (called from the init routine at `0x00428dc3`, file name string at `0x0043b4f4`); `scripts/re/shapedata_dump.mjs`
 - Status: draft
 
 ## What it is
@@ -41,7 +41,7 @@ Totals: 10 shapes, 18 parts, 697 polygons, 2814 vertex lines, 9893 tokens, 0 une
 The sprite-strip arithmetic is unrelated to ShapeData. `Film` strips (`Soldiers128x29808.t24`, `...x14256.t24`) use a **stride of 144 rows per frame** (128 shown + 16 rows padding): 29808/144 = 207 and 14256/144 = 99 frames, matching the frame counts in the `Film` lines of Geometry.3D (see fmt-geometry3d.md); the loader computes frame bytes as `width*(height+16)*3`. `Animated` strips are `height/frame_h` frames (ExplodeVShape 1536/128=12, ExplodeF 2048/128=16, ExplodeA 4096/128=32, Fire 2432/64=38, Blood 640/64=10).
 
 ## Verification
-`python3 -I scripts/re/shapedata_dump.py out/assets/BH2Game/ShapeData` -> 10 shapes, `unexplained=0`; OBJ per shape in `out/re/P1-09/`.
+`node scripts/re/shapedata_dump.mjs out/assets/BH2Game/ShapeData` -> 10 shapes, `unexplained=0`; OBJ per shape in `out/re/P1-09/`.
 
 ## Open questions
 - Exact consumer and meaning (collision vs hit-test vs LOS); resolve via xrefs to the shape pointer table at `0x00463020` (10 entries) in the P1-15/P1-16 map.

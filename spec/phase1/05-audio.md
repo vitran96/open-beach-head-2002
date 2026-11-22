@@ -3,7 +3,7 @@
 ## P1-12 WAV + XM check  (G)
 - Goal: confirm all audio except `sonidos.dat` is standard and loadable by raylib.
 - Inputs: `BH2Game/*.wav`, `Fichas/sfx/*.xm`.
-- Do: parse RIFF headers (`scripts/re/wav_info.py`: format tag, channels, rate, bits, duration); for XM print module name, channels, patterns, instruments.
+- Do: parse RIFF headers (`scripts/re/wav_info.mjs`: format tag, channels, rate, bits, duration); for XM print module name, channels, patterns, instruments.
 - Output: `spec/re/fmt-audio.md` table: file -> format, rate, bits, channels, length; grouping notes (distance variants `ExClose/ExFar/ExMuffle/ExBig/ExHit`, `CannonClose/Far`, `Ricocht1..4`, `Soldead1..4`).
 - Acceptance: every WAV is PCM (format tag 1) or flagged; both XM files parse.
 

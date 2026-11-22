@@ -1,6 +1,6 @@
 # `Geometry.3D` scene/geometry script
 - Card: P1-08   - Author tier: elephant   - Date: 2026-11-22
-- Sources: `BH2Game/Geometry.3D` (4,481,880 bytes); loader in `BH2.exe` init routine `0x00425391` (name string `0x0043b144`; keyword strings `0x0043b150..0x0043b4ec`; token reader `FUN_00430920` is scanf-like); `scripts/re/geom3d_dump.py`
+- Sources: `BH2Game/Geometry.3D` (4,481,880 bytes); loader in `BH2.exe` init routine `0x00425391` (name string `0x0043b144`; keyword strings `0x0043b150..0x0043b4ec`; token reader `FUN_00430920` is scanf-like); `scripts/re/geom3d_dump.mjs`
 - Status: draft
 
 ## What it is
@@ -79,7 +79,7 @@ The "x12/x8/x16" groups are repeated slots of the same model (instances with dif
 Every byte of the file is accounted for: header `POLY` + objects (offsets 7..4,478,716 + `ObjectEnd`) + texture block (4,478,731..EOF) + whitespace/comments.
 
 ## Verification
-`python3 -I scripts/re/geom3d_dump.py out/assets/BH2Game/Geometry.3D` prints `tokens=852232 objects=536 texture-decls=73 unexplained=0`, writes `out/re/P1-08/entries.tsv`, `texmaps.tsv` and one OBJ per slot that has own polygons. Cross-check vs `.3DB` (bbox min/max) done for Jet, Tank1, Turret, Cobra Rotor, CH53, C130, Bomber.
+`node scripts/re/geom3d_dump.mjs out/assets/BH2Game/Geometry.3D` prints `tokens=852232 objects=536 texture-decls=73 unexplained=0`, writes `out/re/P1-08/entries.tsv`, `texmaps.tsv` and one OBJ per slot that has own polygons. Cross-check vs `.3DB` (bbox min/max) done for Jet, Tank1, Turret, Cobra Rotor, CH53, C130, Bomber.
 
 ## Open questions
 - Slot arithmetic of `Animated`/`Film` ids vs `SetTexture` numbers (SetTexture uses up to ~232).

@@ -1,6 +1,6 @@
 # `.3DB` vehicle model format
 - Card: P1-07   - Author tier: elephant   - Date: 2026-11-22
-- Sources: `vehicles/*.3DB` (9 files); `scripts/re/3db_to_obj.py`; cross-check against `Geometry.3D` bboxes (see fmt-geometry3d.md); `BH2.exe` string search (no 3DBF/.3DB/vehicles reference, see below)
+- Sources: `vehicles/*.3DB` (9 files); `scripts/re/3db_to_obj.mjs`; cross-check against `Geometry.3D` bboxes (see fmt-geometry3d.md); `BH2.exe` string search (no 3DBF/.3DB/vehicles reference, see below)
 - Status: draft
 
 ## Key finding
@@ -56,7 +56,7 @@ Nodes are a tree under the root. Observed (file : children of the main `OBJECT_0
 By file name inside the material (`Helicopters.TGA`, `Jets.TGA`, `APC.TGA`, `C130.TGA`, `MBT70.TGA`, `WindowGlass.TGA`, `Prop64x64.TGA`, `Rotor64x64.TGA`). Sizes: 192 KB = 256x256x3 raw 24-bit (see fmt-t24).
 
 ## Verification
-`python3 -I scripts/re/3db_to_obj.py out/assets/vehicles/*.3DB` -> prints size/consumed per file (all `OK`), writes `out/re/P1-07/<name>.obj` and a wireframe `.png`. MBT70 checked by eye in the PNG projection: hull, turret and a forward (-Z) gun are recognisable. OBJ writer maps corner records to `v/vt/vn`.
+`node scripts/re/3db_to_obj.mjs out/assets/vehicles/*.3DB` -> prints size/consumed per file (all `OK`), writes `out/re/P1-07/<name>.obj` and a wireframe `.png`. MBT70 checked by eye in the PNG projection: hull, turret and a forward (-Z) gun are recognisable. OBJ writer maps corner records to `v/vt/vn`.
 
 ## Open questions
 - Roles of params [9..17] and of the 0x201/0x43 flag bits (low value: the game does not load these files).

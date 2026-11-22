@@ -15,11 +15,11 @@ ISO (`out/BEACHHEAD2002.iso`, 440 files, 154 MiB). Game data lives in `BH2Game/`
 - **Misc**: `BH2002.ini`, `BeachheadIn`/`BeachheadOut`, `DATA.TAG`, `SETUP.INI`, `lang.dat`, `os.dat`, `bh2.ews`, `Fichas/saveload/FINDER.DAT`. `DATAENG/`, `DATARUS/`, `Disk1/`, `Save/` appear empty on the ISO (installer may populate them).
 
 ## Phase 0 - Bootstrap (done)
-Stack (ADR-0001), no assets in repo (0002), swarm (0003), build cap (0004), REA/Ghidra in `flake.nix`, `scripts/extract-assets.sh`, empty raylib window.
+Stack (ADR-0001), no assets in repo (0002), swarm (0003), build cap (0004), REA/Ghidra in `flake.nix`, `scripts/extract-assets.mjs`, empty raylib window.
 
 ## Phase 1 - Analyse binaries and assets, write RE specs
 **Goal**: every file type and every major subsystem of `BH2.exe` is understood well enough to write implementable specs.
-**Deliverables**: `spec/re/*.md` (one per format/subsystem, ADR-0005 rules), `scripts/re/*.py` probes (ADR-0007), previews in `out/re/`, `spec/assets/*.md` requirement stubs for Phase 2.
+**Deliverables**: `spec/re/*.md` (one per format/subsystem, ADR-0005 rules), `scripts/re/*.mjs` probes (ADR-0007), previews in `out/re/`, `spec/assets/*.md` requirement stubs for Phase 2.
 **Exit criteria**: each format card in `spec/phase1/` has met its acceptance check; `spec/re/exe-map.md` names the code region for loading, rendering, input, audio, game logic, menus; open questions listed in STATE.md; planner has signed off.
 **Tasks**: see `spec/phase1/README.md` (P1-01..P1-18). Almost everything after P1-01 is `||`.
 
@@ -72,4 +72,4 @@ Stack (ADR-0001), no assets in repo (0002), swarm (0003), build cap (0004), REA/
 ## Cross-cutting
 - Spec IDs: `SPEC-ASSET-`, `SPEC-ENGINE-`, `SPEC-GAME-`, `SPEC-AUDIO-`, `SPEC-UI-`, `SPEC-PLAT-`.
 - Escalate to planner: architecture, ambiguity, a task that failed twice.
-- Builds via `scripts/build.sh` only (ADR-0004).
+- Builds via `scripts/build.mjs` only (ADR-0004).

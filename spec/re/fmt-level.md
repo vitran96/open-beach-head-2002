@@ -1,6 +1,6 @@
 # Level_NN mission scripts (BH2Game/Level_01..Level_99)
 - Card: P1-10   - Author tier: elephant   - Date: 2026-11-22
-- Sources: all 99 files; `scripts/re/level_parse.py` (parses all 99, exits non-zero on any unexplained token); `BH2.exe` level-load routine @ 0x00429201 (called via the xref at 0x429e58; token compare chain, per-keyword effects)
+- Sources: all 99 files; `scripts/re/level_parse.mjs` (parses all 99, exits non-zero on any unexplained token); `BH2.exe` level-load routine @ 0x00429201 (called via the xref at 0x429e58; token compare chain, per-keyword effects)
 - Status: draft
 
 ## Container (confirmed)

@@ -1,11 +1,11 @@
 # Installer and installed layout
 - Card: P1-03   - Author tier: elephant   - Date: 2026-11-22
-- Sources: `Setup.exe`, `setup_eng.EXE`, `setup_rus.EXE`, `*.cab/*.hdr`, `layout.bin`, `BH2002.exe`/`bh2.ews` strings; `scripts/re/wise_scan.py` (stdlib probe); raw output in `out/re/P1-03/` (not committed)
+- Sources: `Setup.exe`, `setup_eng.EXE`, `setup_rus.EXE`, `*.cab/*.hdr`, `layout.bin`, `BH2002.exe`/`bh2.ews` strings; `scripts/re/wise_scan.mjs` (Node built-ins probe); raw output in `out/re/P1-03/` (not committed)
 - Status: draft
 
 ## What the installers are
 - `Setup.exe` + `setup.ins` + `_sys1/_user1/data1.cab/.hdr` + `_INST32I.EX_` = an **InstallShield** stub installer. 7z lists `Setup.exe` but cannot open the cabs; the cabs are tiny (`data1.cab` 469 bytes, `_sys1.cab` 181 KB, `_user1.cab` 3.8 KB) so they carry only installer support files, not the game. confirmed (sizes).
-- `setup_eng.EXE` (27.4 MB) and `setup_rus.EXE` (27.3 MB) are **Wise Installation** self-extractors (stub strings `WiseMain`, "Beach Head 2002 Installation"). They are the real payload: 7z cannot open them, but after a 14,848-byte stub the data is a run of back-to-back raw-deflate streams, each followed by a 4-byte CRC-32 (our probe `wise_scan.py` walks them: 420 streams, every CRC verified). confirmed.
+- `setup_eng.EXE` (27.4 MB) and `setup_rus.EXE` (27.3 MB) are **Wise Installation** self-extractors (stub strings `WiseMain`, "Beach Head 2002 Installation"). They are the real payload: 7z cannot open them, but after a 15,024-byte stub the data is a run of back-to-back raw-deflate streams, each followed by a 4-byte CRC-32 (our probe `wise_scan.mjs` walks them: 420 streams, every CRC verified). confirmed.
 - `DATAENG/`, `DATARUS/`, `Disk1/`, `Save/` are empty on the ISO.
 
 ## Answers to the card questions
@@ -13,7 +13,7 @@
 
 **(b) Installed path of `BH2.exe` relative to `Fichas/`?** Siblings: `<install>/BH2Game/BH2.exe` and `<install>/Fichas/`. The launcher `BH2002.exe` runs `./bh2game/bh2.exe` and `BH2.EWS` relative to its own folder; the front-end uses `FICHAS/...` and `./BH2002.ini` relative to the current directory (assumed = install root). So the install tree equals the ISO tree minus installer files. The install directory name chosen by Wise is not recovered (its script is not decoded): irrelevant for us. likely.
 
-**(c) What must `extract-assets.sh` do differently?** Nothing. The ISO already holds the final layout, byte-identical to what the installer would write. We never need to run or unpack the installers.
+**(c) What must `extract-assets.mjs` do differently?** Nothing. The ISO already holds the final layout, byte-identical to what the installer would write. We never need to run or unpack the installers.
 
 ## Installed directory tree (likely)
 ```

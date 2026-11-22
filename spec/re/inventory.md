@@ -1,6 +1,6 @@
 # ISO file inventory
 - Card: P1-02   - Author tier: elephant   - Date: 2026-11-22
-- Sources: `scripts/re/inventory.py` (raw TSV in `out/re/P1-02/inventory.tsv`, not committed)
+- Sources: `scripts/re/inventory.mjs` (raw TSV in `out/re/P1-02/inventory.tsv`, not committed)
 - Status: draft
 
 440 files. Extension -> count, total bytes, covering card.

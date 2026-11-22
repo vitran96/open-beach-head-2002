@@ -1,6 +1,6 @@
 # UI and vehicle images (TGA / PCX / GIF / BMP)
 - Card: P1-05   - Author tier: elephant   - Date: 2026-11-22
-- Sources: `scripts/re/tga_info.py` (header scan of all 175 TGAs; spot conversions in `out/re/P1-05/`), `file(1)` for PCX/GIF/BMP
+- Sources: `scripts/re/tga_info.mjs` (header scan of all 175 TGAs; spot conversions in `out/re/P1-05/`), `file(1)` for PCX/GIF/BMP
 - Status: draft
 
 ## Summary (confirmed)

@@ -1,6 +1,6 @@
 # Raw 24-bit images (`.t24`, `.r24`)
 - Card: P1-04   - Author tier: elephant   - Date: 2026-11-22
-- Sources: `scripts/re/raw24_to_png.py` (`--check`), comparison of `BH2Game/Jets.t24` against `vehicles/Jets.tga`
+- Sources: `scripts/re/raw24_to_png.mjs` (`--check`), comparison of `BH2Game/Jets.t24` against `vehicles/Jets.tga`
 - Status: draft
 
 ## Layout (confirmed)

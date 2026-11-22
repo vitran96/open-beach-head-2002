@@ -1,6 +1,6 @@
 # sonidos.dat menu sound bank (Fichas/sfx/sonidos.dat)
 - Card: P1-13   - Author tier: elephant   - Date: 2026-11-22
-- Sources: file bytes; `scripts/re/sonidos_probe.py` (parses, asserts full coverage, writes WAVs to `out/re/P1-13/`)
+- Sources: file bytes; `scripts/re/sonidos_probe.mjs` (parses, asserts full coverage, writes WAVs to `out/re/P1-13/`)
 - Status: draft
 
 All integers little-endian u32. File = offset table, then entries back to back; the last entry runs to end of file. 187958 bytes, 5 entries, no gaps (script asserts it).

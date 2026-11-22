@@ -1,6 +1,6 @@
 # Terrain height map and material map (`.hmap`, `.mmap`)
 - Card: P1-06   - Author tier: elephant   - Date: 2026-11-22
-- Sources: `scripts/re/map_preview.py` over `BH2Game/HMap1501x1501.hmap` and `MMap1501x1501.mmap`; previews and histograms in `out/re/P1-06/` (not committed)
+- Sources: `scripts/re/map_preview.mjs` over `BH2Game/HMap1501x1501.hmap` and `MMap1501x1501.mmap`; previews and histograms in `out/re/P1-06/` (not committed)
 - Status: draft
 
 ## Layout (confirmed)

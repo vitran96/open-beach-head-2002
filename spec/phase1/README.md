@@ -1,6 +1,6 @@
 # Phase 1 task cards
 
-Rules for every card: read `CLAUDE.md`, ADR-0002/0005/0006/0007 and `spec/re/README.md` first. Raw output only under `out/re/<card-id>/`; committed findings only in `spec/re/` (own words). Probe scripts: `scripts/re/*.py`, stdlib only, run `python3 -I scripts/re/x.py <args>`. No installs. When a card is done, append one line to `out/session/STATE.md` ("P1-NN done: <result file>").
+Rules for every card: read `CLAUDE.md`, ADR-0002/0005/0006/0007 and `spec/re/README.md` first. Raw output only under `out/re/<card-id>/`; committed findings only in `spec/re/` (own words). Probe scripts: `scripts/re/*.mjs`, built-ins only (ADR-0007), run `node scripts/re/x.mjs <args>`. No installs. When a card is done, append one line to `out/session/STATE.md` ("P1-NN done: <result file>").
 
 Inputs: `out/assets/` = extracted ISO (created by P1-01). Paths below are relative to it unless they start with `spec/`, `out/` or `scripts/`.
 

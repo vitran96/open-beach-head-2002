@@ -1,6 +1,6 @@
 # Audio: WAV sound effects and XM music
 - Card: P1-12   - Author tier: elephant   - Date: 2026-11-22
-- Sources: `scripts/re/wav_info.py` over `BH2Game/*.wav` and `Fichas/sfx/*.xm`
+- Sources: `scripts/re/wav_info.mjs` over `BH2Game/*.wav` and `Fichas/sfx/*.xm`
 - Status: draft
 - Note: `Fichas/sfx/sonidos.dat` is covered by P1-13 (append its section here or in `fmt-sonidos.md`).
 
