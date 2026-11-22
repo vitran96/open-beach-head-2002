@@ -1,0 +1,24 @@
+# Playtest fixes (maintainer-reported, 2026-11-22)
+Status: PLANNED, none implemented. Items 1-4 come from the maintainer playing our build. Where the original disagrees, check it with `scripts/wine-play.mjs` + `tools/wine-ref/record.mjs` and amend; unmeasured numbers are marked *tunable* and go in `src/engine/tune.h`.
+
+## 1. Game over leaves the game running with an empty screen
+- **SPEC-UI-088** When the player dies (shield 0 and the lose countdown ends) the simulation, game rendering and game input stop completely and the front-end main screen is shown (SPEC-UI-086, no intro, frame slides in) with the **FILE pull-down open as the default selection** (SAVE GAME / LOAD GAME / CONTINUE GAME / NEW GAME / EXIT GAME, as the original shows after a game). Menu music (`Menu.xm`) starts, game sounds stop. Then SPEC-UI-086 applies (score chart in edit mode when the level reached ranks).
+- Today: the screen shows nothing while the game keeps running behind it (bug: state change to the menu is missing or the menu draws under a still-running game loop).
+- Acceptance: unit test on the state machine (`dead -> menu`, game loop not ticked in menu state); `--ui-screen` style screenshot after a forced death shows the FILE list; no game audio after the switch.
+
+## 2. APC ("soldier car") behaviour
+Existing SPEC-GAME-016/018/019 stay as the base (spawn, lifetime 400..527 ticks, deploy 6 soldiers). Changes the maintainer requires:
+- **SPEC-GAME-057 Stops far away.** The APC drives to a **random stop point at a distance of 4000..5000 world units from the player** (tunable, inside its draw limit 5268, SPEC-ENGINE-008), stops there and deploys. It never keeps roaming: after deployment it stays parked (it may still fire if APC2/APC3). This replaces the 2800 stop distance of SPEC-GAME-016; verify the original's real value before the Phase 8 sign-off (open: 2800 may be what the original does).
+- **SPEC-GAME-058 Never reaches the player.** Distance to the player is clamped to >= 3000 at all times (steering stops it; no pass-through, no overlap, even for APCs that spawn close or when the lifetime counter is long). Applies to tanks too.
+- **SPEC-GAME-059 Soldiers advance slowly.** Soldiers dropped by the APC appear around it, then walk toward the player a little at a time (tunable ~0.5 unit/tick, with short pauses), stopping at rifle range to shoot (SPEC-GAME-020/021b). They never run in bursts or all at once.
+- **SPEC-GAME-060 APC body is immune to the normal gun.** Machine-gun / M60 / AA gun bullets do no damage to an APC (impact spark only, no kill, no hit-point loss; this overrides the "part 0 hit destroys the target" rule of `behaviour-weapons.md` for APC bodies). **Cannon shells destroy it** (and missiles, open: confirm the maintainer wants missiles to count). Kill weight and drops unchanged (SPEC-GAME-008).
+- Acceptance: simulation test over 1000 random seeds: every APC halts within 4000..5000 of the player, min distance never < 3000, deploys exactly once; gun hits leave its state untouched, one cannon hit kills it; soldiers' mean distance to the player decreases monotonically within 5 % noise.
+
+## 3. Gun muzzle flash too big and bright
+- **SPEC-ENGINE-072** The player gun flash is a **small, short flash at the barrel tip**, like other games: a sprite about **40 world units wide** (tunable; today the muzzle effect reuses the 400-unit ExplodeF explosion, `src/engine/events.c` EV_FX_MUZZLE), alpha at most 0.6, visible for **1-2 ticks**, placed at the tip of the gun model, never covering the crosshair or the view. Enemy muzzle effects (soldier tracer, tank) keep their own sizes.
+- Acceptance: `--screenshot` while firing shows a flash whose bounding box is <= 5 % of the screen height and does not wash out the scene; with fire released the flash is gone within 2 ticks.
+
+## 4. Flying-object shadows are wrong
+- **SPEC-ENGINE-073** Each aircraft (jet, bomber, cobra, CH53, C130) and parachuting soldier has a ground shadow: the **model's flattened silhouette** (a shadow copy of the model, yaw copied, no pitch/roll, SPEC-GAME-? shadow loop in `enemy-ai.md` section 8) at the same X/Z as the aircraft, **Y = terrain height at that X/Z + 12**, dark translucent, drawn on the terrain and hidden when the aircraft is not drawn. Shadow size follows the model (scale 1), not a fixed quad, and does not grow or fade with altitude. Today `src/main.c` adds the fixed 520-unit shadow quad only for ground units (`if (!air ...)`), so aircraft get none or the wrong one.
+- Open: the maintainer saw a wrong shadow; note what looked wrong (missing, wrong place, size, orientation, floating above ground) so the check below can be tightened.
+- Acceptance: screenshot of level 1 (cobras) and a jet level shows each aircraft's silhouette on the terrain directly below it, same heading; unit test: shadow Y = terrain height + 12 for sampled aircraft positions.

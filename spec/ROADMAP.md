@@ -86,6 +86,7 @@ Stack (ADR-0001), no assets in repo (0002), swarm (0003), build cap (0004), REA/
 **v0.1** (2026-11-22): all phases delivered once; builds and 7/7 ctest on Linux, Windows cross build tested under Wine. Not yet verified by hand-play; open items in `spec/KNOWN-GAPS.md`. **v1.0 is tagged only after the maintainer verifies the game by playing it.**
 
 ## Future
+- **Playtest fixes** (game over menu, APC behaviour, muzzle flash, aircraft shadows): `spec/game/playtest-fixes.md` (SPEC-UI-088, SPEC-GAME-057..060, SPEC-ENGINE-072..073).
 - **MSVC / Visual Studio**: generate a VS solution from CMake (SPEC-PLAT-010..015, `spec/platform/platform.md`). Needs a Windows machine or CI to verify.
 - **Resolution / upscaling / fullscreen**: logical 640x480 front-end canvas + native-resolution battlefield (Hor+), integer-preferred fit, borderless fullscreen (F11/Alt+Enter), sizes 640x480..3840x2160, assets never resampled. `spec/engine/resolution.md` (SPEC-ENGINE-060..071), ADR-0011, cards R-01..R-08 in `spec/engine/resolution-tasks.md`.
 
