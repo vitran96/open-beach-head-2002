@@ -21,3 +21,7 @@ Options for the control channel:
 - Windows: the socket shim is POSIX-only first (`src/platform/posix.c`); `win32.c` returns "unsupported" (shortcut, upgrade with AF_UNIX via `afunix.h` when Windows is tested).
 - A `--seed N` flag is needed (main.c seeds from `GetRandomValue` today).
 - Release packages cannot be debugged remotely; that is the point.
+
+## Maintainer decisions (2026-11-23)
+- Cheat chord **Ctrl+Shift+D** and socket path **`out/ctl/obh.sock`** approved.
+- The socket is **off by default** and enabled only by the command-line parameter `--control [PATH]` (no ini key, no environment variable). Its purpose is to let an AI agent drive the game for debugging and tests.

@@ -62,3 +62,5 @@ Every card: ponytail full, `ponytail:ponytail-review`, build via `scripts/build.
 
 ## Driving the game from Claude
 (CC-10 fills this in.)
+
+**Maintainer decision (2026-11-23): the chord Ctrl+Shift+D and path `out/ctl/obh.sock` are approved; the socket exists only when `--control [PATH]` is passed, never by default, ini or environment (SPEC-DEBUG-021/048). Purpose: let an AI agent interact with the game to debug and test.**
