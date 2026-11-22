@@ -4,9 +4,8 @@ Everything below is invented, unverified, or unimplemented. No runtime reference
 
 ## Assets
 - SPEC-ASSET-023 / `src/assets/geom.c`: `ConvertTexturedL` u/v ignore `TxtrAdjust` (formula unknown); `Animated`/`Film` slot arithmetic only recorded.
-- SPEC-ASSET-060: `BeachheadIn`/`Out` field meanings partly unknown (MouseInvert/MouseMode vs A/R keys may be swapped).
-- sonidos.dat entry 4 assumed signed 8-bit; entry-to-UI-sound mapping guessed (SPEC-UI-051).
-- Negative level numbers clamp to 0 (assumption); `.sav` original format unknown (ours: SPEC-UI-032).
+- SPEC-ASSET-060: closed (round 3): BeachheadIn order level, width, MouseInvert (= loose flag), MouseMode (= pitch invert), Fx, 16 (SPEC-UI-023); the game's pitch/yaw code confirms it.
+- sonidos.dat entry 4 signedness unverified (never played by the menu); UI sound mapping closed (SPEC-UI-051). Negative level numbers clamp to 0 (assumption). `.sav` original format implemented (SPEC-UI-084).
 - `obh-view` GUI never run in the sandbox; models viewed with vertex colours only.
 
 ## Engine / rendering
@@ -27,8 +26,9 @@ Everything below is invented, unverified, or unimplemented. No runtime reference
 - SPEC-ENGINE-034: one-shot sample picks (Soldead variant, AltGun sample) partly guessed. Loops are gapless and the module is `src/audio` (SPEC-AUDIO-001..012); XM music via raylib's decoder is not compared with the original.
 
 ## UI
-- SPEC-UI-060 closed the main button and pull-down rectangles. Still guesses: rectangles of the option pages, level grid, save/load slots, confirm and pause dialogs, name entry, pull-down label-sheet position, which OPTIONS/HELP row opens which page; intro timing (2.5 s) and music assumptions.
-- No sliding doors / frame border art (puerta*/borde* TGAs not drawn); vehicle viewer (SPEC-UI-061) is vertex-textured only, no lighting, no vehicle list/highlight frames (art missing from disc); `Texturas` has no UI row (SPEC-UI-062).
+- Round 3 closed by static RE of bh2.ews: all page/option/slot/vehicle/icon rectangles, pull-down label sheet position, HELP/OPTIONS row mapping, doors and frame art, intro order and timing, title screen, sound mapping, exit-code protocol, original .sav, BeachheadIn order, Texturas (dead in the original), score semantics (SPEC-UI-001..090). The original has no level grid and no quit dialog; we dropped both.
+- Still open: vehicle data tabs SCHEMATIC / TESTIMONIALS / DATA and the screenshot-frame art (absent from disc); what the original shows after level 99 (our END screen is invented); our pause dialog; `Menu.xm` order-range loop (12..31) not reproduced; door/frame timing assumes 60 fps; hover bar and bullet art choices (flechita as bullet, cuadrados arrow as cursor) inferred from sprite sheets; title hover extras positions from decompiled constants never seen on screen; music fade during the final card; the yaw polarity/loose-tight label swap is an original quirk we deliberately do not copy.
+- Vehicle viewer (SPEC-UI-061) is vertex-textured only, no lighting.
 
 ## Platform / process
 - SPEC-PLAT-001..009: MinGW cross build works and passes 7/7 ctest + headless render under Wine (round 3). Still unverified: native Windows, macOS (toolchain only read), MSVC (flags guarded, never compiled), CI itself, Wine's input/audio devices. The Linux package links the dev raylib dynamically (not portable).
