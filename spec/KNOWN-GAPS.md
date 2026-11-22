@@ -33,3 +33,6 @@ Everything below is invented, unverified, or unimplemented. No runtime reference
 - SPEC-PLAT-001..006: Windows (MinGW/MSVC) and macOS never built by hand; MSVC unsupported; mingw cross compile untested; FetchContent path and CI untested.
 - `src/assets/path.c` uses `sys/stat.h` (fine on MinGW).
 - No fidelity comparison against original; v1.0 not tagged.
+
+## Planned revisit: Wine / reference captures
+We will try Wine (or XP-machine captures) again later; see ADR-0008. When that works, verify every item above marked guess/static-only against the running original.
