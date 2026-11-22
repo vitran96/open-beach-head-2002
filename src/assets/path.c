@@ -1,9 +1,8 @@
 #include "obh/assets.h"
-#include <dirent.h>
+#include "obh/platform.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <sys/stat.h>
 
 static char g_err[160];
@@ -15,24 +14,6 @@ const char *obh_asset_root(void) {
     return e && *e ? e : "out/assets";
 }
 
-/* Resolve one component case-insensitively inside dir (exact match first). */
-static int find_in(char *path, size_t n, const char *comp, size_t clen) {
-    size_t len = strlen(path);
-    if (len + 1 + clen + 1 > n) return -1;
-    struct stat st;
-    snprintf(path + len, n - len, "/%.*s", (int)clen, comp);
-    if (stat(path, &st) == 0) return 0;
-    path[len] = 0;
-    DIR *d = opendir(path);
-    if (!d) return -1;
-    struct dirent *de; int ok = -1;
-    while ((de = readdir(d)))
-        if (strlen(de->d_name) == clen && strncasecmp(de->d_name, comp, clen) == 0 &&
-            len + 1 + clen + 1 <= n) { snprintf(path + len, n - len, "/%s", de->d_name); ok = 0; break; }
-    closedir(d);
-    return ok;
-}
-
 static int find_under_root(const char *rel, char *out, size_t n) {
     snprintf(out, n, "%s", obh_asset_root());
     while (*rel) {
@@ -40,7 +21,7 @@ static int find_under_root(const char *rel, char *out, size_t n) {
         const char *s = rel;
         while (*rel && *rel != '/' && *rel != '\\') rel++;
         if (rel == s) break;
-        if (find_in(out, n, s, (size_t)(rel - s)) != 0) return -1;
+        if (obh_platform_find_ci(out, n, s, (size_t)(rel - s)) != 0) return -1;
     }
     return 0;
 }

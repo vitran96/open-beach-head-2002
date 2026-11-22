@@ -21,8 +21,10 @@ endif()
 
 # asset loaders, tests, dev viewer (work package E)
 enable_testing()
+add_subdirectory(src/platform)
 add_subdirectory(src/assets)
 add_subdirectory(tests/assets)
 add_subdirectory(tools/obh-view)
 
 add_subdirectory(tests/game)
+add_subdirectory(tests/platform)

@@ -1,0 +1,7 @@
+if(WIN32)
+  add_library(obh_platform STATIC win32.c)
+else()
+  add_library(obh_platform STATIC posix.c)
+endif()
+target_include_directories(obh_platform PUBLIC ${PROJECT_SOURCE_DIR}/include)
+target_compile_options(obh_platform PRIVATE $<$<NOT:$<C_COMPILER_ID:MSVC>>:-Wall -Wextra>)
