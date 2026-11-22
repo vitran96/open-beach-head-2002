@@ -14,7 +14,7 @@ Reset all entities and pools; shield 100; pistol clip 15; message timer 150; rea
 Night levels: dark sky, searchlight, flares available.
 
 ## Transitions
-Playing -> level complete (ENEMY 0) -> 150 ticks -> next level. Playing -> shield 0 -> 150 ticks -> exit (state 0). Esc -> exit (state 1).
+Playing -> level complete (ENEMY 0) -> 150 ticks -> next level. Playing -> shield 0 -> 150-tick countdown (world keeps running, GAME OVER picture, input frozen) -> run-state 0, `BeachheadOut` written, process exits (confirmed, 0x4021C4/0x4291B5). Esc -> run-state 1 at once -> same exit path. P pauses the whole tick. See `behaviour-damage.md` section 8.
 
 ## Open questions
 - Whether the first tick of a level has any intro (the `LOADING` text is drawn while assets load).

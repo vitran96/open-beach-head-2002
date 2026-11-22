@@ -1,15 +1,15 @@
 # Behaviour: enemies
 - Card: P1-16   - Author tier: elephant   - Date: 2026-11-22
 - Sources: `BH2.exe` 0x4051C8 (enemy AI and movement, about 64 KB of code, decompile lines 225-4500), 0x429201 (level loader), 0x4154B7 (hit and kill), `ShapeData`, `Level_01..99`
-- Status: draft. All rules `static-only`. Random numbers: C-runtime style `rand()` (linear congruential, 15 bits, 0..32767) seeded once with the sum of the cursor X and Y at start-up; a faithful replay therefore depends on mouse position, so do not try to match random sequences.
+- Status: draft. **Tank/APC/soldier rows below superseded by `behaviour-damage.md` sections 4-5 (REA 2026-11-23): tanks have no stop distance (random brake rolls), APCs stop at 2800 horizontal distance and APC1 parks while APC2/3 resume driving, soldiers walk at 4.0 per tick, ground units die only to shells/missiles.** All other rules still `static-only`. Random numbers: C-runtime style `rand()` (linear congruential, 15 bits, 0..32767) seeded once with the sum of the cursor X and Y at start-up; a faithful replay therefore depends on mouse position, so do not try to match random sequences.
 
 Notation: `r6 = rand() >> 6` (0..511), `r7 = rand() >> 7` (0..255). **Aggression** (level line `Aggression t j g r`, each 1..9; the loader adds a base to each) controls how often a unit fires: a unit fires on a tick when its per-tick random number falls inside a window of width (aggression + 1) values.
 
 ## Units (all named in assets: `vehicles/*.3DB`, `ShapeData`, `Level_NN`, `Fichas/data`)
 | Unit (level keyword, model) | Slots | Max per level | Kill weight (ENEMY) | Hit points / weak point | Start | Speed | Fire rule |
 |---|---|---|---|---|---|---|---|
-| Tank (`TANK`, MBT70) | 12 | 12 | 10 | dies to a hit on its only shape part | ground, spawns 7500+ units out on its entry edge, only on land | drives toward the player in state machine (drive, turn, aim, fire); base speed value 20 | `r6` in [320, 320+t] (t = tank aggression, default 1..9): probability (t+1)/512 per tick while driving; `r6` 310/311 makes it turn |
-| APC basic (`APC1`) | 4 | 4 | 6 | as tank | same as tank | ground | drops soldiers (level text says up to 6) |
+| Tank (`TANK`, MBT70) | 12 | 12 | 10 | no hit points; only cannon shells and missiles kill it (bullets do nothing) | ground, spawns 7500+ units out on its entry edge, only on land | drives toward the player in state machine (drive, turn, aim, fire); base speed value 20 | `r6` in [320, 320+t] (t = tank aggression, default 1..9): probability (t+1)/512 per tick while driving; `r6` 310/311 makes it turn |
+| APC basic (`APC1`) | 4 | 4 | 6 | as tank (immune to bullets) | same as tank | ground | stops 2800 from the player, drops 6 soldiers |
 | APC gun turret (`APC2`) | 4 | 4 | 11 (6 vehicle + 5 turret) | | | | |
 | APC missile turret (`APC3`) | 4 | 4 | 11 | | | | |
 | Jet (`JET`, F104) | 16 | 16 | 10 | 4 HP; part 0 tanks kills, body -2 | altitude 2000 + (0..6095) | 160 + (0..31) | shoots when `r6` in [500, 500+j] (j = jet aggression), probability (j+1)/512; `r6` 100 and 300 trigger course changes, 400 a dive |

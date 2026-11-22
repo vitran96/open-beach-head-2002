@@ -92,3 +92,39 @@
 0x40fe52	ch53_state_c
 0x40febb	ch53_state_d
 0x40ff43	ch53_state_e
+0x40101d	winmain_loop_keys_and_tick	confirmed
+0x4021c4	meters_and_end_conditions	confirmed
+0x402a1c	hud_text	likely
+0x402ca5	hud_fill_rect	likely
+0x402d84	hud_draw_picture	likely
+0x4046eb	reset_pools_and_effect_rings	confirmed
+0x4291b5	write_exit_file	confirmed
+0x429201	level_start_loader	confirmed
+0x423d9d	segment_vs_shape_hit_test	confirmed
+0x424897	bullet_vs_soldier_ray_test	confirmed
+0x4232fa	spawn_unit_shatter_40	likely
+0x4237f2	spawn_unit_shatter_20	likely
+0x430230	crt_rand	confirmed
+0x430784	crt_sqrt	likely
+0x430384	crt_sin	likely
+0x430434	crt_cos	likely
+0x4306b4	crt_acos	likely
+0x4305e4	crt_asin	likely
+0x430130	crt_fabs	likely
+0x462260	pool_bullets_80x40B	confirmed
+0x476e00	pool_gun_shells_6x40B	confirmed
+0x477740	pool_flash_and_spark_sprites_32x40B	confirmed
+0x477480	pool_flares_4x40B	confirmed
+0x4783e0	pool_ground_impact_sprites_8x40B	likely
+0x449700	pool_missile_smoke_120x40B	likely
+0x462230	run_state_3run_1quit_0died	confirmed
+0x479024	player_shield	confirmed
+0x462250	enemy_remaining	confirmed
+0x46224c	ammo_bullets	confirmed
+0x4630a8	ammo_shells	confirmed
+0x44a9c4	ammo_missiles	confirmed
+0x463050	ammo_flares	confirmed
+0x476f84	ammo_pistol_clip	confirmed
+0x447d24	message_and_countdown_timer	confirmed
+0x4478f0	weapon_mode_bit4_is_pause	confirmed
+0x46304e	level_over_input_freeze_flag	likely

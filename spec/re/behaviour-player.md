@@ -39,7 +39,7 @@ Confidence: confirmed (keys), likely (effects).
 ## Damage to the player
 | Source | Shield loss | Notes |
 |---|---|---|
-| Enemy machine-gun bullet entering the 300-unit sphere around the player | 1 | bullet pool of 80, gravity -0.16 / tick on the vertical speed; also used by the player's own bullets, which leave the sphere before they are tested |
+| Any bullet of pool 0x462260 entering the 300-unit sphere around the player (confirmed) | 1 | bullet pool of 80, gravity -0.16 / tick on the vertical speed; also used by the player's own bullets, which leave the sphere before they are tested |
 | Enemy rocket / bomb / missile hitting the same sphere (several pools) | 5 | also sets a screen-shake value of 2.0 |
 Any hit sets a short shake/flash. There is no armour, no regeneration, no repair kit other than the shield prize (+15, see `behaviour-scoring.md`). (static-only)
 
@@ -47,7 +47,7 @@ Any hit sets a short shake/flash. There is no armour, no regeneration, no repair
 - **Level won:** ENEMY remaining reaches 0 (value is clamped at 0). A 150-tick (about 4.3 s) countdown runs, then the level number is increased by one, the next level file is loaded and play continues in the same process (shield back to 100, ammo from the new level file).
 - **Level lost:** SHIELD below 1. After the same 150-tick countdown the program writes `BeachheadOut` and exits (state 0).
 - **Out of ammo lose:** if bullets, cannon shells, missiles and pistol clip are all 0 and ENEMY is still above 0, the countdown runs and when it reaches 90 the shield is forced to 0 (about 60 ticks, 1.7 s of grace). Flares do not count. (likely)
-- Esc exits with state 1; `BeachheadOut` = `<state> <level number>` (state 0 died, 1 quit).
+- Esc exits with state 1 immediately, also while paused or during the countdown (confirmed, 0x40101D; see `behaviour-damage.md` section 8, which also lists the exact key set: there is no Backspace recentre); `BeachheadOut` = `<state> <level number>` (state 0 died, 1 quit).
 
 ## Open questions
 - Exact pistol clip refill rules (clip starts at 15 at each level start; refills not found).
