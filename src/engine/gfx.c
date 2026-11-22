@@ -220,6 +220,28 @@ static void draw_tree(int slot, Matrix parent, Color tint, float yaw2, int depth
     }
 }
 
+/* In-view weapons (SPEC-GAME-047): objects 20..28 hang off the Mount (slot 19) at the eye pivot (0,800,0), which follows
+   view pitch/yaw. Which are visible is a fixed table from the original's weapon-group/AltGun state. */
+int gfx_weapon_slots(int weapon, int altgun, int out[3]) {
+    static const int mg[3][3] = { { 20, 21, 22 }, { 23, 0, 0 }, { 25, 0, 0 } };
+    int n = 0;
+    if (weapon == 0) { const int *r = mg[altgun < 0 || altgun > 2 ? 0 : altgun]; for (; n < 3 && r[n]; n++) out[n] = r[n]; }
+    else if (weapon == 1) out[n++] = 24;
+    else { out[n++] = 26; out[n++] = 27; }                /* pistol + bolt */
+    return n;
+}
+
+static void draw_weapons(const EngView *v, Color tint) {
+    int s[3], n = gfx_weapon_slots(v->weapon, v->altgun, s);
+    Matrix mount = MatrixMultiply(MatrixMultiply(MatrixRotateX(v->pitch * DEG), MatrixRotateY(v->yaw * DEG)), MatrixTranslate(0, 800, 0));
+    for (int i = 0; i < n; i++) {
+        Matrix m = mount;
+        for (int k = s[i], g = 0; k >= 0 && k != 19 && g < 4; k = G.objects[k].link, g++)    /* link chain up to the Mount */
+            m = MatrixMultiply(MatrixTranslate(tr(&G.objects[k], 0), tr(&G.objects[k], 1), tr(&G.objects[k], 2)), m);
+        draw_slot(s[i], m, tint);
+    }
+}
+
 /* ---------- camera / helpers ---------- */
 void eng_view_dir(const EngView *v, float out[3]) {
     float a = v->yaw * DEG, p = v->pitch * DEG;
@@ -333,6 +355,7 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
         Matrix t = MatrixMultiply(MatrixRotateY(m[i].yaw * DEG), MatrixTranslate(m[i].x, m[i].y, m[i].z));
         draw_tree(m[i].slot, t, tint, m[i].yaw2, 0);      /* hull + linked children (turret, rotor) */
     }
+    draw_weapons(v, tint);
     draw_sprites(cam, s, ns);
     EndMode3D();
 }

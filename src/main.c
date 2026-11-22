@@ -125,7 +125,7 @@ int main(int argc, char **argv) {
                 game_step(&G, &gi); ticks++;
                 eng_events(&G); eng_loops(&G);
             }
-            view.yaw = G.yaw + G.shake; view.pitch = G.pitch;
+            view.yaw = G.yaw + G.shake; view.pitch = G.pitch; view.weapon = G.weapon; view.altgun = G.lv.altgun;
             eng_scene(&G, &sc);
             day = G.lv.daytime;
             eng_hud(&G, &h);

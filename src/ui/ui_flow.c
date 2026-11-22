@@ -15,25 +15,35 @@ int ui_deck_len(int d) { int n = 0; while (n < 14 && UI_DECKS[d][n]) n++; return
 #define INTRO_SECS 2.5f
 #define OPT_X 192
 #define OPT_Y 100            /* option label sheets are drawn at this canvas offset */
-#define DD_Y 150             /* pull-down sheets */
 
-/* Pull-down / option label sheets: first row top (inside the 256x256 sheet), 26 px pitch, text spans x0..x1 (measured). */
+/* Option label sheets: first row top (inside the 256x256 sheet), 26 px pitch, text spans x0..x1 (measured). */
 typedef struct { int n, y0, x0, x1; } Sheet;
-static const Sheet SH_DD[4] = { {0}, { 5, 66, 28, 234 }, { 3, 92, 33, 223 }, { 3, 86, 15, 237 } };
 static const Sheet SH_OPT[3] = { { 4, 65, 60, 200 } /* audio */, { 3, 92, 6, 254 } /* video: 3 rows in one box */, { 4, 65, 26, 234 } /* controls */ };
-static const int DD_X[4] = { 0, 24, 130, 236 };
+/* Pull-down rows, recovered from bh2.ews (SPEC-UI-060): hit box x 174..463 (0.2718/0.4515 of 640), pitch 26, hit height 29,
+   first row top 172 (File) / 198 (Options, Help). Label sheet is centred at x=192; its y puts the measured first row on the hit row. */
+static const int DD_N[4] = { 0, 5, 3, 3 }, DD_ROW_Y[4] = { 0, 172, 198, 198 }, DD_SHEET_Y[4] = { 0, 106, 106, 112 };
+#define DD_X 174
+#define DD_W 289
+#define DD_H 29
+#define SHEET_X 192
 
-/* main buttons: id, canvas rect, botones.tga source rect (guess layout; art rects measured) */
+/* Main buttons, recovered from the Exelib button table in bh2.ews (SPEC-UI-060): top bar y=6, bottom bar y=448 on the 640x480
+   canvas; art rects in botones.tga (256x256; hover art 78 px lower). */
 static const UiBtn MAIN[] = {
-    { B_FILE,    24,  24,  95, 34,   1,  1,  68, 24 }, { B_OPTIONS, 130, 24,  95, 34,  72,  1,  68, 24 },
-    { B_CREDITS, 236, 24,  95, 34, 143,  1,  69, 24 }, { B_HELP,    24,  66,  95, 34,   1, 27,  68, 24 },
-    { B_QUIT,    130, 66,  95, 34,  72, 27,  68, 24 }, { B_PLAY,    236, 66,  95, 34, 143, 27,  64, 24 },
-    { B_WEAPONS, 24,  108, 170, 34,  1, 53, 125, 24 }, { B_SCORES,  200, 108, 150, 34, 129, 53, 126, 24 },
+    { B_FILE,    130,   6,  71, 26,   0,  0,  71, 26 }, { B_OPTIONS, 207,   6,  70, 26,  71,  0,  70, 26 },
+    { B_CREDITS, 284,   6,  71, 26, 141,  0,  71, 26 }, { B_HELP,    361,   6,  71, 26,   0, 26,  71, 26 },
+    { B_QUIT,    438,   6,  71, 26,  71, 26,  70, 26 }, { B_WEAPONS, 155, 448, 128, 26,   0, 52, 128, 25 },
+    { B_PLAY,    289, 448,  66, 26, 142, 26,  66, 26 }, { B_SCORES,  361, 448, 128, 26, 129, 52, 127, 25 },
 };
 #define NMAIN (int)(sizeof MAIN / sizeof *MAIN)
 
 static int put(UiBtn *o, int n, int max, UiBtn b) { if (n < max) o[n] = b; return n + 1; }
 static UiBtn rect(int id, int x, int y, int w, int h) { return (UiBtn){ id, x, y, w, h, 0, 0, 0, 0 }; }
+
+static int dd_rows(UiBtn *o, int n, int max, int m) {
+    for (int i = 0; i < DD_N[m]; i++) n = put(o, n, max, rect(DD_BASE + 10 * m + i, DD_X, DD_ROW_Y[m] + 26 * i, DD_W, DD_H));
+    return n;
+}
 
 static int rows(UiBtn *o, int n, int max, const Sheet *s, int base, int ox, int oy) {
     for (int i = 0; i < s->n; i++) n = put(o, n, max, rect(base + i, ox + s->x0, oy + s->y0 + 26 * i, s->x1 - s->x0, 25));
@@ -45,7 +55,7 @@ int ui_buttons(const UiFlow *f, const UiConfig *c, UiBtn *o, int max) {
     switch (f->screen) {
     case US_MAIN:
         for (int i = 0; i < NMAIN; i++) n = put(o, n, max, MAIN[i]);
-        if (f->dd) n = rows(o, n, max, &SH_DD[f->dd], DD_BASE + 10 * f->dd, DD_X[f->dd], DD_Y);
+        if (f->dd) n = dd_rows(o, n, max, f->dd);
         break;
     case US_OPT_AUDIO: n = rows(o, n, max, &SH_OPT[0], OPT_BASE, OPT_X, OPT_Y); n = put(o, n, max, rect(B_BACK, 270, 400, 100, 30)); break;
     case US_OPT_VIDEO: n = rows(o, n, max, &SH_OPT[1], OPT_BASE + 10, OPT_X, OPT_Y); n = put(o, n, max, rect(B_BACK, 270, 400, 100, 30)); break;
@@ -159,7 +169,7 @@ static UiEvent press(UiFlow *f, UiConfig *c, int id) {
 UiEvent ui_flow_click(UiFlow *f, UiConfig *c, int x, int y) {
     if (f->screen == US_INTRO) { f->t = INTRO_SECS; return ev(UA_NONE, 0, SND_NONE); }
     UiBtn b[128]; int n = ui_buttons(f, c, b, 128), hit = -1;
-    for (int i = 0; i < n; i++) if (x >= b[i].x && x < b[i].x + b[i].w && y >= b[i].y && y < b[i].y + b[i].h) hit = i;  /* last = topmost */
+    for (int i = 0; i < n; i++) if (x >= b[i].x && x < b[i].x + b[i].w && y >= b[i].y && y < b[i].y + b[i].h) { hit = i; break; }  /* first match, like the original */
     if (hit < 0) { f->dd = 0; return ev(UA_NONE, 0, SND_NONE); }
     int id = b[hit].id;
     if (id == B_NEXT) {                          /* full-screen "advance" pad */
@@ -224,7 +234,7 @@ void ui_flow_game_over(UiFlow *f, UiConfig *c, int level, int completed) {
 const char *ui_sheet(const UiFlow *f, int *x, int *y) {
     static const char *const DD[4] = { 0, "TEXMENU/menu1 file", "TEXMENU/menu2 opciones", "TEXMENU/menu3 help" };
     switch (f->screen) {
-    case US_MAIN: if (!f->dd) return NULL; *x = DD_X[f->dd]; *y = DD_Y; return DD[f->dd];
+    case US_MAIN: if (!f->dd) return NULL; *x = SHEET_X; *y = DD_SHEET_Y[f->dd]; return DD[f->dd];
     case US_OPT_AUDIO: *x = OPT_X; *y = OPT_Y; return "TEXMENU/menuaudio";
     case US_OPT_VIDEO: *x = OPT_X; *y = OPT_Y; return "TEXMENU/menu2video";
     case US_OPT_CONTROLS: *x = OPT_X; *y = OPT_Y; return "TEXMENU/menucontrols";
