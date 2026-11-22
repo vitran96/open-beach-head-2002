@@ -2,7 +2,7 @@
    Flags: --level N, --static (render the level's units without the simulation),
           --screenshot FILE [ticks] (run N ticks, save PNG, exit),
           --ui-screen NAME [--screenshot FILE] (front-end screen: intro main file options help level save load audio video
-          controls overview keys weapons credits scores name quit end), --headless-check (= screenshot out/headless.png, hidden window). */
+          controls overview keys weapons credits scores name quit end), --perf [FRAMES] (level straight into play, no vsync/fps cap, prints frame-time + draw-call stats every 120 frames and a summary after FRAMES, default 600), --headless-check (= screenshot out/headless.png, hidden window). */
 #include "engine/engine.h"
 #include "engine/tune.h"
 #include "audio/audio.h"
@@ -26,9 +26,20 @@ enum { ST_MENU, ST_PLAY };
 
 static Game G;
 static GameWorld W;
-static int ui_available, level = 1, static_mode, have_game;
+static int perf, ui_available, level = 1, static_mode, have_game;
 static EngModel MODELS[GAME_MAX_ENTS + 16];
 static EngSprite SPRITES[GAME_MAX_ENTS + 600];
+
+/* --perf: timings in ms summed over a 120-frame window (sim = ticks, scene = entities->draw lists, submit = gfx_frame + HUD, swap = EndDrawing) */
+static struct { double sim, scene, submit, swap, wall, max; int n; double tot_wall, tot_max; int tot_n; } PF;
+static void perf_report(int final) {
+    const GfxStats *g = gfx_stats(); int n = final ? PF.tot_n : PF.n; double w = final ? PF.tot_wall : PF.wall;
+    if (!n) return;
+    printf("perf%s: %d frames avg %.2f ms (%.0f fps) max %.2f", final ? " SUMMARY" : "", n, w * 1000 / n, n / w, (final ? PF.tot_max : PF.max) * 1000);
+    if (!final) printf(" | sim %.2f scene %.2f submit %.2f swap %.2f ms", PF.sim * 1000 / n, PF.scene * 1000 / n, PF.submit * 1000 / n, PF.swap * 1000 / n);
+    printf(" | last frame: %d models %d draws %d tris %d blend-switches %d sprites (%d tex-switches), mesh builds total %u\n", g->models, g->draws, g->tris, g->blends, g->sprites, g->sprite_tex, g->builds);
+    if (!final) { PF.tot_wall += PF.wall; PF.tot_n += PF.n; if (PF.max > PF.tot_max) PF.tot_max = PF.max; PF.sim = PF.scene = PF.submit = PF.swap = PF.wall = PF.max = 0; PF.n = 0; }
+}
 
 static void save_shot(const char *shot, int ticks, int nm, int ns) {
     Image img = LoadImageFromScreen(); ExportImage(img, shot); UnloadImage(img);
@@ -42,13 +53,14 @@ static void apply_textures(int smooth) {
 
 static int start_level(int n) {
     if (game_init(&G, &W, n, (unsigned)GetRandomValue(1, 1 << 30))) return -1;
-    level = n; eng_fx_reset(); sfx_silence(); apply_textures(ui_available ? ui_textures() : 1);
+    level = n; eng_fx_reset(); sfx_silence(); gfx_warm(); apply_textures(ui_available ? ui_textures() : 1);
     return 0;
 }
 
 /* --static: place the level's declared units on a ring so the renderer can be checked without the sim */
 static int static_scene(int n, EngScene *sc) {
     ObhLevel lv; sc->nm = sc->ns = 0;
+    static int warm; if (!warm) { gfx_warm(); warm = 1; }
     if (obh_level_load(n, &lv)) return 1;
     for (int s = 0; s < OBH_LEVEL_SLOTS; s++) {
         if (!obh_unit_exists(&lv, s)) continue;
@@ -75,6 +87,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--static")) static_mode = 1;
         else if (!strcmp(argv[i], "--ui-screen") && i + 1 < argc) ui_shot = argv[++i];
         else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) { shot = argv[++i]; if (i + 1 < argc && argv[i + 1][0] != '-') shot_ticks = atoi(argv[++i]); }
+        else if (!strcmp(argv[i], "--perf")) { perf = 600; if (i + 1 < argc && argv[i + 1][0] != '-') perf = atoi(argv[++i]); if (perf < 1) perf = 600; }
         else if (!strcmp(argv[i], "--headless-check")) { shot = "out/headless.png"; hidden = 1; }
     }
     if (level < 1 || level > 99) level = 1;
@@ -83,25 +96,26 @@ int main(int argc, char **argv) {
 #else
     static_mode = 1;
 #endif
-    SetConfigFlags(FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT | (hidden ? FLAG_WINDOW_HIDDEN : 0));
+    SetConfigFlags((perf ? 0 : FLAG_VSYNC_HINT) | FLAG_MSAA_4X_HINT | (hidden ? FLAG_WINDOW_HIDDEN : 0));
     InitWindow(1024, 768, "Open Beach Head 2002");
     if (!IsWindowReady()) { fputs("obh: no window (display/GL unavailable)\n", stderr); return 2; }
     SetExitKey(KEY_NULL);
-    SetTargetFPS(60);
+    SetTargetFPS(perf ? 0 : 60);
     if (gfx_init()) { fprintf(stderr, "obh: cannot load assets (%s); run scripts/node scripts/extract-assets.mjs\n", obh_err()); return 3; }
     sfx_init();
-    int use_ui = !shot || ui_shot;          /* plain --screenshot runs straight into a level, ignoring the user's settings */
+    int use_ui = (!shot && !perf) || ui_shot;          /* plain --screenshot runs straight into a level, ignoring the user's settings */
     if (use_ui) { ui_init(); ui_available = 1; }
     if (ui_shot && ui_debug_goto(ui_shot)) { fprintf(stderr, "obh: unknown --ui-screen %s\n", ui_shot); return 1; }
     if (have_game) game_world_load(&W);
 
-    int state = shot && !ui_shot ? ST_PLAY : ST_MENU;
+    int state = (shot || perf) && !ui_shot ? ST_PLAY : ST_MENU;
     EngInput in = { 0 };
     double acc = 0; int ticks = 0, settle = 0;
     EngScene sc = { MODELS, 0, (int)(sizeof MODELS / sizeof *MODELS), SPRITES, 0, (int)(sizeof SPRITES / sizeof *SPRITES) };
     if (state == ST_PLAY && !static_mode && start_level(level)) { fprintf(stderr, "obh: cannot load level %d\n", level); return 3; }
 
     while (!WindowShouldClose()) {
+        double t0 = GetTime(), t1, t2, t3;
         if (state == ST_MENU) {
             UiEvent e = ui_frame();
             if (e.act == UA_QUIT) break;
@@ -118,11 +132,11 @@ int main(int argc, char **argv) {
         if (!shot && !paused) {
             input_poll(&in);
             in.in.quit = 0;                                     /* Esc opens the pause menu instead of ending the run */
-            if (IsKeyPressed(KEY_ESCAPE)) { ui_pause(); paused = 1; }
+            if (use_ui && IsKeyPressed(KEY_ESCAPE)) { ui_pause(); paused = 1; }
         }
         EngView view = { 180, 0, 0, 0, 1 };
         EngHud h = { 100, 0, 1, 0, 1, level, 0, 0, 0 };
-        int day = 1;
+        int day = 1; t1 = t0;
         if (!static_mode) {
             if (paused) acc = 0; else acc += GetFrameTime();
             for (; !paused && (shot ? ticks < shot_ticks : acc >= 1.0 / T_TICK_HZ); acc -= 1.0 / T_TICK_HZ) {
@@ -131,12 +145,13 @@ int main(int argc, char **argv) {
                 game_step(&G, &gi); ticks++;
                 eng_events(&G); eng_loops(&G);
             }
+            t1 = GetTime();
             view.yaw = G.yaw + G.shake; view.pitch = G.pitch; view.weapon = G.weapon; view.altgun = G.lv.altgun;
             view.spot = G.lv.spotlight && G.shield >= 26;      /* the searchlight drops below 26 shield (0x4021C4) */
             eng_scene(&G, &sc);
             day = G.lv.daytime;
             eng_hud(&G, &h);
-            if (G.state >= GS_END_LOST && !shot) {              /* run over: next level on a win, else the front-end */
+            if (G.state >= GS_END_LOST && !shot && !perf) {   /* --perf has no front-end to return to */              /* run over: next level on a win, else the front-end */
                 int won = G.state == GS_END_WON, next = won ? level + 1 : 0;
                 if (won) ui_level_won(&G, level);
                 if (next >= 1 && next <= 99 && !start_level(next)) { ui_game_started(&G); continue; }
@@ -148,6 +163,7 @@ int main(int argc, char **argv) {
             h.night = !day;
             input_take(&in, &(GameInput){ 0 });
         }
+        t2 = GetTime();
         audio_update();
         BeginDrawing();
         gfx_frame(&view, day, sc.m, sc.nm, sc.s, sc.ns);
@@ -161,12 +177,21 @@ int main(int argc, char **argv) {
                 state = ST_MENU; sfx_silence();
             }
         }
+        t3 = GetTime();
         EndDrawing();
+        if (perf) {
+            double t4 = GetTime();
+            PF.sim += t1 - t0; PF.scene += t2 - t1; PF.submit += t3 - t2; PF.swap += t4 - t3; PF.wall += t4 - t0; PF.n++;
+            if (t4 - t0 > PF.max) PF.max = t4 - t0;
+            if (PF.n == 120) perf_report(0);
+            if (PF.tot_n + PF.n >= perf) break;
+        }
         if (shot && ++settle >= 3) {                            /* a few frames so textures/meshes are uploaded */
             save_shot(shot, ticks, sc.nm, sc.ns);
             break;
         }
     }
+    if (perf) { PF.tot_wall += PF.wall; PF.tot_n += PF.n; if (PF.max > PF.tot_max) PF.tot_max = PF.max; perf_report(1); }
     if (use_ui) ui_shutdown();
     sfx_shutdown(); gfx_shutdown();
     if (have_game) game_world_free(&W);

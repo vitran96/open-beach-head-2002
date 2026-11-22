@@ -16,3 +16,6 @@ Wine 11 (nix wow64) starts BH2.exe but wined3d cannot create a GL context: the n
 
 ## Update 2026-11-22 (later)
 Wine under nix failed (wined3d got no GL context: nix Wine cannot see Fedora's Mesa; host libs clash with nix glibc). User decision: skip for now, **retry Wine later** (ideas: Fedora-packaged Wine against host Mesa; `winecfg -v winxp`; a DirectDraw wrapper would need user consent; or captures from a real XP machine). Until then items stay `static-only`.
+
+## Update 2026-11-22 (c): Wine GL works with host Mesa
+Round 3 found that the nix Wine renders OpenGL when launched as `LD_LIBRARY_PATH=/usr/lib64 wine ...` (no glibc clash seen; our MinGW `obh.exe` creates a GL 3.3 context and renders a full frame, see ADR-0010). The original `BH2.exe` (D3D7 via wined3d) was started the same way from `out/assets/BH2Game`: it ran for 25 s with no Wine `err:` lines; whether it actually drew was not inspected (no screen capture was taken). Next step for the planner: capture frames (e.g. `WINEDEBUG=+d3d`, or Xvfb + `xwd`) and reconsider reference captures.

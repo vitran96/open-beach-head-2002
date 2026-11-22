@@ -1,6 +1,6 @@
 # Known gaps and guesses
 
-Everything below is invented, unverified, or unimplemented. No runtime reference captures exist (ADR-0008: Wine could not get a GL context), so all fidelity is from static reading of `BH2.exe`. Tunables live in `src/engine/tune.h`.
+Everything below is invented, unverified, or unimplemented. No runtime reference captures exist (ADR-0008: Wine GL now works with host Mesa, but BH2.exe has not been captured), so all fidelity is from static reading of `BH2.exe`. Tunables live in `src/engine/tune.h`.
 
 ## Assets
 - SPEC-ASSET-023 / `src/assets/geom.c`: `ConvertTexturedL` u/v ignore `TxtrAdjust` (formula unknown); `Animated`/`Film` slot arithmetic only recorded.
@@ -13,7 +13,7 @@ Everything below is invented, unverified, or unimplemented. No runtime reference
 - Closed by static RE (round 2, specs updated): FOV (SPEC-ENGINE-004), lighting/fog (SPEC-ENGINE-007: software per-vertex lights, no fog; night = searchlight + flares), per-texture blend modes (SPEC-ENGINE-009: mode is the 3rd `SetTexture` argument), terrain texture mapping and tile LOD (SPEC-ENGINE-012/013: baked into the nine tiles, material map unused for drawing), effect kinds/sizes/frame rate (SPEC-ENGINE-040), tracer sizes, in-view gun models (SPEC-GAME-047).
 - Still open: `Reflected` (environment-mapped) vertex lighting is drawn flat-lit by the distant-light formula; exact term order of the spot cone/range products; unit polygon shatter on destruction is replaced by a dust cloud (SPEC-ENGINE-041); crosshair size/position is only derived from the Crosshair quad; soldier frame mapping, rotor/turret yaw2, crate/missile/rocket/bomb model slots (`events.c`), HUD missile pips fine positions.
 - SPEC-ENGINE-015 / SPEC-ENGINE-001: row 0 = min Z is verified against the tile meshes, handedness inferred; back-face culling off (winding unknown).
-- Performance not measured on real GPU (software GL ~9 FPS); the new lighting shader and the unit-yaw handling were compiled and unit-tested only where possible (no display in the sandbox).
+- Performance: measured on an Intel Iris Xe (~900 FPS, 40-50k tris, <100 draws; spec/engine/perf.md, `obh --perf`). Not measured on other GPUs or with very busy late-game scenes; the lighting shader and the unit-yaw handling were compiled and unit-tested only where possible (no display in the sandbox).
 
 ## Game logic
 - Closed (round 2): player missile (280/tick, life 130, guidance 5 deg/tick cone cos 0.8, kill radii), flares (lights only, no decoy), cobra/jet gunfire jitter and bursts, enemy rocket speed/life (SPEC-GAME-031..034 in `spec/game/player-weapons.md`).
@@ -30,7 +30,7 @@ Everything below is invented, unverified, or unimplemented. No runtime reference
 - No sliding doors / frame border art (puerta*/borde* TGAs not drawn); vehicle viewer (SPEC-UI-061) is vertex-textured only, no lighting, no vehicle list/highlight frames (art missing from disc); `Texturas` has no UI row (SPEC-UI-062).
 
 ## Platform / process
-- SPEC-PLAT-001..006: Windows (MinGW/MSVC) and macOS never built by hand; MSVC unsupported; mingw cross compile untested; FetchContent path and CI untested.
+- SPEC-PLAT-001..009: MinGW cross build works and passes 7/7 ctest + headless render under Wine (round 3). Still unverified: native Windows, macOS (toolchain only read), MSVC (flags guarded, never compiled), CI itself, Wine's input/audio devices. The Linux package links the dev raylib dynamically (not portable).
 - `src/assets/path.c` uses `sys/stat.h` (fine on MinGW).
 - No fidelity comparison against original; v1.0 not tagged.
 

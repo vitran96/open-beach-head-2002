@@ -13,15 +13,23 @@ Nix: `nix develop -c node scripts/build.mjs` (flake supplies raylib and tools).
 
 ## Windows
 Native: install MSYS2 (UCRT64/MinGW) with `mingw-w64-ucrt-x86_64-{gcc,cmake,ninja}`, then in that shell run the three commands above. MSVC is not supported yet (the code is only tested with gcc/clang).
-Cross from Linux: install `mingw-w64-gcc` (Fedora) / `gcc-mingw-w64-x86-64` (Debian), then
+Cross from Linux (verified): `nix develop -c node scripts/build.mjs --win` (flake provides the MinGW-w64 ucrt gcc; raylib is fetched, needs network once) builds `out/build-win/obh.exe` and the tests. Without nix: install `mingw-w64-gcc` (Fedora) / `gcc-mingw-w64-x86_64` and run
 
     cmake -S . -B out/build-win -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64-x86_64.cmake
     cmake --build out/build-win -j 4
 
-The exe is statically linked against libgcc. Tests cannot be run in a cross build without Wine.
+The exe is statically linked (needs only the Universal CRT: Windows 10+, or the UCRT redistributable on 7/8).
+Tests under Wine: `node scripts/test-win.mjs` (ctest + a headless render). The nix Wine finds no GL by itself; the script passes `LD_LIBRARY_PATH=/usr/lib64` so it uses the Fedora host Mesa. Needs `out/assets` for the render and the asset smoke test.
+MSVC: CMake flags are guarded but the code was never compiled with cl; unsupported.
 
 ## macOS
 `brew install cmake ninja` (optionally `brew install raylib`), then the Linux commands. For the other architecture add `-DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/macos-clang.cmake -DOBH_OSX_ARCH=x86_64|arm64`. Minimum macOS 11.
 
+## Package
+`nix develop -c node scripts/package.mjs [--win]` -> `out/dist/obh-<rev>-<linux|windows>.zip` (binary, README, docs, `scripts/extract-assets.mjs`; never game assets). It reconfigures `out/build` as Release. The Linux zip links the dev-shell raylib dynamically, so it is only for the same machine; the Windows zip is self-contained.
+
+## Profiling
+`obh --level N --perf [FRAMES]` prints frame times and draw-call counters (spec/engine/perf.md). Run it through `node scripts/run.mjs` so the GPU driver is found.
+
 ## Status
-Only Linux is verified by the authors. Windows and macOS are built by CI (`.github/workflows/ci.yml`) but have not been run by hand yet.
+Linux native and the Windows cross build (run under Wine) are verified. macOS and native Windows are built by CI (`.github/workflows/ci.yml`) but have not been run by hand. macOS toolchain file was reviewed by reading only.
