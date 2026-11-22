@@ -38,6 +38,7 @@ typedef struct {
     int first, n;             /* vertex range in ObhGeom.verts */
     int tex;                  /* texture slot at the time, -1 = untextured */
     unsigned char r, g, b;    /* current Color */
+    unsigned char mode;       /* SetTexture 3rd argument = render mode 0..6 (SPEC-ENGINE-009) */
 } ObhPoly;
 typedef struct {
     int used, visible;

@@ -8,7 +8,7 @@ typedef struct { int slot; float x, y, z, yaw, yaw2; } EngModel;  /* slot = Geom
 enum { FX_TRACER, FX_EXPLODE_V, FX_EXPLODE_F, FX_EXPLODE_A, FX_FIRE, FX_DIRT, FX_BLOOD, FX_SMOKE,
        FX_SOLDIER, FX_SOLDIER2, FX_SHADOW, FX_FLARE, FX_COUNT };
 typedef struct { int kind; float x, y, z, size; int frame; } EngSprite;   /* frame: animation frame (wraps) */
-typedef struct { float yaw, pitch; int weapon, altgun; } EngView;   /* weapon 0 MG / 1 cannon / 2 pistol, altgun 0..2: picks the in-view gun models (SPEC-GAME-047) */
+typedef struct { float yaw, pitch; int weapon, altgun, spot; } EngView;   /* weapon 0 MG / 1 cannon / 2 pistol, altgun 0..2: picks the in-view gun models (SPEC-GAME-047); spot: night searchlight on */
 typedef struct { int shield, ammo, ammo_max, enemy, enemy_total, level, flares, night, weapon;
                  int missiles, missiles_flying, bomber; } EngHud;   /* trailing fields: weapon group state (SPEC-ENGINE-006) */
 

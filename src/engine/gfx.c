@@ -21,11 +21,12 @@ static Shader keyed;                   /* alpha-discard for colour-keyed model t
 /* ---------- textures ---------- */
 static struct { Texture2D t; int mode, tried; } TX[NTEX];
 
-static int tex_mode(int slot, int kind) {      /* slot overrides are guesses (SPEC-ENGINE-005) */
-    switch (slot) {
-    case 7: case 8: case 9: return TM_ADD;             /* crosshair, flare, tracer */
-    case 11: case 13: case 14: return TM_KEYED;        /* smoke, rotor, prop */
-    case 15: case 16: return TM_MULT;                  /* vehicle shadows: dark blob on white */
+/* Render mode per texture slot = 3rd argument of the Geometry.3D SetTexture lines (SPEC-ENGINE-009), filled by gfx_init.
+   0/1 opaque, 2 dst*(1-src), 3 dst*src (multiply), 4 colour key, 5 src+dst*(1-src) (screen), 6 alpha. */
+static unsigned char SLOTMODE[NTEX];
+static int tex_mode(int slot, int kind) {
+    switch (SLOTMODE[slot]) {
+    case 2: return TM_INV; case 3: return TM_MULT; case 4: return TM_KEYED; case 5: return TM_ADD;
     }
     return kind == OBH_TEX_COLORKEYED ? TM_KEYED : TM_OPAQUE;
 }
@@ -62,9 +63,10 @@ Texture2D gfx_tex(int slot, int *mode) {
 typedef struct { Texture2D c[16]; int nc, cf, fw, fh, vis, frames, tried, mode; } Strip;   /* vis = visible rows of a frame */
 static Strip ST[FX_COUNT];
 static const struct { int kind, id, mode; } STRIPDEF[FX_COUNT] = {     /* by FX_* kind; id = decl id */
-    [FX_EXPLODE_V] = { OBH_TEX_ANIMATED, 0, TM_ADD }, [FX_EXPLODE_F] = { OBH_TEX_ANIMATED, 1, TM_ADD },
+    /* modes from the SetTexture lines of ExplodeV/F/A, Fire, DirtHit, Blood (3,5,5,5,5,5) */
+    [FX_EXPLODE_V] = { OBH_TEX_ANIMATED, 0, TM_MULT }, [FX_EXPLODE_F] = { OBH_TEX_ANIMATED, 1, TM_ADD },
     [FX_EXPLODE_A] = { OBH_TEX_ANIMATED, 2, TM_ADD }, [FX_FIRE] = { OBH_TEX_ANIMATED, 3, TM_ADD },
-    [FX_DIRT] = { OBH_TEX_ANIMATED, 4, TM_KEYED }, [FX_BLOOD] = { OBH_TEX_ANIMATED, 5, TM_KEYED },
+    [FX_DIRT] = { OBH_TEX_ANIMATED, 4, TM_ADD }, [FX_BLOOD] = { OBH_TEX_ANIMATED, 5, TM_ADD },
     [FX_SOLDIER] = { OBH_TEX_FILM, 0, TM_KEYED }, [FX_SOLDIER2] = { OBH_TEX_FILM, 1, TM_KEYED },
 };
 
@@ -96,7 +98,7 @@ static Strip *strip_get(int kind) {
 }
 
 /* ---------- model cache ---------- */
-typedef struct { Mesh mesh; int tex; } Part;
+typedef struct { Mesh mesh; int tex, mode, lit; } Part;   /* mode = SetTexture mode of the group's first polygon; lit = has normals */
 typedef struct { Part *p; int n, built; } Mdl;
 static Mdl M[NSLOT];
 
@@ -105,12 +107,11 @@ static int has_normal(int t) { return t == OBH_PT_SMOOTHL || t == OBH_PT_TEXTURE
 static int drawable(int t) { return t != OBH_PT_BOUNDINGVOL && t != OBH_PT_VERTICES; }
 static int group_of(const ObhPoly *p) { return is_textured(p->type) && p->tex >= 0 && p->tex < NTEX ? p->tex : -1; }
 
+/* Vertices without normals carry a baked intensity (colour = Color * intensity, clamped: 0x42E20A); vertices with normals are
+   lit per pixel by lit_fs (distant light by day, spot + flare lights by night). */
 static float shade(const ObhPoly *p, const ObhVert *v) {
-    if (has_normal(p->type)) {
-        float l = (v->nx * T_LIGHT_X + v->ny * T_LIGHT_Y + v->nz * T_LIGHT_Z) / sqrtf(T_LIGHT_X * T_LIGHT_X + T_LIGHT_Y * T_LIGHT_Y + T_LIGHT_Z * T_LIGHT_Z);
-        return fminf(1.0f, T_AMBIENT_DAY + T_DIFFUSE_DAY * fmaxf(0, l));
-    }
-    return p->type == OBH_PT_SMOOTH || is_textured(p->type) ? fminf(1.0f, 0.25f + 0.85f * v->intensity) : 1.0f;
+    if (has_normal(p->type)) return 1.0f;
+    return p->type == OBH_PT_SMOOTH || is_textured(p->type) ? fminf(1.0f, v->intensity) : 1.0f;
 }
 
 static void build(int slot) {
@@ -154,41 +155,78 @@ static void build(int slot) {
                     me.colors[o * 4] = (unsigned char)((white ? 255 : p->r) * s);
                     me.colors[o * 4 + 1] = (unsigned char)((white ? 255 : p->g) * s);
                     me.colors[o * 4 + 2] = (unsigned char)((white ? 255 : p->b) * s);
-                    me.colors[o * 4 + 3] = 255;
+                    me.colors[o * 4 + 3] = has_normal(p->type) ? 255 : 254;   /* alpha 254 = baked, skip lighting */
                 }
             }
         }
+        int lit = 0, mode = 1;
+        for (int i = 0, first = 1; i < cap; i++) {
+            const ObhPoly *p = &G.polys[idx[i]];
+            if (!drawable(p->type) || p->n < 3 || group_of(p) + 1 != g) continue;
+            lit |= has_normal(p->type); if (first) mode = p->mode, first = 0;
+        }
         UploadMesh(&me, false);
-        m->p[m->n++] = (Part){ me, g - 1 };
+        m->p[m->n++] = (Part){ me, g - 1, mode, lit };
     }
     free(idx);
 }
 
-static Material MAT[NTEX + 1];                           /* by texture slot + 1; maps == NULL = not made yet */
+static Material MAT[2][NTEX + 1];                        /* [lit][texture slot + 1]; maps == NULL = not made yet */
 static int MATMODE[NTEX + 1];
 
 /* The original has no pure additive mode: its glow states are src*alpha + dst*(1-src colour) = "screen" (SPEC-ENGINE-009). */
 static void begin_screen(void) { rlSetBlendFactors(RL_ONE, RL_ONE_MINUS_SRC_COLOR, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM); }
+static void begin_mode(int tm) {                                  /* opaque-alpha forms of modes 2, 3, 5 */
+    if (tm == TM_ADD) begin_screen();
+    else { rlSetBlendFactors(RL_ZERO, tm == TM_MULT ? RL_SRC_COLOR : RL_ONE_MINUS_SRC_COLOR, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM); }
+}
+
+/* Lighting (SPEC-ENGINE-007), model-space light formulas of the display-list compiler (0x42EA07):
+   distant light: min(1, k * (N.D + 1) / 2) with k = 300/255, D = (-1,2,1) normalised (Geometry.3D light 0), daytime only;
+   spot (light 1, night + Spotlight, follows the view): N.l * cone * k, cone falls linearly to 0 at cos 0.98;
+   point (lights 2..5 = deployed flares): N.l * (1 - d/5000) * 600/255. Sum clamped to 1. */
+static Shader lit;
+static int lit_loc[8];
+static const char *LIT_VS =
+    "#version 330\nin vec3 vertexPosition; in vec2 vertexTexCoord; in vec3 vertexNormal; in vec4 vertexColor;\n"
+    "uniform mat4 mvp; uniform mat4 matModel; out vec2 fragTexCoord; out vec4 fragColor; out vec3 wpos; out vec3 wnorm;\n"
+    "void main(){ fragTexCoord = vertexTexCoord; fragColor = vertexColor; wpos = vec3(matModel * vec4(vertexPosition, 1.0));\n"
+    "wnorm = mat3(matModel) * vertexNormal; gl_Position = mvp * vec4(vertexPosition, 1.0); }\n";
+static const char *LIT_FS =
+    "#version 330\nin vec2 fragTexCoord; in vec4 fragColor; in vec3 wpos; in vec3 wnorm; uniform sampler2D texture0; uniform vec4 colDiffuse;\n"
+    "uniform int uNight; uniform vec3 uSpotPos; uniform vec3 uSpotDir; uniform int uSpotOn; uniform vec3 uFlare[4]; uniform int uFlares; out vec4 o;\n"
+    "void main(){ vec4 t = texture(texture0, fragTexCoord); float I = 1.0;\n"
+    "if (fragColor.a > 0.999) { vec3 n = normalize(wnorm); I = 0.0;\n"
+    " if (uNight == 0) I = (dot(n, normalize(vec3(-1.0, 2.0, 1.0))) + 1.0) * 0.5 * (300.0 / 255.0);\n"
+    " else { if (uSpotOn != 0) { vec3 d = uSpotPos - wpos; float l = length(d); vec3 L = d / l;\n"
+    "   float c = clamp(1.0 - (1.0 - dot(-L, uSpotDir)) / 0.02, 0.0, 1.0);\n"
+    "   I += max(dot(n, L), 0.0) * c * (1.0 - l / 30000.0) * (200.0 / 255.0); }\n"
+    "  for (int i = 0; i < uFlares; i++) { vec3 d = uFlare[i] - wpos; float l = length(d);\n"
+    "   I += max(dot(n, d / l), 0.0) * max(1.0 - l / 5000.0, 0.0) * (600.0 / 255.0); } }\n"
+    " I = min(I, 1.0); }\n"
+    "o = vec4(t.rgb * fragColor.rgb * colDiffuse.rgb * I, 1.0); }\n";
 
 static void draw_slot(int slot, Matrix t, Color tint) {
     if (slot < 0 || slot >= NSLOT || !G.objects[slot].used) return;
     if (!M[slot].built) build(slot);
     for (int i = 0; i < M[slot].n; i++) {
         Part *p = &M[slot].p[i];
-        Material *mat = &MAT[p->tex + 1];
+        Material *mat = &MAT[p->lit][p->tex + 1];
         if (!mat->maps) {
             *mat = LoadMaterialDefault();
             if (p->tex >= 0) {
                 Texture2D tx = gfx_tex(p->tex, &MATMODE[p->tex + 1]);
                 if (tx.id) mat->maps[MATERIAL_MAP_DIFFUSE].texture = tx;
-                if (MATMODE[p->tex + 1] == TM_KEYED) mat->shader = keyed;
             }
+            if (p->tex >= 0 && MATMODE[p->tex + 1] == TM_KEYED) mat->shader = keyed;
+            else if (p->lit) mat->shader = lit;
         }
         mat->maps[MATERIAL_MAP_DIFFUSE].color = tint;
-        int add = MATMODE[p->tex + 1] == TM_ADD;
-        if (add) { rlDisableDepthMask(); begin_screen(); }
+        int tm = p->tex >= 0 ? MATMODE[p->tex + 1] : TM_OPAQUE;
+        int special = tm == TM_ADD || tm == TM_MULT || tm == TM_INV;
+        if (special) { rlDisableDepthMask(); begin_mode(tm); }
         DrawMesh(p->mesh, *mat, t);
-        if (add) { EndBlendMode(); rlEnableDepthMask(); }
+        if (special) { EndBlendMode(); rlEnableDepthMask(); }
     }
 }
 
@@ -240,6 +278,20 @@ static void draw_weapons(const EngView *v, Color tint) {
             m = MatrixMultiply(MatrixTranslate(tr(&G.objects[k], 0), tr(&G.objects[k], 1), tr(&G.objects[k], 2)), m);
         draw_slot(s[i], m, tint);
     }
+}
+
+static int night;                                                   /* 1 = night frame (soldier sprites darkened) */
+static void set_lights(const EngView *v, const float d[3], int daytime, const EngSprite *sp, int ns) {
+    float fl[12] = { 0 }; int nf = 0, on = v->spot && !daytime, ni = !daytime;
+    for (int i = 0; i < ns && nf < 4; i++)                           /* deployed flares are the point lights */
+        if (sp[i].kind == FX_FLARE && sp[i].size > 100) { fl[nf * 3] = sp[i].x; fl[nf * 3 + 1] = sp[i].y; fl[nf * 3 + 2] = sp[i].z; nf++; }
+    float sp3[3] = { 0, 820, 0 };
+    SetShaderValue(lit, lit_loc[0], &ni, SHADER_UNIFORM_INT);
+    SetShaderValue(lit, lit_loc[1], sp3, SHADER_UNIFORM_VEC3);
+    SetShaderValue(lit, lit_loc[2], d, SHADER_UNIFORM_VEC3);
+    SetShaderValue(lit, lit_loc[3], &on, SHADER_UNIFORM_INT);
+    if (nf) SetShaderValueV(lit, lit_loc[4], fl, SHADER_UNIFORM_VEC3, nf);
+    SetShaderValue(lit, lit_loc[5], &nf, SHADER_UNIFORM_INT);
 }
 
 /* ---------- camera / helpers ---------- */
@@ -304,8 +356,9 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
             t = gfx_tex(slot, &mode); src = (Rectangle){ 0, 0, (float)t.width, (float)t.height };
         }
         if (!t.id) continue;
-        BLEND(mode == TM_ADD ? 1 : 2);
-        DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, s->size * src.height / src.width }, WHITE);
+        BLEND(mode == TM_ADD ? 1 : mode == TM_MULT ? 3 : 2);
+        DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, s->size * src.height / src.width },
+                         night && (s->kind == FX_SOLDIER || s->kind == FX_SOLDIER2) ? (Color){ 40, 40, 40, 255 } : WHITE);   /* 0x282828 at night */
     }
     if (cur) EndBlendMode();
     rlEnableDepthMask();
@@ -319,6 +372,10 @@ int gfx_init(void) {
     keyed = LoadShaderFromMemory(NULL,
         "#version 330\nin vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
         "void main(){ vec4 t = texture(texture0, fragTexCoord); if (t.a < 0.5) discard; o = t * fragColor * colDiffuse; }\n");
+    lit = LoadShaderFromMemory(LIT_VS, LIT_FS);
+    static const char *un[] = { "uNight", "uSpotPos", "uSpotDir", "uSpotOn", "uFlare", "uFlares" };
+    for (int i = 0; i < 6; i++) lit_loc[i] = GetShaderLocation(lit, un[i]);
+    for (int i = 0; i < G.n_polys; i++) { int t = G.polys[i].tex; if (t >= 0 && t < NTEX && !SLOTMODE[t]) SLOTMODE[t] = G.polys[i].mode; }
     build_kids();
     ready = 1;
     return 0;
@@ -329,9 +386,9 @@ void gfx_shutdown(void) {
     for (int s = 0; s < NSLOT; s++) { for (int i = 0; i < M[s].n; i++) UnloadMesh(M[s].p[i].mesh); free(M[s].p); }
     for (int i = 0; i < NTEX; i++) if (TX[i].t.id) UnloadTexture(TX[i].t);
     for (int k = 0; k < FX_COUNT; k++) for (int i = 0; i < ST[k].nc; i++) UnloadTexture(ST[k].c[i]);
-    for (int i = 0; i <= NTEX; i++) if (MAT[i].maps) { MAT[i].maps[MATERIAL_MAP_DIFFUSE].texture = (Texture2D){ 0 }; MAT[i].shader = (Shader){ 0 }; free(MAT[i].maps); }
-    UnloadShader(keyed); obh_geom_free(&G); obh_map_free(&HM);
-    memset(M, 0, sizeof M); memset(MAT, 0, sizeof MAT); memset(TX, 0, sizeof TX); memset(ST, 0, sizeof ST);
+    for (int l = 0; l < 2; l++) for (int i = 0; i <= NTEX; i++) if (MAT[l][i].maps) { MAT[l][i].maps[MATERIAL_MAP_DIFFUSE].texture = (Texture2D){ 0 }; MAT[l][i].shader = (Shader){ 0 }; free(MAT[l][i].maps); }
+    UnloadShader(keyed); UnloadShader(lit); obh_geom_free(&G); obh_map_free(&HM);
+    memset(M, 0, sizeof M); memset(MAT, 0, sizeof MAT); memset(SLOTMODE, 0, sizeof SLOTMODE); memset(TX, 0, sizeof TX); memset(ST, 0, sizeof ST);
     ready = 0;
 }
 
@@ -340,7 +397,9 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
     Camera3D cam = { { 0, T_EYE_Y, 0 }, { d[0], T_EYE_Y + d[1], d[2] }, { 0, 1, 0 }, 2 * atanf(0.5f * GetScreenHeight() / GetScreenWidth()) * RAD2DEG, CAMERA_PERSPECTIVE };   /* focal = W px (SPEC-ENGINE-004) */
     ClearBackground(daytime ? (Color){ 150, 185, 225, 255 } : (Color){ 8, 10, 30, 255 });
     if (!ready) return;
-    Color tint = daytime ? WHITE : (Color){ 110, 110, 150, 255 };
+    Color tint = WHITE;                                              /* night darkness comes from the lights, not a tint */
+    night = !daytime;
+    set_lights(v, d, daytime, s, ns);
     rlSetClipPlanes(T_NEAR, T_FAR);
     BeginMode3D(cam);
     rlDisableBackfaceCulling();                                      /* polygon winding of the original is unknown */
@@ -353,7 +412,7 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
         float dx = m[i].x, dy = m[i].y - T_EYE_Y, dz = m[i].z, dl = sqrtf(dx * dx + dy * dy + dz * dz);
         if (dl > T_CULL_R && (dx * d[0] + dy * d[1] + dz * d[2]) / dl < cosf(T_CULL_ANG * DEG + asinf(T_CULL_R / dl))) continue;   /* outside the view cone */
         Matrix t = MatrixMultiply(MatrixRotateY(m[i].yaw * DEG), MatrixTranslate(m[i].x, m[i].y, m[i].z));
-        draw_tree(m[i].slot, t, tint, m[i].yaw2, 0);      /* hull + linked children (turret, rotor) */
+        draw_tree(m[i].slot, t, night && m[i].slot == 531 ? (Color){ 64, 64, 64, 255 } : tint, m[i].yaw2, 0);   /* 0x404040 grenade colour at night */      /* hull + linked children (turret, rotor) */
     }
     draw_weapons(v, tint);
     draw_sprites(cam, s, ns);

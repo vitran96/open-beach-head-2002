@@ -120,7 +120,7 @@ int main(int argc, char **argv) {
             in.in.quit = 0;                                     /* Esc opens the pause menu instead of ending the run */
             if (IsKeyPressed(KEY_ESCAPE)) { ui_pause(); paused = 1; }
         }
-        EngView view = { 180, 0 };
+        EngView view = { 180, 0, 0, 0, 1 };
         EngHud h = { 100, 0, 1, 0, 1, level, 0, 0, 0 };
         int day = 1;
         if (!static_mode) {
@@ -132,6 +132,7 @@ int main(int argc, char **argv) {
                 eng_events(&G); eng_loops(&G);
             }
             view.yaw = G.yaw + G.shake; view.pitch = G.pitch; view.weapon = G.weapon; view.altgun = G.lv.altgun;
+            view.spot = G.lv.spotlight && G.shield >= 26;      /* the searchlight drops below 26 shield (0x4021C4) */
             eng_scene(&G, &sc);
             day = G.lv.daytime;
             eng_hud(&G, &h);

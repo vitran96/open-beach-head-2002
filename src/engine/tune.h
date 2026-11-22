@@ -20,19 +20,12 @@
 #define T_CULL_R       2500.0f
 #define T_CULL_ANG     40.0f
 
-/* world lighting (guess) */
-#define T_AMBIENT_DAY  0.55f
-#define T_DIFFUSE_DAY  0.60f
-#define T_AMBIENT_NIGHT 0.25f
-#define T_DIFFUSE_NIGHT 0.20f
-#define T_LIGHT_X      0.3f      /* direction towards the light, original axes */
-#define T_LIGHT_Y      0.8f
-#define T_LIGHT_Z     (-0.5f)
+/* lighting: read from the display-list compiler, formulas live in gfx.c (lit_fs); no tunables left (SPEC-ENGINE-007) */
 
-/* sprites (guess) */
+/* sprites: world sizes = Geometry.3D quad size x the per-effect scale in BH2.exe (SPEC-ENGINE-011); only the shadow quad is a guess */
 #define T_SHADOW_SIZE  520.0f
 #define T_SHADOW_LIFT  12.0f
-#define T_EXPLODE_FPS  20.0f
+#define T_FX_FPS       T_TICK_HZ   /* effect frames advance one per tick (frame counters in 0x4154B7) */
 #define T_SOLDIER_W    128.0f
 
 /* HUD (SPEC-ENGINE-006) base layout */

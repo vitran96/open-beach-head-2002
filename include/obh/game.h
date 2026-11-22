@@ -15,6 +15,8 @@
 #define GAME_MAX_ENTS 768
 #define GAME_LEVEL_ENTS OBH_LEVEL_SLOTS  /* ents[0..0xd9] = original slot numbers (level-declared units) */
 #define GAME_MAX_EVENTS 256
+#define MISSILE_SPEED 280.0f        /* player missile, per tick (0x4154B7) */
+#define MISSILE_TURN 5.0f           /* guidance, degrees per tick on pitch and yaw */
 
 typedef enum {
     GK_NONE = 0,
@@ -103,6 +105,7 @@ typedef struct {
     /* view */
     float yaw, pitch, shake;        /* camera yaw = yaw + shake (SPEC-GAME-044) */
     int gun_phase, cannon_cd, pistol_held; /* weapon cadence internals */
+    unsigned flare_serial;          /* internal: launch order of in-flight flares */
     float rotor[4];                 /* rotor phase accumulators in degrees (+4.1, +6.0, +9.5, +12.2) */
     /* data */
     GameEnt ents[GAME_MAX_ENTS];

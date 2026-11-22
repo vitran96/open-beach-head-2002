@@ -7,6 +7,8 @@
 #define SLOT_CH53 0xb2
 
 static float rr(Game *g, float amp) { return (float)(rnd(g) - 16384) / 16384.0f * amp; } /* +-amp */
+/* integer jitter as in the original: (rand >> k) - amp, uniform in [-amp, amp-1] (SPEC-GAME-024) */
+static float jit(Game *g, int amp) { return (float)((rnd(g) * 2 * amp >> 15) - amp); }
 
 int kind_group(int k) {
     switch (k) {
@@ -29,13 +31,19 @@ void spawn_ring(Game *g, GameEnt *e, int side, float dist, float lateral) {
 
 static void drop_unit(Game *g, GameEnt *e) { (void)g; e->kind = GK_NONE; e->active = 0; }
 
-GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, float jitter, int dmg, float radius) {
+/* enemy bullet/rocket from `from` toward tgt + jitter (+-jx on each axis, integer jitter like the original) */
+static GameEnt *fire_at(Game *g, int kind, const float from[3], const float tgt[3], float speed, int jx, int dmg, float radius) {
     GameEnt *b = ent_alloc(g, kind); if (!b) return NULL;
-    float d[3] = { rr(g, jitter) - from[0], GAME_PLAYER_Y + rr(g, jitter) - from[1], rr(g, jitter) - from[2] };
+    float d[3] = { tgt[0] + (jx ? jit(g, jx) : 0) - from[0], tgt[1] + (jx ? jit(g, jx) : 0) - from[1], tgt[2] + (jx ? jit(g, jx) : 0) - from[2] };
     float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); if (l < 1) l = 1;
     for (int i = 0; i < 3; i++) { b->pos[i] = from[i]; b->vel[i] = d[i] / l * speed; }
     b->hp = dmg; b->f[0] = radius; b->active = 1;
+    if (kind == GK_EROCKET) b->i[0] = 100;            /* rocket life: 100 ticks (0x4154B7) */
     return b;
+}
+GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, float jitter, int dmg, float radius) {
+    static const float P[3] = { 0, GAME_PLAYER_Y, 0 };
+    return fire_at(g, kind, from, P, speed, (int)jitter, dmg, radius);
 }
 
 GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent) {
@@ -82,11 +90,11 @@ static void deploy_soldiers(Game *g, GameEnt *e) {
 static void tank_fire(Game *g, GameEnt *e, int mount) {
     float ax[3]; gun_axis(e, ax);
     float org[3] = { e->pos[0], e->pos[1] + 170, e->pos[2] };
-    if (e->kind == GK_APC2) { fire_at_player(g, GK_EBULLET, org, 500, 150, 1, 300); return; }
+    if (e->kind == GK_APC2) { fire_at_player(g, GK_EBULLET, org, 500, 100, 1, 300); return; }   /* fires along the gun axis; aim tolerance dot >= 0.9996 ~ +-100 at range */
     if (e->kind == GK_APC3) {                               /* two pods at X=-+48 */
         float rx = ax[2], rz = -ax[0];
         float p[3] = { org[0] + rx * 48 * mount, org[1], org[2] + rz * 48 * mount };
-        fire_at_player(g, GK_EROCKET, p, 120, 120, 5, 300); return;
+        fire_at_player(g, GK_EROCKET, p, 280, 0, 5, 300); return;   /* rocket speed 280, life 100 (0x4154B7); aimed along the pod axis = at the player */
     }
     GameEnt *s = ent_alloc(g, GK_ESHELL); if (!s) return;
     for (int i = 0; i < 3; i++) { s->pos[i] = org[i] + ax[i] * 240; s->vel[i] = ax[i] * 500; }
@@ -229,7 +237,6 @@ static void air_dead(Game *g, GameEnt *e) {
 }
 
 static void ai_jet(Game *g, GameEnt *e) {
-    int aj = g->lv.aggression[1];
     if (e->state == GU_DEAD_FALL) { air_dead(g, e); return; }
     if (e->state == GU_SPAWN) {
         e->pos[1] = 2000 + (rnd(g) >> 3); e->speed = 160 + (rnd(g) >> 10);
@@ -243,10 +250,7 @@ static void ai_jet(Game *g, GameEnt *e) {
     case 2:                                                    /* approach + firing run */
         turn_to(e, hd, 2);
         tgt = d >= 12000 ? e->f[2] : 1000 + (e->f[2] - 1000) * d / 12000;
-        if (d < 12000 && err < 10 && !(g->tick & 3) && (rnd(g) & 15) < aj + 2) {
-            /* shortcut: spec jitter is +-32; widened to +-350 so a run is survivable (guess) */
-            fire_at_player(g, GK_EBULLET, e->pos, 500, 350, 1, 300);
-        }
+        if (d < 12000 && err < 10 && !(g->tick & 3)) fire_at_player(g, GK_EBULLET, e->pos, 500, 32, 1, 300);   /* every 4th tick, jitter -32..31 (SPEC-GAME-024) */
         if (d < 1500 || (err > 90 && d < 12000)) { e->state = 3; }
         break;
     case 3:                                                    /* leave */
@@ -286,14 +290,19 @@ static void ai_cobra(Game *g, GameEnt *e) {
         }
         if (zone && e->speed >= 130 && R >= 40 && R <= 40 + gA) { e->state = 3; e->timer = 60 + (rnd(g) >> 9); }
         else if (R >= 50 && R <= 50 + gR && e->i[1] == 0 && hdist(e) < 14000) {
-            fire_at_player(g, GK_EROCKET, org, 100, 150, 5, 300); e->i[1] = 150;   /* rocket run, simplified */
+            fire_at_player(g, GK_EROCKET, org, 280, 0, 5, 300); e->i[1] = 150;   /* rocket run, simplified: speed 280 (0x4154B7), life 100 */
         }
-    } else {                                                   /* attack run: hover facing the player */
+    } else if (e->state == 3) {                                /* attack run, hold: face the player (60..123 ticks) */
         turn_to(e, toward(e, 0, 0), 2); e->speed = clampf(e->speed - 2, 0, 140);
         e->pitch = 25;
-        if (--e->timer < 40 && !(g->tick & 3) && fabsf(wrap180(toward(e, 0, 0) - e->yaw)) < 5 && (rnd(g) & 15) < gA + 2)
-            fire_at_player(g, GK_EBULLET, org, 500, 450, 1, 300);      /* spec jitter +-64; widened (guess) */
-        if (e->timer <= 0) e->state = 2;
+        if (--e->timer <= 0) {                                 /* pick the aim point once per burst: X,Z -128..127, Y 672..927 (SPEC-GAME-023) */
+            e->vel[0] = (float)((rnd(g) >> 7) - 128); e->vel[1] = (float)((rnd(g) >> 7) + 672); e->vel[2] = (float)((rnd(g) >> 7) - 128);
+            e->timer = (rnd(g) >> 10) + 16; e->state = 4;      /* burst length 16..47 ticks */
+        }
+    } else {                                                   /* burst: a bullet every 4th tick, jitter -64..63 around the aim point */
+        turn_to(e, toward(e, 0, 0), 2); e->speed = clampf(e->speed - 2, 0, 140);
+        if (!(e->timer & 3)) fire_at(g, GK_EBULLET, org, e->vel, 500, 64, 1, 300);
+        if (--e->timer <= 0) { e->state = 2; e->vel[0] = e->vel[1] = e->vel[2] = 0; }
     }
     float gh = game_ground(g, e->pos[0], e->pos[2]);
     climb_to(e, fmaxf(e->f[2], gh + 400), 10); move_fwd(e);

@@ -39,15 +39,18 @@ void eng_events(const Game *g) {
         case EV_SND_CRASH: sfx_play(S_EXBIG); break;
         case EV_SND_PRIZE: sfx_play(S_PRIZE); break;
         case EV_SND_SOLDEAD: sfx_play(S_SOLDEAD1 + (e->arg & 3)); break;
-        case EV_FX_EXPLOSION: {
-            int big = e->arg >= GK_TANK && e->arg <= GK_C130 && e->arg != GK_APC1;
-            spawn(big ? FX_EXPLODE_A : FX_EXPLODE_F, e->pos, big ? 700 : 350, big ? 32 : 16, T_EXPLODE_FPS, 0);
-            break; }
-        case EV_FX_SMOKE: spawn(FX_SMOKE, e->pos, 260, 1, 0.6f, 40); break;
-        case EV_FX_DUST: spawn(FX_DIRT, e->pos, 220, 10, T_EXPLODE_FPS, 0); break;
-        case EV_FX_MUZZLE: spawn(FX_FIRE, e->pos, 90, 4, 30, 0); break;
-        case EV_FX_BLOOD: spawn(FX_BLOOD, e->pos, 160, 10, T_EXPLODE_FPS, 0); break;
-        case EV_FX_DEBRIS: spawn(FX_EXPLODE_V, e->pos, 260, 12, T_EXPLODE_FPS, 0); break;
+        /* sizes = quad size x scale from BH2.exe (SPEC-ENGINE-011); one frame per tick */
+        case EV_FX_EXPLOSION:
+            if (e->arg) spawn(FX_EXPLODE_A, e->pos, 1600, 32, T_FX_FPS, 0);   /* unit destroyed: ExplodeA, 400 x 4.0 */
+            else { float p[3] = { e->pos[0], e->pos[1] + 400, e->pos[2] };    /* ground impact: ExplodeV (stands on the ground, 800 tall), 12 frames */
+                   spawn(FX_EXPLODE_V, p, 800, 12, T_FX_FPS, 0); }
+            break;
+        case EV_FX_SMOKE: spawn(FX_SMOKE, e->pos, e->arg == GK_MISSILE ? 100 : 260, 1, 0.6f, 40); break;   /* SMOKEWHITE 200 x 0.2 growing to x 1.1 */
+        case EV_FX_DUST: { float p[3] = { e->pos[0], e->pos[1] + 100, e->pos[2] };   /* DirtHit 80 x 2.0, 10 frames, bottom-anchored */
+                           spawn(FX_DIRT, p, 160, 10, T_FX_FPS, 0); break; }
+        case EV_FX_MUZZLE: spawn(FX_EXPLODE_F, e->pos, 400, 5, T_FX_FPS, 0); break;   /* ExplodeF 200 x 2.0, first 5 frames */
+        case EV_FX_BLOOD: spawn(FX_BLOOD, e->pos, 100, 10, T_FX_FPS, 0); break;      /* Blood 200 x 0.5 */
+        case EV_FX_DEBRIS: spawn(FX_EXPLODE_V, e->pos, 260, 12, T_FX_FPS, 0); break;  /* shatter pieces are not modelled; small dust cloud */
         default: break;
         }
     }
@@ -132,13 +135,14 @@ void eng_scene(const Game *g, EngScene *sc) {
             int f = eng_soldier_frame(e);
             add_sprite(sc, f < 207 ? FX_SOLDIER : FX_SOLDIER2, p, 200, f < 207 ? f : f - 207); break; }
         case GK_CRATE: add_model(sc, 454 + 4 * (e->sub & 3), e, 0, 0); break;   /* box slot per prize: guess */
-        case GK_EBULLET: case GK_PBULLET: add_sprite(sc, FX_TRACER, e->pos, 140, 0); break;
+        case GK_EBULLET: add_sprite(sc, FX_TRACER, e->pos, 45, 0); break;     /* TRACERS 30 x 1.5 */
+        case GK_PBULLET: add_sprite(sc, FX_TRACER, e->pos, 60, 0); break;     /* PROJECTILES 30 x 2.0 */
         case GK_ESHELL: case GK_PSHELL: add_model(sc, 29, e, v, 0); break;
         case GK_EROCKET: add_model(sc, 480, e, v, 0); break;
         case GK_MISSILE: add_model(sc, 470, e, v, 0); break;
         case GK_GRENADE: add_model(sc, 531, e, 0, 0); break;
         case GK_BOMB: add_model(sc, 496, e, v, 0); break;
-        case GK_FLARE: add_sprite(sc, FX_FLARE, e->pos, 320, 0); break;
+        case GK_FLARE: add_sprite(sc, FX_FLARE, e->pos, e->i[1] ? 450 : 30, 0); break;   /* FLARES 30 x 1.0 in flight, x 15.0 once deployed (light) */
         default: break;
         }
     }

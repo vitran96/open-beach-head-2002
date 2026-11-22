@@ -241,19 +241,25 @@ static void fire_weapons(Game *g, const GameInput *in) {
         for (int k = 1; k <= 3; k++) { int w = (g->weapon + k) % 3; if (cur_ammo(g, w) > 0) { g->weapon = w; break; } }
     if (in->pistol) g->weapon = 2;
     if (in->missile && g->missiles > 0 && g->missiles_flying < 2) {
-        GameEnt *m = pshot(g, GK_MISSILE, 90, 120, g->missiles_flying ? 40 : -40, 0);
-        if (m) { m->i[0] = 130; g->missiles_flying++; if (!g->cheat_ammo) g->missiles--; ev(g, EV_SND_MISSILE, m->pos, 0); }
+        GameEnt *m = pshot(g, GK_MISSILE, MISSILE_SPEED, 120, g->missiles_flying ? 40 : -40, 0);
+        if (m) { m->i[0] = 130;                     /* life 130 ticks (0x4154B7) */ g->missiles_flying++; if (!g->cheat_ammo) g->missiles--; ev(g, EV_SND_MISSILE, m->pos, 0); }
     }
-    if (in->flare && g->lv.daytime == 0 && g->flares > 0) {   /* guess: a flare decoys the nearest enemy rocket */
-        g->flares--; ev(g, EV_SND_FLARE, NULL, 0);
-        GameEnt *best = NULL; float bd = 6000;
+    if (in->flare && g->lv.daytime == 0 && g->flares > 0) {   /* a flare is only a light (SPEC-GAME-031); at most 4 in flight, the oldest is replaced */
+        GameEnt *fl = NULL; int live = 0; unsigned best = ~0u;
         for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) {
             GameEnt *r = &g->ents[i];
-            if (r->kind != GK_EROCKET) continue;
-            float d = sqrtf(r->pos[0] * r->pos[0] + r->pos[2] * r->pos[2]);
-            if (d < bd) { bd = d; best = r; }
+            if (r->kind != GK_FLARE) continue;
+            live++; if ((unsigned)r->i[2] < best) { best = (unsigned)r->i[2]; fl = r; }
         }
-        if (best) { ev(g, EV_FX_EXPLOSION, best->pos, 0); best->kind = GK_NONE; best->active = 0; }
+        if (live < 4) fl = ent_alloc(g, GK_FLARE);
+        if (fl) {
+            float f[3], ap = fabsf(g->pitch); game_view_dir(g, f);
+            float sp = ap >= 60 ? (80 - ap) * 10 : 200;   /* launch speed falls to 0 at 80 degrees pitch */
+            memset(fl, 0, sizeof *fl); fl->kind = GK_FLARE; fl->slot = -1; fl->parent = -1; fl->active = 1;
+            fl->pos[1] = 800; fl->i[2] = (int)++g->flare_serial;
+            for (int i = 0; i < 3; i++) fl->vel[i] = f[i] * sp;
+            g->flares--; ev(g, EV_SND_FLARE, NULL, 0);
+        }
     }
     if (in->bomber && g->bomber_ready && g->ents[0x85].kind == GK_NONE) {
         GameEnt *b = &g->ents[0x85];
@@ -302,6 +308,68 @@ static void bomb_blast(Game *g, const float p[3]) {
     }
 }
 
+/* Player missile (0x4154B7, SPEC-GAME-032): 280 per tick, life 130. Guidance only above Y=800 and once the life counter is under
+   120: the aircraft whose direction is within cos >= 0.8 of the heading (best cosine) is chased, pitch and yaw each turned by at
+   most 5 degrees per tick. */
+static int is_aircraft(int k) { return k == GK_JET || k == GK_BOMBER || k == GK_COBRA || k == GK_CH53 || k == GK_C130; }
+static void missile_guide(Game *g, GameEnt *b) {
+    if (b->i[0] >= 120 || b->pos[1] <= 800) return;
+    float sp = sqrtf(b->vel[0] * b->vel[0] + b->vel[1] * b->vel[1] + b->vel[2] * b->vel[2]);
+    if (sp < 1) return;
+    const GameEnt *tg = NULL; float best = 0.8f, to[3] = { 0 };
+    for (int j = 0; j < GAME_LEVEL_ENTS; j++) {
+        const GameEnt *t = &g->ents[j];
+        if (!targetable(t) || !is_aircraft(t->kind)) continue;
+        float d[3] = { t->pos[0] - b->pos[0], t->pos[1] - b->pos[1], t->pos[2] - b->pos[2] };
+        float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (l < 1) continue;
+        float c = (d[0] * b->vel[0] + d[1] * b->vel[1] + d[2] * b->vel[2]) / (l * sp);
+        if (c >= best) { best = c; tg = t; for (int i = 0; i < 3; i++) to[i] = d[i] / l; }
+    }
+    if (!tg) return;
+    float yaw = bearing(b->vel[0], b->vel[2]), pit = R2D(asinf(clampf(b->vel[1] / sp, -1, 1)));
+    float dy = clampf(wrap180(bearing(to[0], to[2]) - yaw), -MISSILE_TURN, MISSILE_TURN);
+    float dp = clampf(R2D(asinf(clampf(to[1], -1, 1))) - pit, -MISSILE_TURN, MISSILE_TURN);
+    yaw += dy; pit += dp;
+    float cp = cosf(D2R(pit));
+    b->vel[0] = -sinf(D2R(yaw)) * cp * sp; b->vel[1] = sinf(D2R(pit)) * sp; b->vel[2] = -cosf(D2R(yaw)) * cp * sp;
+}
+/* after the move: returns 1 when the missile is gone. Low (Y<800): tanks/APCs within 500 + shape hit, CH53 within 900 + shape hit;
+   high: any aircraft within 300 is destroyed. Terrain: ground blast, soldiers within 400 die. */
+static int missile_hit(Game *g, GameEnt *b, const float prev[3], float ground) {
+    ev(g, EV_FX_SMOKE, b->pos, GK_MISSILE);                   /* exhaust puff each tick (SMOKEWHITE) */
+    if (b->pos[1] < ground) {
+        explode_snd(g, b->pos);
+        for (int j = 0; j < GAME_MAX_ENTS; j++) {
+            GameEnt *t = &g->ents[j];
+            if (t->kind == GK_SOLDIER && targetable(t) && hypotf(t->pos[0] - b->pos[0], t->pos[2] - b->pos[2]) < 400) apply_hit(g, t, 0);
+        }
+        return 1;
+    }
+    for (int j = 0; j < GAME_LEVEL_ENTS; j++) {
+        GameEnt *t = &g->ents[j];
+        if (!targetable(t)) continue;
+        float d = sqrtf((t->pos[0] - b->pos[0]) * (t->pos[0] - b->pos[0]) + (t->pos[1] - b->pos[1]) * (t->pos[1] - b->pos[1]) + (t->pos[2] - b->pos[2]) * (t->pos[2] - b->pos[2]));
+        int hit = 0;
+        if (b->pos[1] < 800) hit = ((t->kind <= GK_APC3 && d < 500) || (t->kind == GK_CH53 && d < 900)) && ent_hit(g, t, prev, b->pos) >= 0;
+        else hit = is_aircraft(t->kind) && d < 300;
+        if (hit) { apply_hit(g, t, 0); return 1; }
+    }
+    return --b->i[0] <= 0;
+}
+/* Flares (0x4154B7, SPEC-GAME-031): ballistic launch (vy loses 2 per tick while still >= 0), after 20 ticks and once falling the
+   flare deploys: straight down at 7.5 per tick (20 above Y=4000) as a point light; it ends on the terrain. No effect on enemies. */
+static void flare_step(Game *g, GameEnt *f) {
+    for (int c = 0; c < 3; c++) f->pos[c] += f->vel[c];
+    if (!f->i[1] && f->vel[1] >= 0) f->vel[1] -= 2;
+    f->i[0]++;
+    if (!f->i[1] && f->i[0] > 20 && f->vel[1] < 0) { f->i[1] = 1; f->vel[0] = f->vel[2] = 0; f->vel[1] = f->pos[1] > 4000 ? -20.0f : -7.5f; }
+    int dead = 0;
+    if (fabsf(f->pos[0]) >= 15000 || fabsf(f->pos[2]) >= 15000) dead = f->pos[1] < 0;
+    else dead = f->pos[1] < game_ground(g, f->pos[0], f->pos[2]);
+    if (dead) { f->kind = GK_NONE; f->active = 0; }
+}
+
 static void update_projectiles(Game *g) {
     static const float P[3] = { 0, GAME_PLAYER_Y, 0 };
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) {
@@ -310,30 +378,15 @@ static void update_projectiles(Game *g) {
         int k = b->kind;
         if (k < GK_EBULLET) continue;
         float a[3] = { b->pos[0], b->pos[1], b->pos[2] };
-        if (k == GK_MISSILE) {                                         /* homing, 4-8 deg/tick (guess) */
-            float sp = sqrtf(b->vel[0] * b->vel[0] + b->vel[1] * b->vel[1] + b->vel[2] * b->vel[2]);
-            GameEnt *tg = NULL; float bd = 1e9f;
-            for (int j = 0; j < GAME_LEVEL_ENTS; j++) {
-                GameEnt *t = &g->ents[j];
-                if (!targetable(t) || t->kind > GK_C130) continue;
-                float d[3] = { t->pos[0] - a[0], t->pos[1] - a[1], t->pos[2] - a[2] };
-                float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-                if (l < 1 || (d[0] * b->vel[0] + d[1] * b->vel[1] + d[2] * b->vel[2]) / (l * sp) < 0.5f) continue;
-                if (l < bd) { bd = l; tg = t; }
-            }
-            if (tg) {
-                for (int c = 0; c < 3; c++) b->vel[c] += ((tg->pos[c] - a[c]) / bd * sp - b->vel[c]) * 0.12f;
-                float n = sqrtf(b->vel[0] * b->vel[0] + b->vel[1] * b->vel[1] + b->vel[2] * b->vel[2]);
-                for (int c = 0; c < 3; c++) b->vel[c] *= sp / n;
-                if (bd < 500) { apply_hit(g, tg, 0); b->i[0] = 0; }    /* shortcut: any missile hit kills the unit */
-            }
-        }
+        if (k == GK_FLARE) { flare_step(g, b); continue; }
+        if (k == GK_MISSILE) missile_guide(g, b);
         for (int c = 0; c < 3; c++) b->pos[c] += b->vel[c];
         if (k != GK_EROCKET && k != GK_MISSILE) b->vel[1] -= (k == GK_GRENADE ? 1.0f : k == GK_BOMB ? 0.5f : 0.16f);
         int dead = 0;
         float gh = game_ground(g, b->pos[0], b->pos[2]);
         if (fabsf(b->pos[0]) > 25000 || fabsf(b->pos[2]) > 25000 || b->pos[1] > 10000) dead = 1;
-        else if (k == GK_MISSILE && (--b->i[0] <= 0 || b->pos[1] < gh)) { explode_snd(g, b->pos); dead = 1; }
+        else if (k == GK_MISSILE) { dead = missile_hit(g, b, a, gh); }
+        else if (k == GK_EROCKET && --b->i[0] <= 0) dead = 1;      /* rockets burn out after 100 ticks without exploding */
         else if (b->pos[1] < gh) {
             dead = 1;
             if (k == GK_BOMB) bomb_blast(g, b->pos);
