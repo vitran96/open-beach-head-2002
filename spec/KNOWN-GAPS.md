@@ -42,3 +42,7 @@ We will try Wine (or XP-machine captures) again later; see ADR-0008. When that w
 Frames of levels 1, 3, 9 are in `out/ref/` (ignored). Closed in round 5 (SPEC-ENGINE-050): pitch/horizon, sky, far mountains and near-terrain look were all caused by the original's starting pitch of -12 degrees (cursor offset quirk, SPEC-GAME-040/042); we start at -12; window defaults to 800x600; HUD labels without numbers, red level text, opaque icons, scaled HUD.
 - Remaining: HUD font face differs (raylib default, no TTF shipped); original yaw drift at start (cursor offset (80,60) at 800x600 spins the view 1.6 deg/tick) is deliberately not copied; the original captures at other mouse positions were not tried.
 - **Not done**: bh2.ews menu (launcher files not in the copied game dir), enemy action frames (no input injection), frame timing, night levels, explosions.
+
+## UI gaps found by comparing with the original (Wine recording, 2026-11-22)
+- **Title screen has no background** (black instead of the trench scene) and none of the props that act as option icons: fix in SPEC-UI-082a/082b (`ini01..04.tga`, RGB only). The camo main screen, button bars and FILE pull-down already match the original.
+- How to re-capture: `node scripts/wine-setup.mjs`, `node scripts/wine-play.mjs`, then `node tools/wine-ref/record.mjs [seconds]` (niri; frames in `out/ref/`, never committed).
