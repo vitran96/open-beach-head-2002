@@ -97,7 +97,7 @@ int main(int argc, char **argv) {
     static_mode = 1;
 #endif
     SetConfigFlags((perf ? 0 : FLAG_VSYNC_HINT) | FLAG_MSAA_4X_HINT | (hidden ? FLAG_WINDOW_HIDDEN : 0));
-    InitWindow(1024, 768, "Open Beach Head 2002");
+    InitWindow(800, 600, "Open Beach Head 2002");
     if (!IsWindowReady()) { fputs("obh: no window (display/GL unavailable)\n", stderr); return 2; }
     SetExitKey(KEY_NULL);
     SetTargetFPS(perf ? 0 : 60);
@@ -168,7 +168,7 @@ int main(int argc, char **argv) {
         BeginDrawing();
         gfx_frame(&view, day, sc.m, sc.nm, sc.s, sc.ns);
         hud_draw(&h, 1, banner());
-        DrawFPS(GetScreenWidth() / 2 - 30, GetScreenHeight() - 24);
+        if (perf) DrawFPS(GetScreenWidth() / 2 - 30, GetScreenHeight() - 24);   /* debug overlay hid the weapon icons */
         if (paused) {
             UiEvent e = ui_pause_frame();
             if (e.act == UA_RESUME) { DisableCursor(); input_recentre(&in); acc = 0; }

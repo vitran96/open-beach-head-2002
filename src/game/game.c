@@ -3,6 +3,9 @@
 #include "game_int.h"
 #include <stdlib.h>
 
+/* first-tick pitch: the original's cursor starts 60 px below its neutral point at 800x600 (SPEC-GAME-040): pitch -= 60 * 0.2 (observed in Wine, SPEC-ENGINE-050) */
+#define T_START_PITCH (-12.0f)
+
 /* ---------------- world / terrain ---------------- */
 int game_world_load(GameWorld *w) {
     memset(w, 0, sizeof *w);
@@ -200,7 +203,7 @@ static void load_level(Game *g, const ObhLevel *lv, int n) {
     g->bullets = lv->ammo[0]; g->shells = lv->ammo[1]; g->missiles = lv->ammo[2]; g->flares = lv->ammo[3];
     g->clip = 15; g->weapon = g->bullets > 0 ? 0 : 2; g->msg_timer = 150; g->msg_prize = -1;
     g->missiles_flying = 0; g->bomber_ready = lv->bombers;
-    g->yaw = 180; g->pitch = 0; g->shake = 0; g->gun_phase = g->cannon_cd = g->pistol_held = 0;
+    g->yaw = 180; g->pitch = T_START_PITCH; g->shake = 0; g->gun_phase = g->cannon_cd = g->pistol_held = 0;
     for (int i = 0; i < GAME_MAX_ENTS; i++) { g->ents[i].slot = i < GAME_LEVEL_ENTS ? i : -1; g->ents[i].parent = -1; }
     for (int s = 0; s < GAME_LEVEL_ENTS; s++) {
         int k = slot_kind(s);
