@@ -14,3 +14,5 @@
 ## Still unknown here
 - The state numbers that trigger jet ordnance and the cobra/APC3 rocket volleys (labels lost; transitions read from 0x4051C8 states 0xB/0xD/0x1F only as "every 4th/8th tick while diving").
 - Whether rockets steer at all after launch: the loop only integrates straight motion, so a rocket fired by a cobra that is not aimed at the player misses.
+
+**SPEC-GAME-035 - Launcher anchors and entity model slots (round 3).** The two launcher entities 0x1D6/0x1D7 start at +-100 (not 40) along the Mount's side axis (constants -100 and +100 at 0x420233..0x420311; Y = the Mount height). Entity index = Geometry.3D object slot, so the port's model slots are exact: prize crates 0x1C6..0x1D5 = objects 454..469 (Health 454-457, Ammo 458-461, Projectile 462-465, Missile 466-469), player missiles 0x1D6..0x1DF = MISSILE objects 470..479 (APC3 pod rockets use 0x1D8..0x1DF, so they draw MISSILE models), cobra rockets 0x1E0..0x1EF = ROCKETS 480..495, bomber ordnance 0x1F0..0x207 = BOMBS 496..519, soldiers 0x166..0x1C5 = Soldiers objects 358..453, parachutes 340..357. Not applied: model pitch along the flight path (EngModel carries yaw only).

@@ -245,7 +245,7 @@ static void fire_weapons(Game *g, const GameInput *in) {
         for (int k = 1; k <= 3; k++) { int w = (g->weapon + k) % 3; if (cur_ammo(g, w) > 0) { g->weapon = w; break; } }
     if (in->pistol) g->weapon = 2;
     if (in->missile && g->missiles > 0 && g->missiles_flying < 2) {
-        GameEnt *m = pshot(g, GK_MISSILE, MISSILE_SPEED, 120, g->missiles_flying ? 40 : -40, 0);
+        GameEnt *m = pshot(g, GK_MISSILE, MISSILE_SPEED, 120, g->missiles_flying ? 100 : -100, 0);
         if (m) { m->i[0] = 130;                     /* life 130 ticks (0x4154B7) */ g->missiles_flying++; if (!g->cheat_ammo) g->missiles--; ev(g, EV_SND_MISSILE, m->pos, 0); }
     }
     if (in->flare && g->lv.daytime == 0 && g->flares > 0) {   /* a flare is only a light (SPEC-GAME-031); at most 4 in flight, the oldest is replaced */
