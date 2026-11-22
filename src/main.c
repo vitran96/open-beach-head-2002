@@ -127,8 +127,7 @@ int main(int argc, char **argv) {
             view.yaw = G.yaw + G.shake; view.pitch = G.pitch;
             eng_scene(&G, &sc);
             day = G.lv.daytime;
-            h = (EngHud){ G.shield, G.weapon == 0 ? G.bullets : G.weapon == 1 ? G.shells : G.clip,
-                          G.weapon == 0 ? 500 : G.weapon == 1 ? 20 : 15, G.enemy, G.enemy_total, G.level, G.flares, !day, G.weapon };
+            eng_hud(&G, &h);
             if (G.state >= GS_END_LOST && !shot) {              /* run over: next level on a win, else the front-end */
                 int won = G.state == GS_END_WON, next = won ? level + 1 : 0;
                 if (won) ui_level_won(&G, level);
