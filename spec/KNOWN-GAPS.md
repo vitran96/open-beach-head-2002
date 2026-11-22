@@ -31,7 +31,7 @@ Everything below is invented, unverified, or unimplemented. No runtime reference
 - Vehicle viewer (SPEC-UI-061) is vertex-textured only, no lighting.
 
 ## Platform / process
-- SPEC-PLAT-001..009: MinGW cross build works and passes 7/7 ctest + headless render under Wine (round 3). Still unverified: native Windows, macOS (toolchain only read), MSVC (flags guarded, never compiled), CI itself, Wine's input/audio devices. The Linux package links the dev raylib dynamically (not portable).
+- SPEC-PLAT-001..009: MinGW cross build works and passes 7/7 ctest + headless render under Wine (round 3). Still unverified: native Windows, macOS (toolchain only read), MSVC / Visual Studio solution (flags guarded, never compiled; planned in SPEC-PLAT-010..015), CI itself, Wine's input/audio devices. The Linux package links the dev raylib dynamically (not portable).
 - `src/assets/path.c` uses `sys/stat.h` (fine on MinGW).
 - No fidelity comparison against original; v1.0 not tagged.
 

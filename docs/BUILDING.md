@@ -12,7 +12,7 @@ Nix: `nix develop -c node scripts/build.mjs` (flake supplies raylib and tools).
     cmake -S . -B out/build -G Ninja && cmake --build out/build -j 4 && ctest --test-dir out/build
 
 ## Windows
-Native: install MSYS2 (UCRT64/MinGW) with `mingw-w64-ucrt-x86_64-{gcc,cmake,ninja}`, then in that shell run the three commands above. MSVC is not supported yet (the code is only tested with gcc/clang).
+Native: install MSYS2 (UCRT64/MinGW) with `mingw-w64-ucrt-x86_64-{gcc,cmake,ninja}`, then in that shell run the three commands above. MSVC / Visual Studio support is planned (SPEC-PLAT-010..015: `cmake -G "Visual Studio 17 2022" -A x64` to generate a solution) but not implemented yet; the code is only tested with gcc/clang.
 Cross from Linux (verified): `nix develop -c node scripts/build.mjs --win` (flake provides the MinGW-w64 ucrt gcc; raylib is fetched, needs network once) builds `out/build-win/obh.exe` and the tests. Without nix: install `mingw-w64-gcc` (Fedora) / `gcc-mingw-w64-x86_64` and run
 
     cmake -S . -B out/build-win -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64-x86_64.cmake
@@ -20,7 +20,7 @@ Cross from Linux (verified): `nix develop -c node scripts/build.mjs --win` (flak
 
 The exe is statically linked (needs only the Universal CRT: Windows 10+, or the UCRT redistributable on 7/8).
 Tests under Wine: `node scripts/test-win.mjs` (ctest + a headless render). The nix Wine finds no GL by itself; the script passes `LD_LIBRARY_PATH=/usr/lib64` so it uses the Fedora host Mesa. Needs `out/assets` for the render and the asset smoke test.
-MSVC: CMake flags are guarded but the code was never compiled with cl; unsupported.
+MSVC: planned, see spec/platform/platform.md (SPEC-PLAT-010..015). CMake flags are guarded but the code was never compiled with cl.
 
 ## macOS
 `brew install cmake ninja` (optionally `brew install raylib`), then the Linux commands. For the other architecture add `-DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/macos-clang.cmake -DOBH_OSX_ARCH=x86_64|arm64`. Minimum macOS 11.
