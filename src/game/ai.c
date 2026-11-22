@@ -87,14 +87,25 @@ static void deploy_soldiers(Game *g, GameEnt *e) {
     e->i[2] = 1;
 }
 
+/* Shot along the gun axis (no aim noise: the unit only fires once the axis is within dot >= 0.9996 of the player, states 0x9/0xE). */
+static GameEnt *fire_along(Game *g, int kind, const float from[3], const float ax[3], float speed, int dmg, float radius, int life) {
+    GameEnt *b = ent_alloc(g, kind); if (!b) return NULL;
+    for (int i = 0; i < 3; i++) { b->pos[i] = from[i]; b->vel[i] = ax[i] * speed; }
+    b->hp = dmg; b->f[0] = radius; b->i[0] = life; b->active = 1;
+    return b;
+}
+
 static void tank_fire(Game *g, GameEnt *e, int mount) {
     float ax[3]; gun_axis(e, ax);
     float org[3] = { e->pos[0], e->pos[1] + 170, e->pos[2] };
-    if (e->kind == GK_APC2) { fire_at_player(g, GK_EBULLET, org, 500, 100, 1, 300); return; }   /* fires along the gun axis; aim tolerance dot >= 0.9996 ~ +-100 at range */
-    if (e->kind == GK_APC3) {                               /* two pods at X=-+48 */
+    if (e->kind == GK_APC2) {                               /* bullet 200 ahead of the mount, 500/tick, along the axis */
+        float p[3] = { org[0] + ax[0] * 200, org[1] + ax[1] * 200, org[2] + ax[2] * 200 };
+        fire_along(g, GK_EBULLET, p, ax, 500, 1, 300, 0); return;
+    }
+    if (e->kind == GK_APC3) {                               /* one rocket per volley, pod X = -+48, 65 ahead; 280/tick, life 130 */
         float rx = ax[2], rz = -ax[0];
-        float p[3] = { org[0] + rx * 48 * mount, org[1], org[2] + rz * 48 * mount };
-        fire_at_player(g, GK_EROCKET, p, 280, 0, 5, 300); return;   /* rocket speed 280, life 100 (0x4154B7); aimed along the pod axis = at the player */
+        float p[3] = { org[0] + ax[0] * 65 + rx * 48 * mount, org[1] + ax[1] * 65, org[2] + ax[2] * 65 + rz * 48 * mount };
+        fire_along(g, GK_EROCKET, p, ax, 280, 5, 300, 130); return;
     }
     GameEnt *s = ent_alloc(g, GK_ESHELL); if (!s) return;
     for (int i = 0; i < 3; i++) { s->pos[i] = org[i] + ax[i] * 240; s->vel[i] = ax[i] * 500; }
@@ -157,15 +168,16 @@ static void ai_ground(Game *g, GameEnt *e) {
         float berr = wrap180(bearing(bx, bz) - e->yaw - e->turret_yaw);
         if (fabsf(berr) > 0.25f) { e->turret_yaw += clampf(berr, -1.5f, 1.5f); break; }
         float el = R2D(atan2f(GAME_PLAYER_Y - (e->pos[1] + 170), hypotf(bx, bz)));
-        float perr = el - e->gun_pitch;
-        if (fabsf(perr) > 1.1f) e->gun_pitch += clampf(perr, -0.5f, 0.5f);
-        else { e->state = 5; e->timer = 75; }
+        float perr = el - e->gun_pitch, ax[3], to[3] = { bx, GAME_PLAYER_Y - (e->pos[1] + 170), bz };
+        float tl = sqrtf(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]) + 1e-3f; gun_axis(e, ax);
+        if ((ax[0] * to[0] + ax[1] * to[1] + ax[2] * to[2]) / tl < 0.9996f) e->gun_pitch += (perr > 0 ? 0.5f : -0.5f);   /* pitch hunts +-0.5 until dot >= 0.9996 */
+        else { e->state = 5; e->timer = tank ? 75 : 60; }
         break; }
     case 5:
         e->timer--;
         if (tank && e->timer == 15) tank_fire(g, e, 0);
-        if (e->kind == GK_APC2 && e->timer <= 20 && e->timer >= 14 && !(e->timer & 1)) tank_fire(g, e, 0);
-        if (e->kind == GK_APC3 && e->timer == 15) { tank_fire(g, e, -1); tank_fire(g, e, 1); e->i[3]--; }
+        if (e->kind == GK_APC2 && e->timer <= 20 && e->timer >= 14 && !(e->timer & 1)) tank_fire(g, e, 0);   /* 4 shots at T=20,18,16,14 */
+        if (e->kind == GK_APC3 && e->timer == 20) { e->i[3]--; tank_fire(g, e, e->i[3] ? -1 : 1); }          /* volley 1 left pod, volley 2 right */
         if (e->timer <= 0) e->state = 2;
         break;
     }
@@ -236,76 +248,161 @@ static void air_dead(Game *g, GameEnt *e) {
     }
 }
 
+/* Jet (states from the jump table at 0x415210, spec/game/states.md): 2 cruise, 5 timed turn, 6 level out, 7 climb/descend turn, 8 altitude
+   change, 9 return to (0,800,0), 12 gun-run aim, 13 gun-run fire (every 2nd tick), 14 pull-up. The ordnance run (states 10/11) needs the per-unit
+   counter at +0x6C, which nothing ever initialises for jets, so it is unreachable in the original and is not modelled. */
+#define J_CRUISE 2
+#define J_FACE 3
+#define J_INBOUND 4
+#define J_TURN 5
+#define J_LEVEL 6
+#define J_CLIMB 7
+#define J_ALT 8
+#define J_RETURN 9
+#define J_AIM 12
+#define J_FIRE 13
+#define J_PULL 14
 static void ai_jet(Game *g, GameEnt *e) {
+    int aggr = g->lv.aggression[1];
     if (e->state == GU_DEAD_FALL) { air_dead(g, e); return; }
     if (e->state == GU_SPAWN) {
         e->pos[1] = 2000 + (rnd(g) >> 3); e->speed = 160 + (rnd(g) >> 10);
-        spawn_ring(g, e, side_of(g, 2), 32000 + (rnd(g) >> 1), (rnd(g) >> 1) - 8192);
-        e->f[0] = rr(g, 4096); e->f[1] = rr(g, 4096); e->f[2] = e->pos[1]; e->state = 2; e->hp = 4;
+        spawn_ring(g, e, side_of(g, 2), 32000 + (rnd(g) >> 1), (rnd(g) >> 1) - 8192);   /* heads straight along the side axis, no destination */
+        e->f[2] = e->pos[1]; e->f[3] = 0; e->i[0] = 0; e->state = J_CRUISE; e->hp = 4;
     }
-    float d = dist2(e, e->f[0], e->f[1]);
-    float hd = toward(e, e->f[0], e->f[1]), err = fabsf(wrap180(hd - e->yaw));
-    float tgt;
+    int out20 = fabsf(e->pos[0]) > 20000 || fabsf(e->pos[2]) > 20000, out16 = fabsf(e->pos[0]) > 16000 || fabsf(e->pos[2]) > 16000;
+    float turn = e->f[3], tgt = e->f[2];
     switch (e->state) {
-    case 2:                                                    /* approach + firing run */
-        turn_to(e, hd, 2);
-        tgt = d >= 12000 ? e->f[2] : 1000 + (e->f[2] - 1000) * d / 12000;
-        if (d < 12000 && err < 10 && !(g->tick & 3)) fire_at_player(g, GK_EBULLET, e->pos, 500, 32, 1, 300);   /* every 4th tick, jitter -32..31 (SPEC-GAME-024) */
-        if (d < 1500 || (err > 90 && d < 12000)) { e->state = 3; }
+    case J_CRUISE: {
+        int r6 = rnd(g) >> 6;
+        if (e->i[3] && (fabsf(e->pos[0]) > 25000 || fabsf(e->pos[2]) > 25000)) {   /* after a firing run: turn around toward a point within +-4096 */
+            e->f[0] = rr(g, 4096); e->f[1] = rr(g, 4096); e->state = J_FACE; break;
+        }
+        if (r6 == 100 && !out20) { turn = ((rnd(g) >> 12) - 3.5f) * 0.75f; e->i[0] = (rnd(g) >> 9) + 30; e->state = J_TURN; }
+        else if (r6 == 300 && !out20) {                        /* turn while changing altitude band 4000..6000 */
+            turn = (float)(rnd(g) >> 13) - 1.5f; e->i[0] = (rnd(g) >> 9) + 30;
+            tgt = e->pos[1] >= 6000 ? 4000 : e->pos[1] <= 4000 ? 6000 : (rnd(g) & 1 ? 6000 : 4000); e->state = J_CLIMB;
+        } else if (r6 == 400) { tgt = 2000 + (rnd(g) >> 4); e->state = J_ALT; }
+        else if (r6 >= 500 && r6 <= 500 + aggr && out16) { e->f[0] = 0; e->f[1] = 0; e->i[0] = 180; e->state = J_RETURN; }
+        break; }
+    case J_FACE: {
+        float err = wrap180(toward(e, e->f[0], e->f[1]) - e->yaw);
+                turn = err > 0 ? 2 : -2;
+        if (cosf(D2R(err)) > 0.99f) { turn = 0; e->state = J_INBOUND; }
+        break; }
+    case J_INBOUND:
+        if (fabsf(e->pos[0]) <= 25000 && fabsf(e->pos[2]) <= 25000) { e->i[3] = 0; e->state = J_CRUISE; }
         break;
-    case 3:                                                    /* leave */
-        tgt = 3000;
-        if (fabsf(e->pos[0]) > 25000 || fabsf(e->pos[2]) > 25000) { e->state = 4; e->f[0] = rr(g, 4096); e->f[1] = rr(g, 4096); }
-        break;
-    default:                                                   /* turn around */
-        turn_to(e, hd, 2); tgt = e->f[2];
-        if (err < 10) e->state = 2;
+    case J_TURN: if (--e->i[0] <= 0) { turn = 0; e->state = J_LEVEL; } break;
+    case J_CLIMB: if (--e->i[0] <= 0 || fabsf(e->pos[1] - tgt) < 50) { turn = 0; e->state = J_LEVEL; } break;
+    case J_ALT: if (fabsf(e->pos[1] - tgt) < 50) e->state = J_LEVEL; break;
+    case J_LEVEL: turn = 0; e->state = J_CRUISE; break;
+    case J_RETURN: {                                           /* turn up to 2 deg/tick toward the player, 180 ticks at most */
+        float err = wrap180(toward(e, 0, 0) - e->yaw);
+        if (--e->i[0] <= 0) { turn = 0; e->state = J_CRUISE; break; }
+        if (fabsf(err) < 0.5f) { turn = 0; e->yaw = toward(e, 0, 0); e->state = J_AIM; }
+        else turn = err > 0 ? 2 : -2;
+        break; }
+    case J_AIM: case J_FIRE: {
+        float d3 = sqrtf(e->pos[0] * e->pos[0] + (e->pos[1] - GAME_PLAYER_Y) * (e->pos[1] - GAME_PLAYER_Y) + e->pos[2] * e->pos[2]);
+        turn = 0; tgt = GAME_PLAYER_Y;                         /* nose follows the straight line to (0,800,0) */
+        if (e->state == J_AIM) e->state = J_FIRE;
+        else {
+            if (!(e->i[0] & 1)) {
+                float fx, fz; fwd(e->yaw, &fx, &fz);
+                float org[3] = { e->pos[0] + fx * 800, e->pos[1] - 50, e->pos[2] + fz * 800 };
+                fire_at_player(g, GK_EBULLET, org, 500, 32, 1, 300);   /* every 2nd tick; jitter -32..31 per axis (0x4154B7) */
+            }
+            e->i[0]--;
+        }
+        if (d3 < 6000 || e->pos[1] < 1800 || e->i[0] <= 0) { tgt = 2400; e->state = J_PULL; }
+        break; }
+    case J_PULL:
+        tgt = 2400;
+        if (e->pos[1] > 2200) { e->i[0] = 1; e->i[3] = 1; e->state = J_LEVEL; }
         break;
     }
-    float gh = game_ground(g, e->pos[0] + 0, e->pos[2]);        /* terrain avoidance (simplified: no probe) */
-    if (tgt < gh + 500) tgt = gh + 500;
-    climb_to(e, tgt, 25); move_fwd(e);
+    e->f[3] = turn; e->f[2] = tgt;
+    e->roll = 30 * turn;
+    e->yaw += turn; if (e->yaw < 0) e->yaw += 360; else if (e->yaw >= 360) e->yaw -= 360;   /* shortcut: no 0.08 rate smoothing, settles to turn anyway */
+    float gh = game_ground(g, e->pos[0], e->pos[2]);
+    if (tgt < gh + 500) tgt = gh + 500;                        /* terrain avoidance: stay 500 above ground (probe not modelled) */
+    climb_to(e, tgt, e->state == J_FIRE || e->state == J_AIM ? e->speed * fabsf(e->pos[1] - GAME_PLAYER_Y) / (hdist(e) + fabsf(e->pos[1] - GAME_PLAYER_Y) + 1) : 25);
+    move_fwd(e);
 }
 
+/* Cobra (jump table 0x41527C, spec/game/states.md): 2 cruise, 5 hover turn, 6 altitude change, 8 exit run, 9 rocket-run face, 10 rocket volley,
+   11 gun-run face, 12 hold, 13 burst. Dice R = rand>>7 per tick in the cruise state. */
 static void ai_cobra(Game *g, GameEnt *e) {
     int gA = g->lv.aggression[2], gR = g->lv.aggression[3];
     if (e->state == GU_DEAD_FALL) { air_dead(g, e); return; }
     if (e->state == GU_SPAWN) {
         e->pos[1] = 1500 + (rnd(g) >> 5); e->speed = 140;
         spawn_ring(g, e, side_of(g, 4), 32000 + (rnd(g) >> 1), (rnd(g) >> 1) - 8192);
-        e->f[2] = 1000 + (rnd(g) >> 5); e->state = 2; e->hp = 8; e->i[1] = 0; e->timer = 0;
-        float a = D2R((float)(rnd(g) % 360)), r = 5000 + (rnd(g) % 4000);
-        e->f[0] = r * cosf(a); e->f[1] = r * sinf(a);
+        e->f[2] = e->pos[1]; e->f[3] = 0; e->i[0] = 0; e->state = 2; e->hp = 8; e->i[1] = 0; e->pitch = 0;
     }
-    if (e->i[1] > 0) e->i[1]--;
-    int R = rnd(g) >> 7;
-    int zone = fabsf(e->pos[0]) <= 12000 && e->pos[2] >= -12000 && e->pos[2] <= 3000;
+    float turn = e->f[3], tgt = e->f[2], accel = 0, pitch_t = 0;
     float org[3] = { e->pos[0], e->pos[1] - 100, e->pos[2] };
-    if (e->state == 2) {
-        turn_to(e, toward(e, e->f[0], e->f[1]), 2);
-        e->speed = clampf(e->speed + 2, 0, 140);
-        if (dist2(e, e->f[0], e->f[1]) < 1500) {
-            float a = D2R((float)(rnd(g) % 360)), r = 5000 + (rnd(g) % 4000);
-            e->f[0] = r * cosf(a); e->f[1] = r * sinf(a); e->f[2] = 1000 + (rnd(g) >> 5);
+    int in15 = fabsf(e->pos[0]) < 15000 && fabsf(e->pos[2]) < 15000;
+    float ax = fabsf(e->pos[0]), az = fabsf(e->pos[2]);
+    switch (e->state) {
+    case 2: {
+        int R = rnd(g) >> 7;
+        int zone = ax <= 12000 && e->pos[2] <= 3000 && e->pos[2] >= -12000 && (ax > 4000 || az > 4000);   /* not too close to the player */
+        if (R == 20 && in15) { turn = (float)(rnd(g) >> 13) - 1.5f; e->i[0] = (rnd(g) >> 7) + 30; e->state = 5; }
+        else if (R == 30) { tgt = 1000 + (rnd(g) >> 5); e->state = 6; }
+        else if (R >= 40 && R <= 40 + gA && zone && e->speed >= 130) { e->state = 11; }          /* gun run */
+        else if (R >= 50 && R <= 50 + gR && (ax > 10000 || az > 10000) && e->speed >= 130) { e->i[0] = 150; e->state = 9; }   /* rocket run */
+        else if (e->i[3] && (ax > 20000 || az > 20000)) {                   /* strayed out: turn back toward the arena */
+            float err = wrap180(toward(e, 0, 0) - e->yaw); turn = fabsf(err) < 2 ? 0 : err > 0 ? 2 : -2;
+            if (fabsf(err) < 2) e->i[3] = 0;
         }
-        if (zone && e->speed >= 130 && R >= 40 && R <= 40 + gA) { e->state = 3; e->timer = 60 + (rnd(g) >> 9); }
-        else if (R >= 50 && R <= 50 + gR && e->i[1] == 0 && hdist(e) < 14000) {
-            fire_at_player(g, GK_EROCKET, org, 280, 0, 5, 300); e->i[1] = 150;   /* rocket run, simplified: speed 280 (0x4154B7), life 100 */
+        if (e->state == 2 && (ax > 20000 || az > 20000) && e->pos[0] * -sinf(D2R(e->yaw)) + e->pos[2] * -cosf(D2R(e->yaw)) > 0) e->i[3] = 1;   /* heading away */
+        break; }
+    case 5: if (--e->i[0] <= 0) { turn = 0; e->state = 2; } break;
+    case 6: if (fabsf(e->pos[1] - tgt) < 20) e->state = 2; break;
+    case 11: case 9: {                                          /* face the player (+-2 deg/tick), then run / volley */
+        float err = wrap180(toward(e, 0, 0) - e->yaw);
+        accel = e->state == 11 ? -2 : 0; pitch_t = e->state == 11 ? 25 : 0;
+        if (e->state == 9 && --e->i[0] <= 0) { turn = 0; e->state = 2; break; }
+        if (fabsf(err) < 0.5f) {
+            turn = 0; e->yaw = toward(e, 0, 0);
+            if (e->state == 11) { e->timer = (rnd(g) >> 9) + 60; e->state = 12; }          /* hold 60..123 ticks */
+            else { e->timer = 34; e->state = 10; }
+        } else turn = err > 0 ? 2 : -2;
+        break; }
+    case 10:                                                    /* volley: a rocket at T = 32, 24, 16, 8 (CMD every 8th tick) */
+        if (!(e->timer & 7)) {
+            float cp = cosf(D2R(e->pitch)), dir[3], fx, fz; fwd(e->yaw, &fx, &fz);
+            dir[0] = fx * cp; dir[1] = sinf(D2R(e->pitch)); dir[2] = fz * cp;
+            int pod = (e->i[1]++ & 1) ? 1 : -1;                 /* pods +-105 along the side axis, 165 behind the nose */
+            float p[3] = { e->pos[0] - dir[0] * 165 + (-fz) * 105 * pod, e->pos[1] - dir[1] * 165, e->pos[2] - dir[2] * 165 + fx * 105 * pod };
+            fire_along(g, GK_EROCKET, p, dir, 280, 5, 300, 100);
         }
-    } else if (e->state == 3) {                                /* attack run, hold: face the player (60..123 ticks) */
-        turn_to(e, toward(e, 0, 0), 2); e->speed = clampf(e->speed - 2, 0, 140);
-        e->pitch = 25;
-        if (--e->timer <= 0) {                                 /* pick the aim point once per burst: X,Z -128..127, Y 672..927 (SPEC-GAME-023) */
+        if (--e->timer <= 0) e->state = 2;
+        break;
+    case 12:
+        if (--e->timer <= 0) {                                  /* one aim point per burst: X,Z -128..127, Y 672..927 */
             e->vel[0] = (float)((rnd(g) >> 7) - 128); e->vel[1] = (float)((rnd(g) >> 7) + 672); e->vel[2] = (float)((rnd(g) >> 7) - 128);
-            e->timer = (rnd(g) >> 10) + 16; e->state = 4;      /* burst length 16..47 ticks */
+            e->timer = (rnd(g) >> 10) + 16; e->state = 13;      /* burst 16..47 ticks */
         }
-    } else {                                                   /* burst: a bullet every 4th tick, jitter -64..63 around the aim point */
-        turn_to(e, toward(e, 0, 0), 2); e->speed = clampf(e->speed - 2, 0, 140);
-        if (!(e->timer & 3)) fire_at(g, GK_EBULLET, org, e->vel, 500, 64, 1, 300);
-        if (--e->timer <= 0) { e->state = 2; e->vel[0] = e->vel[1] = e->vel[2] = 0; }
+        accel = -2; pitch_t = 25;
+        break;
+    case 13:
+        if (!(e->timer & 3)) fire_at(g, GK_EBULLET, org, e->vel, 500, 64, 1, 300);   /* every 4th tick, jitter -64..63 */
+        accel = -2;
+        if (--e->timer <= 0) { e->timer = 60; e->state = 8; e->vel[0] = e->vel[1] = e->vel[2] = 0; }
+        break;
+    case 8: accel = 2; pitch_t = -25; if (--e->timer <= 0) { e->state = 2; } break;       /* accelerate and fly through */
     }
+    e->f[3] = turn; e->f[2] = tgt;
+    e->speed = clampf(e->speed + accel, 0, 140);
+    float np = e->pitch + clampf(pitch_t - e->pitch, -2, 2);
+    e->roll = 30 * turn; e->yaw += turn; if (e->yaw < 0) e->yaw += 360; else if (e->yaw >= 360) e->yaw -= 360;
     float gh = game_ground(g, e->pos[0], e->pos[2]);
-    climb_to(e, fmaxf(e->f[2], gh + 400), 10); move_fwd(e);
+    climb_to(e, fmaxf(tgt, gh + 400), 10);
+    e->pitch = np;                                              /* climb_to derives a pitch from the climb: keep the commanded nose angle */
+    move_fwd(e);
 }
 
 static void ai_ch53(Game *g, GameEnt *e) {
@@ -381,7 +478,7 @@ static void ai_c130(Game *g, GameEnt *e) {
         st[0] = c->hdrop; st[1] = c->adrop; st[2] = c->pdrop; st[3] = c->mdrop; st[4] = c->troops1 + c->troops2;
         e->pos[1] = 4000 + (rnd(g) >> 4); e->speed = 136; e->hp = 8;
         spawn_ring(g, e, side_of(g, 6), 32000 + (rnd(g) >> 1), (rnd(g) >> 1) - 8192);
-        float amp = c->far_flag ? 9000 : 5000;
+        float amp = c->far_flag ? 9000 : 5000;               /* spawn heading: toward a point inside the same box */
         e->yaw = toward(e, rr(g, amp), rr(g, amp));
         e->state = 2; e->timer = 8; e->i[0] = 0; e->i[1] = c->passes;
     }
@@ -389,8 +486,11 @@ static void ai_c130(Game *g, GameEnt *e) {
     int *st = g->c130_left[idx];
     if (e->timer > 0) e->timer--;
     float d = hdist(e);
-    if (d < 9000) e->i[0] = 1;                                 /* guess: drops only inside the arena */
-    if (e->i[0] && d < 9000 && d > 800 && e->timer == 0) { c130_drop(g, e, idx); e->timer = 8; }
+    /* state 2 -> 3 once |X|,|Z| are inside the acceptance box (5000, or 9000 when the level's far flag is set, 0x4093F1);
+       state 3 then drops whenever the 8-tick timer is 0 and the player is more than 800 away: no outer radius. */
+    float box = g->lv.c130[idx].far_flag ? 9000 : 5000;
+    if (fabsf(e->pos[0]) <= box && fabsf(e->pos[2]) <= box) e->i[0] = 1;
+    if (e->i[0] && d > 800 && e->timer == 0) { c130_drop(g, e, idx); e->timer = 8; }
     if (e->i[0] && (fabsf(e->pos[0]) > 48000 || fabsf(e->pos[2]) > 48000)) {
         int left = st[0] + st[1] + st[2] + st[3] + st[4];
         if (--e->i[1] <= 0 || !left) {
@@ -401,34 +501,33 @@ static void ai_c130(Game *g, GameEnt *e) {
     }
 }
 
-/* ---- friendly bomber (key B) ---- */
+/* ---- friendly bomber (key B), states from the table at 0x415264: 2 inbound, 3 random delay, 4 four drops, 5 fly out ---- */
+static void bomb_drop(Game *g, GameEnt *e) {
+    GameEnt *b = ent_alloc(g, GK_BOMB); if (!b) return;
+    float fx, fz; fwd(e->yaw, &fx, &fz);
+    float side = (e->i[2]++ & 1) ? -40 : 40;                   /* ring parity picks the pod: +-40 along the side axis */
+    b->pos[0] = e->pos[0] - fz * side; b->pos[1] = e->pos[1]; b->pos[2] = e->pos[2] + fx * side;
+    b->vel[0] = fx; b->vel[1] = 0; b->vel[2] = fz; b->f[1] = e->speed;   /* horizontal push = carrier speed, -1 per tick */
+    b->active = 1;
+}
 static void ai_bomber(Game *g, GameEnt *e) {
     if (e->state == GU_SPAWN) {
-        e->pos[1] = 2240 + (rnd(g) >> 3); e->speed = 200;
-        spawn_ring(g, e, 1 + (rnd(g) >> 13), 65000, rr(g, 4096));
-        e->yaw = toward(e, rr(g, 2000), rr(g, 2000)); e->state = 2; e->i[0] = 0; e->timer = 0; e->hp = 4;
+        e->pos[1] = 2240 + (rnd(g) >> 4); e->speed = 200;
+        spawn_ring(g, e, 1 + (rnd(g) >> 13), 65000, (rnd(g) >> 2) - 4096);
+        e->state = 2; e->i[2] = 0; e->timer = 0; e->hp = 4;
+    }
+    switch (e->state) {
+    case 2: if (hdist(e) < 18000) { e->timer = rnd(g) >> 10; e->state = 3; } break;
+    case 3: if (--e->timer <= 0) { e->timer = 32; e->state = 4; } break;
+    case 4:
+        if (!(e->timer & 7)) bomb_drop(g, e);                  /* T = 32, 24, 16, 8 */
+        if (--e->timer <= 0) e->state = 5;
+        break;
+    case 5:
+        if (fabsf(e->pos[0]) > 60000 || fabsf(e->pos[2]) > 60000) { drop_unit(g, e); return; }
+        break;
     }
     move_fwd(e);
-    float d = hdist(e);
-    if (d < 9000) e->i[0] = 1;
-    if (e->i[0] && d > 70000) { drop_unit(g, e); return; }
-    if (e->timer > 0) { e->timer--; return; }
-    if (d > 9000) return;
-    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) {     /* soldiers, ground units below */
-        const GameEnt *t = &g->ents[i];
-        if (t->kind != GK_SOLDIER || !t->active || t->state == SO_FALL || t->state == SO_DYING) continue;
-        if (hypotf(t->pos[0] - e->pos[0], t->pos[2] - e->pos[2]) < 1500) goto drop;
-    }
-    for (int i = 0x25; i < 0x55; i++) {
-        const GameEnt *t = &g->ents[i];
-        if (t->kind >= GK_TANK && t->kind <= GK_APC3 && t->active && hypotf(t->pos[0] - e->pos[0], t->pos[2] - e->pos[2]) < 1500) goto drop;
-    }
-    return;
-drop: {
-        GameEnt *b = ent_alloc(g, GK_BOMB);
-        if (b) { memcpy(b->pos, e->pos, sizeof b->pos); float fx, fz; fwd(e->yaw, &fx, &fz); b->vel[0] = fx * e->speed; b->vel[2] = fz * e->speed; b->active = 1; }
-        e->timer = 12;
-    }
 }
 
 static void ai_crate(Game *g, GameEnt *c) {
