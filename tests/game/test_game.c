@@ -314,6 +314,20 @@ static void test_missile_flare_jitter(void) {
     free(g);
 }
 
+static void test_cobra_volley(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject COBRA\nDelay 9000\nEnd\n", NULL, 3);
+    GameInput in = { 0 };
+    GameEnt *c = &g->ents[0x8e]; c->active = 1; c->state = 10; c->timer = 34; c->hp = 8; c->speed = 140;
+    c->pos[0] = 0; c->pos[1] = 2000; c->pos[2] = 12000; c->yaw = 0;
+    int seen = 0, n = 0;
+    for (int t = 0; t < 40; t++) {
+        game_step(g, &in);
+        n = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) n += g->ents[i].kind == GK_EROCKET;
+        if (n > seen) seen = n;
+    }
+    CHECK(seen == 4 && c->state == 2);                    /* rockets at T = 32, 24, 16, 8 (SPEC-GAME-055) */
+    free(g);
+}
 static void test_ordnance_and_states(void) {
     /* Bomber: inside 18000 -> delay -> exactly 4 bombs, 8 ticks apart, ballistic (SPEC-GAME-054). */
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nBombers\nObject TANK\nDelay 9000\nEnd\n", NULL, 7);
@@ -339,7 +353,7 @@ static void test_ordnance_and_states(void) {
 }
 
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states();
+    test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;
