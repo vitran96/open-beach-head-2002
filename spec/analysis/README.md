@@ -63,7 +63,10 @@ Tier G = goldfish (one tiny task, full prompt, no memory), E = elephant, P = pla
 | Card | Tier | Goal | Inputs | Output | Acceptance | Depends |
 |---|---|---|---|---|---|---|
 | F-E1 | E | Rewrite `spec/KNOWN-GAPS.md` as a ranked list: **S1** gameplay wrong (rules, damage, AI, flow), **S2** clearly visible (HUD, effects, shadows, menus), **S3** minor/invisible; each line: gap, severity, evidence, spec ID, proposed fix card | all `spec/analysis/*.md`, old KNOWN-GAPS | `spec/KNOWN-GAPS.md` | every old item kept, closed or re-ranked (nothing silently dropped); every S1/S2 item has a spec ID | F-A20, F-B9, F-C1..C3, F-D1 |
-| F-E2 | P | Review the gap list, accept/reject, emit fix cards (Phase F2) | F-E1 | `spec/analysis/fix-cards.md` | each S1/S2 gap has a card or a recorded "won't fix" reason | F-E1 |
+| F-E2 | P | Review the gap list, accept/reject, emit fix cards (Phase F2) | F-E1 | `spec/IMPLEMENTATION-PLAN.md` (done) | each S1/S2 gap has a card or a recorded "won't fix" reason | F-E1 |
+
+## Status (2026-11-23)
+Analysis done. A, B (as two merged REA passes: `spec/re/behaviour-damage.md`, `spec/game/{states,spawning,enemy-ai}.md` REA pass 2 sections), C1/C2, D1/D2 delivered; F-C3 (effects) not run as a separate card (open items stay in KNOWN-GAPS S3); F-E1/F-E2 done by the planner: `spec/KNOWN-GAPS.md` and `spec/IMPLEMENTATION-PLAN.md` (the planned `fix-cards.md` is that file).
 
 ## Order
 F-A0, F-A18, F-B1..B6, F-C1..C3, F-D2 start at once (`||`). F-A1..A17 after F-A0. F-A19, F-A20 after the segments. F-C4 after F-A18. F-B8 after F-A20 + B1..B6, then F-B9. F-D1 after F-A17. F-E1 last, then F-E2. CC-* and DBG-* cards (`spec/debug/`) run in parallel with all of this; once CC-07 is in, A/C reviewers may re-shoot ours in action (firing, aircraft overhead).

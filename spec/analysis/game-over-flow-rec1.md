@@ -32,7 +32,7 @@
 | Original | Ours | Sev | Spec |
 |---|---|---|---|
 | World runs on during GAME OVER countdown, then exit | `GS_LOST_COUNT` runs on; playtest item 1 text says stops | S3 (wording) | SPEC-UI-088 |
-| Closing video after EXIT GAME, widening panel then fullscreen (>= 5 s) | not specified; `ui_flow` has END screen only | S3 | propose SPEC-UI-091 |
+| Closing video after EXIT GAME, widening panel then fullscreen (>= 5 s) | not specified; `ui_flow` has END screen only | S3 | covered by SPEC-UI-082/084a (`final.tga` card, see REA pass 2 below); SPEC-UI-091 not created |
 | Menu window is up ~1.3 s before the game window closes (not user-visible except as black) | n/a (single process) | none | note only |
 
 ## Open

@@ -9,14 +9,14 @@
 - **Parachutists** (f00386): no shadow seen under the soldier parachutes (distance too great to judge).
 
 ## Verdict on SPEC-ENGINE-073
-- Confirmed for aircraft: shadow = flattened silhouette of the model, same yaw, translucent dark, at the terrain below. This is what SPEC-ENGINE-073 says. Our build's shadows for aircraft were not seen in the three ours shots (no aircraft in view); needs a control-channel shot with a cobra overhead.
+- **Superseded by the REA pass 2 section below and SPEC-ENGINE-073**: helicopters (cobra, CH53) and ground vehicles (tank, APC) have draped multiply shadows; jets, bombers, C130, soldiers none. Original reading: shadow = flattened silhouette, same yaw, translucent dark, at the terrain below. Our build's shadows for aircraft were not seen in the three ours shots (no aircraft in view); needs a control-channel shot with a cobra overhead.
 - **Ours draws a large black quad under ground units** (ours L01-t0900: black rectangle under and behind the APC, ours L02-t0300: black rectangle behind the APC at the horizon, ours L01-t0900 right edge). The original has none. The "wrong shadow" the maintainer saw is almost certainly this quad (S2).
 
 ## Differences
 | Original | Ours | Sev | Spec |
 |---|---|---|---|
 | Aircraft: translucent flattened silhouette on the terrain | not visible in ours shots without an aircraft; unverified | S2 | SPEC-ENGINE-073 (keep) |
-| Ground units: no shadow quad | big black quad under APC and soldiers | S2 | SPEC-ENGINE-073 amend: only aircraft (and maybe parachutists) get a shadow; remove ground-unit quads (`src/main.c` quad) |
+| Ground units: no shadow quad | big black quad under APC and soldiers | S2 | SPEC-ENGINE-073: replace the quad by the vehicle's own draped shadow mesh (not removed) |
 
 ## Open
 - Y offset, alpha value, scale for the silhouette (REA `0x4051C8` shadow loop).

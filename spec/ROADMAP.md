@@ -18,11 +18,11 @@ ISO (`out/BEACHHEAD2002.iso`, 440 files, 154 MiB). Game data lives in `BH2Game/`
 **Match the original as closely as possible first.** Phase F below runs ahead of every other open item. Resolution/upscaling (ADR-0011, `spec/engine/resolution*.md`, R-01..R-08) is **PENDING**: not planned, not dispatched until Phase F exits.
 
 ## Phase F - Fidelity to the original (current)
-**Status: planned** (cards ready).
+**Status: analysis done (F1: recording review + two REA passes, gaps ranked 2026-11-23); implementation F2 next: `spec/IMPLEMENTATION-PLAN.md` (WP1 dev tools -> WP2 control channel -> WP3 S1 -> WP4 S2 -> WP5 S3 -> WP6 new capture).**
 **Goal**: every visible and gameplay difference between the original and ours is found, ranked and fixed, using the Wine recording `rec1` (`out/ref/rec-2026-11-22T17-36-09-144Z/`) and REA on `BH2.exe`/`bh2.ews`.
-**Deliverables**: findings `spec/analysis/*.md`; corrected `spec/re/behaviour-*.md`, `spec/game/*.md`, `spec/game/playtest-fixes.md`; ranked `spec/KNOWN-GAPS.md`; fix cards `spec/analysis/fix-cards.md`; dev tools: cheat menu (`spec/debug/cheat-menu.md`, SPEC-DEBUG-001..019) and control channel + MCP bridge (`spec/debug/control-channel.md`, SPEC-DEBUG-020..049, ADR-0013).
+**Deliverables**: findings `spec/analysis/*.md`; corrected `spec/re/behaviour-*.md`, `spec/game/*.md`, `spec/game/playtest-fixes.md`; ranked `spec/KNOWN-GAPS.md`; fix cards `spec/IMPLEMENTATION-PLAN.md` (FX-01..FX-16); dev tools: cheat menu (`spec/debug/cheat-menu.md`, SPEC-DEBUG-001..019) and control channel + MCP bridge (`spec/debug/control-channel.md`, SPEC-DEBUG-020..049, ADR-0013).
 **Exit criteria**: F-E2 signed off by planner; every S1 gap fixed and checked against rec1 or a new capture; S2 gaps fixed or accepted by the maintainer; control-channel selftest green.
-**Tasks**: F1 analysis `spec/analysis/README.md` (F-A0..A20, F-B1..B9, F-C1..C4, F-D1..D2, F-E1..E2); dev tools `spec/debug/*.md` (DBG-01..12, CC-01..10), parallel with F1; F2 = fix cards emitted by F-E2 (includes the playtest fixes SPEC-UI-088, SPEC-GAME-057..060, SPEC-ENGINE-072..073 as amended by F-B9).
+**Tasks**: F1 analysis `spec/analysis/README.md` (F-A0..A20, F-B1..B9, F-C1..C4, F-D1..D2, F-E1..E2); dev tools `spec/debug/*.md` (DBG-01..12, CC-01..10), parallel with F1; F2 = fix cards FX-01..FX-16 in `spec/IMPLEMENTATION-PLAN.md` (include the playtest fixes as settled in `spec/game/playtest-fixes.md`; decisions ADR-0014).
 
 ## Phase 0 - Bootstrap (done)
 Stack (ADR-0001), no assets in repo (0002), swarm (0003), build cap (0004), REA/Ghidra in `flake.nix`, `scripts/extract-assets.mjs`, empty raylib window.

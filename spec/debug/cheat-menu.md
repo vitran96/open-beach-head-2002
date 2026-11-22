@@ -7,7 +7,7 @@ Status: PLANNED. Decision: ADR-0013. Purpose: reach any scene fast for compariso
 - **SPEC-DEBUG-003** The original's own cheat keys (`1` unlimited ammo, `2` unlimited shield, `=` clear ENEMY; `spec/re/behaviour-player.md`) are original behaviour: they stay in every build and are not part of this menu's gating. The menu's invulnerability/infinite-ammo items toggle the same flags.
 
 ## Opening and use
-- **SPEC-DEBUG-004** Open/close with **Ctrl+Shift+D** (no original key uses Ctrl, Shift or D). Works in the battlefield and the front-end. While open: the simulation is paused (no ticks), game input is not polled, the cursor is shown; on close, input is recentred (`input_recentre`) and the accumulator reset, as after the pause menu.
+- **SPEC-DEBUG-004** Open/close with **Ctrl+Shift+D** (no original key uses Ctrl, Shift or D). Works in the battlefield and the front-end. While open: the simulation is paused (no ticks), game input is not polled, the cursor is shown; on close, input is recentred (`input_recentre`) and the accumulator reset, as after a `P` pause.
 - **SPEC-DEBUG-005** Drawn on top of everything with raylib's default font: a column of items at the top-left, a `DEV-MENU` header, the selected item highlighted. Up/Down select, Left/Right change a value, Enter runs/toggles, Esc closes. Toggles show `[x]`/`[ ]`, values show their number. Acceptance: screenshot via control channel `screenshot` while open shows the list.
 - **SPEC-DEBUG-006** Every item calls one entry of the shared **dev action table** (`dev_action(id, args)`), the same entry the control channel's `cheat` command calls (SPEC-DEBUG-040). No item has logic of its own in the menu code.
 

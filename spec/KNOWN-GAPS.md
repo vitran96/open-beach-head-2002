@@ -1,50 +1,51 @@
-# Known gaps and guesses
+# Known gaps (ranked, Phase F)
+Updated 2026-11-23 (planner, card F-E1/F-E2). Severity: **S1** breaks play or a core rule, **S2** clearly visible fidelity gap, **S3** polish, minor or unverified. Evidence: `rec1` = `out/ref/rec-2026-11-22T17-36-09-144Z/` (frame `fNNN` of the game window, `menu fNN`), REA = `BH2.exe` / `bh2.ews` address. "Ours" names the code as read on 2026-11-23. Fix cards: `spec/IMPLEMENTATION-PLAN.md`. Counts: **S1 4, S2 7, S3 12 with a card** plus 9 carried-over groups without one.
 
-**Phase F (ADR-0012)**: this file is re-ranked by severity (S1 gameplay / S2 visible / S3 minor) in card F-E1 (`spec/analysis/README.md`) from the original-vs-ours findings. Until then the list below is the pre-recording state.
+## S1 - breaks play
+| # | Gap | Original (source) | Ours | Spec | Card |
+|---|---|---|---|---|---|
+| 1 | **Esc does nothing in play** | Esc ends the run at once at any time, also paused and in a countdown; end state 1 (REA 0x40101D, case 0x1B at 0x4016CF) | `main.c:135` opens the pause dialog and in the same frame `ui_pause_frame()` reads the same Esc as Resume (`ui.c:149`, `ui_flow.c:231`); `main.c:134` zeroes `in.in.quit`; `game.c:440` returns on pause before the quit check | SPEC-GAME-061, ADR-0014 | FX-01 |
+| 2 | **Bullets kill tanks and APCs** | Bullets do nothing to tanks/APCs (spark, consumed); shells and missiles kill on any polygon; aircraft part 0 kills, parts 1/2 cost 2/1 HP (REA 0x4154B7, `behaviour-damage.md` 2); rec1 f13-26: MG on an APC did not move ENEMY | `game.c:414-419`: every `GK_PBULLET` runs `ent_hit` against tanks/APCs and `apply_hit` destroys them; `bomb_blast` (`game.c:310`) never hurts the player | SPEC-GAME-015, 060, 027 | FX-02 |
+| 3 | **APC deploy and afterwards** | Below 2800 or lifetime end: brake, ramp 60 ticks, 6 soldiers in a line along the axis, 90-tick wait; APC1 parks forever, APC2/3 drive on (REA 0x4051C8 states 7..11) | `ai.c:155` deploys instantly while driving, soldiers scattered +-200 (`ai.c:86`), no brake/ramp/wait, APC1 keeps driving | SPEC-GAME-016, 051, 057, 058 | FX-03 |
+| 4 | **Game-over return flow** | 150-tick countdown with the world running, then front-end entrance with the FILE pull-down open and its text fading in about 0.7 s (rec1 f456-465, menu f01-f07; `bh2.ews` 0x401D70, 0x4013A0) | countdown matches; then `ui_flow.c:328` `after_title(f, 0, ...)` opens the main screen without a pull-down, no fade; maintainer saw an empty screen once (not reproduced from the code) | SPEC-UI-088, 086 | FX-04 |
 
-Everything below is invented, unverified, or unimplemented. No runtime reference captures exist (ADR-0008: Wine GL now works with host Mesa, but BH2.exe has not been captured), so all fidelity is from static reading of `BH2.exe`. Tunables live in `src/engine/tune.h`.
+## S2 - visible fidelity
+| # | Gap | Original (source) | Ours | Spec | Card |
+|---|---|---|---|---|---|
+| 5 | Muzzle flash | 30-unit screen-blend quad 80 ahead (AltGun) / 220 (twin), 5 ticks, core 14..23 % of the height, brass casing to the right (REA 0x4154B7 ring 0x477740; rec1 f13-26, f389-426) | `events.c:52`: every muzzle (player, soldier, tank) spawns the 400-unit tank flash at the shot position; no brass | SPEC-ENGINE-072 | FX-05 |
+| 6 | Shadows | draped silhouette meshes (Geometry.3D 250..293) at terrain + 12, multiply, only tank/APC/cobra/CH53 (REA 0x4051C8 tail; rec1 f64, f296) | fixed 520-unit quad with texture 15 for all four kinds (`gfx.c:452`, `events.c:130,133`), reads as a black slab (ours L01-t0900) | SPEC-ENGINE-073 | FX-06 |
+| 7 | Title screen background | trench scene `ini01..04.tga` (RGB only) behind the title and the entrance; props are painted in it (Wine capture 2026-11-22 in `out/ref/`) | black; no `ini0*` load in `src/ui/ui.c` | SPEC-UI-082a/b | FX-07 |
+| 8 | HUD scaled at 1024x768 | HUD unscaled: 108x22 boxes at 1024 (rec1 f100) | `hud.c:37` scales by max(1, H/600) (1.28x at 768); default config resolution 2 = 1024 (`ui_data.c:18`) | SPEC-ENGINE-006, 050 | FX-08 |
+| 9 | Soldier look and groups | photo-like poses from a state -> frame table (0x476FA0, not decoded); loose groups from the deploy line (rec1 f390-440) | approximate `eng_soldier_frame`; tight packs from the random scatter (ours L02-t0900) | SPEC-ENGINE-010, SPEC-GAME-016/019 | FX-09 (+ FX-03) |
+| 10 | Destroyed tank | turret blown off, hull stays as an inert braking wreck (REA 0x4154B7) | tank removed with shatter (`game.c:156`) | SPEC-GAME-015, SPEC-ENGINE-041 | FX-10 |
+| 11 | AI values from REA pass 2 | bomber raid = all 9 at once, 65000..196000 out; cobra rocket window fixed 50..53; C130 speed 140, `far` lanes, troops2 second wave; CH53 ramp up, then release, then 90-tick wait (`states.md`, `spawning.md` REA pass 2) | one bomber in slot 0x85 at 65000 (`game.c:271`, `ai.c:516`); rocket window uses aggression (`ai.c:355`); C130 speed 136 (`ai.c:479`); CH53 waits 90 before the ramp (`ai.c:434-447`) | SPEC-GAME-027, 028, 030, 054, 055, 056 | FX-11 |
 
-## Assets
-- SPEC-ASSET-023 / `src/assets/geom.c`: `ConvertTexturedL` u/v ignore `TxtrAdjust` (formula unknown); `Animated`/`Film` slot arithmetic only recorded.
-- SPEC-ASSET-060: closed (round 3): BeachheadIn order level, width, MouseInvert (= loose flag), MouseMode (= pitch invert), Fx, 16 (SPEC-UI-023); the game's pitch/yaw code confirms it.
-- sonidos.dat entry 4 signedness unverified (never played by the menu); UI sound mapping closed (SPEC-UI-051). Negative level numbers clamp to 0 (assumption). `.sav` original format implemented (SPEC-UI-084).
-- `obh-view` GUI never run in the sandbox; models viewed with vertex colours only.
+## S3 - polish, minor, unverified
+| # | Gap | Original (source) | Ours | Spec | Card |
+|---|---|---|---|---|---|
+| 12 | HUD label font | solid light-grey bold bitmap, caps about 10 px, centred (rec1 f100) | raylib default, white, smoothed (`hud.c:24`) | SPEC-ENGINE-050 | FX-12 |
+| 13 | Pause text | P shows nothing (REA 0x40101D) | "PAUSED" banner (`main.c:80`) | SPEC-GAME-061 | FX-01 |
+| 14 | Backspace recentre | no such key (REA key switch) | port addition (`input.c:19`) | SPEC-GAME-061 | FX-01 |
+| 15 | Tick rate | 28..29 ms per tick, about 34.5/s (REA 0x40101D; rec1 150 ticks = 4309 ms) | `T_TICK_HZ 34` (`tune.h:9`) | SPEC-GAME-048, spawning REA pass 2 | FX-13 |
+| 16 | Shared message counter | one counter: a prize pickup resets a running level-end countdown to 150 (REA 0x4021C4) | `msg_timer` separate from `countdown` (`game.c:174`) | spawning REA pass 2 | FX-13 |
+| 17 | ENEMY bar steps | 100 * ENEMY / TOTAL px, level 1 total 38: steps 15.8 / 26.3 / 2.6 % (rec1 `hud-bars.tsv`) | formula and weights look right (`game.c:146-151`, `hud.c:50`); not checked by a test | SPEC-GAME-008 | FX-15 |
+| 18 | Ammo bar | gun rounds/5 px, cannon 5 px per shell, red below 26 (rec1) | code gives 80 px at 400; a 68 px measurement on ours is unexplained | SPEC-ENGINE-006 | FX-15 |
+| 19 | Cannon view, tracers, hit feedback | cannon tube view with AMMO = shells; no tracers or hit flash visible at 440 ms sampling (rec1 f29, f120-156) | not checked in action | SPEC-GAME-047, SPEC-ENGINE-040 | FX-15 |
+| 20 | EXIT GAME card | `final.tga` 3 s inside the door/frame animation, then exit (rec1 menu f10-f13; `bh2.ews` state 90) | `US_FINAL` draws `final` (`ui.c:314`); sequence not checked | SPEC-UI-082, 084a | FX-15 |
+| 21 | Comfort options | n/a (ours, ADR-0014) | not implemented | SPEC-GAME-070..072 | FX-14 |
+| 22 | Night, tank-heavy and later levels | not recorded yet | unverified | SPEC-ENGINE-007 | FX-16 |
+| 23 | Short effect timings | flash/hit timing below 440 ms not measurable in rec1 | REA values used | SPEC-ENGINE-040, 072 | FX-16 |
 
-## Engine / rendering
-- Closed by static RE (round 2, specs updated): FOV (SPEC-ENGINE-004), lighting/fog (SPEC-ENGINE-007: software per-vertex lights, no fog; night = searchlight + flares), per-texture blend modes (SPEC-ENGINE-009: mode is the 3rd `SetTexture` argument), terrain texture mapping and tile LOD (SPEC-ENGINE-012/013: baked into the nine tiles, material map unused for drawing), effect kinds/sizes/frame rate (SPEC-ENGINE-040), tracer sizes, in-view gun models (SPEC-GAME-047).
-- Closed (round 3): `Reflected` guns are unlit sphere-mapped (SPEC-ENGINE-042; gun now draws dark GunMetal with highlights), polygon shatter of destroyed units (SPEC-ENGINE-041, 40 pieces / 20 for APC), crosshair size/colour/offset (W/14 px, SPEC-GAME-047), crate/missile/rocket/bomb/soldier model slots (entity index = Geometry object, SPEC-GAME-035).
-- Still open: exact term order of the spot cone/range products (port: `N.l x cone x range`); soldier sprite frame mapping (soldier entities draw Soldiers objects 358..453 but the state -> object/frame table at 0x476FA0 is not decoded; the port keeps the approximate `eng_soldier_frame`); rotor/turret yaw2 phase mapping; model pitch/roll of flying shots and pitch/roll of units (EngModel has yaw only); HUD missile pip fine positions.
-- SPEC-ENGINE-015 / SPEC-ENGINE-001: row 0 = min Z is verified against the tile meshes, handedness inferred; back-face culling off (winding unknown).
-- Performance: measured on an Intel Iris Xe (~900 FPS, 40-50k tris, <100 draws; spec/engine/perf.md, `obh --perf`). Not measured on other GPUs or with very busy late-game scenes; the lighting shader and the unit-yaw handling were compiled and unit-tested only where possible (no display in the sandbox).
+### Carried over without a card (kept from the pre-Phase-F list; nothing dropped)
+- After level 99: `BH2.exe` plays `Level_91 + n % 10` forever (`Level_100` would be missing at level 109); the front-end's handling is unknown; ours shows an invented END screen (SPEC-UI-086, ADR-0014 keeps it).
+- Front-end window: the original menu is always a 640x480 window; ours scales the 640x480 canvas into the game window. Resolution work is PENDING (ADR-0011/0012).
+- Letter keys work regardless of case (original: lowercase only): deliberate (ADR-0014). Start-up yaw drift not copied (SPEC-GAME-040): deliberate.
+- Assets: `ConvertTexturedL` TxtrAdjust formula and `Animated`/`Film` slot arithmetic (SPEC-ASSET-023); sonidos entry 4 signedness; negative level numbers clamp to 0; `obh-view` shows vertex colours only.
+- Engine: spot cone/range term order; rotor/turret yaw2 phase; unit and shot pitch/roll in `EngModel` (yaw only); HUD missile pip fine positions; back-face culling off (winding unknown); flash vs gun-model z-order (REA open); performance only measured on Iris Xe.
+- Game: tank/APC steering bodies only partly re-read (goal pick, wander), cobra turn-back-to-arena rule, jet climb altitude in state 7, jet terrain probe (port: fixed clearance), yaw-rate smoothing for jets/cobras, APC3 rocket rows 0x1D8..0x1DF "likely" same impact rule, C130 `alternate` flag effect unknown, overrun `ObjectInc` slot weights (Level_32/79), win and lose countdown running together.
+- Audio: one-shot picks partly guessed (Soldead variant, AltGun sample); XM order-range loop 12..31 of `Menu.xm` not reproduced; no audio in rec1.
+- UI: vehicle tabs SCHEMATIC/TESTIMONIALS/DATA absent from disc; door timing assumes 60 fps; hover art choices inferred; title hover-extra positions never seen; music fade during the final card; PLAY/NEW GAME level right after a game not re-read; vehicle viewer unlit.
+- Platform: native Windows, macOS, MSVC and CI never run; Linux package links raylib dynamically.
 
-## Game logic
-- Closed (round 2): player missile (280/tick, life 130, guidance 5 deg/tick cone cos 0.8, kill radii), flares (lights only, no decoy), cobra/jet gunfire jitter and bursts, enemy rocket speed/life (SPEC-GAME-031..034 in `spec/game/player-weapons.md`).
-- State numbering is now exact for tank, APC, C130, jet, bomber, cobra and CH53 (`spec/game/states.md`, jump tables read from the exe; names in `spec/re/exe-names.tsv`). Jet ordnance is dead code in the original (SPEC-GAME-053) and bomber ordnance is implemented (SPEC-GAME-054: 18000 acquire, 4 ballistic bombs 8 ticks apart, soldiers within 500). Still "likely": the per-state bodies not re-read this round (tank/APC steering and goal logic, CH53 landing, soldier switch 0x11..0x4A, CH53/APC deliver-once-then-despawn simplification), cannon splash, APC weight merge, rifle aimed-shot damage, jet terrain probe (port: fixed 500 clearance), jet/cobra yaw-rate smoothing (port: direct rate).
-- Replaced by exe values (round 3): bomber radius (18000 + 4 drops), APC aim tolerance (dot >= 0.9996, shots along the gun axis), C130 drop trigger (acceptance box 5000/9000, no outer radius), launcher anchors (+-100), cobra rocket run (R in [50,50+a], outside 10000, 4 rockets 8 ticks apart), jet destination (none: straight heading; return goal (0,800,0)), jet fire every 2nd tick. Remaining invented: cobra turn-back-to-arena rule (state 3/4 analogue), jet climb altitude choice in state 7, bomb/rocket victim lists beyond soldiers (vehicles are never hit by ordnance in the code read).
-- Jets now run the dice events (SPEC-GAME-053) but skip the terrain probe; pitch/roll of units ignored in model transform.
-- Decompiler artifacts to verify at runtime: jets/cobras clearing own active flag at spawn, C130 acceptance box vs radius, raw-coordinate map indexing, Space weapon-skip rule.
-
-## Audio
-- SPEC-ENGINE-034: one-shot sample picks (Soldead variant, AltGun sample) partly guessed. Loops are gapless and the module is `src/audio` (SPEC-AUDIO-001..012); XM music via raylib's decoder is not compared with the original.
-
-## UI
-- Round 3 closed by static RE of bh2.ews: all page/option/slot/vehicle/icon rectangles, pull-down label sheet position, HELP/OPTIONS row mapping, doors and frame art, intro order and timing, title screen, sound mapping, exit-code protocol, original .sav, BeachheadIn order, Texturas (dead in the original), score semantics (SPEC-UI-001..090). The original has no level grid and no quit dialog; we dropped both.
-- Still open: vehicle data tabs SCHEMATIC / TESTIMONIALS / DATA and the screenshot-frame art (absent from disc); what the original shows after level 99 (our END screen is invented); our pause dialog; `Menu.xm` order-range loop (12..31) not reproduced; door/frame timing assumes 60 fps; hover bar and bullet art choices (flechita as bullet, cuadrados arrow as cursor) inferred from sprite sheets; title hover extras positions from decompiled constants never seen on screen; music fade during the final card; the yaw polarity/loose-tight label swap is an original quirk we deliberately do not copy.
-- Vehicle viewer (SPEC-UI-061) is vertex-textured only, no lighting.
-
-## Platform / process
-- SPEC-PLAT-001..009: MinGW cross build works and passes 7/7 ctest + headless render under Wine (round 3). Still unverified: native Windows, macOS (toolchain only read), MSVC / Visual Studio solution (flags guarded, never compiled; planned in SPEC-PLAT-010..015), CI itself, Wine's input/audio devices. The Linux package links the dev raylib dynamically (not portable).
-- `src/assets/path.c` uses `sys/stat.h` (fine on MinGW).
-- No fidelity comparison against original; v1.0 not tagged.
-
-## Planned revisit: Wine / reference captures
-We will try Wine (or XP-machine captures) again later; see ADR-0008. When that works, verify every item above marked guess/static-only against the running original.
-
-## Wine findings (original BH2.exe observed, rounds 4-5)
-Frames of levels 1, 3, 9 are in `out/ref/` (ignored). Closed in round 5 (SPEC-ENGINE-050): pitch/horizon, sky, far mountains and near-terrain look were all caused by the original's starting pitch of -12 degrees (cursor offset quirk, SPEC-GAME-040/042); we start at -12; window defaults to 800x600; HUD labels without numbers, red level text, opaque icons, scaled HUD.
-- Remaining: HUD font face differs (raylib default, no TTF shipped); original yaw drift at start (cursor offset (80,60) at 800x600 spins the view 1.6 deg/tick) is deliberately not copied; the original captures at other mouse positions were not tried.
-- **Not done**: bh2.ews menu (launcher files not in the copied game dir), enemy action frames (no input injection), frame timing, night levels, explosions.
-
-## UI gaps found by comparing with the original (Wine recording, 2026-11-22)
-- **Title screen has no background** (black instead of the trench scene) and none of the props that act as option icons: fix in SPEC-UI-082a/082b (`ini01..04.tga`, RGB only). The camo main screen, button bars and FILE pull-down already match the original.
-- How to re-capture: `node scripts/wine-setup.mjs`, `node scripts/wine-play.mjs`, then `node tools/wine-ref/record.mjs [seconds]` (niri; frames in `out/ref/`, never committed).
+## Closed by Phase F (for the record)
+Start pitch -12 and the original look (SPEC-ENGINE-050); FOV = focal W (SPEC-ENGINE-004, consistent with rec1 flash size); HUD layout, bar colours, shield 100 per level; level 1 content 3 APC + 2 cobras; lose countdown 150 ticks then exit; BeachheadIn/Out values; no closing video (it is `final.tga`); the "launcher" in rec1 is the cannon; jets never drop ordnance; no respawn of killed units; soldier walk speed 4.0 (ours already 4); APC stop at 2800 (ours already).

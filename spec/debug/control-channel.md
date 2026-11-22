@@ -21,7 +21,7 @@ Status: PLANNED. Decision: ADR-0013 (Unix-domain socket with JSON lines inside t
 | SPEC-DEBUG-030 | `seed` | `value` (uint32), `restart` (bool, default true) | restarts the current level with that seed (SPEC-DEBUG-018) |
 | SPEC-DEBUG-031 | `level` | `n` (1..99) | starts level n from any screen (same path as the menu's UA_START) |
 | SPEC-DEBUG-032 | `input` | `game` object: any `GameInput` field (`fire`, `next_weapon`, `missile`, `flare`, `bomber`, `pistol`, `loose_toggle`, `invert`, `pause`, ...) plus `aim_x`,`aim_y` (absolute cursor offset, clamped -320..319 / -240..239); `ticks` (how long held, default 1) | injected into the input seam (`src/engine/input.c`); one-shot fields fire once, held fields (`fire`) last `ticks` ticks |
-| SPEC-DEBUG-033 | `key` | `key` (raylib name without `KEY_`, e.g. `ENTER`, `ESCAPE`, `SPACE`, `A`), `action` (`press`/`down`/`up`) | raw key for the front-end and pause menu; `press` = down for one frame |
+| SPEC-DEBUG-033 | `key` | `key` (raylib name without `KEY_`, e.g. `ENTER`, `ESCAPE`, `SPACE`, `A`), `action` (`press`/`down`/`up`) | raw key for the front-end and play (e.g. `ESCAPE` ends the run, SPEC-GAME-061); `press` = down for one frame |
 | SPEC-DEBUG-034 | `mouse` | `x`,`y` (640x480 canvas coords in menus, window px in play), `button` (`left`/`right`, optional), `action` (`move`/`press`/`down`/`up`) | raw mouse for the front-end |
 | SPEC-DEBUG-035 | `ui` | `screen` (any `--ui-screen` name) | jumps the front-end (`ui_debug_goto`) |
 | SPEC-DEBUG-036 | `screenshot` | `path` (under `out/`, default `out/ctl/shot-<tick>.png`) | after the next `EndDrawing`, writes the window PNG; replies `path`, `w`, `h`, `tick` |

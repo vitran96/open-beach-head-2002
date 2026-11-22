@@ -31,6 +31,7 @@ Confidence: confirmed (keys), likely (effects).
 - The cursor is re-centred with `SetCursorPos` at start (screen centre depends on the mode: 320x240, 400x300 or 512x384). (likely)
 
 ## Meters (HUD, `0x402A1C` and `0x4021C4`)
+- On screen the labels are `SHIELD` and `ENEMY` without numbers and `AMMO n` with one (observed, SPEC-ENGINE-006).
 - `SHIELD n`: player health, integer, **starts at 100 at every level start, capped at 100**. Bar width = value (0..100 px), colour green above 50, amber 26..50, red 25 and below. At 25 and below the night spotlight is also switched off. (confirmed)
 - `ENEMY n`: remaining enemy strength; bar = remaining / level total * 100. (confirmed)
 - `AMMO n` for the current weapon (machine gun: bullets, cannon: shells, pistol: clip), plus a bar scaled to 500 / 20 / 15 respectively. `FLARES n` only at night when flares > 0. `Level n` in red.
@@ -40,8 +41,10 @@ Confidence: confirmed (keys), likely (effects).
 | Source | Shield loss | Notes |
 |---|---|---|
 | Any bullet of pool 0x462260 entering the 300-unit sphere around the player (confirmed) | 1 | bullet pool of 80, gravity -0.16 / tick on the vertical speed; also used by the player's own bullets, which leave the sphere before they are tested |
-| Enemy rocket / bomb / missile hitting the same sphere (several pools) | 5 | also sets a screen-shake value of 2.0 |
-Any hit sets a short shake/flash. There is no armour, no regeneration, no repair kit other than the shield prize (+15, see `behaviour-scoring.md`). (static-only)
+| Tank shell (gun-shell pool) passing within 250 | 5 | shake 2.0 |
+| Rocket or bomb reaching the terrain within 300 (horizontal) of the player | 5 | shake 2.0 |
+| Soldier rifle roll (26.75 %), aimed shot / grenade within 200 | 1 / 5 | SPEC-GAME-021b |
+Only the shell, rocket and bomb hits set the shake; no screen flash was found (none seen in rec1). There is no armour, no regeneration, no repair kit other than the shield prize (+15, see `behaviour-scoring.md`). (static-only)
 
 ## End conditions
 - **Level won:** ENEMY remaining reaches 0 (value is clamped at 0). A 150-tick (about 4.3 s) countdown runs, then the level number is increased by one, the next level file is loaded and play continues in the same process (shield back to 100, ammo from the new level file).

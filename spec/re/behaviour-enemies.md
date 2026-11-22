@@ -8,13 +8,13 @@ Notation: `r6 = rand() >> 6` (0..511), `r7 = rand() >> 7` (0..255). **Aggression
 ## Units (all named in assets: `vehicles/*.3DB`, `ShapeData`, `Level_NN`, `Fichas/data`)
 | Unit (level keyword, model) | Slots | Max per level | Kill weight (ENEMY) | Hit points / weak point | Start | Speed | Fire rule |
 |---|---|---|---|---|---|---|---|
-| Tank (`TANK`, MBT70) | 12 | 12 | 10 | no hit points; only cannon shells and missiles kill it (bullets do nothing) | ground, spawns 7500+ units out on its entry edge, only on land | drives toward the player in state machine (drive, turn, aim, fire); base speed value 20 | `r6` in [320, 320+t] (t = tank aggression, default 1..9): probability (t+1)/512 per tick while driving; `r6` 310/311 makes it turn |
+| Tank (`TANK`, MBT70) | 12 | 12 | 10 | no hit points; only cannon shells and missiles kill it (bullets do nothing) | ground, spawns 7500+ units out on its entry edge, only on land | drives a straight axis line inward, stops at random to aim and fire, no stop distance (SPEC-GAME-013); speed 20 | `r6` in [320, 320+t] (t = tank aggression, default 1..9): probability (t+1)/512 per tick while driving; `r6` 310/311 makes it turn |
 | APC basic (`APC1`) | 4 | 4 | 6 | as tank (immune to bullets) | same as tank | ground | stops 2800 from the player, drops 6 soldiers |
 | APC gun turret (`APC2`) | 4 | 4 | 11 (6 vehicle + 5 turret) | | | | |
 | APC missile turret (`APC3`) | 4 | 4 | 11 | | | | |
-| Jet (`JET`, F104) | 16 | 16 | 10 | 4 HP; part 0 tanks kills, body -2 | altitude 2000 + (0..6095) | 160 + (0..31) | shoots when `r6` in [500, 500+j] (j = jet aggression), probability (j+1)/512; `r6` 100 and 300 trigger course changes, 400 a dive |
-| Bomber (`BOMBER`, B58) | 9 | - | 0 (friendly, only with key B) | 4 HP | altitude 2240 + (0..4095) | 200 | drops bombs on ground units |
-| Cobra gunship (`COBRA`) | 12 | 12 | 10 | 8 HP; part 0 engine/tubes kills; body_primary -2; body_secondary -1 | altitude 1500 + (0..2047) | 140 | gun burst when `r7` in [40, 40+g] (g = helicopter-gun aggression); rocket when `r7` in [50, 50+r]; `r7` 20 turns, 30 changes altitude |
+| Jet (`JET`, F104) | 16 | 16 | 10 | 4 HP; part 0 tanks kills, body -2 | altitude 2000 + (0..6095) | 160 + (0..31) | `r6` in [500, 500+j] starts the return-to-arena run (then aim and gun burst every 2nd tick); `r6` 100/300/400 change course or altitude (SPEC-GAME-053) |
+| Bomber (`BOMBER`, B58) | 9 | - | 0 (friendly, only with key B) | 4 HP | altitude 2240 + (0..4095) | 200 | raid of 9 from key B; 4 bombs each, hurt soldiers and the player only (SPEC-GAME-027) |
+| Cobra gunship (`COBRA`) | 12 | 12 | 10 | 8 HP; part 0 engine/tubes kills; body_primary -2; body_secondary -1 | altitude 1500 + (0..2047) | 140 | gun burst when `r7` in [40, 40+g] (g = helicopter-gun aggression); rocket run when `r7` in 50..53 (fixed); `r7` 20 turns, 30 changes altitude |
 | CH53 transport (`CH53`) | 8 | 8 | 6 | 8 HP, same part rule | helicopter, lands soldiers | | carries up to 16 soldiers (`troops1`, `troops2`) |
 | C130 transport (`C130`) | 8 | 8 | = `troops1 + troops2` (soldier count) | 8 HP, same part rule | altitude 4000 + (0..2047) | 140 | does not shoot; paratroopers and prize boxes dropped over `passes` flyovers |
 Weights come from the level loader (it sums them to get the level's ENEMY total) and from the kill code (same values). Max per level: from the `(maximum N)` comments in the level files and slot counts. Speeds are units per tick.
