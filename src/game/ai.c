@@ -91,7 +91,7 @@ static void deploy_soldiers(Game *g, GameEnt *e) {
 static GameEnt *fire_along(Game *g, int kind, const float from[3], const float ax[3], float speed, int dmg, float radius, int life) {
     GameEnt *b = ent_alloc(g, kind); if (!b) return NULL;
     for (int i = 0; i < 3; i++) { b->pos[i] = from[i]; b->vel[i] = ax[i] * speed; }
-    b->hp = dmg; b->f[0] = radius; b->i[0] = life; b->active = 1;
+    b->hp = dmg; b->f[0] = radius; b->i[0] = life; b->sub = life == 130; b->active = 1;   /* sub 1 = APC3 pod rocket (draws the MISSILE object) */
     return b;
 }
 

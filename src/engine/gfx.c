@@ -105,9 +105,13 @@ static GfxStats ST_PERF;                 /* per-frame counters for --perf; reset
 const GfxStats *gfx_stats(void) { return &ST_PERF; }
 
 static int is_textured(int t) { return t == OBH_PT_TEXTURED || t == OBH_PT_TXTRALPHA || t == OBH_PT_SORTTXTR || t == OBH_PT_TEXTUREDL || t == OBH_PT_CONVERTTEXTUREDL; }
-static int has_normal(int t) { return t == OBH_PT_SMOOTHL || t == OBH_PT_TEXTUREDL || t == OBH_PT_CONVERTTEXTUREDL || t == OBH_PT_REFLECTED || t == OBH_PT_REFLECTEDL; }
+static int has_normal(int t) { return t == OBH_PT_SMOOTHL || t == OBH_PT_TEXTUREDL || t == OBH_PT_CONVERTTEXTUREDL; }
+/* Reflected polygons (the in-view guns): unlit, textured by the camera-space normal (sphere map GunMetal.r24: u = 0.5 + 0.5 n.x, v = 0.5 - 0.5 n.y, image top = up; exe pre-scales the normal by 0.5/len) */
+static int is_env(int t) { return t == OBH_PT_REFLECTED || t == OBH_PT_REFLECTEDL; }
 static int drawable(int t) { return t != OBH_PT_BOUNDINGVOL && t != OBH_PT_VERTICES; }
 static int group_of(const ObhPoly *p) { return is_textured(p->type) && p->tex >= 0 && p->tex < NTEX ? p->tex : -1; }
+#define NGRP (2 * NTEX + 1)
+static int gk(const ObhPoly *p) { return is_env(p->type) && p->tex >= 0 && p->tex < NTEX ? NTEX + 1 + p->tex : group_of(p) + 1; }   /* 0 flat, 1..NTEX textured, NTEX+1.. env-mapped */
 
 /* Vertices without normals carry a baked intensity (colour = Color * intensity, clamped: 0x42E20A); vertices with normals are
    lit per pixel by lit_fs (distant light by day, spot + flare lights by night). */
@@ -124,10 +128,10 @@ static void build(int slot) {
     int *idx = malloc((size_t)cap * sizeof *idx);
     if (!idx) return;
     obh_geom_collect(&G, slot, idx, cap);
-    static int tris[NTEX + 1];                        /* index group+1 */
+    static int tris[NGRP + 1];
     memset(tris, 0, sizeof tris);
-    for (int i = 0; i < cap; i++) { const ObhPoly *p = &G.polys[idx[i]]; if (drawable(p->type) && p->n >= 3) tris[group_of(p) + 1] += p->n - 2; }
-    for (int g = 0; g <= NTEX; g++) {
+    for (int i = 0; i < cap; i++) { const ObhPoly *p = &G.polys[idx[i]]; if (drawable(p->type) && p->n >= 3) tris[gk(p)] += p->n - 2; }
+    for (int g = 0; g <= NGRP; g++) {
         if (!tris[g]) continue;
         Mesh me = { 0 };
         me.triangleCount = tris[g]; me.vertexCount = tris[g] * 3;
@@ -144,7 +148,7 @@ static void build(int slot) {
         int o = 0;
         for (int i = 0; i < cap; i++) {
             const ObhPoly *p = &G.polys[idx[i]];
-            if (!drawable(p->type) || p->n < 3 || group_of(p) + 1 != g) continue;
+            if (!drawable(p->type) || p->n < 3 || gk(p) != g) continue;
             for (int f = 1; f + 1 < p->n; f++) {
                 const int k[3] = { 0, f, f + 1 };
                 for (int c = 0; c < 3; c++, o++) {
@@ -164,16 +168,16 @@ static void build(int slot) {
         int lit = 0, mode = 1;
         for (int i = 0, first = 1; i < cap; i++) {
             const ObhPoly *p = &G.polys[idx[i]];
-            if (!drawable(p->type) || p->n < 3 || group_of(p) + 1 != g) continue;
-            lit |= has_normal(p->type); if (first) mode = p->mode, first = 0;
+            if (!drawable(p->type) || p->n < 3 || gk(p) != g) continue;
+            lit |= is_env(p->type) ? 2 : has_normal(p->type); if (first) mode = p->mode, first = 0;
         }
         UploadMesh(&me, false);
-        m->p[m->n++] = (Part){ me, g - 1, mode, lit };
+        m->p[m->n++] = (Part){ me, g <= NTEX ? g - 1 : g - NTEX - 1, mode, lit };
     }
     free(idx);
 }
 
-static Material MAT[2][NTEX + 1];                        /* [lit][texture slot + 1]; maps == NULL = not made yet */
+static Material MAT[3][NTEX + 1];                        /* [0 baked, 1 lit, 2 env-mapped][texture slot + 1]; maps == NULL = not made yet */
 static int MATMODE[NTEX + 1];
 
 /* The original has no pure additive mode: its glow states are src*alpha + dst*(1-src colour) = "screen" (SPEC-ENGINE-009). */
@@ -187,7 +191,7 @@ static void begin_mode(int tm) {                                  /* opaque-alph
    distant light: min(1, k * (N.D + 1) / 2) with k = 300/255, D = (-1,2,1) normalised (Geometry.3D light 0), daytime only;
    spot (light 1, night + Spotlight, follows the view): N.l * cone * k, cone falls linearly to 0 at cos 0.98;
    point (lights 2..5 = deployed flares): N.l * (1 - d/5000) * 600/255. Sum clamped to 1. */
-static Shader lit;
+static Shader lit, envsh;
 static int lit_loc[8];
 static const char *LIT_VS =
     "#version 330\nin vec3 vertexPosition; in vec2 vertexTexCoord; in vec3 vertexNormal; in vec4 vertexColor;\n"
@@ -218,7 +222,8 @@ static Material *part_mat(const Part *p) {
             if (tx.id) mat->maps[MATERIAL_MAP_DIFFUSE].texture = tx;
         }
         if (p->tex >= 0 && MATMODE[p->tex + 1] == TM_KEYED) mat->shader = keyed;
-        else if (p->lit) mat->shader = lit;
+        else if (p->lit == 1) mat->shader = lit;
+            else if (p->lit == 2) mat->shader = envsh;
     }
     return mat;
 }
@@ -234,6 +239,15 @@ void gfx_warm(void) {
     for (int k = 0; k < FX_COUNT; k++) strip_get(k);
     for (int s = 0; s < NTEX; s++) gfx_tex(s, NULL);
 }
+
+static const char *ENV_VS =
+    "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal; in vec4 vertexColor;\n"
+    "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matView; out vec2 fragTexCoord; out vec4 fragColor;\n"
+    "void main(){ vec3 n = normalize(mat3(matView) * (mat3(matModel) * vertexNormal)); fragTexCoord = vec2(0.5 + 0.5 * n.x, 0.5 - 0.5 * n.y);\n"
+    "fragColor = vertexColor; gl_Position = mvp * vec4(vertexPosition, 1.0); }\n";
+static const char *ENV_FS =
+    "#version 330\nin vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
+    "void main(){ o = vec4(texture(texture0, fragTexCoord).rgb * fragColor.rgb * colDiffuse.rgb, 1.0); }\n";
 
 static void draw_slot(int slot, Matrix t, Color tint) {
     if (slot < 0 || slot >= NSLOT || !G.objects[slot].used) return;
@@ -337,13 +351,13 @@ void gfx_shatter(int slot, const float at[3], float yaw, int count) {
         const ObhPoly *p = &G.polys[idx[i]];
         if (!drawable(p->type) || p->n < 3 || p->n > 8) continue;
         Piece *q = &PC[pc_next++ % NPIECE]; made++;
-        q->live = 1; q->n = p->n; q->tex = group_of(p);
+        q->live = 1; q->n = p->n; q->tex = is_env(p->type) ? p->tex : group_of(p);
         float c[3] = { 0, 0, 0 };
         for (int k = 0; k < p->n; k++) { const ObhVert *v = &G.verts[p->first + k]; c[0] += v->x / p->n; c[1] += v->y / p->n; c[2] += v->z / p->n; }
         for (int k = 0; k < p->n; k++) {
             const ObhVert *v = &G.verts[p->first + k];
             q->v[k][0] = v->x - c[0]; q->v[k][1] = v->y - c[1]; q->v[k][2] = v->z - c[2];
-            q->uv[k][0] = v->u; q->uv[k][1] = v->v;
+            q->uv[k][0] = is_env(p->type) ? 0.5f + 0.5f * v->nx : v->u; q->uv[k][1] = is_env(p->type) ? 0.5f - 0.5f * v->ny : v->v;
             float sh = has_normal(p->type) ? fminf(1.0f, (v->ny * 0.8165f + (-v->nx + v->nz) * 0.408f + 1) * 0.5f * 1.176f) : shade(p, v);
             int white = q->tex >= 0;
             q->col[k] = (Color){ (unsigned char)((white ? 255 : p->r) * sh), (unsigned char)((white ? 255 : p->g) * sh), (unsigned char)((white ? 255 : p->b) * sh), 255 };
@@ -469,6 +483,7 @@ int gfx_init(void) {
         "#version 330\nin vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
         "void main(){ vec4 t = texture(texture0, fragTexCoord); if (t.a < 0.5) discard; o = t * fragColor * colDiffuse; }\n");
     lit = LoadShaderFromMemory(LIT_VS, LIT_FS);
+    envsh = LoadShaderFromMemory(ENV_VS, ENV_FS);
     static const char *un[] = { "uNight", "uSpotPos", "uSpotDir", "uSpotOn", "uFlare", "uFlares" };
     for (int i = 0; i < 6; i++) lit_loc[i] = GetShaderLocation(lit, un[i]);
     for (int i = 0; i < G.n_polys; i++) { int t = G.polys[i].tex; if (t >= 0 && t < NTEX && !SLOTMODE[t]) SLOTMODE[t] = G.polys[i].mode; }
@@ -482,8 +497,8 @@ void gfx_shutdown(void) {
     for (int s = 0; s < NSLOT; s++) { for (int i = 0; i < M[s].n; i++) UnloadMesh(M[s].p[i].mesh); free(M[s].p); }
     for (int i = 0; i < NTEX; i++) if (TX[i].t.id) UnloadTexture(TX[i].t);
     for (int k = 0; k < FX_COUNT; k++) for (int i = 0; i < ST[k].nc; i++) UnloadTexture(ST[k].c[i]);
-    for (int l = 0; l < 2; l++) for (int i = 0; i <= NTEX; i++) if (MAT[l][i].maps) { MAT[l][i].maps[MATERIAL_MAP_DIFFUSE].texture = (Texture2D){ 0 }; MAT[l][i].shader = (Shader){ 0 }; free(MAT[l][i].maps); }
-    UnloadShader(keyed); UnloadShader(lit); obh_geom_free(&G); obh_map_free(&HM);
+    for (int l = 0; l < 3; l++) for (int i = 0; i <= NTEX; i++) if (MAT[l][i].maps) { MAT[l][i].maps[MATERIAL_MAP_DIFFUSE].texture = (Texture2D){ 0 }; MAT[l][i].shader = (Shader){ 0 }; free(MAT[l][i].maps); }
+    UnloadShader(keyed); UnloadShader(lit); UnloadShader(envsh); obh_geom_free(&G); obh_map_free(&HM);
     memset(M, 0, sizeof M); memset(MAT, 0, sizeof MAT); memset(SLOTMODE, 0, sizeof SLOTMODE); memset(TX, 0, sizeof TX); memset(ST, 0, sizeof ST);
     ready = 0;
 }

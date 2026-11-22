@@ -136,14 +136,14 @@ void eng_scene(const Game *g, EngScene *sc) {
             float p[3] = { e->pos[0], e->pos[1] + 100, e->pos[2] };       /* sprite centre; frame = state/anim: guess */
             int f = eng_soldier_frame(e);
             add_sprite(sc, f < 207 ? FX_SOLDIER : FX_SOLDIER2, p, 200, f < 207 ? f : f - 207); break; }
-        case GK_CRATE: add_model(sc, 454 + 4 * (e->sub & 3), e, 0, 0); break;   /* box slot per prize: guess */
+        case GK_CRATE: add_model(sc, 454 + 4 * (e->sub & 3), e, 0, 0); break;   /* entity index = Geometry object: HealthBoxes 454, Ammo 458, Projectile 462, Missile 466 (4 copies each) */
         case GK_EBULLET: add_sprite(sc, FX_TRACER, e->pos, 45, 0); break;     /* TRACERS 30 x 1.5 */
         case GK_PBULLET: add_sprite(sc, FX_TRACER, e->pos, 60, 0); break;     /* PROJECTILES 30 x 2.0 */
         case GK_ESHELL: case GK_PSHELL: add_model(sc, 29, e, v, 0); break;
-        case GK_EROCKET: add_model(sc, 480, e, v, 0); break;
-        case GK_MISSILE: add_model(sc, 470, e, v, 0); break;
+        case GK_EROCKET: add_model(sc, e->sub ? 472 : 480, e, v, 0); break;   /* APC3 pods own entities 0x1D8.. (MISSILE objects), cobra pods 0x1E0.. (ROCKETS) */
+        case GK_MISSILE: add_model(sc, 470, e, v, 0); break;     /* launcher entities 0x1D6/0x1D7 = objects 470/471 */
         case GK_GRENADE: add_model(sc, 531, e, 0, 0); break;
-        case GK_BOMB: add_model(sc, 496, e, v, 0); break;
+        case GK_BOMB: add_model(sc, 496, e, v, 0); break;       /* ordnance entities 0x1F0.. = BOMBS objects 496.. */
         case GK_FLARE: add_sprite(sc, FX_FLARE, e->pos, e->i[1] ? 450 : 30, 0); break;   /* FLARES 30 x 1.0 in flight, x 15.0 once deployed (light) */
         default: break;
         }
