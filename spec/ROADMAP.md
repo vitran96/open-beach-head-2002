@@ -14,6 +14,16 @@ ISO (`out/BEACHHEAD2002.iso`, 440 files, 154 MiB). Game data lives in `BH2Game/`
 - **UI**: `Fichas/**/*.tga` (standard TGA; 196652 = 256x256x24 + 44 B header/footer, 262188 = 256x256x32, 98348 = 256x128x24); menu screens are split into tiles `*01..*04`. A few `.pcx`/`.gif`. Some TGAs have no extension (`menu1`, `load`).
 - **Misc**: `BH2002.ini`, `BeachheadIn`/`BeachheadOut`, `DATA.TAG`, `SETUP.INI`, `lang.dat`, `os.dat`, `bh2.ews`, `Fichas/saveload/FINDER.DAT`. `DATAENG/`, `DATARUS/`, `Disk1/`, `Save/` appear empty on the ISO (installer may populate them).
 
+## Priority (2026-11-23, ADR-0012)
+**Match the original as closely as possible first.** Phase F below runs ahead of every other open item. Resolution/upscaling (ADR-0011, `spec/engine/resolution*.md`, R-01..R-08) is **PENDING**: not planned, not dispatched until Phase F exits.
+
+## Phase F - Fidelity to the original (current)
+**Status: planned** (cards ready).
+**Goal**: every visible and gameplay difference between the original and ours is found, ranked and fixed, using the Wine recording `rec1` (`out/ref/rec-2026-11-22T17-36-09-144Z/`) and REA on `BH2.exe`/`bh2.ews`.
+**Deliverables**: findings `spec/analysis/*.md`; corrected `spec/re/behaviour-*.md`, `spec/game/*.md`, `spec/game/playtest-fixes.md`; ranked `spec/KNOWN-GAPS.md`; fix cards `spec/analysis/fix-cards.md`; dev tools: cheat menu (`spec/debug/cheat-menu.md`, SPEC-DEBUG-001..019) and control channel + MCP bridge (`spec/debug/control-channel.md`, SPEC-DEBUG-020..049, ADR-0013).
+**Exit criteria**: F-E2 signed off by planner; every S1 gap fixed and checked against rec1 or a new capture; S2 gaps fixed or accepted by the maintainer; control-channel selftest green.
+**Tasks**: F1 analysis `spec/analysis/README.md` (F-A0..A20, F-B1..B9, F-C1..C4, F-D1..D2, F-E1..E2); dev tools `spec/debug/*.md` (DBG-01..12, CC-01..10), parallel with F1; F2 = fix cards emitted by F-E2 (includes the playtest fixes SPEC-UI-088, SPEC-GAME-057..060, SPEC-ENGINE-072..073 as amended by F-B9).
+
 ## Phase 0 - Bootstrap (done)
 Stack (ADR-0001), no assets in repo (0002), swarm (0003), build cap (0004), REA/Ghidra in `flake.nix`, `scripts/extract-assets.mjs`, empty raylib window.
 
@@ -78,7 +88,7 @@ Stack (ADR-0001), no assets in repo (0002), swarm (0003), build cap (0004), REA/
 **Tasks**: E: fidelity audit per area `||`. G: individual bug fixes.
 
 ## Cross-cutting
-- Spec IDs: `SPEC-ASSET-`, `SPEC-ENGINE-`, `SPEC-GAME-`, `SPEC-AUDIO-`, `SPEC-UI-`, `SPEC-PLAT-`.
+- Spec IDs: `SPEC-ASSET-`, `SPEC-ENGINE-`, `SPEC-GAME-`, `SPEC-AUDIO-`, `SPEC-UI-`, `SPEC-PLAT-`, `SPEC-DEBUG-`.
 - Escalate to planner: architecture, ambiguity, a task that failed twice.
 - Builds via `scripts/build.mjs` only (ADR-0004).
 
@@ -86,7 +96,7 @@ Stack (ADR-0001), no assets in repo (0002), swarm (0003), build cap (0004), REA/
 **v0.1** (2026-11-22): all phases delivered once; builds and 7/7 ctest on Linux, Windows cross build tested under Wine. Not yet verified by hand-play; open items in `spec/KNOWN-GAPS.md`. **v1.0 is tagged only after the maintainer verifies the game by playing it.**
 
 ## Future
-- **Playtest fixes** (game over menu, APC behaviour, muzzle flash, aircraft shadows): `spec/game/playtest-fixes.md` (SPEC-UI-088, SPEC-GAME-057..060, SPEC-ENGINE-072..073).
+- **Playtest fixes**: moved into Phase F (verified against the original first, F-B9), then implemented as F2 cards.
 - **MSVC / Visual Studio**: generate a VS solution from CMake (SPEC-PLAT-010..015, `spec/platform/platform.md`). Needs a Windows machine or CI to verify.
-- **Resolution / upscaling / fullscreen**: logical 640x480 front-end canvas + native-resolution battlefield (Hor+), integer-preferred fit, borderless fullscreen (F11/Alt+Enter), sizes 640x480..3840x2160, assets never resampled. `spec/engine/resolution.md` (SPEC-ENGINE-060..071), ADR-0011, cards R-01..R-08 in `spec/engine/resolution-tasks.md`.
+- **PENDING (ADR-0012) - Resolution / upscaling / fullscreen**: logical 640x480 front-end canvas + native-resolution battlefield (Hor+), integer-preferred fit, borderless fullscreen (F11/Alt+Enter), sizes 640x480..3840x2160, assets never resampled. `spec/engine/resolution.md` (SPEC-ENGINE-060..071), ADR-0011, cards R-01..R-08 in `spec/engine/resolution-tasks.md`.
 

@@ -1,5 +1,7 @@
 # Resolution, upscaling and fullscreen (status: PLANNED, not implemented)
 
+**PENDING (ADR-0012): deferred until Phase F (fidelity) exits. Do not dispatch these cards.**
+
 Decision: ADR-0011. Task cards: `spec/engine/resolution-tasks.md` (R-01..R-08).
 
 Today: window 640x480 / 800x600 / 1024x768 (video options, SPEC-UI-070). The front-end already draws into a 640x480 canvas and letterboxes it (`ui.c present()`, bilinear). The battlefield draws straight to the window with focal = W px (fixed hFOV, so wider windows crop vertically) and the HUD scales by max(1, H/600). The pointer is 64 window px at every size.

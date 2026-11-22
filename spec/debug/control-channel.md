@@ -1,0 +1,64 @@
+# Control channel: Claude drives our game (SPEC-DEBUG-020..049)
+Status: PLANNED. Decision: ADR-0013 (Unix-domain socket with JSON lines inside the game, behind `--control`; Node stdio MCP bridge with no dependencies). Gating as SPEC-DEBUG-001/002: compiled only with `OBH_DEV=ON`, active only with `--control`.
+
+## Transport and security
+- **SPEC-DEBUG-020** `obh --control [PATH]` opens a listening `AF_UNIX` stream socket; default PATH `out/ctl/obh.sock` (relative to the working directory, which `scripts/run.mjs` sets to the repo root). The game creates `out/ctl/` with mode 0700 and the socket with mode 0600 (umask 077 before bind). If PATH exists: unlink it only if it is a socket (stale), else refuse to start with an error. The socket is unlinked on exit. Acceptance: `stat -c %a out/ctl out/ctl/obh.sock` = `700 600`; a regular file at PATH makes `obh --control` exit non-zero without touching it.
+- **SPEC-DEBUG-021** Without `--control` no socket is created (SPEC-DEBUG-002). One client at a time; a second connection is accepted and closed immediately with `{"ok":false,"error":"busy"}`.
+- **SPEC-DEBUG-022** Platform code (socket, non-blocking accept/read/write) lives in `src/platform/` only: `obh_ctl_open/poll/send/close` in `posix.c`; `win32.c` returns "unsupported" (shortcut per ADR-0013).
+- **SPEC-DEBUG-023** Input validation at the boundary: lines longer than 65536 bytes close the connection; malformed JSON or unknown `cmd` returns an error and keeps the connection; numbers are range-checked per command. Output paths (`screenshot`, `dump`) must be relative, contain no `..`, and are written under `out/` (prefix enforced); nothing reads files or runs programs on request.
+
+## Protocol
+- **SPEC-DEBUG-024** UTF-8 JSON, one object per line (`\n`). Request `{"id":N,"cmd":"name",...args}`; reply `{"id":N,"ok":true,...result}` or `{"id":N,"ok":false,"error":"text"}`. `id` is echoed (integer). Replies come in request order.
+- **SPEC-DEBUG-025** Commands are read once per frame, at the top of the main loop (before input poll and ticks). Commands that need ticks or a drawn frame (`step`, `screenshot`, `run`) reply when done; later requests wait behind them.
+- **SPEC-DEBUG-026** A flat JSON subset is enough: objects with string, integer, number, boolean, and arrays of numbers/strings; one nesting level (`game` object of `input`). The parser is ours (~150 lines, unit-tested), no library.
+
+## Commands
+| ID | cmd | Args | Result / effect |
+|---|---|---|---|
+| SPEC-DEBUG-027 | `hello` | - | `version`, `tick`, `screen` (`menu`/`play`/`pause`), `level`, `seed`, list of `cmds` |
+| SPEC-DEBUG-028 | `pause` | `on` (bool) | when on, the sim advances only through `step`/`run`; wall-clock accumulator is ignored |
+| SPEC-DEBUG-029 | `step` | `n` (1..100000, default 1) | runs exactly n sim ticks (paused or not) with the current injected input, renders one frame, replies `tick` |
+| SPEC-DEBUG-030 | `seed` | `value` (uint32), `restart` (bool, default true) | restarts the current level with that seed (SPEC-DEBUG-018) |
+| SPEC-DEBUG-031 | `level` | `n` (1..99) | starts level n from any screen (same path as the menu's UA_START) |
+| SPEC-DEBUG-032 | `input` | `game` object: any `GameInput` field (`fire`, `next_weapon`, `missile`, `flare`, `bomber`, `pistol`, `loose_toggle`, `invert`, `pause`, ...) plus `aim_x`,`aim_y` (absolute cursor offset, clamped -320..319 / -240..239); `ticks` (how long held, default 1) | injected into the input seam (`src/engine/input.c`); one-shot fields fire once, held fields (`fire`) last `ticks` ticks |
+| SPEC-DEBUG-033 | `key` | `key` (raylib name without `KEY_`, e.g. `ENTER`, `ESCAPE`, `SPACE`, `A`), `action` (`press`/`down`/`up`) | raw key for the front-end and pause menu; `press` = down for one frame |
+| SPEC-DEBUG-034 | `mouse` | `x`,`y` (640x480 canvas coords in menus, window px in play), `button` (`left`/`right`, optional), `action` (`move`/`press`/`down`/`up`) | raw mouse for the front-end |
+| SPEC-DEBUG-035 | `ui` | `screen` (any `--ui-screen` name) | jumps the front-end (`ui_debug_goto`) |
+| SPEC-DEBUG-036 | `screenshot` | `path` (under `out/`, default `out/ctl/shot-<tick>.png`) | after the next `EndDrawing`, writes the window PNG; replies `path`, `w`, `h`, `tick` |
+| SPEC-DEBUG-037 | `state` | `kinds` (optional list), `all` (bool: include inactive slots) | `tick`, `screen`, `level`, `game_state`, `countdown`, `seed`, `rng`, `enemy` counter, `player` {`yaw`,`pitch`,`shield`,`weapon`,`bullets`,`shells`,`missiles`,`flares`,`clip`,`cheat_ammo`,`cheat_shield`}, level timers (spawn delays), `entities`: [{`slot`,`kind`,`state`,`hp`,`pos`:[x,y,z],`yaw`,`timer`}] |
+| SPEC-DEBUG-038 | `dump` | `path` (under `out/`) | the `state` result written to a file (for big scenes), replies `path` |
+| SPEC-DEBUG-039 | `events` | `since` (tick) | game events (EV_* with tick and position) emitted since that tick, from a ring of the last 4096 |
+| SPEC-DEBUG-040 | `cheat` | `action` (dev action name from SPEC-DEBUG-007..018, e.g. `invulnerable`, `kill_next`, `spawn`), action args (`kind`, `x`, `z`, `on`, `value`) | runs the shared dev action (SPEC-DEBUG-006), replies its result |
+| SPEC-DEBUG-041 | `quit` | - | replies, then closes the window normally (exit 0) |
+
+## Determinism
+- **SPEC-DEBUG-042** Given `seed`, `level`, and the same sequence of `input`/`step` commands, two runs produce byte-identical `state` replies (floats printed with `%.9g`). Rendering, audio, wall clock and the dev menu never touch sim state or the sim RNG. Acceptance: CC-09.
+
+## MCP bridge (`tools/obh-mcp/server.mjs`)
+- **SPEC-DEBUG-043** Node built-ins only (`net`, `child_process`, `readline`, `fs`). Speaks MCP over stdio (JSON-RPC 2.0: `initialize`, `tools/list`, `tools/call`, `notifications/initialized`; protocol version string as the client sends it). Logs go to stderr only.
+- **SPEC-DEBUG-044** Tools are generated from one table: `obh_launch` {level, seed, hidden, ui (bool: start in the front-end)} spawns `node scripts/run.mjs --control --seed S --level L [--hidden]` (or attaches if the socket answers `hello`), waits up to 15 s for the socket; `obh_attach`; one tool per command above (`obh_pause`, `obh_step`, `obh_seed`, `obh_level`, `obh_input`, `obh_key`, `obh_mouse`, `obh_ui`, `obh_screenshot`, `obh_state`, `obh_dump`, `obh_events`, `obh_cheat`, `obh_quit`), each with a JSON schema mirroring the args. Results are returned as text JSON; `obh_screenshot` also returns the PNG as MCP `image` content (base64) so Claude sees it.
+- **SPEC-DEBUG-045** Errors: game not running -> tool error "not running, call obh_launch"; reply timeout 30 s (`step` 120 s) -> tool error, connection kept.
+- **SPEC-DEBUG-046** Registration (per user, never committed): `claude mcp add -s local obh -- node tools/obh-mcp/server.mjs` run from the repo root. Acceptance: `claude mcp list` shows `obh` connected; a fresh session can call `obh_launch` then `obh_screenshot`.
+
+## Acceptance (end to end)
+- **SPEC-DEBUG-047** `node tools/obh-mcp/selftest.mjs`: launches the game hidden at level 1 seed 42, pauses, steps 100, takes a screenshot, injects `fire` for 30 ticks, checks the `bullets` count dropped, spawns a COBRA via `cheat`, checks it in `state`, quits; exits 0. Also checks that a second connection gets `busy`, a 70 KB line is rejected, and `screenshot` with `path:"../x.png"` is refused.
+- **SPEC-DEBUG-048** Off by default: `obh` without `--control` creates no `out/ctl/obh.sock` (checked by the selftest after a plain `--screenshot` run).
+- **SPEC-DEBUG-049** Docs: a short "Driving the game from Claude" section in this file's tail is kept current with the tool list.
+
+## Task cards
+Every card: ponytail full, `ponytail:ponytail-review`, build via `scripts/build.mjs`, `jj commit`. Order: CC-01, CC-02, CC-03 `||` -> CC-04 -> CC-05..CC-07 `||` -> CC-08 -> CC-09, CC-10.
+| Card | Tier | Goal | Inputs | Output | Acceptance | Depends |
+|---|---|---|---|---|---|---|
+| CC-01 | G | JSON-lines mini parser + writer (flat subset, SPEC-DEBUG-026) with tests | this spec | `src/engine/jsonl.c/.h`, test in existing ctest | round-trip tests incl. escapes, nested `game` object, bad input rejected, 64 KiB limit | - |
+| CC-02 | G | Socket shim (SPEC-DEBUG-020..022) | `src/platform/posix.c`, `win32.c`, platform header | `obh_ctl_open/poll/send/close` | a ctest connects with a socketpair/temp path, sends a line, reads a reply; modes 700/600 checked; stale-socket and regular-file cases | - |
+| CC-03 | E | Input injection seam: `input.c` and the 7 raylib reads in `src/ui/ui.c` go through `in_key_pressed/down`, `in_mouse_pos/pressed` that OR an injection buffer (SPEC-DEBUG-032..034) | `src/engine/input.c`, `src/ui/ui.c` | edits there + `engine.h` | no behaviour change without injection (screenshots identical); unit test for one-frame `press` | - |
+| CC-04 | E | Dispatcher in the main loop (SPEC-DEBUG-024, 025, 028, 029, 041), `--control` and `--hidden` flags (`--hidden` reuses the hidden-window path of `--headless-check` in `main.c`), deferred replies; today `--level` only takes effect with `--screenshot`/`--perf` (else the front-end starts), so `--control --level L` must start play at L unless `--ui` is given | CC-01..03, `src/main.c`, DBG-01 skeleton | `src/ctl.c` (next to `main.c`) + hooks | `hello`/`pause`/`step`/`quit` work by hand with `socat - UNIX-CONNECT:out/ctl/obh.sock` if present, else a 10-line node script | CC-01..03, DBG-01 |
+| CC-05 | G `||` | `state`, `dump`, `events` (037..039) | `src/ctl.c`, `game_int.h` | handlers in `src/ctl.c` | fields as listed; events ring 4096 | CC-04 |
+| CC-06 | G `||` | `screenshot`, `ui`, `level`, `seed` (030, 031, 035, 036) with the `out/` path rule (023) | `src/ctl.c`, `save_shot` in `main.c` | handlers | `../` refused; PNG written | CC-04 |
+| CC-07 | G `||` | `input`, `key`, `mouse`, `cheat` (032..034, 040) | `src/ctl.c`, CC-03 seam, DBG action table | handlers | inject `fire` 30 ticks lowers ammo | CC-04, DBG-01 (actions filled by DBG-02..12) |
+| CC-08 | E | MCP bridge + selftest (043..045, 047, 048) | this spec | `tools/obh-mcp/server.mjs`, `tools/obh-mcp/selftest.mjs` | `node tools/obh-mcp/selftest.mjs` exits 0 | CC-05..07 |
+| CC-09 | G | Determinism check (042) as part of the selftest or a ctest | CC-08 | addition to `selftest.mjs` | two runs, identical `state` text | CC-08 |
+| CC-10 | G | Register MCP locally and document (046, 049): run the `claude mcp add` line, append the usage section here | CC-08 | this file's tail | `claude mcp list` shows `obh` | CC-08 |
+
+## Driving the game from Claude
+(CC-10 fills this in.)

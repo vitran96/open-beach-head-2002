@@ -1,5 +1,7 @@
 # Known gaps and guesses
 
+**Phase F (ADR-0012)**: this file is re-ranked by severity (S1 gameplay / S2 visible / S3 minor) in card F-E1 (`spec/analysis/README.md`) from the original-vs-ours findings. Until then the list below is the pre-recording state.
+
 Everything below is invented, unverified, or unimplemented. No runtime reference captures exist (ADR-0008: Wine GL now works with host Mesa, but BH2.exe has not been captured), so all fidelity is from static reading of `BH2.exe`. Tunables live in `src/engine/tune.h`.
 
 ## Assets
