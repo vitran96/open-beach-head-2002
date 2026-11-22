@@ -15,7 +15,7 @@ void ui_pause(void);
 void ui_abort_start(void);                   /* a start request failed: back to MAIN */
 void ui_game_started(Game *g);               /* apply settings to the sim, stop music */
 void ui_level_won(const Game *g, int level);
-void ui_game_over(const Game *g, int level, int completed);   /* persists settings, moves to NAME/END/MAIN */
-int  ui_textures(void);                      /* Texturas option: 1 = smooth (bilinear), 0 = nearest; main applies it to model textures */
+void ui_game_over(const Game *g, int level, int died, int completed);   /* persists settings; died = lost (not an Esc quit); moves to MAIN/SCORES/END */
+int  ui_textures(void);                      /* always 1: the original Texturas ini value has no consumer (SPEC-UI-090) */
 int  ui_debug_goto(const char *name);        /* --ui-screen NAME for screenshots; 0 = ok */
 #endif

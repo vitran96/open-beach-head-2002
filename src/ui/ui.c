@@ -21,7 +21,7 @@ static const int RES[3][2] = { { 640, 480 }, { 800, 600 }, { 1024, 768 } };
 static Texture2D tex(const char *rel) {
     for (int i = 0; i < ntc; i++) if (!strcmp(TC[i].name, rel)) return TC[i].t;
     Texture2D t = { 0 }; char p[512], r[128];
-    snprintf(r, sizeof r, "%s.tga", rel);
+    snprintf(r, sizeof r, strchr(rel, '.') ? "%s" : "%s.tga", rel);
     if (obh_asset_find(r, p, sizeof p)) TraceLog(LOG_WARNING, "ui: missing art %s", r);   /* SPEC-UI-003: log once, draw nothing */
     else { t = LoadTexture(p); if (t.id) SetTextureFilter(t, TEXTURE_FILTER_BILINEAR); }
     if (ntc < 200) { snprintf(TC[ntc].name, sizeof TC[ntc].name, "%s", rel); TC[ntc++].t = t; }
@@ -30,26 +30,62 @@ static Texture2D tex(const char *rel) {
 static void blit(Texture2D t, float x, float y, float w, float h, Color c) {
     if (t.id) DrawTexturePro(t, (Rectangle){ 0, 0, t.width, t.height }, (Rectangle){ x, y, w, h }, (Vector2){ 0 }, 0, c);
 }
-static void sprite(const char *rel, float x, float y, float s, Color c) { Texture2D t = tex(rel); blit(t, x, y, t.width * s, t.height * s, c); }
 
-/* SPEC-UI-002: four tiles NN -> one page, stretched to the canvas (square pages: rows 16..495 only) */
+/* Original art in the title screen is a 3-plane RLE .pcx with a .gif mask (SPEC-UI-082): decode it by hand, raylib has no PCX. */
+static Texture2D pcx_masked(const char *pcx, const char *gif) {
+    Texture2D out = { 0 }; char p[512], q[512];
+    if (obh_asset_find(pcx, p, sizeof p) || obh_asset_find(gif, q, sizeof q)) return out;
+    FILE *f = fopen(p, "rb"); if (!f) return out;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    unsigned char *b = n > 128 ? malloc((size_t)n) : NULL;
+    if (b && fread(b, 1, (size_t)n, f) == (size_t)n && b[0] == 10 && b[2] == 1 && b[3] == 8 && b[65] == 3) {
+        int w = (b[8] | b[9] << 8) - (b[4] | b[5] << 8) + 1, h = (b[10] | b[11] << 8) - (b[6] | b[7] << 8) + 1, bpl = b[66] | b[67] << 8;
+        Image m = LoadImage(q);
+        if (w > 0 && h > 0 && w <= 1024 && h <= 1024 && bpl >= w && m.data) {
+            unsigned char *px = calloc((size_t)w * h, 4), *row = malloc((size_t)bpl * 3); long o = 128;
+            for (int y = 0; y < h && px && row; y++) {
+                for (int k = 0; k < bpl * 3 && o < n;) { int c = b[o++], v = c; if ((c & 0xC0) == 0xC0) { c &= 0x3F; v = o < n ? b[o++] : 0; } else c = 1; while (c-- && k < bpl * 3) row[k++] = (unsigned char)v; }
+                for (int x = 0; x < w; x++) {
+                    Color mk = x < m.width && y < m.height ? GetImageColor(m, x, y) : BLACK; unsigned char *d = px + ((size_t)y * w + x) * 4;
+                    d[0] = row[x]; d[1] = row[bpl + x]; d[2] = row[2 * bpl + x]; d[3] = (unsigned char)((mk.r + mk.g + mk.b) / 3);   /* white = opaque */
+                }
+            }
+            if (px) { Image im = { px, w, h, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 }; out = LoadTextureFromImage(im); SetTextureFilter(out, TEXTURE_FILTER_BILINEAR); }
+            free(px); free(row);
+        }
+        UnloadImage(m);
+    }
+    free(b); fclose(f); return out;
+}
+static Texture2D mg_tex(int on) {          /* title-screen machine gun: metralletaoff / metralletaon */
+    static Texture2D t[2]; static int tried[2];
+    if (!tried[on]) { tried[on] = 1; t[on] = pcx_masked(on ? "TEXMENU/metralletaon.pcx" : "TEXMENU/metralletaoff.pcx", "TEXMENU/metralletaa.gif"); }
+    return t[on];
+}
+
+/* SPEC-UI-081: a page is four tiles at fixed canvas rects, 1:1 (top 256x256, bottom 256x128: 512x512 art is squashed vertically). */
+static void tiles(const char *base, const Rectangle r[4], Color c) {
+    char n[96];
+    for (int i = 0; i < 4; i++) { snprintf(n, sizeof n, "%s%02d", base, i + 1); Texture2D t = tex(n); blit(t, r[i].x, r[i].y, r[i].width, r[i].height, c); }
+}
 static void page(const char *base, Color c) {
-    char n[96]; Texture2D t[4];
-    for (int i = 0; i < 4; i++) { snprintf(n, sizeof n, "%s%02d", base, i + 1); t[i] = tex(n); }
-    if (!t[0].id || !t[1].id) return;
-    int w = t[0].width + t[1].width, h = t[0].height + (t[2].id ? t[2].height : 0);
-    float sx = (float)UI_W / w, sy = h > 384 ? (float)UI_H / 480 : (float)UI_H / h, oy = h > 384 ? 16 : 0;
-    int ox[4] = { 0, t[0].width, 0, t[0].width }, oyy[4] = { 0, 0, t[0].height, t[0].height };
-    for (int i = 0; i < 4; i++) if (t[i].id)
-        DrawTexturePro(t[i], (Rectangle){ 0, 0, t[i].width, t[i].height },
-                       (Rectangle){ ox[i] * sx, (oyy[i] - oy) * sy, t[i].width * sx, t[i].height * sy }, (Vector2){ 0 }, 0, c);
+    static const Rectangle R[4] = { { 62, 48, 256, 256 }, { 318, 48, 256, 256 }, { 62, 304, 256, 128 }, { 318, 304, 256, 128 } };
+    tiles(base, R, c);
+}
+static void page512(const char *base, Color c) {            /* fondo / interface: 512x512 shown 16 px off the top and bottom */
+    static const Rectangle R[4] = { { 64, -16, 256, 256 }, { 320, -16, 256, 256 }, { 64, 240, 256, 256 }, { 320, 240, 256, 256 } };
+    tiles(base, R, c);
+}
+static void fullpage(const char *base, Color c) {           /* ini / fin: 2x2 tiles over the whole canvas */
+    static const Rectangle R[4] = { { 0, 0, 320, 240 }, { 320, 0, 320, 240 }, { 0, 240, 320, 240 }, { 320, 240, 320, 240 } };
+    tiles(base, R, c);
 }
 
 /* ---- audio ---- */
 static void play(int s) { audio_bank_play(s); }
 static void music_update(void) {
     audio_music_enable(C.music);
-    audio_music(F.screen == US_PLAYING || F.screen == US_PAUSE ? -1 : F.screen == US_INTRO ? 0 : 1);
+    audio_music(F.screen == US_PLAYING || F.screen == US_PAUSE ? -1 : F.screen == US_INTRO || F.screen == US_TITLE ? 0 : 1);
     audio_update();
 }
 
@@ -79,23 +115,23 @@ void ui_shutdown(void) {
     ui_vehicle_shutdown(); UnloadRenderTexture(RT);
 }
 
-int ui_textures(void) { return C.texturas; }
+int ui_textures(void) { return 1; }   /* Texturas is read and written by the original menu but nothing consumes it (SPEC-UI-090) */
 UiScreen ui_screen(void) { return (UiScreen)F.screen; }
-void ui_abort_start(void) { F.screen = US_MAIN; ShowCursor(); EnableCursor(); }
+void ui_abort_start(void) { F.screen = US_MAIN; F.trans = TR_NONE; ShowCursor(); EnableCursor(); }
 void ui_pause(void) { ui_flow_pause(&F); EnableCursor(); }
 
 /* ---- game hand-off ---- */
 void ui_game_started(Game *g) {
-    g->invert = C.mouse_invert; g->loose = C.mouse_mode; g->sound_on = C.fx;
+    g->loose = C.mouse_invert; g->invert = C.mouse_mode; g->sound_on = C.fx;   /* BeachheadIn order: ini MouseInvert -> loose flag, MouseMode -> pitch invert (SPEC-UI-023) */
     audio_fx(C.fx);
     HideCursor(); music_update();
 }
 void ui_level_won(const Game *g, int level) {
-    C.fx = audio_fx_on(); C.mouse_invert = g->invert; C.mouse_mode = g->loose;      /* in-game toggles carry to the next level */
+    C.fx = audio_fx_on(); C.mouse_invert = g->loose; C.mouse_mode = g->invert;      /* in-game toggles carry to the next level */
     ui_flow_level_won(&C, level); ui_config_save(&C, cfg_path); }
-void ui_game_over(const Game *g, int level, int completed) {
-    C.fx = audio_fx_on(); C.mouse_invert = g->invert; C.mouse_mode = g->loose;      /* in-game S / A / I toggles persist */
-    ui_flow_game_over(&F, &C, level, completed);
+void ui_game_over(const Game *g, int level, int died, int completed) {
+    C.fx = audio_fx_on(); C.mouse_invert = g->loose; C.mouse_mode = g->invert;      /* in-game S / A / I toggles persist */
+    ui_flow_game_over(&F, &C, level, died, completed);
     ShowCursor(); EnableCursor(); ui_config_save(&C, cfg_path);
 }
 
@@ -107,23 +143,22 @@ static Vector2 mouse_canvas(void) {
 }
 
 static UiEvent update(void) {
-    UiEvent e = { 0 }, t;
-    ui_flow_tick(&F, GetFrameTime());
+    UiEvent e = { 0 }, t = ui_flow_tick(&F, GetFrameTime());
+    if (t.act) e = t;
     int ch; while ((ch = GetCharPressed())) ui_flow_char(&F, ch);
     int key = IsKeyPressed(KEY_ESCAPE) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) ? UK_ESC
             : IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) ? UK_ENTER
             : IsKeyPressed(KEY_LEFT) ? UK_LEFT : IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_SPACE) ? UK_RIGHT
             : IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE) ? UK_BACKSPACE : GetKeyPressed() ? UK_OTHER : -1;
-    int before = F.screen;
-    if (key >= 0) { t = ui_flow_key(&F, &C, (UiKey)key); if (t.act) e = t; if (t.snd) play(t.snd); }
+    if (key >= 0) { t = ui_flow_key(&F, &C, (UiKey)key); if (t.act) e = t; if (t.snd >= 0) play(t.snd); }
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
         Vector2 m = mouse_canvas();
-        t = ui_flow_click(&F, &C, (int)m.x, (int)m.y); if (t.act) e = t; if (t.snd) play(t.snd);
+        t = ui_flow_click(&F, &C, (int)m.x, (int)m.y); if (t.act) e = t; if (t.snd >= 0) play(t.snd);
     }
     if (e.act == UA_SETTINGS) apply_settings();
-    else if (e.act == UA_SAVE) { ui_slot_write(save_dir, e.arg, C.progress, C.name); rescan(); ui_config_save(&C, cfg_path); }
+    else if (e.act == UA_SAVE) { ui_slot_write(save_dir, e.arg, &C, C.name); rescan(); ui_config_save(&C, cfg_path); }
     else if (e.act == UA_SCORES) ui_config_save(&C, cfg_path);
-    if (F.screen != before && (F.screen == US_SAVE || F.screen == US_LOAD)) rescan();
+    if (F.trans == TR_OPEN && F.tt == 0 && (F.screen == US_SAVE || F.screen == US_LOAD)) rescan();
     return e;
 }
 
@@ -131,132 +166,178 @@ static UiEvent update(void) {
 static void text(const char *s, int x, int y, int sz, Color c) { DrawText(s, x + 1, y + 1, sz, (Color){ 0, 0, 0, 160 }); DrawText(s, x, y, sz, c); }
 static void ctext(const char *s, int cx, int y, int sz, Color c) { text(s, cx - MeasureText(s, sz) / 2, y, sz, c); }
 static const Color UI_GOLD = { 255, 214, 90, 255 }, UI_PALE = { 240, 235, 220, 255 };
+static int inside(Vector2 m, const UiBtn *k) { return m.x >= k->x && m.x < k->x + k->w && m.y >= k->y && m.y < k->y + k->h; }
+static void quad(Texture2D t, float fx, float fy, float fw, float fh, Color c) { blit(t, fx * UI_W, fy * UI_H, fw * UI_W, fh * UI_H, c); }   /* fractions of the canvas, like FUN_00405120 */
+static void src_blit(Texture2D t, Rectangle s, Rectangle d, Color c) { if (t.id) DrawTexturePro(t, s, d, (Vector2){ 0 }, 0, c); }
+
+/* SPEC-UI-080: camo sliding doors (d: 0 open .. .5 closed) and camo frame (b: 0 off screen .. .2 at rest), bh2.ews 0x405440 / 0x405600 */
+static void doors(float d) {
+    Texture2D l = tex("TEXMENU/puertaizq"), r = tex("TEXMENU/puertader");     /* puertafresca*: named by the code, never loaded, absent on the disc */
+    quad(l, d - .4f, .0875f, .4f, .825f, WHITE); quad(r, 1 - d, .0875f, .4f, .825f, WHITE);
+}
+static void frame(float b) {
+    quad(tex("TEXMENU/bordesup1"), 0, b - .2f, .5f, .2666f, WHITE); quad(tex("TEXMENU/bordesup2"), .5f, b - .2f, .5f, .2666f, WHITE);
+    quad(tex("TEXMENU/bordeizq"), b - .2f, 0, .2f, 1, WHITE); quad(tex("TEXMENU/bordeder"), 1 - b, 0, .2f, 1, WHITE);
+    quad(tex("TEXMENU/bordeinf1"), 0, .9333f - b, .5f, .2666f, WHITE); quad(tex("TEXMENU/bordeinf2"), .5f, .9333f - b, .5f, .2666f, WHITE);
+}
 
 static int selected(int id) {
     switch (id) {
     case OPT_BASE: return C.music;          case OPT_BASE + 1: return !C.music;
     case OPT_BASE + 2: return C.fx;         case OPT_BASE + 3: return !C.fx;
     case OPT_BASE + 10: case OPT_BASE + 11: case OPT_BASE + 12: return C.resolution == id - OPT_BASE - 10;
-    case OPT_BASE + 20: return !C.mouse_invert; case OPT_BASE + 21: return C.mouse_invert;
-    case OPT_BASE + 22: return C.mouse_mode;    case OPT_BASE + 23: return !C.mouse_mode;
+    case OPT_BASE + 20: return !C.mouse_mode; case OPT_BASE + 21: return C.mouse_mode;
+    case OPT_BASE + 22: return C.mouse_invert; case OPT_BASE + 23: return !C.mouse_invert;
     }
     return 0;
 }
 
-static void draw_buttons(Vector2 m) {
-    UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128);
-    Texture2D bt = tex("TEXMENU/botones");
-    for (int i = 0; i < n; i++) {
-        UiBtn *k = &b[i];
-        int hov = m.x >= k->x && m.x < k->x + k->w && m.y >= k->y && m.y < k->y + k->h;
-        if (k->sw) {            /* main button: normal art, hover art 78 px lower in the sheet */
-            Rectangle s = { (float)k->sx, (float)(k->sy + (hov ? 78 : 0)), (float)k->sw, (float)k->sh };
-            if (bt.id) DrawTexturePro(bt, s, (Rectangle){ (float)k->x, (float)k->y, (float)k->w, (float)k->h }, (Vector2){ 0 }, 0, WHITE);
-        } else if (k->id >= DD_BASE && k->id < SLOT_BASE) {
-            if (selected(k->id)) DrawRectangle(k->x - 4, k->y, k->w + 8, k->h, (Color){ 70, 120, 255, 110 });
-            else if (hov) DrawRectangle(k->x - 4, k->y, k->w + 8, k->h, (Color){ 255, 255, 255, 50 });
-        }
-    }
+/* Rows of a label-sheet screen: hover bar (botones.tga v .609..730) under the mouse, bullet (flechita) on the selected rows. */
+static void draw_rows(Vector2 m, int lo, int hi, int y_bias) {
+    UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128); Texture2D bt = tex("TEXMENU/botones"), dot = tex("TEXMENU/flechita");
+    int shown = 0;
+    for (int i = 0; i < n; i++) if (F.trans == TR_NONE && b[i].id >= lo && b[i].id < hi && inside(m, &b[i]) && !shown++) {
+        src_blit(bt, (Rectangle){ 0, 156, 256, 31 }, (Rectangle){ (float)b[i].x, (float)b[i].y, (float)b[i].w, (float)b[i].h }, WHITE); }
+    for (int i = 0; i < n; i++) if (b[i].id >= lo && b[i].id < hi && selected(b[i].id)) blit(dot, 157, (float)(b[i].y + y_bias), 29, 28, WHITE);
 }
 
-static void draw_labels(void) {          /* text-only buttons and per-screen decoration */
-    Vector2 m = mouse_canvas();
-    UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128);
-    for (int i = 0; i < n; i++) {
-        UiBtn *k = &b[i]; int hov = m.x >= k->x && m.x < k->x + k->w && m.y >= k->y && m.y < k->y + k->h;
-        const char *lab = k->id == B_BACK ? "BACK" : k->id == B_YES ? "YES" : k->id == B_NO ? "NO" : k->id == B_SAVE ? "SAVE"
-                        : k->id == B_RESUME ? "RESUME" : k->id == B_QUIT_GAME ? "QUIT TO MENU" : k->id == B_NAME_OK ? "OK" : NULL;
-        if (lab) { DrawRectangleRounded((Rectangle){ (float)k->x, (float)k->y, (float)k->w, (float)k->h }, 0.3f, 6, hov ? (Color){ 70, 90, 40, 230 } : (Color){ 30, 40, 20, 220 });
-                   ctext(lab, k->x + k->w / 2, k->y + k->h / 2 - 9, 18, hov ? UI_GOLD : UI_PALE); }
+static void draw_main_buttons(Vector2 m, float fb) {
+    UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128); Texture2D bt = tex("TEXMENU/botones");
+    for (int i = 0; i < n && b[i].sw; i++) {        /* the bars ride with the frame */
+        UiBtn *k = &b[i]; float dy = k->y < 100 ? (fb - .2f) * UI_H : (.2f - fb) * UI_H;
+        int hov = F.trans == TR_NONE && inside(m, k);
+        src_blit(bt, (Rectangle){ (float)k->sx, (float)(k->sy + (hov ? 78 : 0)), (float)k->sw, (float)k->sh }, (Rectangle){ (float)k->x, k->y + dy, (float)k->w, (float)k->h }, WHITE);
     }
 }
+static void draw_dropdown(Vector2 m) {
+    int x, y; const char *sh = ui_sheet(&F, &x, &y);
+    if (!sh) return;
+    UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128); Texture2D bt = tex("TEXMENU/botones"); int shown = 0;
+    blit(tex(sh), (float)x, (float)y, 256, 256, WHITE);
+    for (int i = 0; i < n; i++) if (b[i].id >= DD_BASE && b[i].id < OPT_BASE && inside(m, &b[i]) && !shown++)
+        src_blit(bt, (Rectangle){ 0, 156, 256, 31 }, (Rectangle){ (float)b[i].x, (float)b[i].y, (float)b[i].w, (float)b[i].h }, WHITE);
+}
 
-static void draw_slots(int saving) {
+/* The four corner icon slots (0x406d40): bars are always drawn, labels only where the screen assigns an icon. */
+static void draw_icons(Vector2 m) {
+    static const int BX[4] = { 138, 372, 138, 372 }, BY[4] = { 45, 45, 403, 403 };
+    static const float V0[5] = { 65, 97, 129, 161, 192 };
+    Texture2D sh = tex("TEXMENU/botones interior ALPHA");
+    for (int i = 0; i < 4; i++) src_blit(sh, (Rectangle){ i % 2 ? 127.f : 0.f, i < 2 ? 0.f : 33.f, i % 2 ? 129.f : 128.f, 32 }, (Rectangle){ (float)BX[i], (float)BY[i], 128, 32 }, WHITE);
+    UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128);
+    for (int i = 0; i < n; i++) if (b[i].id >= B_ICON && b[i].id < B_ICON + I_COUNT) {
+        int ic = b[i].id - B_ICON, hov = F.trans == TR_NONE && inside(m, &b[i]);
+        src_blit(sh, (Rectangle){ 80.f * (ic % 3), V0[ic / 3] + (hov ? 16 : 0), 80, 15 }, (Rectangle){ (float)b[i].x, (float)b[i].y, 80, 16 }, WHITE);
+    }
+}
+static void draw_arrows(Vector2 m) {                 /* page arrows (0x406450): flecha.tga, next = mirrored half, hover = other half */
+    UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128); Texture2D t = tex("TEXMENU/flecha");
+    for (int i = 0; i < n; i++) if (b[i].id == B_ARROW_L || b[i].id == B_ARROW_R)
+        blit(t, (float)b[i].x, (float)b[i].y, 32, 32, inside(m, &b[i]) ? WHITE : (Color){ 255, 255, 255, 190 });
+}
+
+static void draw_slots(Vector2 m, int saving) {
     page(saving ? "saveload/save" : "saveload/load", WHITE);
-    for (int i = 0; i < UI_SLOTS; i++) {
-        int x = 80 + (i / 10) * 242 + 6, y = 96 + (i % 10) * 26 + 5;
-        char s[64];
-        if (F.slots[i].used) snprintf(s, sizeof s, "%02d  L%02d  %s", i + 1, F.slots[i].level, F.slots[i].name); else snprintf(s, sizeof s, "%02d  EMPTY", i + 1);
-        if (i == F.slot_sel) DrawRectangle(x - 6, y - 5, 240, 26, (Color){ 30, 60, 220, 120 });
-        text(s, x, y, 14, F.slots[i].used ? UI_PALE : (Color){ 190, 190, 190, 255 });
+    UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128);
+    for (int i = 0; i < n; i++) if (b[i].id >= SLOT_BASE && b[i].id < CELL_BASE) {
+        int s = b[i].id - SLOT_BASE;
+        if (inside(m, &b[i])) DrawRectangle(b[i].x, b[i].y, b[i].w, b[i].h, (Color){ 240, 50, 50, 32 });       /* hover tint (0x408850) */
+        if (s == F.slot_sel) DrawRectangle(b[i].x, b[i].y, b[i].w, b[i].h, (Color){ 50, 50, 240, 32 });
+        DrawText(F.slots[s].used ? F.slots[s].name : "", b[i].x + 6, b[i].y + 4, 12, WHITE);
     }
-    if (saving) { text(F.slot_sel >= 0 ? TextFormat("%s_", F.text) : "(pick a slot)", 160, 388, 20, WHITE); }
+    if (saving && F.slot_sel >= 0) DrawText(TextFormat("%s_", F.text), 190, 361, 14, WHITE);       /* "Save this game as:" field baked into the art */
 }
 
-static void draw_scores(void) {
+static void draw_scores(void) {      /* rows y=148 + 24 i, name x=154, score right edge x=369 (0x409850) */
     page("scores/score", WHITE);
     for (int i = 0; i < UI_HS; i++) {
-        int y = 128 + i * 30; Color c = i == F.rank ? (Color){ 180, 0, 0, 255 } : (Color){ 40, 30, 20, 255 };
-        DrawText(C.hs_name[i], 118, y, 18, c);
-        const char *s = TextFormat("%d", C.hs_score[i]); DrawText(s, 380 - MeasureText(s, 18), y, 18, c);
+        int y = 148 + 24 * i; int edit = F.rank == i;
+        const char *nm = edit ? TextFormat("%s_", F.text) : C.hs_name[i]; int sc = edit ? F.score : F.rank >= 0 && i > F.rank ? C.hs_score[i - 1] : C.hs_score[i];
+        if (F.rank >= 0 && i > F.rank) nm = C.hs_name[i - 1];
+        if (edit) DrawRectangle(154, y, 139, 22, (Color){ 50, 50, 240, 32 });
+        DrawText(nm, 154, y + 3, 14, WHITE);
+        const char *s = TextFormat("%d", sc); DrawText(s, 369 - MeasureText(s, 14), y + 3, 14, WHITE);
     }
 }
 
 static const Texture2D *VT;      /* this frame's rendered vehicle (or NULL) */
-#define VEH_X 68
-#define VEH_Y 86
-#define VEH_W 338
-#define VEH_H 251     /* grey box of the data pages (measured) */
+#define VEH_X 116
+#define VEH_Y 117
+#define VEH_W 270
+#define VEH_H 201     /* grey box of the data pages, in page pixels (68,86,338,251 on the old stretched canvas) / 1.25 + (62,48) */
 
+static void draw_vehlist(Vector2 m) {   /* 0x407880: fondo, frame square + thumbnail per cell, hover highlight */
+    page512("TEXMENU/fondo", WHITE);
+    static const int CX[3] = { 134, 257, 380 }, CY[3] = { 80, 186, 292 }; /* frame squares .209375/.4016/.5922 x .1667/.3875/.6083 */
+    Texture2D sq = tex("TEXMENU/cuadrados"), th = tex("TEXMENU/listavehiculos01"), hl = tex("TEXMENU/highlight azul");
+    for (int i = 0; i < 9; i++) {
+        src_blit(sq, (Rectangle){ 128, 0, 64, 64 }, (Rectangle){ (float)CX[i % 3], (float)CY[i / 3], 133, 116 }, WHITE);
+        if (th.id) src_blit(th, (Rectangle){ (i % 3) * 85.3f, (i / 3) * 85.3f, 85.3f, 85.3f }, (Rectangle){ (float)(141 + 123 * (i % 3)), (float)(CY[i / 3] + 7), 113, 95 }, WHITE);
+    }
+    UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128);
+    for (int i = 0; i < n; i++) if (b[i].id >= CELL_BASE && inside(m, &b[i])) blit(hl, b[i].x - 2.f, b[i].y - 2.f, b[i].w + 4.f, b[i].h + 4.f, WHITE);
+}
+
+static void draw_slide(void) {
+    const char *pg = UI_DECKS[F.deck][F.deck == DECK_CONTROLS || F.deck == DECK_INTERFACE ? F.sub_page : F.page];
+    if (F.deck == DECK_INTERFACE && F.sub_page == 0) { page512("TEXMENU/fondo", WHITE); page512(pg, WHITE); } else page(pg, WHITE);
+}
+
+/* title screen (SPEC-UI-082): machine gun, five 128x64 buttons, hover extras */
+static void draw_title(Vector2 m) {
+    static const float R[5][4] = { { .8f, .5395f, .2f, .1333f }, { 0, .8666f, .2f, .1333f }, { .1562f, .8666f, .2f, .1333f }, { .4046f, .8666f, .2f, .1333f }, { .6890625f, .8666f, .2f, .1333f } };
+    static const char *const ART[5] = { "TEXMENU/credits", "TEXMENU/exit", "TEXMENU/help", "TEXMENU/play", "TEXMENU/load game" };
+    UiBtn b[16]; int n = ui_buttons(&F, &C, b, 16), hov = -1;
+    for (int i = 0; i < n && hov < 0; i++) if (inside(m, &b[i])) hov = b[i].id - TITLE_BASE;
+    quad(mg_tex(hov == 3), .33f, .497f, .349f, .503f, WHITE);
+    if (hov == 0) quad(tex("TEXMENU/espejito"), .8406f, .5125f, .1f, .2666f, WHITE);
+    if (hov == 1) quad(tex("TEXMENU/metralletita"), 0, .4479f, .17f, .552f, WHITE);
+    if (hov == 2) quad(tex("TEXMENU/radio"), 0, .4666f, .4f, .5333f, WHITE);
+    for (int i = 0; i < 5; i++) quad(tex(ART[i]), R[i][0], R[i][1], R[i][2], R[i][3], WHITE);
+}
+
+static void draw_intro(void) {
+    static const char *const CARD[4] = { "TEXMENU/infogrames", "TEXMENU/digital", "TEXMENU/beachhead titulo", "TEXMENU/Disclaimer" };
+    static const float P[4][4] = { { .234f, .2f, .5f, .5f }, { .203f, .21f, .6f, .5333f }, { .14625f, .2125f, .6953f, .5333f }, { .1703125f, .2125f, .6734f, .5291f } };
+    if (F.card < 0 || F.card > 3) return;
+    quad(tex(CARD[F.card]), P[F.card][0], P[F.card][1], P[F.card][2], P[F.card][3], (Color){ 255, 255, 255, (unsigned char)F.alpha });
+}
+
+static int is_sub(int s) { return s >= US_SAVE && s <= US_SCORES; }
 static void draw_screen(void) {
-    Vector2 m = mouse_canvas();
-    switch (F.screen) {
-    case US_INTRO: {
-        static const char *const CARD[4] = { "TEXMENU/Disclaimer", "TEXMENU/infogrames", "TEXMENU/digital", "TEXMENU/beachhead titulo" };
-        ClearBackground(BLACK);
-        float a = fminf(1, fminf(F.t / 0.4f, (2.5f - F.t) / 0.4f)); a = a < 0 ? 0 : a;
-        Texture2D t = tex(CARD[F.card]); float s = 1.6f;
-        blit(t, (UI_W - t.width * s) / 2, (UI_H - t.height * s) / 2, t.width * s, t.height * s, Fade(WHITE, a));
-        break; }
-    case US_MAIN: case US_CONFIRM_QUIT:
-        page("TEXMENU/fondo", WHITE);
-        sprite("TEXMENU/beachhead titulo", 372, 60, 1, WHITE);
-        sprite("TEXMENU/radio", 10, 220, 1, WHITE); sprite("TEXMENU/metralletita", 300, 224, 1, WHITE);
-        text(TextFormat("LEVEL REACHED: %d", C.progress), 24, 160, 18, UI_PALE);
-        { int x, y; const char *sh = ui_sheet(&F, &x, &y);
-          if (sh) {                       /* backing panel hugging the pull-down rows, then highlights, then the label art */
-              UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128), x0 = 9999, y0 = 9999, x1 = 0, y1 = 0;
-              for (int i = 0; i < n; i++) if (b[i].id >= DD_BASE && b[i].id < SLOT_BASE) {
-                  x0 = b[i].x < x0 ? b[i].x : x0; y0 = b[i].y < y0 ? b[i].y : y0;
-                  x1 = b[i].x + b[i].w > x1 ? b[i].x + b[i].w : x1; y1 = b[i].y + b[i].h > y1 ? b[i].y + b[i].h : y1; }
-              DrawRectangle(x0 - 10, y0 - 6, x1 - x0 + 20, y1 - y0 + 12, (Color){ 20, 25, 15, 215 }); } }
-        draw_buttons(m);
-        { int x, y; const char *sh = ui_sheet(&F, &x, &y); if (sh) sprite(sh, (float)x, (float)y, 1, WHITE); }
-        if (F.screen == US_CONFIRM_QUIT) {
-            DrawRectangle(0, 0, UI_W, UI_H, (Color){ 0, 0, 0, 150 });
-            DrawRectangleRounded((Rectangle){ 180, 190, 280, 120 }, 0.1f, 6, (Color){ 30, 40, 20, 240 });
-            ctext("QUIT BEACH HEAD 2002?", 320, 205, 20, UI_GOLD); draw_labels();
-        }
-        break;
-    case US_LEVEL: {
-        page("TEXMENU/fondo", WHITE); ctext("SELECT LEVEL", 320, 40, 28, UI_PALE);
-        for (int l = 1; l <= UI_LEVELS; l++) {
-            int x = 70 + ((l - 1) % 10) * 50, y = 90 + ((l - 1) / 10) * 32, ok = l <= C.progress;
-            int hov = ok && m.x >= x && m.x < x + 46 && m.y >= y && m.y < y + 28;
-            DrawRectangleRounded((Rectangle){ (float)x, (float)y, 46, 28 }, 0.3f, 6, !ok ? (Color){ 60, 55, 45, 150 } : hov ? (Color){ 90, 120, 50, 240 } : (Color){ 45, 65, 30, 230 });
-            ctext(TextFormat("%d", l), x + 23, y + 6, 18, ok ? UI_PALE : (Color){ 130, 125, 110, 255 });
-        }
-        draw_labels(); break; }
-    case US_SAVE: case US_LOAD: draw_slots(F.screen == US_SAVE); draw_labels(); break;
-    case US_OPT_AUDIO: case US_OPT_VIDEO: case US_OPT_CONTROLS: {
-        page(F.screen == US_OPT_AUDIO ? "Options/Audio" : F.screen == US_OPT_VIDEO ? "Options/Video" : "Options/Controls", WHITE);
-        ctext(F.screen == US_OPT_AUDIO ? "AUDIO SETTINGS" : F.screen == US_OPT_VIDEO ? "VIDEO SETTINGS" : "GAME CONTROLS", 320, 40, 28, UI_PALE);
-        DrawRectangleRounded((Rectangle){ 180, 110, 280, 190 }, 0.08f, 6, (Color){ 25, 30, 20, 215 });
-        int x, y; const char *sh = ui_sheet(&F, &x, &y); draw_buttons(m); sprite(sh, (float)x, (float)y, 1, WHITE);
-        draw_labels(); break; }
-    case US_SLIDES: page(UI_DECKS[F.deck][F.page], WHITE);
+    Vector2 m = mouse_canvas(); float b = ui_flow_frame(&F), d = ui_flow_door(&F);
+    int closing = F.trans == TR_CLOSE, cover = F.trans == TR_PLAY || F.trans == TR_QUIT;   /* TR_PLAY/QUIT show only doors + frame over black */
+    int scr = closing ? F.prev : F.screen;
+    if (!cover) switch (scr) {
+    case US_INTRO: draw_intro(); break;
+    case US_TITLE: draw_title(m); break;
+    case US_FINAL: quad(tex("TEXMENU/final"), .2765f, .4562f, .459f, .5436f, WHITE); break;
+    case US_SAVE: case US_LOAD: draw_slots(m, scr == US_SAVE); break;
+    case US_OPT_AUDIO: page("Options/Audio", WHITE); break;
+    case US_OPT_VIDEO: page("Options/Video", WHITE); break;
+    case US_OPT_CONTROLS: page("Options/Controls", WHITE); break;
+    case US_SLIDES: draw_slide(); break;
+    case US_VEHLIST: draw_vehlist(m); break;
+    case US_VEHDATA:
+        page512("TEXMENU/fondo", WHITE); page(UI_VEH_PAGES[F.vehicle], WHITE);
         if (VT) DrawTexturePro(*VT, (Rectangle){ 0, 0, VEH_W, -VEH_H }, (Rectangle){ VEH_X, VEH_Y, VEH_W, VEH_H }, (Vector2){ 0 }, 0, WHITE);
-        text(TextFormat("%d / %d", F.page + 1, ui_deck_len(F.deck)), 580, 456, 14, DARKGRAY); break;
+        break;
     case US_SCORES: draw_scores(); break;
-    case US_END:
-        page("TEXMENU/fondo", WHITE); sprite("TEXMENU/beachhead titulo", 192, 20, 1, WHITE); page("TEXMENU/Fin", WHITE);
-        ctext("CONGRATULATIONS", 320, 300, 30, UI_GOLD); ctext("ALL LEVELS CLEARED", 320, 340, 22, UI_PALE); break;
-    case US_NAME:
-        page("scores/score", (Color){ 255, 255, 255, 120 });
-        DrawRectangleRounded((Rectangle){ 150, 180, 340, 200 }, 0.08f, 6, (Color){ 30, 40, 20, 240 });
-        ctext("HIGH SCORE!", 320, 195, 26, UI_GOLD); ctext(TextFormat("LEVEL REACHED: %d", F.score), 320, 235, 18, UI_PALE);
-        ctext("ENTER YOUR NAME", 320, 270, 18, UI_PALE); ctext(TextFormat("%s_", F.text), 320, 295, 22, WHITE); draw_labels(); break;
+    case US_END: fullpage("TEXMENU/Fin", WHITE); ctext("CONGRATULATIONS", 320, 300, 30, UI_GOLD); ctext("ALL LEVELS CLEARED", 320, 340, 22, UI_PALE); break;
     default: break;
+    }
+    if (F.screen == US_PLAYING || F.screen == US_PAUSE || F.trans == TR_TITLE_PLAY) return;
+    if (!cover && is_sub(scr)) {                        /* icons, rows and sheets sit under the doors and frame (0x4054c0 is drawn last) */
+        draw_icons(m);
+        if (scr == US_OPT_AUDIO) draw_rows(m, OPT_BASE, OPT_BASE + 10, 0);
+        if (scr == US_OPT_VIDEO) draw_rows(m, OPT_BASE + 10, OPT_BASE + 20, 2);
+        if (scr == US_OPT_CONTROLS) draw_rows(m, OPT_BASE + 20, OPT_BASE + 30, 0);
+        int x, y; const char *sh = ui_sheet(&F, &x, &y); if (sh) blit(tex(sh), (float)x, (float)y, 256, 256, WHITE);
+        if (scr == US_SLIDES) draw_arrows(m);
+    }
+    if (b > 0 && F.screen != US_END) {
+        doors(d); frame(b);
+        if (scr == US_MAIN && F.trans == TR_NONE) { draw_main_buttons(m, b); draw_dropdown(m); }
     }
 }
 
@@ -265,14 +346,14 @@ static void present(void) {                    /* canvas -> window, letterboxed 
     ClearBackground(BLACK);
     DrawTexturePro(RT.texture, (Rectangle){ 0, 0, UI_W, -UI_H }, (Rectangle){ (sw - UI_W * s) / 2, (sh - UI_H * s) / 2, UI_W * s, UI_H * s }, (Vector2){ 0 }, 0, WHITE);
 }
-static void pointer(void) {
-    Vector2 m = GetMousePosition(); Texture2D t = tex("TEXMENU/flechita");
-    blit(t, m.x - 4, m.y - 3, 32, 32, WHITE);
+static void pointer(void) {                  /* the cursor is the arrow in cuadrados.tga (u .754..1, v 0...25), 64x64 (main loop tail of 0x402050) */
+    Vector2 m = GetMousePosition(); Texture2D t = tex("TEXMENU/cuadrados");
+    src_blit(t, (Rectangle){ 193, 0, 63, 64 }, (Rectangle){ m.x, m.y, 64, 64 }, WHITE);
 }
 
 UiEvent ui_frame(void) {
     UiEvent e = update(); music_update();
-    VT = F.screen == US_SLIDES && F.deck == DECK_WEAPONS && F.page >= 3 ? ui_vehicle_render(F.page - 3, (float)GetTime(), VEH_W, VEH_H) : NULL;
+    VT = F.screen == US_VEHDATA ? ui_vehicle_render(F.vehicle, (float)GetTime(), VEH_W, VEH_H) : NULL;
     BeginTextureMode(RT); ClearBackground(BLACK); draw_screen(); EndTextureMode();
     BeginDrawing(); present(); pointer(); EndDrawing();
     return e;
@@ -283,7 +364,11 @@ UiEvent ui_pause_frame(void) {
     BeginTextureMode(RT); ClearBackground(BLANK);
     DrawRectangle(0, 0, UI_W, UI_H, (Color){ 0, 0, 0, 150 });
     DrawRectangleRounded((Rectangle){ 190, 150, 260, 170 }, 0.1f, 6, (Color){ 30, 40, 20, 240 });
-    ctext("PAUSED", 320, 160, 26, UI_GOLD); draw_labels();
+    ctext("PAUSED", 320, 160, 26, UI_GOLD);
+    { Vector2 m = mouse_canvas(); UiBtn b[4]; int n = ui_buttons(&F, &C, b, 4);          /* our own dialog: the original game has no pause menu */
+      for (int i = 0; i < n; i++) { int hov = inside(m, &b[i]);
+          DrawRectangleRounded((Rectangle){ (float)b[i].x, (float)b[i].y, (float)b[i].w, (float)b[i].h }, 0.3f, 6, hov ? (Color){ 70, 90, 40, 230 } : (Color){ 30, 40, 20, 220 });
+          ctext(b[i].id == B_RESUME ? "RESUME" : "QUIT TO MENU", b[i].x + b[i].w / 2, b[i].y + 11, 18, hov ? UI_GOLD : UI_PALE); } }
     EndTextureMode();
     float sw = GetScreenWidth(), sh = GetScreenHeight(), s = fminf(sw / UI_W, sh / UI_H);
     DrawTexturePro(RT.texture, (Rectangle){ 0, 0, UI_W, -UI_H }, (Rectangle){ (sw - UI_W * s) / 2, (sh - UI_H * s) / 2, UI_W * s, UI_H * s }, (Vector2){ 0 }, 0, WHITE);
@@ -292,17 +377,19 @@ UiEvent ui_pause_frame(void) {
 }
 
 int ui_debug_goto(const char *n) {
-    static const struct { const char *n; int s, dd, deck; } T[] = {
-        { "intro", US_INTRO }, { "main", US_MAIN }, { "file", US_MAIN, DD_FILE }, { "options", US_MAIN, DD_OPTIONS }, { "help", US_MAIN, DD_HELP },
-        { "level", US_LEVEL }, { "save", US_SAVE }, { "load", US_LOAD }, { "audio", US_OPT_AUDIO }, { "video", US_OPT_VIDEO },
-        { "controls", US_OPT_CONTROLS }, { "overview", US_SLIDES, 0, DECK_OVERVIEW }, { "keys", US_SLIDES, 0, DECK_CONTROLS },
-        { "weapons", US_SLIDES, 0, DECK_WEAPONS }, { "credits", US_SLIDES, 0, DECK_CREDITS }, { "scores", US_SCORES }, { "name", US_NAME },
-        { "quit", US_CONFIRM_QUIT }, { "end", US_END },
+    static const struct { const char *n; int s, dd, deck, sub; } T[] = {
+        { "main", US_MAIN }, { "file", US_MAIN, DD_FILE }, { "options", US_MAIN, DD_OPTIONS }, { "help", US_MAIN, DD_HELP },
+        { "title", US_TITLE }, { "final", US_FINAL }, { "save", US_SAVE }, { "load", US_LOAD }, { "audio", US_OPT_AUDIO }, { "video", US_OPT_VIDEO },
+        { "controls", US_OPT_CONTROLS }, { "overview", US_SLIDES, 0, DECK_OVERVIEW }, { "keys", US_SLIDES, 0, DECK_CONTROLS, 1 },
+        { "mouse", US_SLIDES, 0, DECK_CONTROLS }, { "interface", US_SLIDES, 0, DECK_INTERFACE }, { "gamescreen", US_SLIDES, 0, DECK_INTERFACE, 1 },
+        { "credits", US_SLIDES, 0, DECK_CREDITS }, { "weapons", US_VEHLIST }, { "scores", US_SCORES }, { "name", US_SCORES }, { "end", US_END },
     };
-    if (!strncmp(n, "vehicle", 7)) { F.screen = US_SLIDES; F.deck = DECK_WEAPONS; F.page = 3 + atoi(n + 7) % 9; return 0; }   /* vehicle0..8 */
+    if (!strncmp(n, "intro", 5)) { F.screen = US_INTRO; F.card = atoi(n + 5) % 4; F.phase = 1; F.alpha = 255; return 0; }          /* intro0..3 */
+    if (!strncmp(n, "vehicle", 7)) { F.screen = US_VEHDATA; F.vehicle = atoi(n + 7) % 9; return 0; }                               /* vehicle0..8 */
     for (unsigned i = 0; i < sizeof T / sizeof *T; i++) if (!strcmp(T[i].n, n)) {
-        F.screen = T[i].s; F.dd = T[i].dd; F.deck = T[i].deck; F.t = 1; F.score = 12; strcpy(F.text, C.name); F.text_len = (int)strlen(F.text);
-        if (F.screen == US_SAVE || F.screen == US_LOAD) { F.slots[0] = (UiSlot){ 1, 7, "ACE" }; F.slot_sel = 0; }
+        F.screen = T[i].s; F.dd = T[i].dd; F.deck = T[i].deck; F.sub_page = T[i].sub; F.trans = TR_NONE; F.score = 12;
+        F.rank = !strcmp(n, "name") ? 4 : -1; strcpy(F.text, C.name); F.text_len = (int)strlen(F.text);
+        if (F.screen == US_SAVE || F.screen == US_LOAD) { F.slots[0] = (UiSlot){ 1, 7, 0, "ACE" }; F.slots[3] = (UiSlot){ 1, 21, 1, "NIGHT OWL" }; F.slot_sel = 0; }
         return 0;
     }
     return 1;

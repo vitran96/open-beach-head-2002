@@ -10,8 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Geometry.3D hull slots, deck order MBT70 APC1 APC2 APC3 Cobra CH53 C130 F104 B58 (exe-map.md slot table) */
-static const int HULL[UI_VEHICLES] = { 0x25, 0x49, 0x4D, 0x51, 0x8E, 0xB2, 0xD2, 0x75, 0x85 };
+/* Geometry.3D hull slots, list-cell order APC1 APC2 APC3 MBT70 B58 F104 CH53 C130 Cobra (exe-map.md slot table) */
+static const int HULL[UI_VEHICLES] = { 0x49, 0x4D, 0x51, 0x25, 0x85, 0x75, 0xB2, 0xD2, 0x8E };
 #define MAXP 24
 typedef struct { Mesh m; Vector3 off; int tex; } Part;
 typedef struct { Part p[MAXP]; int n, tried; Vector3 centre; float radius; } Veh;

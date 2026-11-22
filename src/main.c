@@ -1,8 +1,8 @@
 /* Open Beach Head 2002: front-end (src/ui) -> game -> result -> front-end.
    Flags: --level N, --static (render the level's units without the simulation),
           --screenshot FILE [ticks] (run N ticks, save PNG, exit),
-          --ui-screen NAME [--screenshot FILE] (front-end screen: intro main file options help level save load audio video
-          controls overview keys weapons credits scores name quit end), --perf [FRAMES] (level straight into play, no vsync/fps cap, prints frame-time + draw-call stats every 120 frames and a summary after FRAMES, default 600), --headless-check (= screenshot out/headless.png, hidden window). */
+          --ui-screen NAME [--screenshot FILE] (front-end screen: intro0..3 title main file options help save load audio video
+          controls overview keys mouse interface gamescreen weapons vehicle0..8 credits scores name final end), --perf [FRAMES] (level straight into play, no vsync/fps cap, prints frame-time + draw-call stats every 120 frames and a summary after FRAMES, default 600), --headless-check (= screenshot out/headless.png, hidden window). */
 #include "engine/engine.h"
 #include "engine/tune.h"
 #include "audio/audio.h"
@@ -155,7 +155,7 @@ int main(int argc, char **argv) {
                 int won = G.state == GS_END_WON, next = won ? level + 1 : 0;
                 if (won) ui_level_won(&G, level);
                 if (next >= 1 && next <= 99 && !start_level(next)) { ui_game_started(&G); continue; }
-                ui_game_over(&G, level, won);                   /* won with no next level = game completed */
+                ui_game_over(&G, level, !won, won);             /* lost = died (scores); won with no next level = game completed */
                 state = ST_MENU; sfx_silence(); continue;
             }
         } else {
@@ -173,7 +173,7 @@ int main(int argc, char **argv) {
             UiEvent e = ui_pause_frame();
             if (e.act == UA_RESUME) { DisableCursor(); input_recentre(&in); acc = 0; }
             else if (e.act == UA_QUIT_GAME) {
-                if (static_mode) ui_abort_start(); else ui_game_over(&G, level, 0);
+                if (static_mode) ui_abort_start(); else ui_game_over(&G, level, 0, 0);   /* Esc quit: no score entry */
                 state = ST_MENU; sfx_silence();
             }
         }

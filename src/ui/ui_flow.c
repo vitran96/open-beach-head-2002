@@ -1,34 +1,31 @@
 #include "ui_flow.h"
 #include <string.h>
 
-const char *const UI_DECKS[DECK_COUNT][14] = {
-    [DECK_OVERVIEW]  = { "overview/overview", "overview/tips" },
-    [DECK_CONTROLS]  = { "controls/key", "controls/rat", "controls/joy" },
-    [DECK_INTERFACE] = { "controls/interface", "controls/gamescreen" },
-    [DECK_WEAPONS]   = { "overview/weapons1", "overview/weapons2", "overview/weapons3", "data/MBT70", "data/APC1", "data/APC2",
-                         "data/APC3", "data/Cobra", "data/CH53", "data/C130", "data/F104", "data/B58" },
+const char *const UI_DECKS[DECK_COUNT][6] = {
+    [DECK_CONTROLS]  = { "controls/rat", "controls/key", "controls/joy" },                     /* sub_page 0..2 = MOUSE KEY JOY icons */
+    [DECK_OVERVIEW]  = { "overview/overview", "overview/tips", "overview/weapons1", "overview/weapons2", "overview/weapons3" },
+    [DECK_INTERFACE] = { "controls/interface", "controls/gamescreen" },                        /* sub_page 0..1 = INTERFACE GAME icons */
     [DECK_CREDITS]   = { "creditos/credA", "creditos/credB", "creditos/credC", "creditos/credD", "creditos/credE" },
 };
-int ui_deck_len(int d) { int n = 0; while (n < 14 && UI_DECKS[d][n]) n++; return n; }
+/* cell order of the 3x3 thumbnails in listavehiculos01.tga (read from the art) */
+const char *const UI_VEH_PAGES[9] = { "data/APC1", "data/APC2", "data/APC3", "data/MBT70", "data/B58", "data/F104", "data/CH53", "data/C130", "data/Cobra" };
+int ui_deck_len(int d) { int n = 0; while (n < 6 && UI_DECKS[d][n]) n++; return n; }
 
-#define INTRO_CARDS 4
-#define INTRO_SECS 2.5f
-#define OPT_X 192
-#define OPT_Y 100            /* option label sheets are drawn at this canvas offset */
+/* ---- timings, from the bh2.ews frame loop (SPEC-UI-011, 081) ---- */
+#define FADE_RATE 100.f                       /* alpha units/s, 0..255 */
+static const float HOLD[4] = { 1.5f, 2.5f, 2.0f, 3.0f };   /* infogrames, digital, title, disclaimer */
+#define BLANK_SECS 2.5f
+#define FRAME_RATE 0.8f                       /* frame b per second, 0..0.2 */
+#define DOOR_RATE 1.0f                        /* door offset per second, 0..0.5 */
+#define DOOR_FPS 60.f
+#define TITLE_PLAY_SECS 0.5f
+#define FINAL_SECS 3.0f
+static const float DOOR_EASE[17] = { .041f, .082f, .123f, .164f, .205f, .246f, .287f, .328f, .364634f, .396901f, .424801f, .448335f,
+                                     .467503f, .482304f, .492304f, .499304f, .500304f };      /* per frame, TR_IN */
 
-/* Option label sheets: first row top (inside the 256x256 sheet), 26 px pitch, text spans x0..x1 (measured). */
-typedef struct { int n, y0, x0, x1; } Sheet;
-static const Sheet SH_OPT[3] = { { 4, 65, 60, 200 } /* audio */, { 3, 92, 6, 254 } /* video: 3 rows in one box */, { 4, 65, 26, 234 } /* controls */ };
-/* Pull-down rows, recovered from bh2.ews (SPEC-UI-060): hit box x 174..463 (0.2718/0.4515 of 640), pitch 26, hit height 29,
-   first row top 172 (File) / 198 (Options, Help). Label sheet is centred at x=192; its y puts the measured first row on the hit row. */
-static const int DD_N[4] = { 0, 5, 3, 3 }, DD_ROW_Y[4] = { 0, 172, 198, 198 }, DD_SHEET_Y[4] = { 0, 106, 106, 112 };
-#define DD_X 174
-#define DD_W 289
-#define DD_H 29
-#define SHEET_X 192
+#define PX(fx, fy, fw, fh) (int)((fx) * UI_W + .5f), (int)((fy) * UI_H + .5f), (int)((fw) * UI_W + .5f), (int)((fh) * UI_H + .5f)
 
-/* Main buttons, recovered from the Exelib button table in bh2.ews (SPEC-UI-060): top bar y=6, bottom bar y=448 on the 640x480
-   canvas; art rects in botones.tga (256x256; hover art 78 px lower). */
+/* Main buttons (SPEC-UI-060): top bar y=6, bottom bar y=448; art rects in botones.tga (hover art 78 px lower). */
 static const UiBtn MAIN[] = {
     { B_FILE,    130,   6,  71, 26,   0,  0,  71, 26 }, { B_OPTIONS, 207,   6,  70, 26,  71,  0,  70, 26 },
     { B_CREDITS, 284,   6,  71, 26, 141,  0,  71, 26 }, { B_HELP,    361,   6,  71, 26,   0, 26,  71, 26 },
@@ -36,208 +33,310 @@ static const UiBtn MAIN[] = {
     { B_PLAY,    289, 448,  66, 26, 142, 26,  66, 26 }, { B_SCORES,  361, 448, 128, 26, 129, 52, 127, 25 },
 };
 #define NMAIN (int)(sizeof MAIN / sizeof *MAIN)
+/* Pull-down rows (SPEC-UI-060b); the label sheet is drawn at (189,112) for all three (SPEC-UI-081). */
+static const int DD_N[4] = { 0, 5, 3, 3 }, DD_ROW_Y[4] = { 0, 172, 198, 198 };
+#define DD_X 174
+#define DD_W 289
+#define DD_H 29
+/* Option pages (SPEC-UI-070): rows x 174..463, pitch 26, h 29; video 3 rows from y=198, audio/controls 4 rows from y=172. */
+#define ROW_PITCH 26
+/* Corner icon slots (SPEC-UI-071): label hit boxes 80x16; their bar art is 128x32 at (138|372, 45|403). */
+static const int SLOT_X[4] = { 162, 398, 162, 398 }, SLOT_Y[4] = { 50, 50, 413, 413 };
+/* Title buttons (SPEC-UI-082): draw rect 128x64; hit zones from table A, the play button also from the big gun body. */
+static const int TITLE_ZONE[6][5] = { { 0, PX(.8f, .5395f, .2f, .1333f) }, { 1, PX(0.f, .8666f, .125f, .0625f) },
+    { 2, PX(.1562f, .8666f, .2f, .1333f) }, { 3, PX(.4046f, .8666f, .2f, .1333f) }, { 4, PX(.6890625f, .8666f, .2f, .1333f) },
+    { 3, PX(.47f, .497f, .18f, .503f) } };
+/* Save/load slots (SPEC-UI-072): two columns of ten 194x20 rows. */
+static const int SAVE_COLX[2] = { 126, 321 }, SAVE_ROWY[10] = { 124, 145, 166, 187, 208, 229, 250, 271, 292, 314 };
+/* Vehicle list (SPEC-UI-073): 3x3 cells 113x95. */
+static const int CELL_X[3] = { 141, 264, 387 }, CELL_Y[3] = { 87, 192, 298 };
 
 static int put(UiBtn *o, int n, int max, UiBtn b) { if (n < max) o[n] = b; return n + 1; }
 static UiBtn rect(int id, int x, int y, int w, int h) { return (UiBtn){ id, x, y, w, h, 0, 0, 0, 0 }; }
 
-static int dd_rows(UiBtn *o, int n, int max, int m) {
-    for (int i = 0; i < DD_N[m]; i++) n = put(o, n, max, rect(DD_BASE + 10 * m + i, DD_X, DD_ROW_Y[m] + 26 * i, DD_W, DD_H));
-    return n;
-}
-
-static int rows(UiBtn *o, int n, int max, const Sheet *s, int base, int ox, int oy) {
-    for (int i = 0; i < s->n; i++) n = put(o, n, max, rect(base + i, ox + s->x0, oy + s->y0 + 26 * i, s->x1 - s->x0, 25));
-    return n;
+/* Which icon sits in each of the four corner slots of the current screen (-1 = empty): BH2.exe state tables at 0x402050. */
+static void icons(const UiFlow *f, int s[4]) {
+    s[0] = s[1] = s[2] = -1; s[3] = I_EXIT;
+    switch (f->screen) {
+    case US_SAVE: s[2] = I_SAVE; s[3] = I_CANCEL; break;
+    case US_LOAD: s[2] = I_LOAD; s[3] = I_CANCEL; break;
+    case US_SCORES: if (f->rank >= 0) s[2] = I_SAVE; break;
+    case US_SLIDES:
+        if (f->deck == DECK_CONTROLS) { s[0] = I_MOUSE; s[1] = I_KEY; s[2] = I_JOY; }
+        else if (f->deck == DECK_INTERFACE) { s[0] = I_INTERFACE; s[1] = I_GAME; }
+        break;
+    default: break;
+    }
 }
 
 int ui_buttons(const UiFlow *f, const UiConfig *c, UiBtn *o, int max) {
-    int n = 0;
+    int n = 0, ic[4];
+    (void)c;
     switch (f->screen) {
+    case US_TITLE:
+        for (int i = 0; i < 6; i++) n = put(o, n, max, rect(TITLE_BASE + TITLE_ZONE[i][0], TITLE_ZONE[i][1], TITLE_ZONE[i][2], TITLE_ZONE[i][3], TITLE_ZONE[i][4]));
+        return n;
     case US_MAIN:
         for (int i = 0; i < NMAIN; i++) n = put(o, n, max, MAIN[i]);
-        if (f->dd) n = dd_rows(o, n, max, f->dd);
+        for (int i = 0; f->dd && i < DD_N[f->dd]; i++)
+            n = put(o, n, max, rect(DD_BASE + 10 * f->dd + i, DD_X, DD_ROW_Y[f->dd] + ROW_PITCH * i, DD_W, DD_H));
+        return n;
+    case US_OPT_AUDIO: for (int i = 0; i < 4; i++) n = put(o, n, max, rect(OPT_BASE + i, DD_X, 172 + ROW_PITCH * i, DD_W, DD_H)); break;
+    case US_OPT_VIDEO: for (int i = 0; i < 3; i++) n = put(o, n, max, rect(OPT_BASE + 10 + i, DD_X, 198 + ROW_PITCH * i, DD_W, DD_H)); break;
+    case US_OPT_CONTROLS: for (int i = 0; i < 4; i++) n = put(o, n, max, rect(OPT_BASE + 20 + i, DD_X, 172 + ROW_PITCH * i, DD_W, DD_H)); break;
+    case US_SAVE: case US_LOAD:
+        for (int i = 0; i < UI_SLOTS; i++) n = put(o, n, max, rect(SLOT_BASE + i, SAVE_COLX[i / 10], SAVE_ROWY[i % 10], 194, 20));
         break;
-    case US_OPT_AUDIO: n = rows(o, n, max, &SH_OPT[0], OPT_BASE, OPT_X, OPT_Y); n = put(o, n, max, rect(B_BACK, 270, 400, 100, 30)); break;
-    case US_OPT_VIDEO: n = rows(o, n, max, &SH_OPT[1], OPT_BASE + 10, OPT_X, OPT_Y); n = put(o, n, max, rect(B_BACK, 270, 400, 100, 30)); break;
-    case US_OPT_CONTROLS: n = rows(o, n, max, &SH_OPT[2], OPT_BASE + 20, OPT_X, OPT_Y); n = put(o, n, max, rect(B_BACK, 270, 400, 100, 30)); break;
-    case US_LEVEL:
-        for (int l = 1; l <= c->progress; l++) n = put(o, n, max, rect(LVL_BASE + l, 70 + ((l - 1) % 10) * 50, 90 + ((l - 1) / 10) * 32, 46, 28));
-        n = put(o, n, max, rect(B_BACK, 270, 440, 100, 30));
+    case US_VEHLIST:
+        for (int i = 0; i < 9; i++) n = put(o, n, max, rect(CELL_BASE + i, CELL_X[i % 3], CELL_Y[i / 3], 113, 95));
         break;
-    case US_SAVE: case US_LOAD:   /* 2 columns x 10 rows over the 512x384 page stretched by 1.25 */
-        for (int i = 0; i < UI_SLOTS; i++) n = put(o, n, max, rect(SLOT_BASE + i, 80 + (i / 10) * 242, 96 + (i % 10) * 26, 240, 26));
-        if (f->screen == US_SAVE) n = put(o, n, max, rect(B_SAVE, 500, 430, 90, 30));
-        n = put(o, n, max, rect(B_BACK, 40, 440, 100, 30));
+    case US_SLIDES:
+        if (f->deck == DECK_OVERVIEW || f->deck == DECK_CREDITS) {      /* page arrows: shown only where a page exists (0x406450) */
+            if (f->page > 0) n = put(o, n, max, rect(B_ARROW_L, PX(.1f, .46875f, .05f, .0667f)));
+            if (f->page < ui_deck_len(f->deck) - 1) n = put(o, n, max, rect(B_ARROW_R, PX(.8484375f, .46875f, .05f, .0667f)));
+        }
         break;
-    case US_CONFIRM_QUIT: n = put(o, n, max, rect(B_YES, 230, 250, 80, 36)); n = put(o, n, max, rect(B_NO, 330, 250, 80, 36)); break;
-    case US_PAUSE: n = put(o, n, max, rect(B_RESUME, 220, 190, 200, 40)); n = put(o, n, max, rect(B_QUIT_GAME, 220, 250, 200, 40)); break;
-    case US_NAME: n = put(o, n, max, rect(B_NAME_OK, 270, 330, 100, 36)); break;
-    case US_SCORES: case US_END: case US_SLIDES: n = put(o, n, max, rect(B_NEXT, 0, 0, UI_W, UI_H)); break;   /* any click advances */
-    default: break;
+    case US_SCORES: case US_VEHDATA: break;
+    case US_PAUSE: n = put(o, n, max, rect(B_RESUME, 220, 190, 200, 40)); n = put(o, n, max, rect(B_QUIT_GAME, 220, 250, 200, 40)); return n;
+    default: return 0;
     }
+    icons(f, ic);
+    for (int i = 0; i < 4; i++) if (ic[i] >= 0) n = put(o, n, max, rect(B_ICON + ic[i], SLOT_X[i], SLOT_Y[i], 80, 16));
     return n;
 }
 
-void ui_flow_init(UiFlow *f) { *f = (UiFlow){ .screen = US_INTRO, .rank = -1, .slot_sel = -1 }; }
+void ui_flow_init(UiFlow *f) { *f = (UiFlow){ .screen = US_INTRO, .card = -1, .rank = -1, .slot_sel = -1 }; }
 
-static void go(UiFlow *f, int s) { f->screen = s; f->dd = 0; f->page = 0; f->slot_sel = -1; }
 static UiEvent ev(int act, int arg, int snd) { return (UiEvent){ act, arg, snd }; }
-static void slides(UiFlow *f, int deck) { go(f, US_SLIDES); f->deck = deck; }
+static int sub_screen(int s) { return s != US_MAIN && s != US_INTRO && s != US_TITLE && s != US_FINAL && s != US_PLAYING && s != US_PAUSE && s != US_END; }
 
-static UiEvent start(UiFlow *f, int level) { go(f, US_PLAYING); return ev(UA_START, level, SND_PLAY); }
-
-static UiEvent slide_step(UiFlow *f, int d) {
-    f->page += d;
-    if (f->page < 0) f->page = 0;
-    if (f->page >= ui_deck_len(f->deck)) go(f, US_MAIN);
-    return ev(UA_NONE, 0, SND_CLICK);
+/* Enter a sub-screen from the main menu: doors slide open onto it. */
+static void enter(UiFlow *f, int s) {
+    f->screen = s; f->dd = 0; f->page = 0; f->sub_page = 0; f->slot_sel = -1;
+    f->trans = TR_OPEN; f->tt = 0;
 }
-
-static UiEvent after_run(UiFlow *f, UiConfig *c) {      /* END dismissed, or run over: NAME if the score qualifies */
-    if (ui_hs_rank(c, f->score) >= 0) { go(f, US_NAME); strcpy(f->text, c->name); f->text_len = (int)strlen(f->text); }
-    else go(f, US_MAIN);
+/* Leave a sub-screen: doors slide shut over it, then the main menu is current. */
+static void leave(UiFlow *f) {
+    if (!sub_screen(f->screen)) { f->screen = US_MAIN; return; }
+    f->prev = f->screen; f->screen = US_MAIN; f->dd = 0; f->rank = -1; f->trans = TR_CLOSE; f->tt = 0;
+}
+static UiEvent play(UiFlow *f, int level) {                /* doors open, frame retracts, then UA_START from the tick */
+    f->start_level = level; f->dd = 0; f->trans = TR_PLAY; f->tt = 0;
     return ev(UA_NONE, 0, SND_NONE);
 }
+static void after_title(UiFlow *f, int dd, int screen) { f->screen = US_MAIN; f->trans = TR_IN; f->tt = 0; f->post_dd = dd; f->post_screen = screen; }
+
+static void begin_edit(UiFlow *f, const UiConfig *c) { strcpy(f->text, c->name); f->text_len = (int)strlen(f->text); }
 
 static UiEvent press(UiFlow *f, UiConfig *c, int id) {
-    if (id >= LVL_BASE) return start(f, id - LVL_BASE);
+    if (id == B_RESUME) { f->screen = US_PLAYING; return ev(UA_RESUME, 0, SND_NONE); }
+    if (id == B_QUIT_GAME) { f->screen = US_MAIN; return ev(UA_QUIT_GAME, 0, SND_NONE); }
+    if (id >= TITLE_BASE && id < TITLE_BASE + 5) {
+        switch (id - TITLE_BASE) {
+        case 0: f->deck = DECK_CREDITS; after_title(f, 0, US_SLIDES); break;
+        case 1: f->screen = US_FINAL; f->tt = 0; break;
+        case 2: after_title(f, DD_HELP, 0); break;
+        case 3: f->trans = TR_TITLE_PLAY; f->tt = 0; f->start_level = c->progress; break;
+        default: after_title(f, DD_FILE, 0);
+        }
+        return ev(UA_NONE, 0, SND_NONE);
+    }
+    if (id >= CELL_BASE) { f->vehicle = id - CELL_BASE; f->screen = US_VEHDATA; return ev(UA_NONE, 0, SND_NONE); }
     if (id >= SLOT_BASE) {
         int s = id - SLOT_BASE;
-        if (f->screen == US_SAVE) {
-            f->slot_sel = s;
-            if (f->slots[s].used) { strcpy(f->text, f->slots[s].name); f->text_len = (int)strlen(f->text); }
-            return ev(UA_NONE, 0, SND_CLICK);
-        }
-        if (!f->slots[s].used) return ev(UA_NONE, 0, SND_NONE);
-        c->progress = f->slots[s].level;
-        return start(f, c->progress);
+        f->slot_sel = s;
+        if (f->screen == US_SAVE && f->slots[s].used) { strcpy(f->text, f->slots[s].name); f->text_len = (int)strlen(f->text); }
+        else if (f->screen == US_SAVE) f->text[f->text_len = 0] = 0;
+        return ev(UA_NONE, 0, SND_NONE);                  /* the slot list makes no sound (0x408850) */
     }
-    if (id >= OPT_BASE) {                        /* option rows: audio 0..3, video 10..12, controls 20..23 */
+    if (id >= OPT_BASE) {                                 /* audio rows 0..3, video 10..12, controls 20..23 */
         int k = id - OPT_BASE;
         if (k < 2) c->music = k == 0;
         else if (k < 4) c->fx = k == 2;
         else if (k >= 10 && k <= 12) c->resolution = k - 10;
-        else if (k == 20 || k == 21) c->mouse_invert = k == 21;
-        else if (k == 22 || k == 23) c->mouse_mode = k == 22;
-        return ev(UA_SETTINGS, 0, SND_CLICK);
+        else if (k == 20 || k == 21) c->mouse_mode = k == 21;           /* normal / reverse: ini MouseMode = the game's pitch invert */
+        else if (k == 22 || k == 23) c->mouse_invert = k == 22;         /* loose / tight: ini MouseInvert = the game's loose flag (SPEC-UI-023) */
+        return ev(UA_SETTINGS, 0, SND_NONE);
     }
     if (id >= DD_BASE) {
         int m = (id - DD_BASE) / 10, r = (id - DD_BASE) % 10;
         f->dd = 0;
         if (m == DD_FILE) {
             switch (r) {
-            case 0: go(f, US_SAVE); return ev(UA_NONE, 0, SND_CLICK);
-            case 1: go(f, US_LOAD); return ev(UA_NONE, 0, SND_CLICK);
-            case 2: return start(f, c->progress);
-            case 3: c->progress = 1; return start(f, 1);
-            default: go(f, US_CONFIRM_QUIT); return ev(UA_NONE, 0, SND_CLICK);
+            case 0: enter(f, US_SAVE); break;
+            case 1: enter(f, US_LOAD); break;
+            case 2: return play(f, c->progress);
+            case 3: c->progress = 1; return play(f, 1);
+            default: f->trans = TR_QUIT; f->tt = 0;
             }
-        }
-        if (m == DD_OPTIONS) { go(f, US_OPT_VIDEO + (r == 0 ? 0 : r == 1 ? -1 : 1)); return ev(UA_NONE, 0, SND_CLICK); }
-        slides(f, r == 0 ? DECK_CONTROLS : r == 1 ? DECK_OVERVIEW : DECK_INTERFACE);
-        return ev(UA_NONE, 0, SND_CLICK);
+        } else if (m == DD_OPTIONS) { enter(f, r == 0 ? US_OPT_VIDEO : r == 1 ? US_OPT_AUDIO : US_OPT_CONTROLS); }
+        else { f->deck = r == 0 ? DECK_CONTROLS : r == 1 ? DECK_OVERVIEW : DECK_INTERFACE; enter(f, US_SLIDES); }
+        return ev(UA_NONE, 0, SND_NONE);
     }
+    if (id >= B_ICON) {
+        int ic = id - B_ICON; UiEvent e = ev(UA_NONE, 0, SND_CLICK);
+        switch (ic) {
+        case I_SAVE:
+            if (f->screen == US_SAVE) {
+                if (f->slot_sel < 0) return ev(UA_NONE, 0, SND_NONE);
+                ui_name_set(c->name, f->text); e = ev(UA_SAVE, f->slot_sel, SND_CLICK);      /* stays on the screen (0x406d40 case 0) */
+            } else if (f->screen == US_SCORES && f->rank >= 0) {
+                ui_name_set(c->name, f->text); ui_hs_insert(c, c->name, f->score); c->progress = 1;   /* original also resets the level (0x42aa88 = 1) */
+                e = ev(UA_SCORES, 0, SND_CLICK); leave(f);
+            }
+            break;
+        case I_LOAD:
+            if (f->slot_sel < 0 || !f->slots[f->slot_sel].used) return ev(UA_NONE, 0, SND_NONE);
+            c->progress = f->slots[f->slot_sel].level; c->resolution = f->slots[f->slot_sel].res;   /* a .sav carries level + width */
+            play(f, c->progress); e = ev(UA_SETTINGS, 0, SND_CLICK); break;
+        case I_MOUSE: case I_KEY: case I_JOY: f->sub_page = ic == I_MOUSE ? 0 : ic == I_KEY ? 1 : 2; break;
+        case I_INTERFACE: f->sub_page = 0; break;
+        case I_GAME: f->sub_page = 1; break;
+        default: if (f->screen == US_SCORES) f->rank = -1; leave(f);              /* CANCEL / EXIT; score edit is discarded */
+        }
+        return e;
+    }
+    if (id == B_ARROW_L || id == B_ARROW_R) { f->page += id == B_ARROW_R ? 1 : -1; return ev(UA_NONE, 0, SND_CLICK); }
     switch (id) {
     case B_FILE: case B_OPTIONS: case B_HELP: {
         int d = id == B_FILE ? DD_FILE : id == B_OPTIONS ? DD_OPTIONS : DD_HELP;
-        f->dd = f->dd == d ? 0 : d; return ev(UA_NONE, 0, SND_CLICK);
+        f->dd = f->dd == d ? 0 : d; return ev(UA_NONE, 0, SND_MAIN);
     }
-    case B_PLAY: go(f, US_LEVEL); return ev(UA_NONE, 0, SND_PLAY);
-    case B_QUIT: go(f, US_CONFIRM_QUIT); return ev(UA_NONE, 0, SND_CLICK);
-    case B_CREDITS: slides(f, DECK_CREDITS); return ev(UA_NONE, 0, SND_CLICK);
-    case B_WEAPONS: slides(f, DECK_WEAPONS); return ev(UA_NONE, 0, SND_CLICK);
-    case B_SCORES: go(f, US_SCORES); f->rank = -1; return ev(UA_NONE, 0, SND_CLICK);
-    case B_YES: go(f, US_MAIN); return ev(UA_QUIT, 0, SND_CLICK);
-    case B_NO: case B_BACK: go(f, US_MAIN); return ev(UA_NONE, 0, SND_BACK);
-    case B_SAVE: {
-        if (f->slot_sel < 0) return ev(UA_NONE, 0, SND_NONE);
-        int s = f->slot_sel; ui_name_set(c->name, f->text); go(f, US_MAIN);
-        return ev(UA_SAVE, s, SND_CLICK);
-    }
-    case B_RESUME: go(f, US_PLAYING); return ev(UA_RESUME, 0, SND_CLICK);
-    case B_QUIT_GAME: go(f, US_MAIN); return ev(UA_QUIT_GAME, 0, SND_BACK);
-    case B_NAME_OK: {
-        ui_name_set(c->name, f->text);
-        int r = ui_hs_insert(c, c->name, f->score);
-        go(f, US_SCORES); f->rank = r;
-        return ev(UA_SCORES, 0, SND_CLICK);
-    }
+    case B_PLAY: play(f, c->progress); return ev(UA_NONE, 0, SND_MAIN);
+    case B_QUIT: f->dd = 0; f->trans = TR_QUIT; f->tt = 0; return ev(UA_NONE, 0, SND_MAIN);
+    case B_CREDITS: f->deck = DECK_CREDITS; enter(f, US_SLIDES); return ev(UA_NONE, 0, SND_MAIN);
+    case B_WEAPONS: enter(f, US_VEHLIST); return ev(UA_NONE, 0, SND_MAIN);
+    case B_SCORES: enter(f, US_SCORES); f->rank = -1; return ev(UA_NONE, 0, SND_MAIN);
+    case B_RESUME: f->screen = US_PLAYING; return ev(UA_RESUME, 0, SND_NONE);
+    case B_QUIT_GAME: f->screen = US_MAIN; return ev(UA_QUIT_GAME, 0, SND_NONE);
     default: return ev(UA_NONE, 0, SND_NONE);
     }
 }
 
 UiEvent ui_flow_click(UiFlow *f, UiConfig *c, int x, int y) {
-    if (f->screen == US_INTRO) { f->t = INTRO_SECS; return ev(UA_NONE, 0, SND_NONE); }
+    if (f->screen == US_INTRO) { f->screen = US_TITLE; f->trans = TR_NONE; return ev(UA_NONE, 0, SND_NONE); }       /* click skips to the title buttons */
+    if (f->trans != TR_NONE || f->screen == US_FINAL || f->screen == US_PLAYING) return ev(UA_NONE, 0, SND_NONE);   /* clicks blocked mid-animation */
+    if (f->screen == US_END) { if (ui_hs_rank(c, f->score) >= 0) { f->rank = ui_hs_rank(c, f->score); begin_edit(f, c); f->screen = US_SCORES; } else f->screen = US_MAIN; return ev(UA_NONE, 0, SND_NONE); }
     UiBtn b[128]; int n = ui_buttons(f, c, b, 128), hit = -1;
     for (int i = 0; i < n; i++) if (x >= b[i].x && x < b[i].x + b[i].w && y >= b[i].y && y < b[i].y + b[i].h) { hit = i; break; }  /* first match, like the original */
-    if (hit < 0) { f->dd = 0; return ev(UA_NONE, 0, SND_NONE); }
-    int id = b[hit].id;
-    if (id == B_NEXT) {                          /* full-screen "advance" pad */
-        if (f->screen == US_SLIDES) return slide_step(f, x < UI_W / 3 ? -1 : 1);
-        if (f->screen == US_END) return after_run(f, c);
-        go(f, US_MAIN); return ev(UA_NONE, 0, SND_BACK);
-    }
-    return press(f, c, id);
+    if (hit < 0) { if (f->screen == US_MAIN) f->dd = 0; return ev(UA_NONE, 0, SND_NONE); }
+    return press(f, c, b[hit].id);
 }
 
 UiEvent ui_flow_key(UiFlow *f, UiConfig *c, UiKey k) {
+    if (f->screen == US_INTRO) { f->screen = US_TITLE; f->trans = TR_NONE; return ev(UA_NONE, 0, SND_NONE); }       /* original: Esc only; any key is a harmless extension */
+    if (f->trans != TR_NONE || f->screen == US_FINAL) return ev(UA_NONE, 0, SND_NONE);
     switch (f->screen) {
-    case US_INTRO: f->t = INTRO_SECS; return ev(UA_NONE, 0, SND_NONE);
-    case US_MAIN:
-        if (k == UK_ESC) { if (f->dd) f->dd = 0; else go(f, US_CONFIRM_QUIT); }
-        break;
+    case US_MAIN: if (k == UK_ESC) { if (f->dd) f->dd = 0; else { f->trans = TR_QUIT; f->tt = 0; } } break;
     case US_PAUSE: if (k == UK_ESC) return press(f, c, B_RESUME); break;
-    case US_SLIDES:
-        if (k == UK_ESC) return press(f, c, B_BACK);
-        if (k == UK_LEFT) return slide_step(f, -1);
-        if (k == UK_RIGHT || k == UK_ENTER) return slide_step(f, 1);
-        break;
-    case US_END: if (k == UK_ESC || k == UK_ENTER) return after_run(f, c); break;
-    case US_NAME:
-        if (k == UK_ENTER || k == UK_ESC) return press(f, c, B_NAME_OK);
-        if (k == UK_BACKSPACE && f->text_len) f->text[--f->text_len] = 0;
+    case US_END: if (k == UK_ESC || k == UK_ENTER) return ui_flow_click(f, c, 0, 0); break;
+    case US_SCORES:
+        if (f->rank >= 0) {
+            if (k == UK_ENTER) return press(f, c, B_ICON + I_SAVE);
+            if (k == UK_BACKSPACE && f->text_len) f->text[--f->text_len] = 0;
+        }
+        if (k == UK_ESC) return press(f, c, B_ICON + I_EXIT);
         break;
     case US_SAVE:
-        if (k == UK_ENTER) return press(f, c, B_SAVE);
+        if (k == UK_ENTER) return press(f, c, B_ICON + I_SAVE);
         if (k == UK_BACKSPACE && f->slot_sel >= 0 && f->text_len) f->text[--f->text_len] = 0;
-        if (k == UK_ESC) return press(f, c, B_BACK);
+        if (k == UK_ESC) return press(f, c, B_ICON + I_CANCEL);
         break;
-    case US_CONFIRM_QUIT: case US_LEVEL: case US_LOAD: case US_SCORES: case US_OPT_AUDIO: case US_OPT_VIDEO: case US_OPT_CONTROLS:
-        if (k == UK_ESC || (k == UK_ENTER && f->screen == US_SCORES)) return press(f, c, B_BACK);
+    case US_SLIDES:                                       /* arrow decks: keys step pages (extension) */
+        if (f->deck == DECK_OVERVIEW || f->deck == DECK_CREDITS) {
+            if (k == UK_LEFT && f->page > 0) { f->page--; return ev(UA_NONE, 0, SND_CLICK); }
+            if ((k == UK_RIGHT || k == UK_ENTER) && f->page < ui_deck_len(f->deck) - 1) { f->page++; return ev(UA_NONE, 0, SND_CLICK); }
+        }
+        if (k == UK_ESC) return press(f, c, B_ICON + I_EXIT);
         break;
+    case US_LOAD: case US_VEHLIST: case US_OPT_AUDIO: case US_OPT_VIDEO: case US_OPT_CONTROLS:
+        if (k == UK_ESC) return press(f, c, B_ICON + I_EXIT);
+        break;
+    case US_VEHDATA: if (k == UK_ESC) f->screen = US_VEHLIST; break;
     default: break;
     }
     return ev(UA_NONE, 0, SND_NONE);
 }
 
 void ui_flow_char(UiFlow *f, int ch) {
-    int ok = f->screen == US_NAME || (f->screen == US_SAVE && f->slot_sel >= 0);
+    int ok = (f->screen == US_SCORES && f->rank >= 0) || (f->screen == US_SAVE && f->slot_sel >= 0);
     if (ok && ch >= 32 && ch < 127 && f->text_len < UI_NAME_MAX - 1) { f->text[f->text_len++] = (char)ch; f->text[f->text_len] = 0; }
 }
 
-void ui_flow_tick(UiFlow *f, float dt) {
-    if (f->screen != US_INTRO) return;
-    f->t += dt;
-    if (f->t >= INTRO_SECS) { f->t = 0; if (++f->card >= INTRO_CARDS) go(f, US_MAIN); }
+float ui_flow_frame(const UiFlow *f) {
+    switch (f->screen) {
+    case US_INTRO: case US_TITLE: case US_FINAL: case US_END: case US_PLAYING: case US_PAUSE: return 0;
+    default: break;
+    }
+    if (f->trans == TR_IN) { float b = f->tt * FRAME_RATE; return b > .2f ? .2f : b; }
+    if (f->trans == TR_PLAY || f->trans == TR_QUIT) { float b = .2f - (f->tt - .5f) * FRAME_RATE; return f->tt <= .5f ? .2f : b < 0 ? 0 : b; }
+    if (f->trans == TR_TITLE_PLAY) return 0;
+    return .2f;
 }
 
-void ui_flow_pause(UiFlow *f) { go(f, US_PAUSE); }
+float ui_flow_door(const UiFlow *f) {
+    float d;
+    switch (f->trans) {
+    case TR_IN: { float t = f->tt - .2f / FRAME_RATE; int i = t < 0 ? -1 : (int)(t * DOOR_FPS); return i < 0 ? 0 : i > 16 ? .5f : DOOR_EASE[i] > .5f ? .5f : DOOR_EASE[i]; }
+    case TR_OPEN: d = .5f - f->tt * DOOR_RATE; return d < 0 ? 0 : d;
+    case TR_CLOSE: d = f->tt * DOOR_RATE; return d > .5f ? .5f : d;
+    case TR_PLAY: case TR_QUIT: d = .5f - f->tt * DOOR_RATE; return d < 0 ? 0 : d;
+    default: return f->screen == US_MAIN ? .5f : 0;
+    }
+}
+int ui_flow_in_game_ui(const UiFlow *f) { return ui_flow_frame(f) > 0; }
+
+UiEvent ui_flow_tick(UiFlow *f, float dt) {
+    UiEvent none = ev(UA_NONE, 0, SND_NONE);
+    if (f->screen == US_INTRO) {
+        f->tt += dt;
+        if (f->card < 0) { if (f->tt >= BLANK_SECS) { f->card = 0; f->phase = 0; f->alpha = 0; f->t = 0; } return none; }
+        if (f->phase == 0) { f->alpha += dt * FADE_RATE; if (f->alpha >= 255) { f->alpha = 255; f->phase = 1; f->t = 0; } }
+        else if (f->phase == 1) { f->t += dt; if (f->t > HOLD[f->card]) f->phase = 2; }
+        else { f->alpha -= dt * FADE_RATE; if (f->alpha < 0) { f->alpha = 0; f->phase = 0; if (++f->card >= 4) f->screen = US_TITLE; } }
+        return none;
+    }
+    if (f->screen == US_FINAL) { f->tt += dt; return f->tt >= FINAL_SECS ? ev(UA_QUIT, 0, SND_NONE) : none; }
+    if (f->trans == TR_NONE) return none;
+    f->tt += dt;
+    switch (f->trans) {
+    case TR_IN:
+        if (f->tt >= .2f / FRAME_RATE + 17.f / DOOR_FPS) {
+            f->trans = TR_NONE;
+            if (f->post_screen) { int s = f->post_screen; f->post_screen = 0; enter(f, s); }
+            else if (f->post_dd) { f->dd = f->post_dd; f->post_dd = 0; }
+        }
+        break;
+    case TR_OPEN: if (f->tt >= .5f / DOOR_RATE) f->trans = TR_NONE; break;
+    case TR_CLOSE: if (f->tt >= .5f / DOOR_RATE) f->trans = TR_NONE; break;
+    case TR_PLAY: if (f->tt >= .5f / DOOR_RATE + .2f / FRAME_RATE) { f->trans = TR_NONE; f->screen = US_PLAYING; return ev(UA_START, f->start_level, SND_NONE); } break;
+    case TR_QUIT: if (f->tt >= .5f / DOOR_RATE + .2f / FRAME_RATE) { f->trans = TR_NONE; f->screen = US_FINAL; f->tt = 0; } break;
+    case TR_TITLE_PLAY: if (f->tt >= TITLE_PLAY_SECS) { f->trans = TR_NONE; f->screen = US_PLAYING; return ev(UA_START, f->start_level, SND_NONE); } break;
+    }
+    return none;
+}
+
+void ui_flow_pause(UiFlow *f) { f->screen = US_PAUSE; }
 
 void ui_flow_level_won(UiConfig *c, int level) { if (level + 1 > c->progress) c->progress = level + 1 > UI_LEVELS ? UI_LEVELS : level + 1; }
 
-void ui_flow_game_over(UiFlow *f, UiConfig *c, int level, int completed) {
-    f->score = completed ? UI_LEVELS + 1 : level; f->rank = -1;
-    if (completed) go(f, US_END); else after_run(f, c);
+/* Back at the front-end after a run: the frame slides in again; a death (not an Esc quit) that beats the lowest score opens the score chart in edit mode. */
+void ui_flow_game_over(UiFlow *f, UiConfig *c, int level, int died, int completed) {
+    f->score = completed ? UI_LEVELS + 1 : level; f->rank = -1; f->trans = TR_NONE; f->dd = 0;
+    int rank = (died || completed) ? ui_hs_rank(c, f->score) : -1;
+    if (completed) { f->screen = US_END; return; }
+    after_title(f, 0, rank >= 0 ? US_SCORES : 0);
+    if (rank >= 0) { f->rank = rank; begin_edit(f, c); }
 }
 
-/* Label sheet drawn behind the rows of a pull-down / option screen (name under Fichas/, canvas origin). */
 const char *ui_sheet(const UiFlow *f, int *x, int *y) {
     static const char *const DD[4] = { 0, "TEXMENU/menu1 file", "TEXMENU/menu2 opciones", "TEXMENU/menu3 help" };
+    *x = 189; *y = 112;                                   /* 0.2953, 0.2333 of the canvas, 256x256 (SPEC-UI-081) */
     switch (f->screen) {
-    case US_MAIN: if (!f->dd) return NULL; *x = SHEET_X; *y = DD_SHEET_Y[f->dd]; return DD[f->dd];
-    case US_OPT_AUDIO: *x = OPT_X; *y = OPT_Y; return "TEXMENU/menuaudio";
-    case US_OPT_VIDEO: *x = OPT_X; *y = OPT_Y; return "TEXMENU/menu2video";
-    case US_OPT_CONTROLS: *x = OPT_X; *y = OPT_Y; return "TEXMENU/menucontrols";
+    case US_MAIN: return f->dd ? DD[f->dd] : NULL;
+    case US_OPT_AUDIO: return "TEXMENU/menuaudio";
+    case US_OPT_VIDEO: return "TEXMENU/menu2video";
+    case US_OPT_CONTROLS: return "TEXMENU/menucontrols";
     default: return NULL;
     }
 }

@@ -1,4 +1,5 @@
-/* Front-end flow state machine + button geometry (SPEC-UI-010..033). Plain C, no raylib: drawing is in ui.c. */
+/* Front-end flow state machine + recovered button geometry (SPEC-UI-010..090). Plain C, no raylib: drawing is in ui.c.
+   Rectangles, timings and transitions come from static RE of bh2.ews (spec/re/menu-flow.md); canvas = 640x480. */
 #ifndef OBH_UI_FLOW_H
 #define OBH_UI_FLOW_H
 #include "ui_data.h"
@@ -6,28 +7,42 @@
 #define UI_W 640
 #define UI_H 480
 
-typedef enum { US_INTRO, US_MAIN, US_LEVEL, US_SAVE, US_LOAD, US_OPT_AUDIO, US_OPT_VIDEO, US_OPT_CONTROLS,
-               US_SLIDES, US_SCORES, US_NAME, US_CONFIRM_QUIT, US_END, US_PAUSE, US_PLAYING } UiScreen;
+typedef enum { US_INTRO, US_TITLE, US_MAIN, US_SAVE, US_LOAD, US_OPT_AUDIO, US_OPT_VIDEO, US_OPT_CONTROLS,
+               US_SLIDES, US_VEHLIST, US_VEHDATA, US_SCORES, US_FINAL, US_END, US_PAUSE, US_PLAYING } UiScreen;
 typedef enum { UA_NONE, UA_START /* arg = level */, UA_QUIT, UA_SETTINGS /* config changed: apply + persist */,
                UA_SAVE /* arg = slot: caller writes it */, UA_RESUME, UA_QUIT_GAME, UA_SCORES /* table changed: persist */ } UiAct;
-typedef enum { SND_NONE, SND_CLICK, SND_BACK, SND_PLAY } UiSnd;
+/* arg of UiEvent.snd = sonidos.dat entry (SPEC-UI-051): 0 sub-screen/arrow click, 2 main button click, 3 vehicle list hover */
+enum { SND_NONE = -1, SND_CLICK = 0, SND_MAIN = 2, SND_LIST = 3 };
 typedef struct { int act, arg, snd; } UiEvent;
 typedef enum { UK_ESC, UK_ENTER, UK_LEFT, UK_RIGHT, UK_BACKSPACE, UK_OTHER } UiKey;
 
-/* Button ids. Dropdown rows: DD_BASE + 10*menu + row. Slots/levels: SLOT_BASE + i, LVL_BASE + level. */
-enum { B_FILE = 1, B_OPTIONS, B_CREDITS, B_HELP, B_QUIT, B_PLAY, B_WEAPONS, B_SCORES, B_BACK, B_YES, B_NO,
-       B_SAVE, B_RESUME, B_QUIT_GAME, B_NAME_OK, B_NEXT,
-       DD_BASE = 100, OPT_BASE = 200, SLOT_BASE = 300, LVL_BASE = 400 };
+/* Button ids. Dropdown rows: DD_BASE + 10*menu + row. Slots: SLOT_BASE + i. Vehicle cells: CELL_BASE + i. Title: TITLE_BASE + i. */
+enum { B_FILE = 1, B_OPTIONS, B_CREDITS, B_HELP, B_QUIT, B_PLAY, B_WEAPONS, B_SCORES,
+       B_ARROW_L = 10, B_ARROW_R,
+       B_ICON = 20,                       /* + UiIcon: the four corner icons of a sub-screen */
+       DD_BASE = 100, OPT_BASE = 200, SLOT_BASE = 300, CELL_BASE = 400, TITLE_BASE = 500,
+       B_RESUME = 600, B_QUIT_GAME };   /* pause dialog: ours, the original game has none */
 enum { DD_NONE, DD_FILE, DD_OPTIONS, DD_HELP };
-enum { DECK_OVERVIEW, DECK_CONTROLS, DECK_INTERFACE, DECK_WEAPONS, DECK_CREDITS, DECK_COUNT };
+/* Icon labels in botones interior ALPHA.tga (3 per row, label text 80x15; hover row is 16 px lower) */
+typedef enum { I_SAVE, I_LOAD, I_CANCEL, I_YES, I_NO, I_EXIT, I_JOY, I_KEY, I_MOUSE, I_SCHEMATIC, I_TESTIMONIALS, I_DATA,
+               I_INTERFACE, I_GAME, I_COUNT } UiIcon;
+enum { DECK_CONTROLS, DECK_OVERVIEW, DECK_INTERFACE, DECK_CREDITS, DECK_COUNT };
+enum { TR_NONE, TR_IN /* title -> main: frame then doors close */, TR_OPEN /* doors open onto a sub-screen */,
+       TR_CLOSE /* doors close, then main */, TR_PLAY /* doors open, frame retracts, game starts */,
+       TR_QUIT /* same, then FINAL */, TR_TITLE_PLAY /* 0.5 s then game */ };
 
-typedef struct { int id, x, y, w, h; int sx, sy, sw, sh; /* sw == 0: no sprite from botones.tga; hover art is at sy + 78 */ } UiBtn;
+typedef struct { int id, x, y, w, h; int sx, sy, sw, sh; /* sw == 0: no sprite; hover art is at sy + 78 (main buttons) */ } UiBtn;
 typedef struct {
     int screen, dd, deck, page;
-    int card; float t;                  /* intro */
-    int slot_sel; char text[UI_NAME_MAX]; int text_len;   /* save/name entry */
-    UiSlot slots[UI_SLOTS];             /* caller refreshes (ui_slots_scan) when entering SAVE/LOAD */
-    int score, rank, back;              /* NAME: pending score, resulting rank; back = screen to return to */
+    int card; float t, alpha; int phase;                    /* intro: card 0..3, phase 0 fade in / 1 hold / 2 fade out, t = hold timer; card == -1 initial 2.5 s blank */
+    int trans, post_dd, post_screen; float tt;              /* transition animation (blocks clicks, like the original's [9c8] flag) */
+    int prev;                                               /* screen being left during TR_CLOSE */
+    int slot_sel; char text[UI_NAME_MAX]; int text_len;     /* save slot / score name entry */
+    UiSlot slots[UI_SLOTS];                                 /* caller refreshes (ui_slots_scan) when entering SAVE/LOAD */
+    int score, rank;                                        /* SCORES: pending score and its row (-1 = just viewing) */
+    int vehicle, tab;                                       /* VEHDATA: 0..8 list cell, tab 0 data 1 testimonials 2 schematic */
+    int sub_page;                                           /* controls help (rat key joy) / interface help (interface gamescreen) */
+    int start_level;
 } UiFlow;
 
 void ui_flow_init(UiFlow *f);
@@ -35,13 +50,18 @@ int  ui_buttons(const UiFlow *f, const UiConfig *c, UiBtn *out, int max);
 UiEvent ui_flow_click(UiFlow *f, UiConfig *c, int x, int y);
 UiEvent ui_flow_key(UiFlow *f, UiConfig *c, UiKey k);
 void ui_flow_char(UiFlow *f, int ch);
-void ui_flow_tick(UiFlow *f, float dt);
+UiEvent ui_flow_tick(UiFlow *f, float dt);                  /* advances intro / transitions; may return UA_START or UA_QUIT */
 void ui_flow_pause(UiFlow *f);
-void ui_flow_level_won(UiConfig *c, int level);                       /* SPEC-UI-040 */
-/* A run ended: level reached, completed = cleared level 99. Moves to NAME / END / MAIN. */
-void ui_flow_game_over(UiFlow *f, UiConfig *c, int level, int completed);
+void ui_flow_level_won(UiConfig *c, int level);             /* SPEC-UI-040 */
+/* A run ended: level reached; died = BeachheadOut end state 0 (only a death offers a score, Esc quit does not), completed = cleared level 99. */
+void ui_flow_game_over(UiFlow *f, UiConfig *c, int level, int died, int completed);
+/* Frame/doors for drawing: frame b (0 off screen .. .2 at rest) and door offset d (0 open .. .5 closed). */
+float ui_flow_frame(const UiFlow *f);
+float ui_flow_door(const UiFlow *f);
+int  ui_flow_in_game_ui(const UiFlow *f);                   /* 1 when the camo frame is on screen */
 
-const char *ui_sheet(const UiFlow *f, int *x, int *y);   /* NULL if the screen has no label sheet */
-extern const char *const UI_DECKS[DECK_COUNT][14];   /* NULL terminated page names "<dir>/<name>" (tiles NN appended) */
+const char *ui_sheet(const UiFlow *f, int *x, int *y);      /* label sheet (256x256) under Fichas/, canvas origin; NULL if none */
+extern const char *const UI_DECKS[DECK_COUNT][6];           /* NULL terminated page names "<dir>/<name>" (tiles NN appended) */
+extern const char *const UI_VEH_PAGES[9];                    /* list cell -> data page name */
 int ui_deck_len(int deck);
 #endif
