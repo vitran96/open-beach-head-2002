@@ -24,10 +24,11 @@ Everything below is invented, unverified, or unimplemented. No runtime reference
 - Decompiler artifacts to verify at runtime: jets/cobras clearing own active flag at spawn, C130 acceptance box vs radius, raw-coordinate map indexing, Space weapon-skip rule.
 
 ## Audio
-- SPEC-ENGINE-034: one-shot sample picks (Soldead variant, AltGun sample) partly guessed; loops are retriggered not gapless; no separate `src/audio/`; XM music only in UI intro/menu if present (SPEC-UI-011 assumption).
+- SPEC-ENGINE-034: one-shot sample picks (Soldead variant, AltGun sample) partly guessed. Loops are gapless and the module is `src/audio` (SPEC-AUDIO-001..012); XM music via raylib's decoder is not compared with the original.
 
 ## UI
-- SPEC-UI-001..051: every button rectangle is a guess (original FU-9 not recovered); intro timing (2.5 s) and music assumptions; transition table partly inferred from art.
+- SPEC-UI-060 closed the main button and pull-down rectangles. Still guesses: rectangles of the option pages, level grid, save/load slots, confirm and pause dialogs, name entry, pull-down label-sheet position, which OPTIONS/HELP row opens which page; intro timing (2.5 s) and music assumptions.
+- No sliding doors / frame border art (puerta*/borde* TGAs not drawn); vehicle viewer (SPEC-UI-061) is vertex-textured only, no lighting, no vehicle list/highlight frames (art missing from disc); `Texturas` has no UI row (SPEC-UI-062).
 
 ## Platform / process
 - SPEC-PLAT-001..006: Windows (MinGW/MSVC) and macOS never built by hand; MSVC unsupported; mingw cross compile untested; FetchContent path and CI untested.

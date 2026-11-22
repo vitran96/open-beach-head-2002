@@ -6,6 +6,7 @@
 #include "engine/engine.h"
 #include "engine/tune.h"
 #include "audio/audio.h"
+#include "engine/gfx_priv.h"
 #include "ui/ui.h"
 #include <math.h>
 #include <stdio.h>
@@ -25,7 +26,7 @@ enum { ST_MENU, ST_PLAY };
 
 static Game G;
 static GameWorld W;
-static int level = 1, static_mode, have_game;
+static int ui_available, level = 1, static_mode, have_game;
 static EngModel MODELS[GAME_MAX_ENTS + 16];
 static EngSprite SPRITES[GAME_MAX_ENTS + 600];
 
@@ -34,9 +35,14 @@ static void save_shot(const char *shot, int ticks, int nm, int ns) {
     printf("obh: wrote %s (level %d, %d ticks, %d models, %d sprites)\n", shot, level, ticks, nm, ns);
 }
 
+/* Texturas option (ui_textures): smooth vs nearest filtering on every model texture; also forces the lazy loads once. */
+static void apply_textures(int smooth) {
+    for (int s = 0; s < 256; s++) { Texture2D t = gfx_tex(s, NULL); if (t.id) SetTextureFilter(t, smooth ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT); }
+}
+
 static int start_level(int n) {
     if (game_init(&G, &W, n, (unsigned)GetRandomValue(1, 1 << 30))) return -1;
-    level = n; eng_fx_reset(); sfx_silence();
+    level = n; eng_fx_reset(); sfx_silence(); apply_textures(ui_available ? ui_textures() : 1);
     return 0;
 }
 
@@ -85,7 +91,7 @@ int main(int argc, char **argv) {
     if (gfx_init()) { fprintf(stderr, "obh: cannot load assets (%s); run scripts/node scripts/extract-assets.mjs\n", obh_err()); return 3; }
     sfx_init();
     int use_ui = !shot || ui_shot;          /* plain --screenshot runs straight into a level, ignoring the user's settings */
-    if (use_ui) ui_init();
+    if (use_ui) { ui_init(); ui_available = 1; }
     if (ui_shot && ui_debug_goto(ui_shot)) { fprintf(stderr, "obh: unknown --ui-screen %s\n", ui_shot); return 1; }
     if (have_game) game_world_load(&W);
 

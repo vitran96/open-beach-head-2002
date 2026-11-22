@@ -15,7 +15,7 @@ void ui_name_set(char *dst, const char *src) {
 }
 
 void ui_config_default(UiConfig *c) {
-    *c = (UiConfig){ .resolution = 2, .music = 1, .fx = 1, .mouse_mode = 0, .mouse_invert = 1, .progress = 1 };
+    *c = (UiConfig){ .resolution = 2, .music = 1, .fx = 1, .mouse_mode = 0, .mouse_invert = 1, .texturas = 1, .progress = 1 };
     strcpy(c->name, "BEACH HEAD");
     for (int i = 0; i < UI_HS; i++) { strcpy(c->hs_name[i], "BEACH HEAD"); c->hs_score[i] = HS_DEF[i]; }
 }

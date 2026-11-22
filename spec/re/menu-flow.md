@@ -43,3 +43,6 @@ S0 -> S1 -> S2. From S2 (or its S3 drop-downs): Play (new game) -> S11 -> back t
 - Save-file format of `.sav` (what the game state includes: probably level number, score table and settings; the game itself holds no mid-level state, so a save can only hold the level number).
 - Exit-code protocol between `bh2.ews` and `BH2002.exe`.
 - Whether `Texturas` (texture quality) is passed to the game (it is not part of `BeachheadIn`).
+
+## Update (UI round 2): recovered tables
+Button table (0x404783..0x404b4f, constructor 0x401040, hit test 0x401880, pull-down hit test 0x4013e0) and transition state numbers are decoded: see `spec/ui/frontend.md` SPEC-UI-060..060c. FU-9 is closed for the main menu and pull-downs. Still open: rectangles of the option pages, level list, save/load slots, confirm dialogs and the vehicle list (other state handlers, not yet read).

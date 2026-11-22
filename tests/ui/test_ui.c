@@ -133,7 +133,22 @@ static void test_flow(void) {
     click_id(&f, &c, B_SAVE, &e); CHECK(e.act == UA_SAVE && e.arg == 4 && !strcmp(c.name, "K!") && f.screen == US_MAIN);
 }
 
+/* SPEC-UI-060: rectangles recovered from bh2.ews */
+static void test_recovered_rects(void) {
+    UiFlow f; UiConfig c; ui_flow_init(&f); ui_config_default(&c); f.screen = US_MAIN;
+    UiBtn b[64]; int n = ui_buttons(&f, &c, b, 64);
+    CHECK(n == 8);
+    for (int i = 0; i < n; i++) CHECK(b[i].y == 6 || b[i].y == 448);
+    UiEvent e = ui_flow_click(&f, &c, 140, 10); CHECK(f.dd == DD_FILE && e.snd == SND_CLICK);   /* File on the top bar */
+    n = ui_buttons(&f, &c, b, 64); CHECK(n == 8 + 5);
+    CHECK(b[8].x == 174 && b[8].y == 172 && b[8].w == 289 && b[9].y == 198);
+    e = ui_flow_click(&f, &c, 300, 172 + 26 * 4 + 10); CHECK(f.screen == US_CONFIRM_QUIT);       /* row 4 = exit */
+    ui_flow_init(&f); f.screen = US_MAIN; f.dd = DD_OPTIONS; n = ui_buttons(&f, &c, b, 64); CHECK(n == 8 + 3 && b[8].y == 198);
+    ui_flow_click(&f, &c, 300, 198 + 26 + 27); CHECK(f.screen == US_OPT_AUDIO);                  /* overlap zone: the first row wins (original loop) */
+}
+
 int main(void) {
+    test_recovered_rects();
     test_config(); test_fuzz(); test_highscore(); test_slots(); test_flow();
     puts(fails ? "ui: FAILED" : "ui: ok");
     return fails != 0;

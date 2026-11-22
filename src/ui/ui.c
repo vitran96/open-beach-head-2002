@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "ui_vehicle.h"
 #include "engine/engine.h"
 #include "audio/audio.h"
 #include "obh/assets_rl.h"
@@ -75,9 +76,10 @@ void ui_init(void) {
 void ui_shutdown(void) {
     ui_config_save(&C, cfg_path);
     for (int i = 0; i < ntc; i++) if (TC[i].t.id) UnloadTexture(TC[i].t);
-    UnloadRenderTexture(RT);
+    ui_vehicle_shutdown(); UnloadRenderTexture(RT);
 }
 
+int ui_textures(void) { return C.texturas; }
 UiScreen ui_screen(void) { return (UiScreen)F.screen; }
 void ui_abort_start(void) { F.screen = US_MAIN; ShowCursor(); EnableCursor(); }
 void ui_pause(void) { ui_flow_pause(&F); EnableCursor(); }
@@ -190,6 +192,12 @@ static void draw_scores(void) {
     }
 }
 
+static const Texture2D *VT;      /* this frame's rendered vehicle (or NULL) */
+#define VEH_X 68
+#define VEH_Y 86
+#define VEH_W 338
+#define VEH_H 251     /* grey box of the data pages (measured) */
+
 static void draw_screen(void) {
     Vector2 m = mouse_canvas();
     switch (F.screen) {
@@ -236,7 +244,9 @@ static void draw_screen(void) {
         DrawRectangleRounded((Rectangle){ 180, 110, 280, 190 }, 0.08f, 6, (Color){ 25, 30, 20, 215 });
         int x, y; const char *sh = ui_sheet(&F, &x, &y); draw_buttons(m); sprite(sh, (float)x, (float)y, 1, WHITE);
         draw_labels(); break; }
-    case US_SLIDES: page(UI_DECKS[F.deck][F.page], WHITE); text(TextFormat("%d / %d", F.page + 1, ui_deck_len(F.deck)), 580, 456, 14, DARKGRAY); break;
+    case US_SLIDES: page(UI_DECKS[F.deck][F.page], WHITE);
+        if (VT) DrawTexturePro(*VT, (Rectangle){ 0, 0, VEH_W, -VEH_H }, (Rectangle){ VEH_X, VEH_Y, VEH_W, VEH_H }, (Vector2){ 0 }, 0, WHITE);
+        text(TextFormat("%d / %d", F.page + 1, ui_deck_len(F.deck)), 580, 456, 14, DARKGRAY); break;
     case US_SCORES: draw_scores(); break;
     case US_END:
         page("TEXMENU/fondo", WHITE); sprite("TEXMENU/beachhead titulo", 192, 20, 1, WHITE); page("TEXMENU/Fin", WHITE);
@@ -262,6 +272,7 @@ static void pointer(void) {
 
 UiEvent ui_frame(void) {
     UiEvent e = update(); music_update();
+    VT = F.screen == US_SLIDES && F.deck == DECK_WEAPONS && F.page >= 3 ? ui_vehicle_render(F.page - 3, (float)GetTime(), VEH_W, VEH_H) : NULL;
     BeginTextureMode(RT); ClearBackground(BLACK); draw_screen(); EndTextureMode();
     BeginDrawing(); present(); pointer(); EndDrawing();
     return e;
@@ -288,6 +299,7 @@ int ui_debug_goto(const char *n) {
         { "weapons", US_SLIDES, 0, DECK_WEAPONS }, { "credits", US_SLIDES, 0, DECK_CREDITS }, { "scores", US_SCORES }, { "name", US_NAME },
         { "quit", US_CONFIRM_QUIT }, { "end", US_END },
     };
+    if (!strncmp(n, "vehicle", 7)) { F.screen = US_SLIDES; F.deck = DECK_WEAPONS; F.page = 3 + atoi(n + 7) % 9; return 0; }   /* vehicle0..8 */
     for (unsigned i = 0; i < sizeof T / sizeof *T; i++) if (!strcmp(T[i].n, n)) {
         F.screen = T[i].s; F.dd = T[i].dd; F.deck = T[i].deck; F.t = 1; F.score = 12; strcpy(F.text, C.name); F.text_len = (int)strlen(F.text);
         if (F.screen == US_SAVE || F.screen == US_LOAD) { F.slots[0] = (UiSlot){ 1, 7, "ACE" }; F.slot_sel = 0; }

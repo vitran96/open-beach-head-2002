@@ -57,7 +57,7 @@ Stack (ADR-0001), no assets in repo (0002), swarm (0003), build cap (0004), REA/
 **Tasks**: E: audio manager. G `||`: event->sound table, volume curve.
 
 ## Phase 6 - UI and menus
-**Status: done, rectangles guessed** (SPEC-UI-001..051; all screens reachable; original hit rectangles not recovered).
+**Status: done; main-menu and pull-down rectangles recovered (SPEC-UI-060), vehicle viewer (061), other rects guessed** (SPEC-UI-001..062).
 **Goal**: original menu flow: disclaimer/logos, main menu, options (audio/video/controls), help/overview/vehicle data screens, save/load, scores, credits, ending.
 **Deliverables**: `src/ui/`; tiled TGA screens assembled from `*01..*04` pieces; config persistence.
 **Exit criteria**: `SPEC-UI-*` pass; every screen reachable as in the original flow chart (`spec/re/menu-flow.md`).
