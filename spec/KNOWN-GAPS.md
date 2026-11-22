@@ -10,16 +10,15 @@ Everything below is invented, unverified, or unimplemented. No runtime reference
 - `obh-view` GUI never run in the sandbox; models viewed with vertex colours only.
 
 ## Engine / rendering
-- SPEC-ENGINE-004 FOV decoded; SPEC-ENGINE-005/007: sky, fog, lighting, per-class night look and texture blend-mode overrides are guesses (`gfx.c` tex_mode, `tune.h`).
-- SPEC-ENGINE-012: mmap class -> terrain texture is a guess; SPEC-ENGINE-013: tile LOD unknown.
-- SPEC-ENGINE-015 / SPEC-ENGINE-001: terrain row 0 = min Z and handedness are inferred; back-face culling off (winding unknown).
-- Explosion sizes/kinds per unit, soldier frame mapping, rotor/turret yaw2, crate/missile/rocket/bomb model slots (`events.c`), HUD missile pips fine positions.
-- SPEC-GAME-047: gun barrels in view not placed; crosshair is a guess.
-- Performance not measured on real GPU (software GL ~9 FPS).
+- Closed by static RE (round 2, specs updated): FOV (SPEC-ENGINE-004), lighting/fog (SPEC-ENGINE-007: software per-vertex lights, no fog; night = searchlight + flares), per-texture blend modes (SPEC-ENGINE-009: mode is the 3rd `SetTexture` argument), terrain texture mapping and tile LOD (SPEC-ENGINE-012/013: baked into the nine tiles, material map unused for drawing), effect kinds/sizes/frame rate (SPEC-ENGINE-040), tracer sizes, in-view gun models (SPEC-GAME-047).
+- Still open: `Reflected` (environment-mapped) vertex lighting is drawn flat-lit by the distant-light formula; exact term order of the spot cone/range products; unit polygon shatter on destruction is replaced by a dust cloud (SPEC-ENGINE-041); crosshair size/position is only derived from the Crosshair quad; soldier frame mapping, rotor/turret yaw2, crate/missile/rocket/bomb model slots (`events.c`), HUD missile pips fine positions.
+- SPEC-ENGINE-015 / SPEC-ENGINE-001: row 0 = min Z is verified against the tile meshes, handedness inferred; back-face culling off (winding unknown).
+- Performance not measured on real GPU (software GL ~9 FPS); the new lighting shader and the unit-yaw handling were compiled and unit-tested only where possible (no display in the sandbox).
 
 ## Game logic
-- SPEC-GAME-013/014/015/017..020/023/024/026/027/029: marked "likely"; tank/jet/cobra state bodies, state numbering, rocket guidance, flares, cannon splash not decoded.
-- Invented values (`src/game/ai.c`, `game.c`): jet/cobra bullet jitter and fire gating, rifle spread, soldier aimed shot damage, missile homing 4-8 deg/tick and "any hit kills", flare decoy, bomber drop radius, APC weight merge, CH53/APC deliver once then despawn, C130 drop arena radius 9000.
+- Closed (round 2): player missile (280/tick, life 130, guidance 5 deg/tick cone cos 0.8, kill radii), flares (lights only, no decoy), cobra/jet gunfire jitter and bursts, enemy rocket speed/life (SPEC-GAME-031..034 in `spec/game/player-weapons.md`).
+- Still "likely": SPEC-GAME-013/014/015/017..020/023/024/026/027/029; tank/jet/cobra state bodies and state numbering (Ghidra lost the case labels), jet/bomber ordnance (0x1F0-0x207, not modelled), cannon splash, bomber drop radius, APC weight merge, CH53/APC deliver-once-then-despawn, C130 drop arena radius 9000, rifle aimed-shot damage.
+- Remaining invented values (`src/game/ai.c`, `game.c`): bomber drop radius (600), APC1/APC2 aim tolerance (+-100), cobra rocket-run trigger (simplified), jet destination point, C130 drop radius 9000, launcher anchor offsets of the player missile (+-40).
 - Jets skip random course events and terrain probe; pitch/roll of units ignored in model transform.
 - Decompiler artifacts to verify at runtime: jets/cobras clearing own active flag at spawn, C130 acceptance box vs radius, raw-coordinate map indexing, Space weapon-skip rule.
 

@@ -4,6 +4,7 @@ void player_hurt(Game *g, int amount);   /* internal, see src/game/game_int.h */
 void apply_hit(Game *g, GameEnt *e, int part);
 GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent);
 GameEnt *ent_alloc(Game *g, int kind);
+GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, float jitter, int dmg, float radius);
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -271,8 +272,50 @@ static void test_fuzz_levels(void) {
     free(g);
 }
 
+/* RE values (SPEC-GAME-031/032): missile 280/tick, 5 deg guidance after 10 ticks above Y=800, aircraft killed within 300;
+   flares are lights (no decoy); enemy bullet jitter is the integer -amp..amp-1 of the original. */
+static void test_missile_flare_jitter(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject JET\nDelay 9000\nEnd\n", NULL, 3);
+    GameInput in = { 0 };
+    GameEnt *j = &g->ents[0x75]; j->active = 1; j->state = 4; j->hp = 4;
+    float jp[3] = { 700, 2500, 6000 };                    /* 6.7 deg off the launch axis, farther than the 10 tick guidance delay */
+    for (int i = 0; i < 3; i++) j->pos[i] = jp[i];
+    g->pitch = atanf((2500 - 820) / 6000.0f) * 57.29578f; g->missiles = 5;
+    float yaw0 = g->yaw; (void)yaw0;
+    in.missile = 1; in.mouse_x = 0; game_step(g, &in); in.missile = 0;
+    GameEnt *m = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind == GK_MISSILE) m = &g->ents[i];
+    CHECK(m && fabsf(sqrtf(m->vel[0] * m->vel[0] + m->vel[1] * m->vel[1] + m->vel[2] * m->vel[2]) - 280) < 1);
+    CHECK(m && m->i[0] <= 130 && m->i[0] >= 128);
+    int killed = 0;
+    for (int t = 0; t < 40 && !killed; t++) {
+        for (int i = 0; i < 3; i++) j->pos[i] = jp[i];
+        j->speed = 0; game_step(g, &in);
+        killed = g->enemy < 10;
+    }
+    CHECK(killed && g->enemy == 0);                       /* guided hit: the straight shot would pass 700 wide of the jet */
+    free(g);
+    g = mk("Ammo 400 5 10 3\nObject TANK\nDelay 9000\nEnd\n", NULL, 3);   /* night: flares */
+    in.flare = 1; g->pitch = 0; game_step(g, &in); in.flare = 0;
+    CHECK(g->flares == 2);
+    GameEnt *f = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind == GK_FLARE) f = &g->ents[i];
+    CHECK(f && f->active && !f->i[1] && fabsf(f->vel[2]) > 190);   /* launched forward at 200 per tick */
+    steps(g, &in, 25);
+    CHECK(f->kind == GK_FLARE && f->i[1] == 1 && f->vel[0] == 0 && f->vel[2] == 0 && fabsf(f->vel[1] + 7.5f) < 1e-3f);
+    free(g);
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 5);
+    float from[3] = { 0, 800, 3000 }, lo = 1e9f, hi = -1e9f;
+    for (int i = 0; i < 400; i++) {
+        GameEnt *b = fire_at_player(g, GK_EBULLET, from, 500, 32, 1, 300);
+        float dev = b->vel[0] / 500 * 3000;                 /* lateral miss at the player, approx */
+        if (dev < lo) lo = dev; if (dev > hi) hi = dev;
+        b->kind = GK_NONE;
+    }
+    CHECK(lo >= -33 && lo < -25 && hi <= 33 && hi > 25);
+    free(g);
+}
+
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound();
+    test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;
