@@ -32,3 +32,6 @@ Night differences found in code: SkyNight instead of SkyDay, sun off, soldier sp
 
 ## Open questions
 - Reference capture still missing (ADR-0008): all values are static-only. Not decoded: the exact term order of the spot cone/range products (the port keeps `N.l x cone x range`), whether tank/APC hull lighting uses mask bits for spot and flares beyond the terrain tiles (assumed).
+
+## Wine observations (round 4, confidence: observed)
+**SPEC-ENGINE-050 - Original look.** Captured from the running original (800x600, levels 1/3/9): horizon near 25-30% of screen height (view pitched about 8-10 degrees down at start), pale hazy sky, textured mountain ridges on the horizon, smooth blurry yellow-brown foreground, HUD labels without numbers except AMMO, jet icon + `B` badge in the weapon strip on level 9. Concrete diffs against our renderer are listed in `spec/KNOWN-GAPS.md` (Wine findings). Rerun: `node tools/wine-ref/capture.mjs LEVEL SEC...`.

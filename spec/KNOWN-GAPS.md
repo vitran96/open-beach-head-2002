@@ -37,3 +37,14 @@ Everything below is invented, unverified, or unimplemented. No runtime reference
 
 ## Planned revisit: Wine / reference captures
 We will try Wine (or XP-machine captures) again later; see ADR-0008. When that works, verify every item above marked guess/static-only against the running original.
+
+## Wine findings (original BH2.exe observed, round 4)
+The original game runs visibly under nix Wine (ADR-0008 d). Frames of levels 1, 3, 9 are in `out/ref/` (ignored). Observations below are `confidence: observed` unless noted; initial view yaw drifts with the (unscripted) mouse, so only gross look is compared. Handedness is consistent (hill left, sea/valley right in level 3, same as ours).
+- **Pitch / horizon**: the original horizon sits at about 25-30% of the screen height (camera looks roughly 8-10 degrees down) in every frame; ours sits at about 53% (pitch 0). Check the initial pitch (and pitch the mouse start position implies) in `src/game`/`camera`.
+- **Sky**: original sky is paler, hazy toward the horizon, clouds thinner and more spread; ours is a deeper saturated blue with large clouds. Compare SkyN/Sky texture choice, tint and the mapping scale/offset.
+- **Far terrain**: original shows textured mountain ridges (red, purple, scrub, a waterfall) as a wall along the horizon; ours shows a flat plain and a sea strip. Check far-tile (TerrainFarN) placement, height scale and fog/haze.
+- **Near terrain**: original foreground is yellow-brown and smooth (bilinear, blurry), mid-field green; ours is greener and sharper. Check TerrainClose texture tint/filtering and class-to-texture mapping.
+- **HUD**: original bars are labelled `SHIELD`, `ENEMY`, `AMMO 400` (shield and enemy show no number; only ammo does), larger pixel font; bars are flat dark with a green/orange fill; `Level N` is red on navy. Ours prints `SHIELD 82`, `ENEMY 60` in a tiny font. Original shows a jet icon plus a `B` badge left of the weapon `M` icon in level 9 (jet/bomber group); ours draws a white blob there.
+- **Gun / crosshair**: M60 position, size and the red circular crosshair at screen centre match ours closely (good).
+- **Window**: BeachheadIn 2nd int = 800 gives an 800x600 window (not 640x480); ours defaults to 1024x768.
+- **Not done**: bh2.ews menu (launcher files not in the copied game dir), enemy action frames (no input injection: no xdotool/ydotool on the host), frame timing (no counter captured), lighting at night levels (level 3 is not night in the original frames), explosions.

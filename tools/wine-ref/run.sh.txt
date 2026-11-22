@@ -1,0 +1,5 @@
+#!/bin/sh
+# usage: run.sh <level> [exe] ; original under nix wine + host Mesa (LD_LIBRARY_PATH only inside the shell, else nix itself crashes)
+R=/home/vi-tran/repos/open-beach-head-2002; G=$R/out/wine/game
+printf '%s\r\n800\r\n1\r\n0\r\n1\r\n16\r\n' "${1:-1}" > $G/BeachheadIn
+cd $G && exec nix develop --offline $R -c env LD_LIBRARY_PATH=/usr/lib64 WINEPREFIX=$R/out/wine/prefix WINEDEBUG=${WD:--all,err+all} wine ${2:-BH2.exe}
