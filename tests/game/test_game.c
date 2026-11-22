@@ -314,8 +314,32 @@ static void test_missile_flare_jitter(void) {
     free(g);
 }
 
+static void test_ordnance_and_states(void) {
+    /* Bomber: inside 18000 -> delay -> exactly 4 bombs, 8 ticks apart, ballistic (SPEC-GAME-054). */
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nBombers\nObject TANK\nDelay 9000\nEnd\n", NULL, 7);
+    GameInput in = { 0 };
+    in.bomber = 1; game_step(g, &in); in.bomber = 0;
+    GameEnt *b = NULL; for (int i = 0; i < GAME_LEVEL_ENTS; i++) if (g->ents[i].kind == GK_BOMBER) b = &g->ents[i];
+    CHECK(b != NULL);
+    int bombs = 0, first = -1, last = -1, max_state = 0;
+    for (int t = 0; t < 1500; t++) {
+        int before = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) before += g->ents[i].kind == GK_BOMB;
+        if (b->kind == GK_BOMBER && b->state == 4 && !(b->timer & 7)) { bombs++; if (first < 0) first = t; last = t; }
+        if (b->kind == GK_BOMBER && b->state > max_state) max_state = b->state;
+        game_step(g, &in); (void)before;
+    }
+    CHECK(bombs == 4 && last - first == 24 && max_state == 5);
+    /* Bomb physics: horizontal push fades 1/tick, fall accelerates 1.5/tick. */
+    GameEnt *bo = ent_alloc(g, GK_BOMB);
+    bo->pos[0] = 0; bo->pos[1] = 3000; bo->pos[2] = 10000; bo->vel[0] = 1; bo->vel[1] = 0; bo->vel[2] = 0; bo->f[1] = 3; bo->active = 1;
+    steps(g, &in, 1); CHECK(fabsf(bo->pos[0] - 3) < 1e-3f && fabsf(bo->vel[1] + 1.5f) < 1e-3f);
+    steps(g, &in, 2); CHECK(fabsf(bo->pos[0] - 6) < 1e-3f);        /* 3 + 2 + 1 */
+    steps(g, &in, 3); CHECK(fabsf(bo->pos[0] - 6) < 1e-3f);        /* push spent */
+    free(g);
+}
+
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter();
+    test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;
