@@ -1,22 +1,24 @@
 #!/usr/bin/env node
-// Run the game from the nix dev shell. On non-NixOS hosts the nix raylib cannot find the system Mesa/EGL
-// drivers, so point it at them (Fedora paths; harmless elsewhere). Usage: node scripts/run.mjs [obh args]
+// Run the game. Usage: node scripts/run.mjs [obh args]   (builds first if needed; native toolchain on PATH, else the nix shell)
+// Linux+nix only: the nix raylib cannot find the host Mesa/EGL drivers, so they are pointed at (Fedora paths; harmless elsewhere).
 import { spawnSync } from 'node:child_process';
-import { accessSync, constants, existsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { ensureToolchain } from './lib.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const obh = `${root}/out/build/obh`;
-const exec = (cmd, args, opts = {}) => {
-  const r = spawnSync(cmd, args, { stdio: 'inherit', ...opts });
-  if (r.error) { console.error(r.error.message); process.exit(1); }
-  return r.status ?? 1;
-};
-try { accessSync(obh, constants.X_OK); } catch {
-  const s = exec('node', [`${root}/scripts/build.mjs`]); if (s) process.exit(s);
+const args = process.argv.slice(2);
+ensureToolchain(fileURLToPath(import.meta.url), args);
+const exe = () => ['obh', 'obh.exe', 'Release/obh.exe', 'Debug/obh.exe'].map((f) => `${root}/out/build/${f}`).find(existsSync);
+if (!exe()) {
+  const s = spawnSync(process.execPath, [`${root}/scripts/build.mjs`], { stdio: 'inherit' }).status;
+  if (s || !exe()) process.exit(s || 1);
 }
-const glenv = existsSync('/usr/lib64/libEGL_mesa.so.0')
-  ? ['LD_LIBRARY_PATH=/usr/lib64', '__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json'] : [];
-// env vars go inside the shell: LD_LIBRARY_PATH on the outer command would break nix itself
-process.exit(exec('nix', ['develop', '--offline', '-c', 'env', ...glenv, obh, ...process.argv.slice(2)], { cwd: root }));
+const env = { ...process.env };
+if (process.env.BH_IN_NIX && existsSync('/usr/lib64/libEGL_mesa.so.0')) {
+  env.LD_LIBRARY_PATH = '/usr/lib64'; env.__EGL_VENDOR_LIBRARY_FILENAMES = '/usr/share/glvnd/egl_vendor.d/50_mesa.json';
+}
+const r = spawnSync(exe(), args, { stdio: 'inherit', cwd: root, env });
+if (r.error) { console.error(r.error.message); process.exit(1); }
+process.exit(r.status ?? 1);

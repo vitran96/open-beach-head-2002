@@ -33,3 +33,13 @@ MSVC: planned, see spec/platform/platform.md (SPEC-PLAT-010..015). CMake flags a
 
 ## Status
 Linux native and the Windows cross build (run under Wine) are verified. macOS and native Windows are built by CI (`.github/workflows/ci.yml`) but have not been run by hand. macOS toolchain file was reviewed by reading only.
+
+
+## Native build without nix (any OS)
+Install CMake (>= 3.20), Ninja, a C11 compiler (gcc, clang, or MinGW-w64 on Windows) and Node.js (>= 20; `mise.toml` pins 26). raylib is found with `find_package(raylib)` if installed, else fetched at a pinned tag (needs internet once). 7-Zip (`7z` on PATH) is needed only to extract the ISO; with an installed game folder it is not.
+```
+node scripts/extract-assets.mjs path/to/BEACHHEAD2002.iso   # or an installed game folder; writes out/assets
+node scripts/build.mjs                                      # cmake + ninja, <= 4 jobs
+node scripts/run.mjs --level 1                              # build if needed, then start
+```
+The scripts use tools on PATH and fall back to `nix develop` only when `cmake` is missing and `nix` exists. `BH_ASSET_DIR` overrides `out/assets`. Windows: run these in a shell where gcc, cmake and ninja are on PATH (MSYS2 UCRT64); Visual Studio is planned (SPEC-PLAT-010..015).

@@ -4,6 +4,9 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { ensureToolchain } from './lib.mjs';
+
+ensureToolchain(fileURLToPath(import.meta.url), process.argv.slice(2));   // native cmake/ninja/cc on PATH are used as-is
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const jobs = Math.min(Number(process.env.BH_JOBS || 4), 5);
