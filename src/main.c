@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
     if (!IsWindowReady()) { fputs("obh: no window (display/GL unavailable)\n", stderr); return 2; }
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);
-    if (gfx_init()) { fprintf(stderr, "obh: cannot load assets (%s); run scripts/extract-assets.sh\n", obh_err()); return 3; }
+    if (gfx_init()) { fprintf(stderr, "obh: cannot load assets (%s); run scripts/extract-assets.mjs\n", obh_err()); return 3; }
     sfx_init();
     if (have_game) game_world_load(&W);
 
