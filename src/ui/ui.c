@@ -85,7 +85,7 @@ static void fullpage(const char *base, Color c) {           /* ini / fin: 2x2 ti
 static void play(int s) { audio_bank_play(s); }
 static void music_update(void) {
     audio_music_enable(C.music);
-    audio_music(F.screen == US_PLAYING || F.screen == US_PAUSE ? -1 : F.screen == US_INTRO || F.screen == US_TITLE ? 0 : 1);
+    audio_music(F.screen == US_PLAYING ? -1 : F.screen == US_INTRO || F.screen == US_TITLE ? 0 : 1);
     audio_update();
 }
 
@@ -118,7 +118,6 @@ void ui_shutdown(void) {
 int ui_textures(void) { return 1; }   /* Texturas is read and written by the original menu but nothing consumes it (SPEC-UI-090) */
 UiScreen ui_screen(void) { return (UiScreen)F.screen; }
 void ui_abort_start(void) { F.screen = US_MAIN; F.trans = TR_NONE; ShowCursor(); EnableCursor(); }
-void ui_pause(void) { ui_flow_pause(&F); EnableCursor(); }
 
 /* ---- game hand-off ---- */
 void ui_game_started(Game *g) {
@@ -326,7 +325,7 @@ static void draw_screen(void) {
     case US_END: fullpage("TEXMENU/Fin", WHITE); ctext("CONGRATULATIONS", 320, 300, 30, UI_GOLD); ctext("ALL LEVELS CLEARED", 320, 340, 22, UI_PALE); break;
     default: break;
     }
-    if (F.screen == US_PLAYING || F.screen == US_PAUSE || F.trans == TR_TITLE_PLAY) return;
+    if (F.screen == US_PLAYING || F.trans == TR_TITLE_PLAY) return;
     if (!cover && is_sub(scr)) {                        /* icons, rows and sheets sit under the doors and frame (0x4054c0 is drawn last) */
         draw_icons(m);
         if (scr == US_OPT_AUDIO) draw_rows(m, OPT_BASE, OPT_BASE + 10, 0);
@@ -359,23 +358,6 @@ UiEvent ui_frame(void) {
     VT = F.screen == US_VEHDATA ? ui_vehicle_render(F.vehicle, (float)GetTime(), VEH_W, VEH_H) : NULL;
     BeginTextureMode(RT); ClearBackground(BLACK); draw_screen(); EndTextureMode();
     BeginDrawing(); present(); pointer(); if (overlay) overlay(); EndDrawing();
-    return e;
-}
-
-UiEvent ui_pause_frame(void) {
-    UiEvent e = update(); music_update();
-    BeginTextureMode(RT); ClearBackground(BLANK);
-    DrawRectangle(0, 0, UI_W, UI_H, (Color){ 0, 0, 0, 150 });
-    DrawRectangleRounded((Rectangle){ 190, 150, 260, 170 }, 0.1f, 6, (Color){ 30, 40, 20, 240 });
-    ctext("PAUSED", 320, 160, 26, UI_GOLD);
-    { Vector2 m = mouse_canvas(); UiBtn b[4]; int n = ui_buttons(&F, &C, b, 4);          /* our own dialog: the original game has no pause menu */
-      for (int i = 0; i < n; i++) { int hov = inside(m, &b[i]);
-          DrawRectangleRounded((Rectangle){ (float)b[i].x, (float)b[i].y, (float)b[i].w, (float)b[i].h }, 0.3f, 6, hov ? (Color){ 70, 90, 40, 230 } : (Color){ 30, 40, 20, 220 });
-          ctext(b[i].id == B_RESUME ? "RESUME" : "QUIT TO MENU", b[i].x + b[i].w / 2, b[i].y + 11, 18, hov ? UI_GOLD : UI_PALE); } }
-    EndTextureMode();
-    float sw = GetScreenWidth(), sh = GetScreenHeight(), s = fminf(sw / UI_W, sh / UI_H);
-    DrawTexturePro(RT.texture, (Rectangle){ 0, 0, UI_W, -UI_H }, (Rectangle){ (sw - UI_W * s) / 2, (sh - UI_H * s) / 2, UI_W * s, UI_H * s }, (Vector2){ 0 }, 0, WHITE);
-    pointer();
     return e;
 }
 

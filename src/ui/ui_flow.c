@@ -97,7 +97,6 @@ int ui_buttons(const UiFlow *f, const UiConfig *c, UiBtn *o, int max) {
         }
         break;
     case US_SCORES: case US_VEHDATA: break;
-    case US_PAUSE: n = put(o, n, max, rect(B_RESUME, 220, 190, 200, 40)); n = put(o, n, max, rect(B_QUIT_GAME, 220, 250, 200, 40)); return n;
     default: return 0;
     }
     icons(f, ic);
@@ -108,7 +107,7 @@ int ui_buttons(const UiFlow *f, const UiConfig *c, UiBtn *o, int max) {
 void ui_flow_init(UiFlow *f) { *f = (UiFlow){ .screen = US_INTRO, .card = -1, .rank = -1, .slot_sel = -1 }; }
 
 static UiEvent ev(int act, int arg, int snd) { return (UiEvent){ act, arg, snd }; }
-static int sub_screen(int s) { return s != US_MAIN && s != US_INTRO && s != US_TITLE && s != US_FINAL && s != US_PLAYING && s != US_PAUSE && s != US_END; }
+static int sub_screen(int s) { return s != US_MAIN && s != US_INTRO && s != US_TITLE && s != US_FINAL && s != US_PLAYING && s != US_END; }
 
 /* Enter a sub-screen from the main menu: doors slide open onto it. */
 static void enter(UiFlow *f, int s) {
@@ -129,8 +128,6 @@ static void after_title(UiFlow *f, int dd, int screen) { f->screen = US_MAIN; f-
 static void begin_edit(UiFlow *f, const UiConfig *c) { strcpy(f->text, c->name); f->text_len = (int)strlen(f->text); }
 
 static UiEvent press(UiFlow *f, UiConfig *c, int id) {
-    if (id == B_RESUME) { f->screen = US_PLAYING; return ev(UA_RESUME, 0, SND_NONE); }
-    if (id == B_QUIT_GAME) { f->screen = US_MAIN; return ev(UA_QUIT_GAME, 0, SND_NONE); }
     if (id >= TITLE_BASE && id < TITLE_BASE + 5) {
         switch (id - TITLE_BASE) {
         case 0: f->deck = DECK_CREDITS; after_title(f, 0, US_SLIDES); break;
@@ -207,8 +204,6 @@ static UiEvent press(UiFlow *f, UiConfig *c, int id) {
     case B_CREDITS: f->deck = DECK_CREDITS; enter(f, US_SLIDES); return ev(UA_NONE, 0, SND_MAIN);
     case B_WEAPONS: enter(f, US_VEHLIST); return ev(UA_NONE, 0, SND_MAIN);
     case B_SCORES: enter(f, US_SCORES); f->rank = -1; return ev(UA_NONE, 0, SND_MAIN);
-    case B_RESUME: f->screen = US_PLAYING; return ev(UA_RESUME, 0, SND_NONE);
-    case B_QUIT_GAME: f->screen = US_MAIN; return ev(UA_QUIT_GAME, 0, SND_NONE);
     default: return ev(UA_NONE, 0, SND_NONE);
     }
 }
@@ -228,7 +223,6 @@ UiEvent ui_flow_key(UiFlow *f, UiConfig *c, UiKey k) {
     if (f->trans != TR_NONE || f->screen == US_FINAL) return ev(UA_NONE, 0, SND_NONE);
     switch (f->screen) {
     case US_MAIN: if (k == UK_ESC) { if (f->dd) f->dd = 0; else { f->trans = TR_QUIT; f->tt = 0; } } break;
-    case US_PAUSE: if (k == UK_ESC) return press(f, c, B_RESUME); break;
     case US_END: if (k == UK_ESC || k == UK_ENTER) return ui_flow_click(f, c, 0, 0); break;
     case US_SCORES:
         if (f->rank >= 0) {
@@ -265,7 +259,7 @@ void ui_flow_char(UiFlow *f, int ch) {
 
 float ui_flow_frame(const UiFlow *f) {
     switch (f->screen) {
-    case US_INTRO: case US_TITLE: case US_FINAL: case US_END: case US_PLAYING: case US_PAUSE: return 0;
+    case US_INTRO: case US_TITLE: case US_FINAL: case US_END: case US_PLAYING: return 0;
     default: break;
     }
     if (f->trans == TR_IN) { float b = f->tt * FRAME_RATE; return b > .2f ? .2f : b; }
@@ -315,8 +309,6 @@ UiEvent ui_flow_tick(UiFlow *f, float dt) {
     }
     return none;
 }
-
-void ui_flow_pause(UiFlow *f) { f->screen = US_PAUSE; }
 
 void ui_flow_level_won(UiConfig *c, int level) { if (level + 1 > c->progress) c->progress = level + 1 > UI_LEVELS ? UI_LEVELS : level + 1; }
 

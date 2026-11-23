@@ -164,9 +164,6 @@ static void test_flow(void) {
     ui_flow_click(&f, &c, 300, 460); CHECK(f.trans == TR_PLAY);
     e = tick_until(&f, UA_START); CHECK(e.act == UA_START && e.arg == 3 && f.screen == US_PLAYING);
 
-    ui_flow_pause(&f); CHECK(f.screen == US_PAUSE);
-    ui_flow_key(&f, &c, UK_ESC); CHECK(f.screen == US_PLAYING);
-    ui_flow_pause(&f); click_id(&f, &c, B_QUIT_GAME, &e); CHECK(e.act == UA_QUIT_GAME && f.screen == US_MAIN);
     ui_flow_game_over(&f, &c, 9, 0, 0); settle(&f, &c); CHECK(f.screen == US_MAIN && f.rank == -1);                 /* Esc quit: never a score */
 
     ui_flow_level_won(&c, 3); CHECK(c.progress == 4); ui_flow_level_won(&c, 1); CHECK(c.progress == 4);

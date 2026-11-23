@@ -98,7 +98,7 @@ static const char *banner(void) {
     if (static_mode) return NULL;
     if (G.state == GS_WON_COUNT || G.state == GS_END_WON) return "LEVEL COMPLETE";
     if (G.state == GS_LOST_COUNT || G.state == GS_END_LOST) return "GAME OVER";
-    return G.paused ? "PAUSED" : NULL;
+    return NULL;                                  /* P pause draws no text in the original */
 }
 
 int main(int argc, char **argv) {
@@ -179,12 +179,7 @@ int main(int argc, char **argv) {
 #endif
             continue;
         }
-        int paused = use_ui && ui_screen() == US_PAUSE;
-        if (!shot && !paused && !devopen) {
-            input_poll(&in);
-            in.in.quit = 0;                                     /* Esc opens the pause menu instead of ending the run */
-            if (use_ui && in_key_pressed(KEY_ESCAPE)) { ui_pause(); paused = 1; }
-        }
+        if (!shot && !devopen) input_poll(&in);                 /* Esc sets in.quit: the sim ends the run at once (SPEC-GAME-061) */
         EngView view = { 180, 0, 0, 0, 1 };
         EngHud h = { 100, 0, 1, 0, 1, level, 0, 0, 0 };
         int day = 1; t1 = t0;
@@ -197,8 +192,8 @@ int main(int argc, char **argv) {
 #ifdef OBH_DEV
             scale = dev_overlay_time_scale();
 #endif
-            if (paused || devopen || frozen) acc = 0; else acc += GetFrameTime() * scale;
-            for (; extra > 0 || (!paused && !devopen && !frozen && (shot ? ticks < shot_ticks : acc >= 1.0 / T_TICK_HZ)); ) {
+            if (devopen || frozen) acc = 0; else acc += GetFrameTime() * scale;
+            for (; extra > 0 || (!devopen && !frozen && (shot ? ticks < shot_ticks : acc >= 1.0 / T_TICK_HZ)); ) {
                 GameInput gi; input_take(&in, &gi);
 #ifdef OBH_DEV
                 ctl_tick_input(&gi);
@@ -227,7 +222,7 @@ int main(int argc, char **argv) {
                 int won = G.state == GS_END_WON, next = won ? level + 1 : 0;
                 if (won) ui_level_won(&G, level);
                 if (next >= 1 && next <= 99 && !start_level(next)) { ui_game_started(&G); continue; }
-                ui_game_over(&G, level, !won, won);             /* lost = died (scores); won with no next level = game completed */
+                ui_game_over(&G, level, G.state == GS_END_LOST, won);   /* lost = died (scores, Esc quit has none); won with no next level = game completed */
                 state = ST_MENU; sfx_silence(); continue;
             }
         } else {
@@ -247,14 +242,6 @@ int main(int argc, char **argv) {
         dev_overlay_draw();
 #endif
         if (perf) DrawFPS(GetScreenWidth() / 2 - 30, GetScreenHeight() - 24);   /* debug overlay hid the weapon icons */
-        if (paused) {
-            UiEvent e = ui_pause_frame();
-            if (e.act == UA_RESUME) { DisableCursor(); input_recentre(&in); acc = 0; }
-            else if (e.act == UA_QUIT_GAME) {
-                if (static_mode) ui_abort_start(); else ui_game_over(&G, level, 0, 0);   /* Esc quit: no score entry */
-                state = ST_MENU; sfx_silence();
-            }
-        }
         t3 = GetTime();
         EndDrawing();
 #ifdef OBH_DEV

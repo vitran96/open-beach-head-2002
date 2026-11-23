@@ -8,9 +8,9 @@
 #define UI_H 480
 
 typedef enum { US_INTRO, US_TITLE, US_MAIN, US_SAVE, US_LOAD, US_OPT_AUDIO, US_OPT_VIDEO, US_OPT_CONTROLS,
-               US_SLIDES, US_VEHLIST, US_VEHDATA, US_SCORES, US_FINAL, US_END, US_PAUSE, US_PLAYING } UiScreen;
+               US_SLIDES, US_VEHLIST, US_VEHDATA, US_SCORES, US_FINAL, US_END, US_PLAYING } UiScreen;
 typedef enum { UA_NONE, UA_START /* arg = level */, UA_QUIT, UA_SETTINGS /* config changed: apply + persist */,
-               UA_SAVE /* arg = slot: caller writes it */, UA_RESUME, UA_QUIT_GAME, UA_SCORES /* table changed: persist */ } UiAct;
+               UA_SAVE /* arg = slot: caller writes it */, UA_SCORES /* table changed: persist */ } UiAct;
 /* arg of UiEvent.snd = sonidos.dat entry (SPEC-UI-051): 0 sub-screen/arrow click, 2 main button click, 3 vehicle list hover */
 enum { SND_NONE = -1, SND_CLICK = 0, SND_MAIN = 2, SND_LIST = 3 };
 typedef struct { int act, arg, snd; } UiEvent;
@@ -20,8 +20,7 @@ typedef enum { UK_ESC, UK_ENTER, UK_LEFT, UK_RIGHT, UK_BACKSPACE, UK_OTHER } UiK
 enum { B_FILE = 1, B_OPTIONS, B_CREDITS, B_HELP, B_QUIT, B_PLAY, B_WEAPONS, B_SCORES,
        B_ARROW_L = 10, B_ARROW_R,
        B_ICON = 20,                       /* + UiIcon: the four corner icons of a sub-screen */
-       DD_BASE = 100, OPT_BASE = 200, SLOT_BASE = 300, CELL_BASE = 400, TITLE_BASE = 500,
-       B_RESUME = 600, B_QUIT_GAME };   /* pause dialog: ours, the original game has none */
+       DD_BASE = 100, OPT_BASE = 200, SLOT_BASE = 300, CELL_BASE = 400, TITLE_BASE = 500 };
 enum { DD_NONE, DD_FILE, DD_OPTIONS, DD_HELP };
 /* Icon labels in botones interior ALPHA.tga (3 per row, label text 80x15; hover row is 16 px lower) */
 typedef enum { I_SAVE, I_LOAD, I_CANCEL, I_YES, I_NO, I_EXIT, I_JOY, I_KEY, I_MOUSE, I_SCHEMATIC, I_TESTIMONIALS, I_DATA,
@@ -51,7 +50,6 @@ UiEvent ui_flow_click(UiFlow *f, UiConfig *c, int x, int y);
 UiEvent ui_flow_key(UiFlow *f, UiConfig *c, UiKey k);
 void ui_flow_char(UiFlow *f, int ch);
 UiEvent ui_flow_tick(UiFlow *f, float dt);                  /* advances intro / transitions; may return UA_START or UA_QUIT */
-void ui_flow_pause(UiFlow *f);
 void ui_flow_level_won(UiConfig *c, int level);             /* SPEC-UI-040 */
 /* A run ended: level reached; died = BeachheadOut end state 0 (only a death offers a score, Esc quit does not), completed = cleared level 99. */
 void ui_flow_game_over(UiFlow *f, UiConfig *c, int level, int died, int completed);

@@ -436,9 +436,9 @@ static void next_level(Game *g) {
 void game_step(Game *g, const GameInput *in) {
     g->n_events = 0;
     if (g->state >= GS_END_LOST) return;
+    if (in->quit) { g->state = GS_END_QUIT; g->end_state = 1; return; }   /* before the pause test: Esc works while paused */
     if (in->pause) g->paused = !g->paused;
     if (g->paused) return;
-    if (in->quit) { g->state = GS_END_QUIT; g->end_state = 1; return; }
     if (in->loose_toggle) g->loose = !g->loose;
     if (in->invert) { g->invert = !g->invert; g->pitch = -g->pitch; }
     if (in->sound_toggle) g->sound_on = !g->sound_on;

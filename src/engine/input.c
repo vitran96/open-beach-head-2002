@@ -63,7 +63,6 @@ void input_poll(EngInput *s) {
     i->invert |= in_key_pressed(KEY_I) || in_key_pressed(KEY_R); i->sound_toggle |= in_key_pressed(KEY_S);
     i->cheat_ammo |= in_key_pressed(KEY_ONE); i->cheat_shield |= in_key_pressed(KEY_TWO);
     i->pause |= in_key_pressed(KEY_P); i->clear_enemy |= in_key_pressed(KEY_EQUAL); i->quit |= in_key_pressed(KEY_ESCAPE);
-    if (in_key_pressed(KEY_BACKSPACE)) input_recentre(s);       /* port addition: relative mouse needs a way back to neutral */
 }
 
 void input_take(EngInput *s, GameInput *out) {

@@ -101,6 +101,14 @@ static void test_flow(void) {
     g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", NULL, 1);
     in.quit = 1; game_step(g, &in); CHECK(g->state == GS_END_QUIT && g->end_state == 1);
     free(g);
+    for (int mode = 0; mode < 2; mode++) {                 /* Esc while paused and in the lose countdown (SPEC-GAME-061) */
+        g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", NULL, 1);
+        in = (GameInput){ 0 };
+        if (mode) { g->shield = 0; game_step(g, &in); CHECK(g->state == GS_LOST_COUNT); }
+        else { in.pause = 1; game_step(g, &in); in.pause = 0; CHECK(g->paused); }
+        in.quit = 1; game_step(g, &in); CHECK(g->state == GS_END_QUIT && g->end_state == 1);
+        free(g);
+    }
 }
 
 static void test_damage_sources(void) {
