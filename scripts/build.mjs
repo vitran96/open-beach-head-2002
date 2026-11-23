@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 // Configure + build the host platform with capped parallelism (ADR-0004).
-// Usage: node scripts/build.mjs [--win|--msvc]   (--win: MinGW cross build into out/build-win, via `nix develop` when the cross gcc is not on PATH; env: BH_JOBS default 4, capped at 5; BUILD_TYPE default Debug; OBH_DEV=OFF drops the cheat menu/control channel (default ON); SANITIZE=1 -> ASAN+UBSAN build in out/build-asan)
+// Usage: node scripts/build.mjs [--win|--msvc|--web|--web-static|--all-web] [--no-assets]   (web: Emscripten build into out/build-web, packaged to out/web and/or out/web-static with assets from BH_ASSET_DIR/out/assets unless --no-assets; ADR-0018)
+// Native: (--win: MinGW cross build into out/build-win, via `nix develop` when the cross gcc is not on PATH; env: BH_JOBS default 4, capped at 5; BUILD_TYPE default Debug; OBH_DEV=OFF drops the cheat menu/control channel (default ON); SANITIZE=1 -> ASAN+UBSAN build in out/build-asan)
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { ensureToolchain } from './lib.mjs';
+import { existsSync } from 'node:fs';
+import { ensureToolchain, haveAssets } from './lib.mjs';
+import { packageWeb } from './web-package.mjs';
 import { emitLicenses } from './licenses.mjs';
 
-ensureToolchain(fileURLToPath(import.meta.url), process.argv.slice(2));   // native cmake/ninja/cc on PATH are used as-is
+const wantWeb = process.argv.some(a => /^--(web|web-static|all-web)$/.test(a));
+ensureToolchain(fileURLToPath(import.meta.url), process.argv.slice(2), wantWeb ? 'emcc' : 'cmake');   // native cmake/ninja/cc on PATH are used as-is
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const jobs = Math.min(Number(process.env.BH_JOBS || 4), 5);
@@ -15,6 +19,20 @@ const run = (...args) => {
   const r = spawnSync(args[0], args.slice(1), { stdio: 'inherit' });
   if (r.status !== 0) process.exit(r.status ?? 1);
 };
+if (wantWeb) {
+  const a = process.argv, plain = a.includes('--web') || a.includes('--all-web'), stat = a.includes('--web-static') || a.includes('--all-web');
+  const bd = `${root}/out/build-web`, env = { ...process.env, EM_CACHE: `${root}/out/emcache` };   // nix's emscripten cache dir is read-only
+  const src = ['out/build-win', 'out/build-msvc', 'out/build-web', 'out/deps'].map(d => `${root}/${d}/${d.includes('deps') ? '' : '_deps/'}raylib-src`).find(d => existsSync(`${d}/LICENSE`));   // offline: reuse an already fetched raylib 5.5
+  const sh = (...c) => { const r = spawnSync(c[0], c.slice(1), { stdio: 'inherit', env }); if (r.status !== 0) process.exit(r.status ?? 1); };
+  sh('emcmake', 'cmake', '-S', root, '-B', bd, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', ...(src ? [`-DFETCHCONTENT_SOURCE_DIR_RAYLIB=${src}`] : []));
+  sh('cmake', '--build', bd, '-j', String(jobs));
+  let withAssets = !a.includes('--no-assets');
+  if (withAssets && !haveAssets(root)) { console.warn('web: WARNING assets not found (run scripts/extract-assets.mjs or set BH_ASSET_DIR); building without them (import screen)'); withAssets = false; }
+  const packager = `${spawnSync('em-config', ['EMSCRIPTEN_ROOT'], { encoding: 'utf8', env }).stdout.trim()}/tools/file_packager`;
+  for (const [on, name, isStatic] of [[plain, 'web', false], [stat, 'web-static', true]])
+    if (on) packageWeb({ root, buildDir: bd, outDir: `${root}/out/${name}`, withAssets, isStatic, packager });
+  process.exit(0);
+}
 const win = process.argv.includes('--win'), msvc = process.argv.includes('--msvc');   // --msvc: clang-cl + xwin SDK (out/xwin) into out/build-msvc
 const san = process.env.SANITIZE === '1', dir = `${root}/out/${msvc ? 'build-msvc' : win ? 'build-win' : san ? 'build-asan' : 'build'}`;
 const wrap = (msvc ? spawnSync('clang-cl', ['--version']).error : win && spawnSync('x86_64-w64-mingw32-gcc', ['--version']).error) ? ['nix', 'develop', '-c'] : [];   // flake provides the cross gcc

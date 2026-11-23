@@ -1,5 +1,5 @@
 # 0015. Web build with Emscripten (raylib PLATFORM_WEB)
-- Status: proposed
+- Status: accepted (implemented by ADR-0018; item 1 amended by ADR-0017, item 11 resolved: emscripten is in the nix flake)
 - Date: 2026-11-23
 ## Context
 A browser build would let people try the game without installing it. Audit of the current tree (no `emcc` is installed; `flake.nix` and `mise.toml` do not mention Emscripten):

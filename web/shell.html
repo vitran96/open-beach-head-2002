@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Beach Head 2002</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #ddd; font: 16px/1.4 system-ui, sans-serif; overflow: hidden; }
+  canvas#canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: none; outline: none; }
+  #ui { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 16px; }
+  #ui[hidden], [hidden] { display: none !important; }
+  button, label.btn { font: inherit; padding: 10px 28px; border: 1px solid #888; border-radius: 6px; background: #222; color: #eee; cursor: pointer; }
+  button:hover:not(:disabled), label.btn:hover { background: #333; }
+  button:disabled { opacity: .4; cursor: default; }
+  progress { width: min(420px, 80vw); height: 14px; }
+  #err { color: #ff8a80; max-width: 36em; }
+  #fs { position: fixed; right: 8px; bottom: 8px; opacity: .35; padding: 4px 10px; z-index: 2; }
+  #fs:hover { opacity: 1; }
+  #drop { border: 2px dashed #666; border-radius: 8px; padding: 24px; max-width: 32em; }
+  small { color: #999; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="ui">
+  <h1>Open Beach Head 2002</h1>
+  <div id="err" hidden role="alert"></div>
+  <div id="import" hidden>
+    <div id="drop">
+      <p>This build does not include the game files. Choose your own copy of the original game folder (it stays in your browser, nothing is uploaded).</p>
+      <label class="btn">Choose folder<input id="pick" type="file" webkitdirectory multiple hidden></label>
+      <p><small>or drop the folder here</small></p>
+    </div>
+  </div>
+  <progress id="bar" value="0" max="1" hidden></progress>
+  <div id="status"></div>
+  <button id="start" disabled>Start</button>
+  <small id="hint">Click Start to load the game. Esc leaves mouse capture and returns to the menu.</small>
+</div>
+<button id="fs" hidden title="Fullscreen">Fullscreen</button>
+<template id="boot">{{{ SCRIPT }}}</template>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const ui = $('ui'), statusEl = $('status'), bar = $('bar'), startBtn = $('start'), errEl = $('err'), canvas = $('canvas');
+  const REQUIRED = ['bh2game/geometry.3d', 'bh2game/level_01'];   // lower-case relative paths that must exist (case-insensitive FS lookups in the game)
+  const say = t => { statusEl.textContent = t; };
+  const fail = t => { errEl.textContent = t; errEl.hidden = false; };
+  const q = new URLSearchParams(location.search);
+
+  // ---- IndexedDB store for user-imported assets (only used when the build has none) ----
+  const idb = () => new Promise((res, rej) => { const r = indexedDB.open('obh-assets', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const tx = (db, mode, f) => new Promise((res, rej) => { const t = db.transaction('f', mode); const out = f(t.objectStore('f')); t.oncomplete = () => res(out.result); t.onerror = () => rej(t.error); });
+  const keep = p => { const parts = p.split('/'); const i = parts.findIndex(s => /^(bh2game|fichas)$/i.test(s)); return i < 0 ? null : parts.slice(i).join('/'); };
+
+  async function storedKeys() { try { const db = await idb(); return await tx(db, 'readonly', s => s.getAllKeys()); } catch { return []; } }
+  const complete = keys => REQUIRED.every(r => keys.some(k => k.toLowerCase() === r));
+
+  async function importFiles(list) {   // list: [{path, file}]
+    const picked = list.map(e => ({ key: keep(e.path), file: e.file })).filter(e => e.key);
+    if (!complete(picked.map(e => e.key))) { fail('That folder does not contain the game files (BH2Game and Fichas folders). Pick the folder of the original game or the extracted ISO.'); return; }
+    errEl.hidden = true; say('Saving to this browser...');
+    const db = await idb();
+    await tx(db, 'readwrite', s => { s.clear(); for (const e of picked) s.put(e.file, e.key); return s.count(); });
+    $('import').hidden = true; say(picked.length + ' files stored in this browser.'); startBtn.disabled = false;
+  }
+  async function walk(entry, prefix, out) {
+    if (entry.isFile) { const file = await new Promise((r, j) => entry.file(r, j)); out.push({ path: prefix + entry.name, file }); return; }
+    const rd = entry.createReader();
+    for (;;) { const batch = await new Promise((r, j) => rd.readEntries(r, j)); if (!batch.length) break; for (const c of batch) await walk(c, prefix + entry.name + '/', out); }
+  }
+  $('pick').onchange = e => importFiles([...e.target.files].map(f => ({ path: f.webkitRelativePath || f.name, file: f })));
+  $('drop').ondragover = e => e.preventDefault();
+  $('drop').ondrop = async e => {
+    e.preventDefault(); const out = [];
+    for (const it of e.dataTransfer.items) { const en = it.webkitGetAsEntry && it.webkitGetAsEntry(); if (en) await walk(en, '', out); }
+    importFiles(out);
+  };
+
+  // ---- module configuration ----
+  let packages = [];          // asset package loader scripts (build with assets)
+  let imported = false;       // assets come from IndexedDB
+  const Module = window.Module = {
+    canvas,
+    print: t => console.log(t),
+    printErr: t => console.warn(t),
+    setStatus(t) { const m = /(\d+)\/(\d+)/.exec(t || ''); if (m) { bar.hidden = false; bar.max = +m[2]; bar.value = +m[1]; } if (t) say(t); },
+    preRun: [function () {
+      const FS = Module.FS;
+      Module.ENV.BH_ASSET_DIR = '/assets';
+      // /persist: settings and saves (IDBFS); load before main, flush while running
+      FS.mkdir('/persist'); FS.mount(FS.filesystems.IDBFS, {}, '/persist');
+      Module.addRunDependency('persist');
+      FS.syncfs(true, err => { if (err) console.warn('persist load failed', err); Module.removeRunDependency('persist'); });
+      const flush = () => { try { FS.syncfs(false, e => e && console.warn('persist save failed', e)); } catch (e) { /* not mounted yet */ } };
+      setInterval(flush, 3000); addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => document.hidden && flush());
+      if (imported) {
+        Module.addRunDependency('imported');
+        (async () => {
+          const db = await idb(), keys = await tx(db, 'readonly', s => s.getAllKeys());
+          let n = 0;
+          for (const k of keys) {
+            const blob = await tx(db, 'readonly', s => s.get(k));
+            const dir = '/assets/' + k.split('/').slice(0, -1).join('/');
+            FS.createPath('/', dir, true, true);
+            FS.writeFile('/assets/' + k, new Uint8Array(await blob.arrayBuffer()));
+            if (++n % 20 === 0) { bar.hidden = false; bar.max = keys.length; bar.value = n; }
+          }
+          Module.removeRunDependency('imported');
+        })().catch(e => fail('Could not read the stored game files: ' + e));
+      }
+    }],
+    onRuntimeInitialized() {
+      const args = [];
+      if (q.has('level')) args.push('--level', q.get('level'));
+      if (q.has('play')) args.push('--play');
+      if (q.has('screen')) args.push('--ui-screen', q.get('screen'));
+      if (q.has('seed')) args.push('--seed', q.get('seed'));
+      ui.hidden = true; canvas.style.display = 'block'; $('fs').hidden = false; canvas.focus();
+      window.__obh = { started: true };
+      Module.callMain(args);
+      dispatchEvent(new Event('resize'));
+    },
+    onAbort(w) { fail('The game stopped: ' + w); ui.hidden = false; canvas.style.display = 'none'; }
+  };
+  window.addEventListener('error', e => { fail('Error: ' + e.message); });
+
+  const load = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('cannot load ' + src)); document.body.appendChild(s); });
+  async function boot() {
+    startBtn.disabled = true; bar.hidden = false; bar.removeAttribute('value'); say('Loading...');
+    try {
+      for (const p of packages) await load(p);   // package loaders register preRun hooks; they must come before obh.js
+    } catch (e) { fail(e.message); return; }
+    document.body.appendChild($('boot').content.cloneNode(true));   // the emscripten loader script
+  }
+  startBtn.onclick = boot;   // the click is the user gesture for audio and pointer lock
+  $('fs').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+
+  // ---- start-up checks ----
+  (async () => {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) { fail('This browser or device does not provide WebGL2, which the game needs. Try a current Chrome, Edge or Firefox with hardware acceleration enabled.'); $('hint').hidden = true; return; }
+    if ('serviceWorker' in navigator && document.querySelector('meta[name=obh-sw]')) navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e));   // the web-static build marks itself
+    try {
+      const r = await fetch('assets.json', { cache: 'no-cache' });
+      if (r.ok) { packages = (await r.json()).scripts; if (packages.length) { startBtn.disabled = false; return; } }
+    } catch { /* no packaged assets */ }
+    const keys = await storedKeys();
+    imported = true;
+    if (complete(keys)) { say('Using the game files stored in this browser.'); startBtn.disabled = false; }
+    else $('import').hidden = false;
+  })();
+})();
+</script>
+</body>
+</html>
