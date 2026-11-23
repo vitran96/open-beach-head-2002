@@ -11,3 +11,6 @@ The REA pass and the recording (ADR-0012) contradicted several playtest requests
 ## Consequences
 - Fidelity checks run at the defaults only. Comfort keys need one unit test each.
 - If the maintainer wants the pause dialog back it returns behind `P` or a comfort key, never on Esc.
+## Amendment 2026-11-23 (planner, playtest v0.5)
+- Grenade visibility (KNOWN-GAPS 31) is handled as fidelity first: the original throws far more grenades than ours (25 % of settled soldiers are permanent grenadiers, SPEC-GAME-085) and draws them face-on (SPEC-ENGINE-076). **No comfort key is added now.** If, after FX-20 and FX-26, the maintainer still finds grenades hard to see, the only allowed deviation is a `[COMFORT]` key `GrenadeScale` (percent 100..300, default 100, scales the drawn quad only, never the hit radius), to be specified then as SPEC-GAME-073 with one unit test.
+- The soldiers' sideways strafes and runs (SPEC-GAME-084) and permanent roles are original behaviour, not deviations; `SoldierSpeed` (SPEC-GAME-070) scales walk, strafe and run alike.
