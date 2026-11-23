@@ -17,7 +17,27 @@ Night differences found in code: SkyNight instead of SkyDay, sun off, soldier sp
 
 **SPEC-ENGINE-008 - Draw distance (observed-static, 0x4154B7 visibility pass).** Each tick every live entity gets a draw flag only if its horizontal (X,Z) distance to the view centre is below a class limit: tank 5288, APC 5268, cobra 5590, CH53 5933, C130 6270, jet 5670, bomber 6100, enemy shots 5130, prize crates 5300, missiles/flares/misc 5144. Children (turret, gun, rotors, shadows) follow the parent. Ground units spawn at 7500+ so they are invisible until they roll inside ~5300; aircraft spawn at 32000+. Terrain is 9 tiles (slots 10-18), all inside the cone from the origin. Implemented as `eng_draw_limit()`.
 **SPEC-ENGINE-009 - Blend / texture states (observed-static, display-list material opcode 0x42D644).** The material opcode carries a mode 0..6: 0 untextured (stage 0 off, blend off); 1 textured opaque (modulate with diffuse, linear filter, blend off); 2 blend SRC=INVSRCALPHA, DST=INVSRCCOLOR; 3 blend SRC=INVSRCALPHA, DST=SRCCOLOR (with opaque alpha = multiply: shadows); 4 colour-key on, blend off, **point** filtering; 5 blend SRC=SRCALPHA, DST=INVSRCCOLOR (with opaque alpha = screen: glows, fire, explosions); 6 standard SRCALPHA/INVSRCALPHA with alpha from the texture. **There is no pure additive state**; the port draws glow sprites with `ONE, ONE_MINUS_SRC_COLOR` (screen). **The mode is data, not code**: it is the 3rd argument of every `SetTexture slot 0 mode` / `SetTextureInc 0 mode` line in `Geometry.3D` (and the loader records it per polygon, `ObhPoly.mode`). Observed values by texture slot: 1 opaque for sky, gun metal, brass, concrete, glass, vehicle and terrain textures; 3 (multiply) for Rotor (13), Prop (14), VehicleShadow (15), HeliShadows (16) and ExplodeV strip (25..32) - these textures have a white background; 4 (colour key + point filter) for Grenade (17), Soldiers (85) and foliage (231, 232); 5 (screen) for Crosshair (7), Flare (8), Tracer (9), SmokeW as SMOKEWHITE (11), ExplodeF/ExplodeA strips (33..72), Fire (73), DirtHit (219), Blood (227); 2 (dst x (1 - src)) only for SmokeW as SMOKEBLACK. The old guesses (keyed rotors/props, keyed dirt/blood, additive ExplodeV) were wrong and are replaced by the data.
-**SPEC-ENGINE-010 - Soldier sprite sheet (observed from art + frame counters).** The two `Film` strips are one 306-frame sheet (strip 1 = frames 207..305): 0-26 ready, 27-78 walk/run, 79-137 standing aim (counter 87 = idle, 137 = fully raised; the rifle states count up to 137, fire when the pose timer reaches 15, then count back to 125), 138-206 and 207-305 death falls and crouch/prone. The 96 soldier objects own texture slots 85-180 (slot arithmetic unresolved). `eng_soldier_frame()` maps our coarser states onto the sheet.
+**SPEC-ENGINE-010 - Soldier sprite sheet (confirmed by REA 2026-11-23, see 010a).** The two `Film` strips are one 306-frame sheet (strip 1 = frames 207..305). A soldier's sprite frame is its own **counter** (a 16-bit field of its 40-byte effect-table row, 0x45fc74 + 0x28 x index); the state handlers (jump table 0x415318, byte map 0x4153EC, states 0x11..0x4A) set and step that counter, so the table below is the whole state -> frame mapping. `eng_soldier_frame()` maps our coarser states onto it. (Earlier notes that 0x476FA0 holds a frame table were wrong: that address is a level-load array copied into the rows, unrelated to frames.)
+
+**SPEC-ENGINE-010a - Soldier frame counters per state (confirmed, REA 2026-11-23; own words, handler addresses in `spec/re/exe-names.tsv` neighbourhood 0x410bd0..0x413f7c).** The counter advances one per tick unless noted.
+| States | Meaning | Counter |
+|---|---|---|
+| 0x11, 0x12, 0x13, 0x14 | walk toward the goal / stop at 1200 / rest shuffle (the same loop) | loops 79..92 (0x4F..0x5C); at counter 88 states 0x13/0x14 roll the next action |
+| 0x24 | settled crouch/idle inside 700 | loops 79..92, rolls the next action at 88 |
+| 0x15 (action 1/2: aim-and-shoot A) | raise rifle | starts 14, steps to 19, then 0x17 (aim loop 51..64) or 0x19 (aim loop 27..38) |
+| 0x16 (action 3/4: variant B) | raise rifle | starts 1, then 0x18 (loop 65..78) or 0x1A (loop 39..47) |
+| 0x1B, 0x1C, 0x1F, 0x22, 0x23 end | back to rest | counter set to 87 (0x57), state 0x11 |
+| 0x1D, 0x1E (action 5/6: standing fire) | fire pose | 125 up to 137 (0x89), fires, then 0x1F |
+| 0x20, 0x21, 0x22 (action 9: crouch fire) | crouch pose | 118 up to 124 (0x7C), fires, counts back down to 118, then 87 |
+| 0x23 (action 13: grenade) | throw | 93 (0x5D) up to 107 (0x6B) = launch, then 87 |
+| 0x25..0x31 | crouch/prone fire variants (0x25 starts at 125, 0x27 at 118, 0x29 at 93) | as the pose above |
+| 0x32, 0x33 | parachute / landing | 27 (0x1B), loop 27..38 (0x26) while falling |
+| 0x3C | hit: death dispatch by the previous action id: 0x17/0x19 -> state 0x41, 0x18/0x1A -> 0x42, 0x1E/0x26 -> 0x40; otherwise random 50 % 0x3D, 25 % 0x3E, 25 % 0x3F | sets the start counters below |
+| 0x3D / 0x3E / 0x3F | random death falls | 162..176, 177..191, 192..206, 14 frames then the soldier is gone (state 0) |
+| 0x40 | death after crouch fire | 207..221 |
+| 0x41 | death after aim A | 240..254 |
+| 0x42 | death after aim B | 255..269 |
+Frames 0..13 and 48..78 outside the loops above are reached by the pose chains; frames 270..305 belong to states 0x46+ (not decoded). Acceptance: rec1 f390..440 soldiers walk with the 14-frame shuffle (79..92) and fall in the 14-frame sequences above; the screenshot next to rec1 in `out/verify/FX-09/`.
 
 ## raylib mapping summary (guess, to be validated visually)
 - `Camera3D` position (0,820,0), forward from yaw/pitch, `fovy` from SPEC-ENGINE-004, near 10 far 32700 (set via `rlSetClipPlanes`).
