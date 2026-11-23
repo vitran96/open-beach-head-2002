@@ -107,7 +107,7 @@ int ui_buttons(const UiFlow *f, const UiConfig *c, UiBtn *o, int max) {
 void ui_flow_init(UiFlow *f) { *f = (UiFlow){ .screen = US_INTRO, .card = -1, .rank = -1, .slot_sel = -1 }; }
 
 static UiEvent ev(int act, int arg, int snd) { return (UiEvent){ act, arg, snd }; }
-static int sub_screen(int s) { return s != US_MAIN && s != US_INTRO && s != US_TITLE && s != US_FINAL && s != US_PLAYING && s != US_END; }
+static int sub_screen(int s) { return s != US_MAIN && s != US_INTRO && s != US_TITLE && s != US_FINAL && s != US_PLAYING; }
 
 /* Enter a sub-screen from the main menu: doors slide open onto it. */
 static void enter(UiFlow *f, int s) {
@@ -211,7 +211,6 @@ static UiEvent press(UiFlow *f, UiConfig *c, int id) {
 UiEvent ui_flow_click(UiFlow *f, UiConfig *c, int x, int y) {
     if (f->screen == US_INTRO) { f->screen = US_TITLE; f->trans = TR_NONE; return ev(UA_NONE, 0, SND_NONE); }       /* click skips to the title buttons */
     if (f->trans != TR_NONE || f->screen == US_FINAL || f->screen == US_PLAYING) return ev(UA_NONE, 0, SND_NONE);   /* clicks blocked mid-animation */
-    if (f->screen == US_END) { if (ui_hs_rank(c, f->score) >= 0) { f->rank = ui_hs_rank(c, f->score); begin_edit(f, c); f->screen = US_SCORES; } else f->screen = US_MAIN; return ev(UA_NONE, 0, SND_NONE); }
     UiBtn b[128]; int n = ui_buttons(f, c, b, 128), hit = -1;
     for (int i = 0; i < n; i++) if (x >= b[i].x && x < b[i].x + b[i].w && y >= b[i].y && y < b[i].y + b[i].h) { hit = i; break; }  /* first match, like the original */
     if (hit < 0) { if (f->screen == US_MAIN) f->dd = 0; return ev(UA_NONE, 0, SND_NONE); }
@@ -223,7 +222,6 @@ UiEvent ui_flow_key(UiFlow *f, UiConfig *c, UiKey k) {
     if (f->trans != TR_NONE || f->screen == US_FINAL) return ev(UA_NONE, 0, SND_NONE);
     switch (f->screen) {
     case US_MAIN: if (k == UK_ESC) { if (f->dd) f->dd = 0; else { f->trans = TR_QUIT; f->tt = 0; } } break;
-    case US_END: if (k == UK_ESC || k == UK_ENTER) return ui_flow_click(f, c, 0, 0); break;
     case US_SCORES:
         if (f->rank >= 0) {
             if (k == UK_ENTER) return press(f, c, B_ICON + I_SAVE);
@@ -259,7 +257,7 @@ void ui_flow_char(UiFlow *f, int ch) {
 
 float ui_flow_frame(const UiFlow *f) {
     switch (f->screen) {
-    case US_INTRO: case US_TITLE: case US_FINAL: case US_END: case US_PLAYING: return 0;
+    case US_INTRO: case US_TITLE: case US_FINAL: case US_PLAYING: return 0;
     default: break;
     }
     if (f->trans == TR_IN) { float b = f->tt * FRAME_RATE; return b > .2f ? .2f : b; }
@@ -291,6 +289,7 @@ UiEvent ui_flow_tick(UiFlow *f, float dt) {
         return none;
     }
     if (f->screen == US_FINAL) { f->tt += dt; return f->tt >= FINAL_SECS ? ev(UA_QUIT, 0, SND_NONE) : none; }
+    if (f->fade > 0) f->fade -= dt;
     if (f->trans == TR_NONE) return none;
     f->tt += dt;
     switch (f->trans) {
@@ -298,7 +297,7 @@ UiEvent ui_flow_tick(UiFlow *f, float dt) {
         if (f->tt >= .2f / FRAME_RATE + 17.f / DOOR_FPS) {
             f->trans = TR_NONE;
             if (f->post_screen) { int s = f->post_screen; f->post_screen = 0; enter(f, s); }
-            else if (f->post_dd) { f->dd = f->post_dd; f->post_dd = 0; }
+            else if (f->post_dd) { f->dd = f->post_dd; f->post_dd = 0; f->fade = FILE_FADE_SECS; }
         }
         break;
     case TR_OPEN: if (f->tt >= .5f / DOOR_RATE) f->trans = TR_NONE; break;
@@ -313,11 +312,10 @@ UiEvent ui_flow_tick(UiFlow *f, float dt) {
 void ui_flow_level_won(UiConfig *c, int level) { if (level + 1 > c->progress) c->progress = level + 1 > UI_LEVELS ? UI_LEVELS : level + 1; }
 
 /* Back at the front-end after a run: the frame slides in again; a death (not an Esc quit) that beats the lowest score opens the score chart in edit mode. */
-void ui_flow_game_over(UiFlow *f, UiConfig *c, int level, int died, int completed) {
-    f->score = completed ? UI_LEVELS + 1 : level; f->rank = -1; f->trans = TR_NONE; f->dd = 0;
-    int rank = (died || completed) ? ui_hs_rank(c, f->score) : -1;
-    if (completed) { f->screen = US_END; return; }
-    after_title(f, 0, rank >= 0 ? US_SCORES : 0);
+void ui_flow_game_over(UiFlow *f, UiConfig *c, int level, int died) {
+    f->score = level; f->rank = -1; f->trans = TR_NONE; f->dd = 0;
+    int rank = died ? ui_hs_rank(c, level) : -1;
+    after_title(f, rank >= 0 ? 0 : DD_FILE, rank >= 0 ? US_SCORES : 0);   /* FILE pull-down open, rows fading in (SPEC-UI-088) */
     if (rank >= 0) { f->rank = rank; begin_edit(f, c); }
 }
 

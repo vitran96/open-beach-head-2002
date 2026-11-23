@@ -8,7 +8,7 @@
 #define UI_H 480
 
 typedef enum { US_INTRO, US_TITLE, US_MAIN, US_SAVE, US_LOAD, US_OPT_AUDIO, US_OPT_VIDEO, US_OPT_CONTROLS,
-               US_SLIDES, US_VEHLIST, US_VEHDATA, US_SCORES, US_FINAL, US_END, US_PLAYING } UiScreen;
+               US_SLIDES, US_VEHLIST, US_VEHDATA, US_SCORES, US_FINAL, US_PLAYING } UiScreen;
 typedef enum { UA_NONE, UA_START /* arg = level */, UA_QUIT, UA_SETTINGS /* config changed: apply + persist */,
                UA_SAVE /* arg = slot: caller writes it */, UA_SCORES /* table changed: persist */ } UiAct;
 /* arg of UiEvent.snd = sonidos.dat entry (SPEC-UI-051): 0 sub-screen/arrow click, 2 main button click, 3 vehicle list hover */
@@ -31,10 +31,11 @@ enum { TR_NONE, TR_IN /* title -> main: frame then doors close */, TR_OPEN /* do
        TR_QUIT /* same, then FINAL */, TR_TITLE_PLAY /* 0.5 s then game */ };
 
 typedef struct { int id, x, y, w, h; int sx, sy, sw, sh; /* sw == 0: no sprite; hover art is at sy + 78 (main buttons) */ } UiBtn;
+#define FILE_FADE_SECS 0.7f                  /* FILE pull-down text fade-in after a run (likely, rec1) */
 typedef struct {
     int screen, dd, deck, page;
     int card; float t, alpha; int phase;                    /* intro: card 0..3, phase 0 fade in / 1 hold / 2 fade out, t = hold timer; card == -1 initial 2.5 s blank */
-    int trans, post_dd, post_screen; float tt;              /* transition animation (blocks clicks, like the original's [9c8] flag) */
+    int trans, post_dd, post_screen; float tt, fade;  /* fade: seconds of FILE-sheet fade-in left (SPEC-UI-088) */              /* transition animation (blocks clicks, like the original's [9c8] flag) */
     int prev;                                               /* screen being left during TR_CLOSE */
     int slot_sel; char text[UI_NAME_MAX]; int text_len;     /* save slot / score name entry */
     UiSlot slots[UI_SLOTS];                                 /* caller refreshes (ui_slots_scan) when entering SAVE/LOAD */
@@ -51,8 +52,8 @@ UiEvent ui_flow_key(UiFlow *f, UiConfig *c, UiKey k);
 void ui_flow_char(UiFlow *f, int ch);
 UiEvent ui_flow_tick(UiFlow *f, float dt);                  /* advances intro / transitions; may return UA_START or UA_QUIT */
 void ui_flow_level_won(UiConfig *c, int level);             /* SPEC-UI-040 */
-/* A run ended: level reached; died = BeachheadOut end state 0 (only a death offers a score, Esc quit does not), completed = cleared level 99. */
-void ui_flow_game_over(UiFlow *f, UiConfig *c, int level, int died, int completed);
+/* A run ended: level reached; died = BeachheadOut end state 0 (only a death offers a score, Esc quit does not). */
+void ui_flow_game_over(UiFlow *f, UiConfig *c, int level, int died);
 /* Frame/doors for drawing: frame b (0 off screen .. .2 at rest) and door offset d (0 open .. .5 closed). */
 float ui_flow_frame(const UiFlow *f);
 float ui_flow_door(const UiFlow *f);

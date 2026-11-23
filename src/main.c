@@ -4,7 +4,7 @@
           --control [PATH] (control socket for tools/obh-mcp, implies --dev, starts in play unless --ui), --hidden (hidden window), --ui (start in the front-end),
           --screenshot FILE [ticks] (run N ticks, save PNG, exit),
           --ui-screen NAME [--screenshot FILE] (front-end screen: intro0..3 title main file options help save load audio video
-          controls overview keys mouse interface gamescreen weapons vehicle0..8 credits scores name final end), --perf [FRAMES] (level straight into play, no vsync/fps cap, prints frame-time + draw-call stats every 120 frames and a summary after FRAMES, default 600), --headless-check (= screenshot out/headless.png, hidden window). */
+          controls overview keys mouse interface gamescreen weapons vehicle0..8 credits scores name final), --perf [FRAMES] (level straight into play, no vsync/fps cap, prints frame-time + draw-call stats every 120 frames and a summary after FRAMES, default 600), --headless-check (= screenshot out/headless.png, hidden window). */
 #include "engine/engine.h"
 #include "engine/tune.h"
 #include "audio/audio.h"
@@ -207,6 +207,7 @@ int main(int argc, char **argv) {
                 if (extra > 0) extra--; else acc -= 1.0 / T_TICK_HZ;
             }
             t1 = GetTime();
+            if (G.level != level) { if (use_ui) ui_level_won(&G, level); level = G.level; }   /* the sim moved on to the next level itself */
             view.yaw = G.yaw + G.shake; view.pitch = G.pitch; view.weapon = G.weapon; view.altgun = G.lv.altgun;
             view.spot = G.lv.spotlight && G.shield >= 26;
 #ifdef OBH_DEV
@@ -219,10 +220,7 @@ int main(int argc, char **argv) {
             day = G.lv.daytime;
             eng_hud(&G, &h);
             if (G.state >= GS_END_LOST && !shot && !perf) {   /* --perf has no front-end to return to */              /* run over: next level on a win, else the front-end */
-                int won = G.state == GS_END_WON, next = won ? level + 1 : 0;
-                if (won) ui_level_won(&G, level);
-                if (next >= 1 && next <= 99 && !start_level(next)) { ui_game_started(&G); continue; }
-                ui_game_over(&G, level, G.state == GS_END_LOST, won);   /* lost = died (scores, Esc quit has none); won with no next level = game completed */
+                ui_game_over(&G, level, G.state == GS_END_LOST);        /* died offers a score; an Esc quit does not */
                 state = ST_MENU; sfx_silence(); continue;
             }
         } else {

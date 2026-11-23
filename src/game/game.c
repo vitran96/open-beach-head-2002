@@ -228,6 +228,8 @@ static void load_level(Game *g, const ObhLevel *lv, int n) {
     ev(g, EV_LEVEL_START, NULL, n);
 }
 
+/* After level 99 the original replays levels 91..99 forever (SPEC-UI-086); the level counter keeps counting. */
+static int level_file(int n) { return n > 99 ? 91 + (n - 100) % 9 : n; }
 int game_init_level(Game *g, const GameWorld *w, const ObhLevel *lv, int n, unsigned seed) {
     memset(g, 0, sizeof *g);
     g->world = w; g->rng = g->seed = seed; g->sound_on = 1;
@@ -236,7 +238,7 @@ int game_init_level(Game *g, const GameWorld *w, const ObhLevel *lv, int n, unsi
 }
 int game_init(Game *g, const GameWorld *w, int level, unsigned seed) {
     static ObhLevel lv;   /* large; sim is single-threaded */
-    if (obh_level_load(level, &lv) < 0) return -1;
+    if (obh_level_load(level_file(level), &lv) < 0) return -1;
     return game_init_level(g, w, &lv, level, seed);
 }
 
@@ -434,7 +436,7 @@ static void update_projectiles(Game *g) {
 
 /* ---------------- step ---------------- */
 static void next_level(Game *g) {
-    int n = g->level + 1, f = n > 99 ? 91 + (n - 100) % 9 : n;
+    int n = g->level + 1, f = level_file(n);
     static ObhLevel lv;
     if (obh_level_load(f, &lv) < 0) { g->state = GS_END_WON; g->end_state = 2; return; }
     load_level(g, &lv, n);

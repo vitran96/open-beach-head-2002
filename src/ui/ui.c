@@ -128,9 +128,9 @@ void ui_game_started(Game *g) {
 void ui_level_won(const Game *g, int level) {
     C.fx = audio_fx_on(); C.mouse_invert = g->loose; C.mouse_mode = g->invert;      /* in-game toggles carry to the next level */
     ui_flow_level_won(&C, level); ui_config_save(&C, cfg_path); }
-void ui_game_over(const Game *g, int level, int died, int completed) {
+void ui_game_over(const Game *g, int level, int died) {
     C.fx = audio_fx_on(); C.mouse_invert = g->loose; C.mouse_mode = g->invert;      /* in-game S / A / I toggles persist */
-    ui_flow_game_over(&F, &C, level, died, completed);
+    ui_flow_game_over(&F, &C, level, died);
     ShowCursor(); EnableCursor(); ui_config_save(&C, cfg_path);
 }
 
@@ -212,7 +212,7 @@ static void draw_dropdown(Vector2 m) {
     int x, y; const char *sh = ui_sheet(&F, &x, &y);
     if (!sh) return;
     UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128); Texture2D bt = tex("TEXMENU/botones"); int shown = 0;
-    blit(tex(sh), (float)x, (float)y, 256, 256, WHITE);
+    blit(tex(sh), (float)x, (float)y, 256, 256, (Color){ 255, 255, 255, (unsigned char)(255 * (1 - fmaxf(F.fade, 0) / FILE_FADE_SECS)) });
     for (int i = 0; i < n; i++) if (b[i].id >= DD_BASE && b[i].id < OPT_BASE && inside(m, &b[i]) && !shown++)
         src_blit(bt, (Rectangle){ 0, 156, 256, 31 }, (Rectangle){ (float)b[i].x, (float)b[i].y, (float)b[i].w, (float)b[i].h }, WHITE);
 }
@@ -322,7 +322,6 @@ static void draw_screen(void) {
         if (VT) DrawTexturePro(*VT, (Rectangle){ 0, 0, VEH_W, -VEH_H }, (Rectangle){ VEH_X, VEH_Y, VEH_W, VEH_H }, (Vector2){ 0 }, 0, WHITE);
         break;
     case US_SCORES: draw_scores(); break;
-    case US_END: fullpage("TEXMENU/Fin", WHITE); ctext("CONGRATULATIONS", 320, 300, 30, UI_GOLD); ctext("ALL LEVELS CLEARED", 320, 340, 22, UI_PALE); break;
     default: break;
     }
     if (F.screen == US_PLAYING || F.trans == TR_TITLE_PLAY) return;
@@ -334,7 +333,7 @@ static void draw_screen(void) {
         int x, y; const char *sh = ui_sheet(&F, &x, &y); if (sh) blit(tex(sh), (float)x, (float)y, 256, 256, WHITE);
         if (scr == US_SLIDES) draw_arrows(m);
     }
-    if (b > 0 && F.screen != US_END) {
+    if (b > 0) {
         doors(d); frame(b);
         if (scr == US_MAIN && F.trans == TR_NONE) { draw_main_buttons(m, b); draw_dropdown(m); }
     }
@@ -367,7 +366,7 @@ int ui_debug_goto(const char *n) {
         { "title", US_TITLE }, { "final", US_FINAL }, { "save", US_SAVE }, { "load", US_LOAD }, { "audio", US_OPT_AUDIO }, { "video", US_OPT_VIDEO },
         { "controls", US_OPT_CONTROLS }, { "overview", US_SLIDES, 0, DECK_OVERVIEW }, { "keys", US_SLIDES, 0, DECK_CONTROLS, 1 },
         { "mouse", US_SLIDES, 0, DECK_CONTROLS }, { "interface", US_SLIDES, 0, DECK_INTERFACE }, { "gamescreen", US_SLIDES, 0, DECK_INTERFACE, 1 },
-        { "credits", US_SLIDES, 0, DECK_CREDITS }, { "weapons", US_VEHLIST }, { "scores", US_SCORES }, { "name", US_SCORES }, { "end", US_END },
+        { "credits", US_SLIDES, 0, DECK_CREDITS }, { "weapons", US_VEHLIST }, { "scores", US_SCORES }, { "name", US_SCORES },
     };
     if (!strncmp(n, "intro", 5)) { F.screen = US_INTRO; F.card = atoi(n + 5) % 4; F.phase = 1; F.alpha = 255; return 0; }          /* intro0..3 */
     if (!strncmp(n, "vehicle", 7)) { F.screen = US_VEHDATA; F.vehicle = atoi(n + 7) % 9; return 0; }                               /* vehicle0..8 */

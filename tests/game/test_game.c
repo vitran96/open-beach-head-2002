@@ -151,6 +151,18 @@ static void test_apc_deploy(void) {
     }
 }
 
+/* SPEC-UI-086: after level 99 the original replays 91..99; no end state (needs the real level files) */
+static void test_after_99(void) {
+    Game *g = malloc(sizeof *g);
+    if (game_init(g, NULL, 99, 1) == 0) {
+        GameInput in = { 0 }; in.clear_enemy = 1; game_step(g, &in); in.clear_enemy = 0;
+        steps(g, &in, 150);
+        CHECK(g->state == GS_PLAY && g->level == 100);
+        CHECK(game_init(g, NULL, 109, 1) == 0 && g->level == 109);
+    }
+    free(g);
+}
+
 static void test_flow(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", NULL, 1);
     GameInput in = { 0 };
@@ -434,7 +446,7 @@ static void test_ordnance_and_states(void) {
 }
 
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_damage_matrix(); test_apc_deploy(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley();
+    test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_damage_matrix(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;

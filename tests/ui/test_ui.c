@@ -164,30 +164,29 @@ static void test_flow(void) {
     ui_flow_click(&f, &c, 300, 460); CHECK(f.trans == TR_PLAY);
     e = tick_until(&f, UA_START); CHECK(e.act == UA_START && e.arg == 3 && f.screen == US_PLAYING);
 
-    ui_flow_game_over(&f, &c, 9, 0, 0); settle(&f, &c); CHECK(f.screen == US_MAIN && f.rank == -1);                 /* Esc quit: never a score */
+    ui_flow_game_over(&f, &c, 9, 0); while (f.trans != TR_NONE) ui_flow_tick(&f, .01f);
+    CHECK(f.screen == US_MAIN && f.rank == -1 && f.dd == DD_FILE && f.fade > 0);   /* Esc quit: never a score, FILE open, text fading in */
+    ui_flow_tick(&f, 1.f); CHECK(f.fade <= 0 && f.dd == DD_FILE);
 
     ui_flow_level_won(&c, 3); CHECK(c.progress == 4); ui_flow_level_won(&c, 1); CHECK(c.progress == 4);
     c.progress = 99; ui_flow_level_won(&c, 99); CHECK(c.progress == 99);
 
-    click_id(&f, &c, B_FILE, &e); click_id(&f, &c, DD_BASE + 10 * DD_FILE + 3, &e);          /* new game resets, then starts */
+    click_id(&f, &c, DD_BASE + 10 * DD_FILE + 3, &e);          /* FILE is already open after the run: new game resets, then starts */
     CHECK(f.trans == TR_PLAY && c.progress == 1); e = tick_until(&f, UA_START); CHECK(e.arg == 1); c.progress = 9;
 
     /* death with a qualifying score: frame slides in, the score chart opens in edit mode; name typed in the row; SAVE commits and resets the level */
-    ui_flow_game_over(&f, &c, 9, 1, 0); CHECK(f.screen == US_MAIN && f.trans == TR_IN && f.score == 9 && f.rank == 8);   /* 9 > lowest (5) */
+    ui_flow_game_over(&f, &c, 9, 1); CHECK(f.screen == US_MAIN && f.trans == TR_IN && f.score == 9 && f.rank == 8);   /* 9 > lowest (5) */
     CHECK(ui_flow_frame(&f) == 0); ui_flow_tick(&f, .1f); CHECK(ui_flow_frame(&f) > 0 && ui_flow_door(&f) == 0);
     settle(&f, &c); CHECK(f.screen == US_SCORES && f.rank == 8);
     ui_flow_char(&f, 'x'); ui_flow_key(&f, &c, UK_BACKSPACE); ui_flow_key(&f, &c, UK_BACKSPACE); ui_flow_char(&f, 'Z');
     click_id(&f, &c, B_ICON + I_SAVE, &e); CHECK(e.act == UA_SCORES && c.hs_score[8] == 9 && !strcmp(c.hs_name[8], "BEACH HEAZ") && c.progress == 1);
     settle(&f, &c); CHECK(f.screen == US_MAIN);
-    ui_flow_game_over(&f, &c, 2, 1, 0); settle(&f, &c); CHECK(f.screen == US_MAIN);                           /* does not qualify */
-    ui_flow_game_over(&f, &c, 9, 1, 0); settle(&f, &c); CHECK(f.screen == US_SCORES);                         /* 9 ties the table's 9: ranks after it */
+    ui_flow_game_over(&f, &c, 2, 1); settle(&f, &c); CHECK(f.screen == US_MAIN);                           /* does not qualify */
+    ui_flow_game_over(&f, &c, 9, 1); settle(&f, &c); CHECK(f.screen == US_SCORES);                         /* 9 ties the table's 9: ranks after it */
     click_id(&f, &c, B_ICON + I_EXIT, &e); settle(&f, &c); CHECK(f.screen == US_MAIN && c.hs_score[9] == 7);  /* EXIT discards the edit */
     click_id(&f, &c, B_SCORES, &e); settle(&f, &c); CHECK(f.screen == US_SCORES && f.rank == -1);
     n = ui_buttons(&f, &c, b, 128); icons = 0; for (int i = 0; i < n; i++) icons += b[i].id >= B_ICON && b[i].id < B_ICON + I_COUNT; CHECK(icons == 1);   /* view mode: only EXIT */
     ui_flow_key(&f, &c, UK_ESC); settle(&f, &c);
-    ui_flow_game_over(&f, &c, 99, 0, 1); CHECK(f.screen == US_END && f.score == 100);
-    ui_flow_key(&f, &c, UK_ENTER); CHECK(f.screen == US_SCORES && f.rank == 0);
-    ui_flow_key(&f, &c, UK_ENTER); CHECK(c.hs_score[0] == 100); settle(&f, &c);
 
     /* quit: doors, frame, 'final' for 3 s, then UA_QUIT (no confirmation dialog in the original) */
     click_id(&f, &c, B_QUIT, &e); CHECK(f.trans == TR_QUIT); e = tick_until(&f, UA_NONE); for (int i = 0; i < 40 && f.screen != US_FINAL; i++) ui_flow_tick(&f, .05f);
