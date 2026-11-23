@@ -23,7 +23,11 @@ static Texture2D tex(const char *rel) {
     Texture2D t = { 0 }; char p[512], r[128];
     snprintf(r, sizeof r, strchr(rel, '.') ? "%s" : "%s.tga", rel);
     if (obh_asset_find(r, p, sizeof p)) TraceLog(LOG_WARNING, "ui: missing art %s", r);   /* SPEC-UI-003: log once, draw nothing */
-    else { t = LoadTexture(p); if (t.id) SetTextureFilter(t, TEXTURE_FILTER_BILINEAR); }
+    else {
+        Image im = LoadImage(p);
+        if (im.data && !strncmp(rel, "TEXMENU/ini", 11)) ImageFormat(&im, PIXELFORMAT_UNCOMPRESSED_R8G8B8);   /* ini/fin TGAs carry alpha 0: RGB only (SPEC-UI-082a) */
+        t = LoadTextureFromImage(im); UnloadImage(im);
+        if (t.id) SetTextureFilter(t, TEXTURE_FILTER_BILINEAR); }
     if (ntc < 200) { snprintf(TC[ntc].name, sizeof TC[ntc].name, "%s", rel); TC[ntc++].t = t; }
     return t;
 }
@@ -307,6 +311,7 @@ static void draw_screen(void) {
     Vector2 m = mouse_canvas(); float b = ui_flow_frame(&F), d = ui_flow_door(&F);
     int closing = F.trans == TR_CLOSE, cover = F.trans == TR_PLAY || F.trans == TR_QUIT;   /* TR_PLAY/QUIT show only doors + frame over black */
     int scr = closing ? F.prev : F.screen;
+    if (scr == US_TITLE || F.trans == TR_IN) fullpage("TEXMENU/ini", WHITE);   /* SPEC-UI-082a: also what shows through the closing doors */
     if (!cover) switch (scr) {
     case US_INTRO: draw_intro(); break;
     case US_TITLE: draw_title(m); break;
