@@ -2,7 +2,11 @@
 #include "game_int.h"
 #include <stdio.h>
 #include <string.h>
+#ifdef _MSC_VER
+#define strcasecmp _stricmp
+#else
 #include <strings.h>
+#endif
 
 /* name, menu label, kind, view. Bodies are filled by DBG-02..12. */
 #define ITEMS(X) \

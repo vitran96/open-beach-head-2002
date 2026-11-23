@@ -22,3 +22,13 @@ foreach(t EXE SHARED MODULE)
 endforeach()
 set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+# Never pick up the Linux raylib; the project falls back to FetchContent.
+set(CMAKE_FIND_ROOT_PATH "${XWIN_DIR}")
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+# Run ctest through Wine when it is on PATH (nix dev shell provides it).
+find_program(OBH_WINE NAMES wine64 wine)
+if(OBH_WINE)
+  set(CMAKE_CROSSCOMPILING_EMULATOR ${OBH_WINE})
+endif()
