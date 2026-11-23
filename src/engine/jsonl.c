@@ -140,10 +140,12 @@ static void jstr(JsonW *w, const char *s) {
     }
     put(w, "\"");
 }
-static void key(JsonW *w, const char *k) { put(w, w->n++ ? "," : ""); jstr(w, k); put(w, ":"); }
+static void key(JsonW *w, const char *k) { put(w, w->n++ ? "," : ""); if (k) { jstr(w, k); put(w, ":"); } }   /* k NULL: array element */
 void jw_begin(JsonW *w, char *buf, size_t cap) { *w = (JsonW){ buf, cap, 0, 0, 0 }; put(w, "{"); }
 void jw_bool(JsonW *w, const char *k, int v) { key(w, k); put(w, v ? "true" : "false"); }
 void jw_int(JsonW *w, const char *k, long long v) { key(w, k); put(w, "%lld", v); }
 void jw_num(JsonW *w, const char *k, double v) { key(w, k); put(w, isfinite(v) ? "%.9g" : "null", v); }
 void jw_str(JsonW *w, const char *k, const char *v) { key(w, k); jstr(w, v); }
+void jw_open(JsonW *w, const char *k, char c) { key(w, k); put(w, "%c", c); w->n = 0; }
+void jw_close(JsonW *w, char c) { put(w, "%c", c); w->n = 1; }
 int jw_end(JsonW *w) { put(w, "}\n"); return w->err ? -1 : 0; }

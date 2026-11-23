@@ -29,6 +29,10 @@ int main(void) {
     CHECK(!jw_end(&w));
     CHECK(!strcmp(buf, "{\"id\":3,\"ok\":true,\"f\":0.1,\"error\":\"say \\\"hi\\\"\\u000a\\u0001\"}\n"));
     CHECK(!parse(buf, &o) && !strcmp(json_get(&o, "error", 0)->str, "say \"hi\"\n\x01") && json_get(&o, "f", 0)->num == 0.1);
+    jw_begin(&w, buf, sizeof buf);   /* nesting: arrays of numbers/strings/objects, commas right after a close */
+    jw_open(&w, "a", '['); jw_str(&w, NULL, "x"); jw_num(&w, NULL, 2); jw_open(&w, NULL, '{'); jw_int(&w, "k", 1); jw_close(&w, '}'); jw_open(&w, NULL, '{'); jw_close(&w, '}'); jw_close(&w, ']');
+    jw_open(&w, "o", '{'); jw_bool(&w, "t", 1); jw_close(&w, '}'); jw_int(&w, "z", 0);
+    CHECK(!jw_end(&w) && !strcmp(buf, "{\"a\":[\"x\",2,{\"k\":1},{}],\"o\":{\"t\":true},\"z\":0}\n"));
     jw_begin(&w, buf, 8); jw_str(&w, "key", "too long for the buffer");
     CHECK(jw_end(&w) < 0);
 

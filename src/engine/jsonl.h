@@ -26,5 +26,8 @@ void jw_bool(JsonW *w, const char *key, int v);
 void jw_int(JsonW *w, const char *key, long long v);
 void jw_num(JsonW *w, const char *key, double v);   /* %.9g, SPEC-DEBUG-042 */
 void jw_str(JsonW *w, const char *key, const char *v);
+/* Nesting: jw_open(w, key, '{' or '[') ... jw_close(w, '}' or ']'). key NULL inside an array: the jw_* value calls then write bare elements. */
+void jw_open(JsonW *w, const char *key, char open);
+void jw_close(JsonW *w, char close);
 int jw_end(JsonW *w);   /* 0 = ok, -1 = overflowed */
 #endif

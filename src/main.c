@@ -1,6 +1,7 @@
 /* Open Beach Head 2002: front-end (src/ui) -> game -> result -> front-end.
    Flags: --level N, --static (render the level's units without the simulation),
           --dev (arms the Ctrl+Shift+D cheat menu, OBH_DEV builds), --seed N (level RNG seed instead of a random one),
+          --control [PATH] (control socket for tools/obh-mcp, implies --dev, starts in play unless --ui), --hidden (hidden window), --ui (start in the front-end),
           --screenshot FILE [ticks] (run N ticks, save PNG, exit),
           --ui-screen NAME [--screenshot FILE] (front-end screen: intro0..3 title main file options help save load audio video
           controls overview keys mouse interface gamescreen weapons vehicle0..8 credits scores name final end), --perf [FRAMES] (level straight into play, no vsync/fps cap, prints frame-time + draw-call stats every 120 frames and a summary after FRAMES, default 600), --headless-check (= screenshot out/headless.png, hidden window). */
@@ -16,6 +17,7 @@
 #include <raylib.h>
 #ifdef OBH_DEV
 #include "game/game_dev.h"
+#include "ctl.h"
 #endif
 
 #ifndef OBH_HAVE_GAME     /* simulation library not linked: only --static works */
@@ -30,7 +32,9 @@ enum { ST_MENU, ST_PLAY };
 
 static Game G;
 static GameWorld W;
-static int perf, ui_available, level = 1, static_mode, have_game, seed_set;
+static int perf, ui_available, level = 1, static_mode, have_game, seed_set, use_ui, state;
+static EngInput in;
+static double acc;
 static unsigned seed_val;
 static EngModel MODELS[GAME_MAX_ENTS + 16];
 static EngSprite SPRITES[GAME_MAX_ENTS + 600];
@@ -62,6 +66,18 @@ static int start_level(int n) {
     return 0;
 }
 
+#ifdef OBH_DEV
+/* control channel: start a run from any screen (SPEC-DEBUG-030/031) */
+static int host_start(int n, int has_seed, unsigned seed) {
+    if (static_mode) return -1;
+    if (has_seed) { seed_set = 1; seed_val = seed; }
+    if (start_level(n)) return -1;
+    if (use_ui) ui_game_started(&G);
+    state = ST_PLAY; DisableCursor(); input_recentre(&in); acc = 0;
+    return 0;
+}
+#endif
+
 /* --static: place the level's declared units on a ring so the renderer can be checked without the sim */
 static int static_scene(int n, EngScene *sc) {
     ObhLevel lv; sc->nm = sc->ns = 0;
@@ -86,11 +102,14 @@ static const char *banner(void) {
 }
 
 int main(int argc, char **argv) {
-    const char *shot = NULL, *ui_shot = NULL; int shot_ticks = 60, hidden = 0, dev = 0;
+    const char *shot = NULL, *ui_shot = NULL, *ctl_path = NULL; int shot_ticks = 60, hidden = 0, dev = 0, control = 0, ui_flag = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--level") && i + 1 < argc) level = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--static")) static_mode = 1;
         else if (!strcmp(argv[i], "--dev")) dev = 1;
+        else if (!strcmp(argv[i], "--control")) { control = dev = 1; ctl_path = i + 1 < argc && argv[i + 1][0] != '-' ? argv[++i] : "out/ctl/obh.sock"; }
+        else if (!strcmp(argv[i], "--hidden")) hidden = 1;
+        else if (!strcmp(argv[i], "--ui")) ui_flag = 1;
         else if (!strcmp(argv[i], "--seed") && i + 1 < argc) { seed_val = (unsigned)strtoul(argv[++i], NULL, 10); seed_set = 1; }
         else if (!strcmp(argv[i], "--ui-screen") && i + 1 < argc) ui_shot = argv[++i];
         else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) { shot = argv[++i]; if (i + 1 < argc && argv[i + 1][0] != '-') shot_ticks = atoi(argv[++i]); }
@@ -103,14 +122,14 @@ int main(int argc, char **argv) {
 #else
     static_mode = 1;
 #endif
-    SetConfigFlags((perf ? 0 : FLAG_VSYNC_HINT) | FLAG_MSAA_4X_HINT | (hidden ? FLAG_WINDOW_HIDDEN : 0));
+    SetConfigFlags((perf || control ? 0 : FLAG_VSYNC_HINT) | FLAG_MSAA_4X_HINT | (hidden ? FLAG_WINDOW_HIDDEN : 0));
     InitWindow(800, 600, "Open Beach Head 2002");
     if (!IsWindowReady()) { fputs("obh: no window (display/GL unavailable)\n", stderr); return 2; }
     SetExitKey(KEY_NULL);
-    SetTargetFPS(perf ? 0 : 60);
+    SetTargetFPS(perf ? 0 : control && hidden ? 240 : 60);   /* control: no vsync, so a paused game answers fast */
     if (gfx_init()) { fprintf(stderr, "obh: cannot load assets (%s); run scripts/node scripts/extract-assets.mjs\n", obh_err()); return 3; }
     sfx_init();
-    int use_ui = (!shot && !perf) || ui_shot;          /* plain --screenshot runs straight into a level, ignoring the user's settings */
+    use_ui = (!shot && !perf) || ui_shot;          /* plain --screenshot runs straight into a level, ignoring the user's settings */
     if (use_ui) { ui_init(); ui_available = 1; }
     if (ui_shot && ui_debug_goto(ui_shot)) { fprintf(stderr, "obh: unknown --ui-screen %s\n", ui_shot); return 1; }
     if (have_game) game_world_load(&W);
@@ -121,15 +140,24 @@ int main(int argc, char **argv) {
 #endif
     int devopen = 0;
 
-    int state = (shot || perf) && !ui_shot ? ST_PLAY : ST_MENU;
-    EngInput in = { 0 };
-    double acc = 0; int ticks = 0, settle = 0;
+    state = ((shot || perf) && !ui_shot) || (control && !ui_flag) ? ST_PLAY : ST_MENU;
+    int ticks = 0, settle = 0;
     EngScene sc = { MODELS, 0, (int)(sizeof MODELS / sizeof *MODELS), SPRITES, 0, (int)(sizeof SPRITES / sizeof *SPRITES) };
     if (state == ST_PLAY && !static_mode && start_level(level)) { fprintf(stderr, "obh: cannot load level %d\n", level); return 3; }
+#ifdef OBH_DEV
+    if (control) {
+        static const CtlHost host = { &G, &in, &state, host_start, ui_debug_goto };
+        if (ctl_open(&host, ctl_path)) return 4;
+        if (state == ST_PLAY && use_ui) { ui_game_started(&G); DisableCursor(); }
+    }
+#else
+    if (control) fputs("obh: built without OBH_DEV, --control ignored\n", stderr);
+#endif
 
     while (!WindowShouldClose()) {
         double t0 = GetTime(), t1, t2, t3;
 #ifdef OBH_DEV
+        ctl_frame(); if (ctl_quit()) break;
         int was_open = devopen; devopen = dev_overlay_update();
         if (state == ST_PLAY && devopen != was_open) {   /* open: show the cursor; close: as after a P pause */
             if (devopen) EnableCursor(); else { DisableCursor(); input_recentre(&in); acc = 0; }
@@ -145,6 +173,9 @@ int main(int argc, char **argv) {
                 if (!static_mode) ui_game_started(&G);
             }
             if (shot && ++settle >= 3) { save_shot(shot, 0, 0, 0); break; }
+#ifdef OBH_DEV
+            ctl_take_steps(0); ctl_after_draw();
+#endif
             continue;
         }
         int paused = use_ui && ui_screen() == US_PAUSE;
@@ -156,13 +187,24 @@ int main(int argc, char **argv) {
         EngView view = { 180, 0, 0, 0, 1 };
         EngHud h = { 100, 0, 1, 0, 1, level, 0, 0, 0 };
         int day = 1; t1 = t0;
+        int extra = 0, frozen = 0;                              /* extra: ticks owed to a control `step`; frozen: control pause */
+#ifdef OBH_DEV
+        extra = ctl_take_steps(1); frozen = ctl_paused();
+#endif
         if (!static_mode) {
-            if (paused || devopen) acc = 0; else acc += GetFrameTime();
-            for (; !paused && !devopen && (shot ? ticks < shot_ticks : acc >= 1.0 / T_TICK_HZ); acc -= 1.0 / T_TICK_HZ) {
+            if (paused || devopen || frozen) acc = 0; else acc += GetFrameTime();
+            for (; extra > 0 || (!paused && !devopen && !frozen && (shot ? ticks < shot_ticks : acc >= 1.0 / T_TICK_HZ)); ) {
                 GameInput gi; input_take(&in, &gi);
+#ifdef OBH_DEV
+                ctl_tick_input(&gi);
+#endif
                 if (gi.sound_toggle) sfx_toggle();
                 game_step(&G, &gi); ticks++;
                 eng_events(&G); eng_loops(&G);
+#ifdef OBH_DEV
+                ctl_tick_done(&G);
+#endif
+                if (extra > 0) extra--; else acc -= 1.0 / T_TICK_HZ;
             }
             t1 = GetTime();
             view.yaw = G.yaw + G.shake; view.pitch = G.pitch; view.weapon = G.weapon; view.altgun = G.lv.altgun;
@@ -201,6 +243,9 @@ int main(int argc, char **argv) {
         }
         t3 = GetTime();
         EndDrawing();
+#ifdef OBH_DEV
+        ctl_after_draw();
+#endif
         if (perf) {
             double t4 = GetTime();
             PF.sim += t1 - t0; PF.scene += t2 - t1; PF.submit += t3 - t2; PF.swap += t4 - t3; PF.wall += t4 - t0; PF.n++;
@@ -214,6 +259,9 @@ int main(int argc, char **argv) {
         }
     }
     if (perf) { PF.tot_wall += PF.wall; PF.tot_n += PF.n; if (PF.max > PF.tot_max) PF.tot_max = PF.max; perf_report(1); }
+#ifdef OBH_DEV
+    ctl_close();
+#endif
     if (use_ui) ui_shutdown();
     sfx_shutdown(); gfx_shutdown();
     if (have_game) game_world_free(&W);

@@ -217,7 +217,7 @@ static void load_level(Game *g, const ObhLevel *lv, int n) {
 
 int game_init_level(Game *g, const GameWorld *w, const ObhLevel *lv, int n, unsigned seed) {
     memset(g, 0, sizeof *g);
-    g->world = w; g->rng = seed; g->sound_on = 1;
+    g->world = w; g->rng = g->seed = seed; g->sound_on = 1;
     load_level(g, lv, n);
     return 0;
 }

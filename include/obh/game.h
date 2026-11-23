@@ -94,6 +94,7 @@ typedef struct {
     int level;                      /* level number 1..99 */
     int state, countdown, end_state; /* end_state: 0 died, 1 quit, 2 won past last loadable level */
     unsigned rng; unsigned tick;
+    unsigned seed;                  /* the seed game_init was given (rng mutates) */
     int paused;
     /* HUD values */
     int shield, enemy, enemy_total;
