@@ -1,0 +1,13 @@
+{
+  "name": "level1-enemy", "level": 1, "seed": 42,
+  "steps": [
+    { "step": 1 },
+    { "assert": { "path": "enemy", "eq": 38 } },
+    { "assert": { "path": "enemy_total", "eq": 38 } },
+    { "assert": { "source": "stats", "path": "enemy", "eq": 38 } },
+    { "record_start": { "every": 1 } },
+    { "step": 5 },
+    { "record_stop": {} },
+    { "screenshot": "start", "compare": true }
+  ]
+}
