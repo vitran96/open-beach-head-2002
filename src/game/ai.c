@@ -244,7 +244,22 @@ static void so_shoot(Game *g, GameEnt *s, float h) {
 }
 /* temporary fire poses: stand 125..137 (fires at 137), crouch 118..124 up, fires, back down to 118; i[1] = 1 for a settled soldier (returns to it), else *choose* */
 static void so_pose(GameEnt *s, int state, int first) { s->state = state; s->speed = 0; s->anim = first - 1; s->i[2] = 0; }
-static void so_end(GameEnt *s) { s->anim = 87; s->speed = 0; s->state = s->i[1] ? SO_IDLE : SO_CHOOSE; }
+static void so_end(Game *g, GameEnt *s) {
+    s->anim = 87; s->speed = 0; s->state = s->i[1] ? SO_IDLE : SO_CHOOSE;
+    if (s->i[1]) s->timer = s->i[0] == 4 ? 90 : 30 + (rnd(g) >> 10);   /* settled: grenadier waits 90, riflemen 30..61 */
+}
+/* grenade launch (SPEC-GAME-085): from `from` toward `target` at `speed`; 8 rows, a ninth launch overwrites the oldest */
+GameEnt *soldier_grenade(Game *g, const float from[3], const float target[3], float speed) {
+    GameEnt *old = NULL; int n = 0;
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) { GameEnt *e = &g->ents[i]; if (e->kind == GK_GRENADE && e->active) { n++; if (!old || e->i[1] < old->i[1]) old = e; } }
+    if (n >= 8) { old->kind = GK_NONE; old->active = 0; }
+    GameEnt *b = ent_alloc(g, GK_GRENADE); if (!b) return NULL;
+    float d[3] = { target[0] - from[0], target[1] - from[1], target[2] - from[2] }, l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); if (l < 1e-3f) l = 1;
+    for (int c = 0; c < 3; c++) { b->pos[c] = from[c]; b->vel[c] = d[c] / l * speed; }
+    b->hp = 5; b->f[0] = 200; b->i[1] = (int)++g->grenade_serial; b->active = 1;
+    return b;
+}
+static void so_throw(GameEnt *s, int first) { s->state = SO_GRENADE; s->speed = 0; s->anim = first - 1; }   /* counter first..117, launch on 107 */
 
 static void ai_soldier(Game *g, GameEnt *s) {
     s->anim++;
@@ -276,17 +291,21 @@ static void ai_soldier(Game *g, GameEnt *s) {
     case SO_NEAR:
         if (so_step(g, s)) {
             if (hdist(s) < 700) { s->speed = 0; s->state = SO_IDLE; s->i[1] = 1; break; }
-            int r = rnd(g) >> 11;                                /* the near throw (13) comes with FX-20 */
-            if (r == 1 || r == 3) so_aim(s, r == 3); else if (r == 5) so_pose(s, SO_RIFLE, 125); else if (r == 9) so_pose(s, SO_CROUCH, 118);
+            int r = rnd(g) >> 11;                                
+            if (r == 1 || r == 3) so_aim(s, r == 3); else if (r == 5) so_pose(s, SO_RIFLE, 125); else if (r == 9) so_pose(s, SO_CROUCH, 118); else if (r == 13) { so_throw(s, 93); s->i[3] = 40; }
         } else if (hdist(s) < 700) { s->speed = 0; s->state = SO_IDLE; s->i[1] = 1; }
         break;
-    case SO_IDLE:                                                /* settled: shuffle 79..92, one roll per pass (roles come with FX-20; until then the old rifle/crouch/grenade mix) */
+    case SO_IDLE:                                                /* settled (SPEC-GAME-085): shuffle 79..92; the first roll at counter 88 picks a permanent role */
         if (s->anim > 92) s->anim = 79;
-        if (s->anim == 88) {
-            int r = rnd(g) >> 11;
-            if (r == 13) { s->state = SO_GRENADE; s->timer = 20; }
-            else so_pose(s, r < 8 ? SO_RIFLE : SO_CROUCH, r < 8 ? 125 : 118);
+        if (!s->i[0]) {
+            if (s->anim != 88) break;
+            s->i[0] = 1 + (rnd(g) >> 13);                        /* 1 stand rifle, 2 and 3 crouch rifle, 4 grenadier */
+            s->timer = s->i[0] == 4 ? 90 : 15;
+            break;
         }
+        if (--s->timer > 0) break;
+        if (s->i[0] == 4) { so_throw(s, 94); s->anim = 94; s->i[3] = 0; }
+        else so_pose(s, s->i[0] == 1 ? SO_RIFLE : SO_CROUCH, s->i[0] == 1 ? 125 : 118);
         break;
     case SO_AIM:
         if (s->anim >= (s->i[3] ? 7 : 20)) {
@@ -303,29 +322,22 @@ static void ai_soldier(Game *g, GameEnt *s) {
         if (s->anim == LOOP[run][b].roll && rnd(g) > 28000) { s->speed = 4.0f; s->state = SO_RECOVER; s->anim = (b ? 8 : 21) - 1; }
         break; }
     case SO_RECOVER:                                             /* fire and recover: 6 ticks (A 21..26, B 8..13), then choose */
-        if (s->anim >= (s->i[3] ? 13 : 26)) { so_shoot(g, s, 80); so_end(s); }
+        if (s->anim >= (s->i[3] ? 13 : 26)) { so_shoot(g, s, 80); so_end(g, s); }
         break;
     case SO_RIFLE:
-        if (s->anim >= 137) { so_shoot(g, s, 80); so_end(s); }
+        if (s->anim >= 137) { so_shoot(g, s, 80); so_end(g, s); }
         break;
     case SO_CROUCH:
-        if (s->i[2]) { s->anim -= 2; if (s->anim <= 118) so_end(s); }                 /* counting back down */
+        if (s->i[2]) { s->anim -= 2; if (s->anim <= 118) so_end(g, s); }                 /* counting back down */
         else if (s->anim >= 124) { so_shoot(g, s, 100); s->i[2] = 1; }
         break;
-    case SO_GRENADE:
-        if (--s->timer > 0) break;
-        {
-            GameEnt *gr = ent_alloc(g, GK_GRENADE);
-            if (gr) {
-                float tx = rr(g, 300), tz = rr(g, 300), dx = tx - s->pos[0], dz = tz - s->pos[2], l = hypotf(dx, dz) + 1;
-                float T = l / 40;                          /* ballistic with gravity 1/tick */
-                gr->pos[0] = s->pos[0]; gr->pos[1] = s->pos[1] + 120; gr->pos[2] = s->pos[2];
-                gr->vel[0] = dx / T; gr->vel[2] = dz / T;
-                gr->vel[1] = (GAME_PLAYER_Y - gr->pos[1] + 0.5f * T * T) / T;
-                gr->hp = 5; gr->f[0] = 200; gr->active = 1;
-            }
+    case SO_GRENADE:                                             /* counter climbs to 117, the grenade leaves on 107; near throw speed 40, grenadier 20..35 */
+        if (s->anim == 107) {
+            float from[3] = { s->pos[0], s->pos[1] + 120, s->pos[2] }, tg[3];
+            tg[0] = (float)(rnd(g) >> 6) - 256; tg[1] = 1024 + (float)(rnd(g) >> 5); tg[2] = (float)(rnd(g) >> 6) - 256;
+            soldier_grenade(g, from, tg, s->i[3] ? 40.0f : 20.0f + (float)(rnd(g) >> 11));
         }
-        so_end(s);
+        if (s->anim > 117) so_end(g, s);
         break;
     case SO_BLAST:   /* counter climbs to its ceiling and holds; thrown flight until it falls below Y = 0 (SPEC-ENGINE-010a) */
         if (s->anim > s->timer) s->anim = s->timer;   /* anim was already stepped above */

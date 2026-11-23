@@ -448,8 +448,11 @@ static void update_projectiles(Game *g) {
         if (k == GK_BOMB) {                                     /* ballistic ordnance: horizontal push f[1] fades 1/tick, fall accelerates 1.5/tick */
             b->pos[0] += b->vel[0] * b->f[1]; b->pos[2] += b->vel[2] * b->f[1]; b->pos[1] += b->vel[1];
             b->vel[1] -= 1.5f; if ((b->f[1] -= 1) < 0) b->f[1] = 0;
-        } else for (int c = 0; c < 3; c++) b->pos[c] += b->vel[c];
-        if (k != GK_EROCKET && k != GK_MISSILE && k != GK_BOMB) b->vel[1] -= (k == GK_GRENADE ? 1.0f : 0.16f);
+        } else {
+            if (k == GK_GRENADE) b->vel[1] -= 1;                 /* grenade: gravity first, then the move (SPEC-GAME-085) */
+            for (int c = 0; c < 3; c++) b->pos[c] += b->vel[c];
+        }
+        if (k != GK_EROCKET && k != GK_MISSILE && k != GK_BOMB && k != GK_GRENADE) b->vel[1] -= 0.16f;
         int dead = 0;
         float gh = game_ground(g, b->pos[0], b->pos[2]);
         if (fabsf(b->pos[0]) > 25000 || fabsf(b->pos[2]) > 25000 || b->pos[1] > 10000) dead = 1;
@@ -471,7 +474,8 @@ static void update_projectiles(Game *g) {
                 if (part >= 0 && projectile_hit(g, t, part, k, b->pos)) { dead = 1; if (k == GK_PSHELL) explode_snd(g, b->pos); }
             }
         } else if (k >= GK_EBULLET && k <= GK_GRENADE && k != GK_EROCKET) {      /* grenade: hits when it passes within 200 of the player (0x418950) */
-            if (seg_point_dist(a, b->pos, P) < b->f[0]) { player_hurt(g, b->hp); dead = 1; }
+            float dd = k == GK_GRENADE ? sqrtf((b->pos[0] - P[0]) * (b->pos[0] - P[0]) + (b->pos[1] - P[1]) * (b->pos[1] - P[1]) + (b->pos[2] - P[2]) * (b->pos[2] - P[2])) : seg_point_dist(a, b->pos, P);   /* grenade: the point, not the segment */
+            if (dd < b->f[0]) { player_hurt(g, b->hp); dead = 1; }
         }
         if (dead) { if (k == GK_MISSILE) g->missiles_flying--; b->kind = GK_NONE; b->active = 0; }
     }

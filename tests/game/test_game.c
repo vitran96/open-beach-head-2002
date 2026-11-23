@@ -6,6 +6,7 @@ int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]);
 GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent);
 GameEnt *ent_alloc(Game *g, int kind);
 void soldier_blast(Game *g, GameEnt *t, const float p[3]);
+GameEnt *soldier_grenade(Game *g, const float from[3], const float target[3], float speed);
 GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, float jitter, int dmg, float radius);
 #include <math.h>
 #include <stdio.h>
@@ -342,7 +343,7 @@ static void test_muzzle_flash(void) {
 
 static void test_soldier_rifle(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 3);
-    GameEnt *s = spawn_soldier(g, 1000, 0, 0, SO_IDLE, -1); s->i[1] = 1;   /* settled: one roll per 14-tick pass */
+    GameEnt *s = spawn_soldier(g, 1000, 0, 0, SO_IDLE, -1); s->i[1] = 1; s->i[0] = 2; s->timer = 1;   /* settled crouch rifleman */
     g->cheat_shield = 1;
     GameInput in = { 0 };
     int shots = 0, armour = 0, bullets = 0, bad = 0;
@@ -698,7 +699,7 @@ static void test_soldier_settle(void) {
         Game *g = so_game(); GameInput in = { 0 }; g->rng = seed * 7919u;
         GameEnt *s = spawn_soldier(g, 0, 1000, 100, SO_CHOOSE, -1); game_step(g, &in);
         CHECK(s->state == SO_NEAR);
-        int t = 0, acted = 0; while (s->state != SO_IDLE && t < 200) { game_step(g, &in); t++; acted |= s->state == SO_RIFLE || s->state == SO_CROUCH; }
+        int t = 0, acted = 0; while (s->state != SO_IDLE && t < 200) { game_step(g, &in); t++; acted |= s->state != SO_NEAR && s->state != SO_IDLE; }
         if (!acted) { CHECK(abs(t - 76) <= 1 && s->speed == 0 && hdist_xz(s) < 700); tested = 1; }
         free(g);
     }
@@ -764,8 +765,48 @@ static void test_soldier_run_stats(void) {
     free(g);
 }
 
+/* SPEC-GAME-085 */
+static void test_grenadier_cycle(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    GameEnt *s = spawn_soldier(g, 0, 600, 100, SO_IDLE, -1); s->i[1] = 1; s->i[0] = 4; s->timer = 90; s->speed = 0; s->anim = 79;
+    unsigned seen = g->grenade_serial; int launch[3], n = 0;
+    for (int t = 1; t <= 340 && n < 3; t++) {
+        game_step(g, &in);
+        if (g->grenade_serial != seen) { seen = g->grenade_serial; launch[n++] = t; }
+        CHECK(s->i[0] == 4 && s->kind == GK_SOLDIER);
+    }
+    CHECK(n == 3 && abs(launch[0] - 103) <= 1 && abs(launch[1] - 217) <= 1 && abs(launch[2] - 331) <= 1);
+    free(g);
+}
+static void test_settled_roles(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    GameEnt *s = spawn_soldier(g, 0, 600, 100, SO_IDLE, -1); s->i[1] = 1; s->speed = 0;
+    int share[5] = { 0 }, N = 4000;
+    for (int i = 0; i < N; i++) { s->state = SO_IDLE; s->i[0] = 0; s->anim = 87; game_step(g, &in); share[s->i[0]]++; }
+    CHECK(share[0] == 0 && fabsf(share[1] / (float)N - 0.25f) < 0.02f && fabsf((share[2] + share[3]) / (float)N - 0.5f) < 0.02f && fabsf(share[4] / (float)N - 0.25f) < 0.02f);
+    free(g);
+}
+/* the flight integrator: gravity -1, then the move; the 200 test is on the position (0,800,0) */
+static void test_grenade_flight(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    float from[3] = { 0, 300, 1000 }, tg[3] = { 0, 1500, 0 };
+    GameEnt *b = soldier_grenade(g, from, tg, 40);
+    float l = hypotf(1200, 1000), p[3] = { 0, 300, 1000 }, v[3] = { 0, 1200 / l * 40, -1000 / l * 40 };
+    int hit = -1, shield = g->shield; g->cheat_shield = 0;
+    for (int t = 1; t <= 100 && b->kind == GK_GRENADE; t++) {
+        v[1] -= 1; for (int c = 0; c < 3; c++) p[c] += v[c];
+        game_step(g, &in);
+        if (b->kind != GK_GRENADE) { hit = t; break; }
+        for (int c = 0; c < 3; c++) CHECK(fabsf(b->pos[c] - p[c]) < 1e-3f);
+        CHECK(sqrtf(p[0] * p[0] + (p[1] - 800) * (p[1] - 800) + p[2] * p[2]) >= 200);   /* still alive: not inside 200 yet */
+    }
+    float d = sqrtf(p[0] * p[0] + (p[1] - 800) * (p[1] - 800) + p[2] * p[2]);
+    CHECK(hit > 0 && d < 200 && g->shield == shield - 5);                               /* the tick that died is the first inside 200 */
+    free(g);
+}
+
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;
