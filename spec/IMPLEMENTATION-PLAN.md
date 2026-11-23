@@ -71,3 +71,9 @@ ADR-0011, `spec/engine/resolution.md`, cards R-01..R-08 in `spec/engine/resoluti
 1. Accept the `CHANGED BY ORIGINAL` items in `spec/game/playtest-fixes.md`: SPEC-GAME-057 (2800), 058 (no clamp), 059 (4.0/tick), SPEC-ENGINE-072 (bigger flash), 073 (no jet shadows), SPEC-UI-088 (world runs during the countdown), SPEC-GAME-061 (Esc quits at once, pause dialog removed).
 2. Accept ADR-0014 (comfort keys, deliberate deviations). Without a yes, FX-14 is skipped and FX-01 keeps the decision as written.
 3. FX-16 needs you to play the original; Wine capture cannot inject input.
+
+## Decisions (maintainer, 2026-11-23)
+1. The CHANGED BY ORIGINAL list is accepted: the original wins on every conflict.
+2. ADR-0014 accepted (original defaults, comfort options off by default).
+3. No new recording for now (nobody is free); FX-16 stays open and is not blocking.
+4. After level 99 do as the original: replay levels 91-99; remove our invented END screen (add to FX-12..15 scope, SPEC-UI-086).

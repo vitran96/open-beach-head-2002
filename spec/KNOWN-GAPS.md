@@ -37,7 +37,7 @@ Updated 2026-11-23 (planner, card F-E1/F-E2). Severity: **S1** breaks play or a 
 | 23 | Short effect timings | flash/hit timing below 440 ms not measurable in rec1 | REA values used | SPEC-ENGINE-040, 072 | FX-16 |
 
 ### Carried over without a card (kept from the pre-Phase-F list; nothing dropped)
-- After level 99: `BH2.exe` plays `Level_91 + n % 10` forever (`Level_100` would be missing at level 109); the front-end's handling is unknown; ours shows an invented END screen (SPEC-UI-086, ADR-0014 keeps it).
+- After level 99: `BH2.exe` plays `Level_91 + n % 10` forever (`Level_100` would be missing at level 109); the front-end's handling is unknown; we follow the original and replay 91-99, dropping our END screen (maintainer decision 2026-11-23; revisit SPEC-UI-086).
 - Front-end window: the original menu is always a 640x480 window; ours scales the 640x480 canvas into the game window. Resolution work is PENDING (ADR-0011/0012).
 - Letter keys work regardless of case (original: lowercase only): deliberate (ADR-0014). Start-up yaw drift not copied (SPEC-GAME-040): deliberate.
 - Assets: `ConvertTexturedL` TxtrAdjust formula and `Animated`/`Film` slot arithmetic (SPEC-ASSET-023); sonidos entry 4 signedness; negative level numbers clamp to 0; `obh-view` shows vertex colours only.
