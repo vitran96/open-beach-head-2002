@@ -1,4 +1,6 @@
-if(WIN32)
+if(EMSCRIPTEN)
+  add_library(obh_platform STATIC web.c)
+elseif(WIN32)
   add_library(obh_platform STATIC win32.c)
 else()
   add_library(obh_platform STATIC posix.c)

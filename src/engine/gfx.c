@@ -191,15 +191,20 @@ static void begin_mode(int tm) {                                  /* opaque-alph
    distant light: min(1, k * (N.D + 1) / 2) with k = 300/255, D = (-1,2,1) normalised (Geometry.3D light 0), daytime only;
    spot (light 1, night + Spotlight, follows the view): N.l * cone * k, cone falls linearly to 0 at cos 0.98;
    point (lights 2..5 = deployed flares): N.l * (1 - d/5000) * 600/255. Sum clamped to 1. */
+#ifdef __EMSCRIPTEN__   /* WebGL2 = GLSL ES 3.00 (SPEC-PLAT-021) */
+#define SHV "#version 300 es\nprecision highp float;\n"
+#else
+#define SHV "#version 330\n"
+#endif
 static Shader lit, envsh;
 static int lit_loc[8];
 static const char *LIT_VS =
-    "#version 330\nin vec3 vertexPosition; in vec2 vertexTexCoord; in vec3 vertexNormal; in vec4 vertexColor;\n"
+    SHV "in vec3 vertexPosition; in vec2 vertexTexCoord; in vec3 vertexNormal; in vec4 vertexColor;\n"
     "uniform mat4 mvp; uniform mat4 matModel; out vec2 fragTexCoord; out vec4 fragColor; out vec3 wpos; out vec3 wnorm;\n"
     "void main(){ fragTexCoord = vertexTexCoord; fragColor = vertexColor; wpos = vec3(matModel * vec4(vertexPosition, 1.0));\n"
     "wnorm = mat3(matModel) * vertexNormal; gl_Position = mvp * vec4(vertexPosition, 1.0); }\n";
 static const char *LIT_FS =
-    "#version 330\nin vec2 fragTexCoord; in vec4 fragColor; in vec3 wpos; in vec3 wnorm; uniform sampler2D texture0; uniform vec4 colDiffuse;\n"
+    SHV "in vec2 fragTexCoord; in vec4 fragColor; in vec3 wpos; in vec3 wnorm; uniform sampler2D texture0; uniform vec4 colDiffuse;\n"
     "uniform int uNight; uniform vec3 uSpotPos; uniform vec3 uSpotDir; uniform int uSpotOn; uniform vec3 uFlare[4]; uniform int uFlares; out vec4 o;\n"
     "void main(){ vec4 t = texture(texture0, fragTexCoord); float I = 1.0;\n"
     "if (fragColor.a > 0.999) { vec3 n = normalize(wnorm); I = 0.0;\n"
@@ -241,12 +246,12 @@ void gfx_warm(void) {
 }
 
 static const char *ENV_VS =
-    "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal; in vec4 vertexColor;\n"
+    SHV "in vec3 vertexPosition; in vec3 vertexNormal; in vec4 vertexColor;\n"
     "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matView; out vec2 fragTexCoord; out vec4 fragColor;\n"
     "void main(){ vec3 n = normalize(mat3(matView) * (mat3(matModel) * vertexNormal)); fragTexCoord = vec2(0.5 + 0.5 * n.x, 0.5 - 0.5 * n.y);\n"
     "fragColor = vertexColor; gl_Position = mvp * vec4(vertexPosition, 1.0); }\n";
 static const char *ENV_FS =
-    "#version 330\nin vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
+    SHV "in vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
     "void main(){ o = vec4(texture(texture0, fragTexCoord).rgb * fragColor.rgb * colDiffuse.rgb, 1.0); }\n";
 
 static void draw_slot(int slot, Matrix t, Color tint) {
@@ -501,7 +506,7 @@ int gfx_load_data(void) {                       /* no GL needed: tests use it */
 int gfx_init(void) {
     if (gfx_load_data()) return -1;
     keyed = LoadShaderFromMemory(NULL,
-        "#version 330\nin vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
+        SHV "in vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
         "void main(){ vec4 t = texture(texture0, fragTexCoord); if (t.a < 0.5) discard; o = t * fragColor * colDiffuse; }\n");
     lit = LoadShaderFromMemory(LIT_VS, LIT_FS);
     envsh = LoadShaderFromMemory(ENV_VS, ENV_FS);

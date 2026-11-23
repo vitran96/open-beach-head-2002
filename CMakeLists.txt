@@ -8,7 +8,13 @@ if(MSVC)   # untested: flags only (ADR-0010)
 else()
   set(OBH_M m)   # libm; MSVC has it in the CRT
 endif()
-find_package(raylib 5.0 QUIET)
+if(EMSCRIPTEN)   # web: always a fresh raylib for PLATFORM_Web / WebGL2 (ADR-0018), never the host's
+  set(PLATFORM Web CACHE STRING "" FORCE)
+  set(GRAPHICS GRAPHICS_API_OPENGL_ES3 CACHE STRING "" FORCE)
+  set(OBH_DEV OFF CACHE BOOL "" FORCE)
+else()
+  find_package(raylib 5.0 QUIET)
+endif()
 if(NOT raylib_FOUND)
   include(FetchContent)
   set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)  # raylib: skip its examples
@@ -49,6 +55,7 @@ endif()
 enable_testing()
 add_subdirectory(src/platform)
 add_subdirectory(src/assets)
+if(NOT EMSCRIPTEN)   # host tests and dev tools are desktop-only (SPEC-PLAT-026)
 add_subdirectory(tests/assets)
 add_subdirectory(tools/obh-view)
 
@@ -57,7 +64,15 @@ add_subdirectory(tests/game)
 add_subdirectory(tests/ui)
 add_subdirectory(tests/audio)
 add_subdirectory(tests/platform)
+endif()
 find_program(OBH_NODE node)
 if(OBH_NODE AND NOT EMSCRIPTEN)   # tracked-asset guard (ADR-0017)
   add_test(NAME no_assets COMMAND ${OBH_NODE} ${PROJECT_SOURCE_DIR}/scripts/check-no-assets.mjs)
+endif()
+
+if(EMSCRIPTEN)   # page shell + runtime flags (ADR-0018); assets are packed by scripts/build.mjs, not by emcc
+  set_target_properties(obh PROPERTIES SUFFIX ".html")
+  target_link_options(obh PRIVATE --shell-file ${PROJECT_SOURCE_DIR}/web/shell.html
+    -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=256MB -sMAXIMUM_MEMORY=1GB -sSTACK_SIZE=1MB
+    -sEXPORTED_RUNTIME_METHODS=FS,ENV,callMain,HEAPF32 -lidbfs.js -sFORCE_FILESYSTEM=1 -sINVOKE_RUN=0 -sMODULARIZE=0 -sEXIT_RUNTIME=0)
 endif()

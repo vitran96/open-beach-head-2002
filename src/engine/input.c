@@ -73,8 +73,13 @@ void input_take(EngInput *s, GameInput *out) {
 }
 
 /* ---- window modes (SPEC-ENGINE-061) ---- */
+#ifdef __EMSCRIPTEN__   /* the browser owns fullscreen (F11 or the page's button, SPEC-PLAT-023) */
+int win_fullscreen(void) { return 0; }
+void win_toggle_fullscreen(void) {}
+#else
 int win_fullscreen(void) { return IsWindowFullscreen() || IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE); }
 void win_toggle_fullscreen(void) { if (!IsWindowHidden()) ToggleBorderlessWindowed(); }
+#endif
 int in_alt_down(void) { return IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT); }
 void in_window_hotkeys(void) {
     if (!gated && (IsKeyPressed(KEY_F11) || (in_alt_down() && IsKeyPressed(KEY_ENTER)))) win_toggle_fullscreen();

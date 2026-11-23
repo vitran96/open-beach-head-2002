@@ -1,5 +1,5 @@
 /* Open Beach Head 2002: front-end (src/ui) -> game -> result -> front-end.
-   Flags: --level N, --static (render the level's units without the simulation),
+   Flags (web build: only --level --play --ui-screen --seed, passed from the page's query string): --level N, --play (start in the level at once, no menu), --static (render the level's units without the simulation),
           --dev (arms the Ctrl+Shift+D cheat menu, OBH_DEV builds), --seed N (level RNG seed instead of a random one),
           --control [PATH] (control socket for tools/obh-mcp, implies --dev, starts in play unless --ui), --hidden (hidden window), --ui (start in the front-end),
           --size WxH (window size, not saved to obh.ini), --widescreen 0|1 (override obh.ini Widescreen: 1 = Hor+ full window, 0 = centred 4:3 view), --render-scale PERCENT (override RenderScale, 50/75/100/150/200),
@@ -16,6 +16,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <raylib.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include "obh/platform.h"
+#endif
 #ifdef OBH_DEV
 #include "game/game_dev.h"
 #include "ctl.h"
@@ -35,6 +39,9 @@ static Game G;
 static GameWorld W;
 static int perf, ui_available, level = 1, static_mode, have_game, seed_set, use_ui, state;
 static EngInput in;
+static const char *shot;
+static int shot_ticks = 60, ticks, settle, devopen;
+static EngScene sc;
 static double acc;
 static unsigned seed_val;
 static EngModel MODELS[GAME_MAX_ENTS + 16];
@@ -105,72 +112,11 @@ static const char *banner(void) {
     return NULL;                                  /* P pause draws no text in the original */
 }
 
-int main(int argc, char **argv) {
-    const char *shot = NULL, *ui_shot = NULL, *ctl_path = NULL; int shot_ticks = 60, hidden = 0, dev = 0, control = 0, ui_flag = 0, size_w = 0, size_h = 0, ws_flag = -1, rs_flag = 0;
-    for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--level") && i + 1 < argc) level = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--static")) static_mode = 1;
-        else if (!strcmp(argv[i], "--dev")) dev = 1;
-        else if (!strcmp(argv[i], "--control")) { control = dev = 1; ctl_path = i + 1 < argc && argv[i + 1][0] != '-' ? argv[++i] : "out/ctl/obh.sock"; }
-        else if (!strcmp(argv[i], "--hidden")) hidden = 1;
-        else if (!strcmp(argv[i], "--ui")) ui_flag = 1;
-        else if (!strcmp(argv[i], "--seed") && i + 1 < argc) { seed_val = (unsigned)strtoul(argv[++i], NULL, 10); seed_set = 1; }
-        else if (!strcmp(argv[i], "--ui-screen") && i + 1 < argc) ui_shot = argv[++i];
-        else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) { shot = argv[++i]; if (i + 1 < argc && argv[i + 1][0] != '-') shot_ticks = atoi(argv[++i]); }
-        else if (!strcmp(argv[i], "--perf")) { perf = 600; if (i + 1 < argc && argv[i + 1][0] != '-') perf = atoi(argv[++i]); if (perf < 1) perf = 600; }
-        else if (!strcmp(argv[i], "--size") && i + 1 < argc) { if (sscanf(argv[++i], "%dx%d", &size_w, &size_h) != 2 || size_w < 640 || size_h < 480) { fprintf(stderr, "obh: --size needs WxH >= 640x480\n"); return 1; } }
-        else if (!strcmp(argv[i], "--render-scale") && i + 1 < argc) rs_flag = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--widescreen") && i + 1 < argc) ws_flag = atoi(argv[++i]) != 0;
-        else if (!strcmp(argv[i], "--headless-check")) { shot = "out/headless.png"; hidden = 1; }
-    }
-    if (level < 1 || level > 99) level = 1;
-#ifdef OBH_HAVE_GAME
-    have_game = 1;
-#else
-    static_mode = 1;
-#endif
-    SetConfigFlags((perf || control ? 0 : FLAG_VSYNC_HINT) | FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE | (hidden ? FLAG_WINDOW_HIDDEN : 0));
-    InitWindow(800, 600, "Open Beach Head 2002");
-    if (!IsWindowReady()) { fputs("obh: no window (display/GL unavailable)\n", stderr); return 2; }
-    SetWindowMinSize(640, 480);
-    SetExitKey(KEY_NULL);
-    SetTargetFPS(perf ? 0 : control && hidden ? 240 : 60);   /* control: no vsync, so a paused game answers fast */
-    if (gfx_init()) { fprintf(stderr, "obh: cannot load assets (%s); run scripts/node scripts/extract-assets.mjs\n", obh_err()); return 3; }
-    sfx_init();
-    use_ui = (!shot && !perf) || ui_shot;          /* plain --screenshot runs straight into a level, ignoring the user's settings */
-    if (use_ui) { ui_init(); ui_available = 1; }
-    if (size_w) { if (use_ui) ui_pin_window(); if (win_fullscreen()) win_toggle_fullscreen(); SetWindowSize(size_w, size_h); }
-    else if (shot && use_ui) ui_pin_window();
-    if (shot && size_w) eng_set_output(size_w, size_h);   /* screenshots are exactly WxH whatever the window got (SPEC-ENGINE-071b) */
-    gfx_widescreen = ws_flag >= 0 ? ws_flag : use_ui ? ui_widescreen() : 1; gfx_render_pct = rs_flag ? rs_flag : use_ui ? ui_render_pct() : 100;
-    if (gfx_render_pct < 25 || gfx_render_pct > 200) gfx_render_pct = 100;
-    if (ui_shot && ui_debug_goto(ui_shot)) { fprintf(stderr, "obh: unknown --ui-screen %s\n", ui_shot); return 1; }
-    if (have_game) game_world_load(&W);
-#ifdef OBH_DEV
-    if (dev) { dev_overlay_enable(&G); ui_set_overlay(dev_overlay_draw); }
-#else
-    if (dev) fputs("obh: built without OBH_DEV, --dev ignored\n", stderr);
-#endif
-    int devopen = 0;
-
-    state = ((shot || perf) && !ui_shot) || (control && !ui_flag) ? ST_PLAY : ST_MENU;
-    int ticks = 0, settle = 0;
-    EngScene sc = { MODELS, 0, (int)(sizeof MODELS / sizeof *MODELS), SPRITES, 0, (int)(sizeof SPRITES / sizeof *SPRITES) };
-    if (state == ST_PLAY && !static_mode && start_level(level)) { fprintf(stderr, "obh: cannot load level %d\n", level); return 3; }
-#ifdef OBH_DEV
-    if (control) {
-        static const CtlHost host = { &G, &in, &state, host_start, host_ui };
-        if (ctl_open(&host, ctl_path)) return 4;
-        if (state == ST_PLAY && use_ui) { ui_game_started(&G); DisableCursor(); }
-    }
-#else
-    if (control) fputs("obh: built without OBH_DEV, --control ignored\n", stderr);
-#endif
-
-    while (!WindowShouldClose()) {
+/* One iteration of the main loop; returns 1 when the program should end. Desktop loops on it, the web build hands it to the browser (SPEC-PLAT-017). */
+static int frame(void) {
         double t0 = GetTime(), t1, t2, t3;
 #ifdef OBH_DEV
-        ctl_frame(); if (ctl_quit()) break;
+        ctl_frame(); if (ctl_quit()) return 1;
         { static unsigned seen; if (dev_restarts != seen) { seen = dev_restarts; level = G.level; eng_fx_reset(); sfx_silence(); } }   /* a dev action restarted the sim */
         int was_open = devopen; devopen = dev_overlay_update();
         if (state == ST_PLAY && devopen != was_open) {   /* open: show the cursor; close: as after a P pause */
@@ -180,18 +126,18 @@ int main(int argc, char **argv) {
         in_window_hotkeys();
         if (state == ST_MENU) {
             UiEvent e = ui_frame();
-            if (e.act == UA_QUIT) break;
+            if (e.act == UA_QUIT) return 1;
             if (e.act == UA_START) {
                 int n = e.arg < 1 || e.arg > 99 ? 1 : e.arg;
-                if (!static_mode && start_level(n)) { fprintf(stderr, "obh: cannot load level %d\n", n); ui_abort_start(); continue; }
+                if (!static_mode && start_level(n)) { fprintf(stderr, "obh: cannot load level %d\n", n); ui_abort_start(); return 0; }
                 level = n; state = ST_PLAY; DisableCursor(); input_recentre(&in); acc = 0; ticks = 0;
                 if (!static_mode) ui_game_started(&G);
             }
-            if (shot && ++settle >= 3) { save_shot(shot, 0, 0, 0); break; }
+            if (shot && ++settle >= 3) { save_shot(shot, 0, 0, 0); return 1; }
 #ifdef OBH_DEV
             ctl_take_steps(0); ctl_after_draw();
 #endif
-            continue;
+            return 0;
         }
         if (!shot && !devopen) input_poll(&in);                 /* Esc sets in.quit: the sim ends the run at once (SPEC-GAME-061) */
         EngView view = { 180, 0, 0, 0, 1 };
@@ -207,10 +153,16 @@ int main(int argc, char **argv) {
             scale = dev_overlay_time_scale();
 #endif
             if (devopen || frozen) acc = 0; else acc += GetFrameTime() * scale;
+#ifdef __EMSCRIPTEN__
+            if (acc > 0.25) acc = 0.25;                         /* background tab: do not replay a burst of ticks on return */
+#endif
             for (; extra > 0 || (!devopen && !frozen && (shot ? ticks < shot_ticks : acc >= 1.0 / T_TICK_HZ)); ) {
                 GameInput gi; input_take(&in, &gi);
 #ifdef OBH_DEV
                 ctl_tick_input(&gi);
+#endif
+#ifdef __EMSCRIPTEN__
+                gi.quit |= obh_platform_pointer_lost();           /* the browser's Esc leaves pointer lock and eats the key: same as Esc */
 #endif
                 if (gi.sound_toggle) sfx_toggle();
                 game_step(&G, &gi); ticks++;
@@ -235,7 +187,7 @@ int main(int argc, char **argv) {
             eng_hud(&G, &h);
             if (G.state >= GS_END_LOST && !shot && !perf) {   /* --perf has no front-end to return to */              /* run over: next level on a win, else the front-end */
                 ui_game_over(&G, level, G.state == GS_END_LOST);        /* died offers a score; an Esc quit does not */
-                state = ST_MENU; sfx_silence(); continue;
+                state = ST_MENU; sfx_silence(); return 0;
             }
         } else {
             day = static_scene(level, &sc);
@@ -266,13 +218,88 @@ int main(int argc, char **argv) {
             PF.sim += t1 - t0; PF.scene += t2 - t1; PF.submit += t3 - t2; PF.swap += t4 - t3; PF.wall += t4 - t0; PF.n++;
             if (t4 - t0 > PF.max) PF.max = t4 - t0;
             if (PF.n == 120) perf_report(0);
-            if (PF.tot_n + PF.n >= perf) break;
+            if (PF.tot_n + PF.n >= perf) return 1;
         }
         if (shot && ++settle >= 3) {                            /* a few frames so textures/meshes are uploaded */
             save_shot(shot, ticks, sc.nm, sc.ns);
-            break;
+            return 1;
         }
+        return 0;
+}
+
+#ifdef __EMSCRIPTEN__
+static void web_frame(void) { if (frame())   /* raylib web: WindowShouldClose sleeps (needs ASYNCIFY), never true here */ emscripten_cancel_main_loop(); }
+#endif
+
+int main(int argc, char **argv) {
+    const char *ui_shot = NULL, *ctl_path = NULL; int play_flag = 0, hidden = 0, dev = 0, control = 0, ui_flag = 0, size_w = 0, size_h = 0, ws_flag = -1, rs_flag = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--level") && i + 1 < argc) level = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--play")) play_flag = 1;
+        else if (!strcmp(argv[i], "--seed") && i + 1 < argc) { seed_val = (unsigned)strtoul(argv[++i], NULL, 10); seed_set = 1; }
+        else if (!strcmp(argv[i], "--ui-screen") && i + 1 < argc) ui_shot = argv[++i];
+#ifndef __EMSCRIPTEN__
+        else if (!strcmp(argv[i], "--static")) static_mode = 1;
+        else if (!strcmp(argv[i], "--dev")) dev = 1;
+        else if (!strcmp(argv[i], "--control")) { control = dev = 1; ctl_path = i + 1 < argc && argv[i + 1][0] != '-' ? argv[++i] : "out/ctl/obh.sock"; }
+        else if (!strcmp(argv[i], "--hidden")) hidden = 1;
+        else if (!strcmp(argv[i], "--ui")) ui_flag = 1;
+        else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) { shot = argv[++i]; if (i + 1 < argc && argv[i + 1][0] != '-') shot_ticks = atoi(argv[++i]); }
+        else if (!strcmp(argv[i], "--perf")) { perf = 600; if (i + 1 < argc && argv[i + 1][0] != '-') perf = atoi(argv[++i]); if (perf < 1) perf = 600; }
+        else if (!strcmp(argv[i], "--size") && i + 1 < argc) { if (sscanf(argv[++i], "%dx%d", &size_w, &size_h) != 2 || size_w < 640 || size_h < 480) { fprintf(stderr, "obh: --size needs WxH >= 640x480\n"); return 1; } }
+        else if (!strcmp(argv[i], "--render-scale") && i + 1 < argc) rs_flag = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--widescreen") && i + 1 < argc) ws_flag = atoi(argv[++i]) != 0;
+        else if (!strcmp(argv[i], "--headless-check")) { shot = "out/headless.png"; hidden = 1; }
+#endif
     }
+    if (level < 1 || level > 99) level = 1;
+#ifdef OBH_HAVE_GAME
+    have_game = 1;
+#else
+    static_mode = 1;
+#endif
+    SetConfigFlags((perf || control ? 0 : FLAG_VSYNC_HINT) | FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE | (hidden ? FLAG_WINDOW_HIDDEN : 0));
+    InitWindow(800, 600, "Open Beach Head 2002");
+    if (!IsWindowReady()) { fputs("obh: no window (display/GL unavailable)\n", stderr); return 2; }
+    SetWindowMinSize(640, 480);
+    SetExitKey(KEY_NULL);
+#ifndef __EMSCRIPTEN__   /* the browser's rAF paces the loop; raylib's frame wait would need ASYNCIFY */
+    SetTargetFPS(perf ? 0 : control && hidden ? 240 : 60);
+#endif   /* control: no vsync, so a paused game answers fast */
+    if (gfx_init()) { fprintf(stderr, "obh: cannot load assets (%s); run scripts/node scripts/extract-assets.mjs\n", obh_err()); return 3; }
+    sfx_init();
+    use_ui = (!shot && !perf) || ui_shot;          /* plain --screenshot runs straight into a level, ignoring the user's settings */
+    if (use_ui) { ui_init(); ui_available = 1; }
+    if (size_w) { if (use_ui) ui_pin_window(); if (win_fullscreen()) win_toggle_fullscreen(); SetWindowSize(size_w, size_h); }
+    else if (shot && use_ui) ui_pin_window();
+    if (shot && size_w) eng_set_output(size_w, size_h);   /* screenshots are exactly WxH whatever the window got (SPEC-ENGINE-071b) */
+    gfx_widescreen = ws_flag >= 0 ? ws_flag : use_ui ? ui_widescreen() : 1; gfx_render_pct = rs_flag ? rs_flag : use_ui ? ui_render_pct() : 100;
+    if (gfx_render_pct < 25 || gfx_render_pct > 200) gfx_render_pct = 100;
+    if (ui_shot && ui_debug_goto(ui_shot)) { fprintf(stderr, "obh: unknown --ui-screen %s\n", ui_shot); return 1; }
+    if (have_game) game_world_load(&W);
+#ifdef OBH_DEV
+    if (dev) { dev_overlay_enable(&G); ui_set_overlay(dev_overlay_draw); }
+#else
+    if (dev) fputs("obh: built without OBH_DEV, --dev ignored\n", stderr);
+#endif
+    state = ((shot || perf || play_flag) && !ui_shot) || (control && !ui_flag) ? ST_PLAY : ST_MENU;
+    sc = (EngScene){ MODELS, 0, (int)(sizeof MODELS / sizeof *MODELS), SPRITES, 0, (int)(sizeof SPRITES / sizeof *SPRITES) };
+    if (state == ST_PLAY && !static_mode && start_level(level)) { fprintf(stderr, "obh: cannot load level %d\n", level); return 3; }
+#ifdef OBH_DEV
+    if (control) {
+        static const CtlHost host = { &G, &in, &state, host_start, host_ui };
+        if (ctl_open(&host, ctl_path)) return 4;
+        if (state == ST_PLAY && use_ui) { ui_game_started(&G); DisableCursor(); }
+    }
+#else
+    if (control) fputs("obh: built without OBH_DEV, --control ignored\n", stderr);
+#endif
+
+#ifdef __EMSCRIPTEN__
+    emscripten_set_main_loop(web_frame, 0, 1);   /* rAF-driven; never returns */
+#else
+    while (!WindowShouldClose() && !frame()) {}
+#endif
     if (perf) { PF.tot_wall += PF.wall; PF.tot_n += PF.n; if (PF.max > PF.tot_max) PF.tot_max = PF.max; perf_report(1); }
 #ifdef OBH_DEV
     ctl_close();

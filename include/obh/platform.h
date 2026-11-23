@@ -16,6 +16,8 @@ const char *obh_platform_exe_dir(void);
    case-insensitively (exact match first). 0 = entry exists, path updated; <0 = not found/too long. */
 int obh_platform_find_ci(char *path, size_t n, const char *comp, size_t clen);
 
+/* Web only (src/platform/web.c): 1 once after the browser left pointer lock (browser Esc), then 0 until it happens again. */
+int obh_platform_pointer_lost(void);
 
 /* Control socket (SPEC-DEBUG-020..022): one AF_UNIX listener, one client at a time, non-blocking. Windows: unsupported.
    open: creates the parent dir (0700) and the socket (0600); a stale socket at path is replaced, any other file is refused.
