@@ -385,6 +385,7 @@ int ctl_take_steps(int play) {
 }
 void ctl_tick_input(GameInput *gi) { if (hold_fire > 0) { gi->fire = 1; hold_fire--; } }
 void ctl_tick_done(const Game *g) {
+    if (!is_open) return;   /* called every tick of every dev run: no hashing without --control */
     if (g->tick <= last_tick) memset(ev_count, 0, sizeof ev_count);   /* the level restarted */
     last_tick = g->tick;
     unsigned ev0 = ring_n;
@@ -396,6 +397,7 @@ void ctl_tick_done(const Game *g) {
     tring[tring_n++ % RING] = (TickRec){ g->tick, dev_state_hash(g), ev0, ring_n };
 }
 void ctl_after_draw(void) {
+    if (!is_open) return;
     unsigned now = *H.screen == CTL_PLAY ? H.g->tick : frames++;   /* recording counts ticks in play, frames in the front-end */
     if (rec_on && (!rec_n || now - rec_last >= rec_every)) {
         char p[256]; snprintf(p, sizeof p, "%s/f%06u.png", rec_dir, rec_n);
