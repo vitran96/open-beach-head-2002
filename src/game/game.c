@@ -245,7 +245,8 @@ int game_init(Game *g, const GameWorld *w, int level, unsigned seed) {
 /* ---------------- player ---------------- */
 static int cur_ammo(const Game *g, int w) { return w == 0 ? g->bullets : w == 1 ? g->shells : g->clip; }
 
-static GameEnt *pshot(Game *g, int kind, float speed, float ahead, float side, float spread) {
+/* flash = world size of the muzzle flash quad (0 = none), drawn `drop` below the eye line in the view frame: SPEC-ENGINE-072 */
+static GameEnt *pshot(Game *g, int kind, float speed, float ahead, float side, float spread, int flash, float drop) {
     GameEnt *b = ent_alloc(g, kind); if (!b) return NULL;
     float f[3]; game_view_dir(g, f);
     float vy = D2R(g->yaw + g->shake), r[3] = { cosf(vy), 0, -sinf(vy) };
@@ -254,7 +255,12 @@ static GameEnt *pshot(Game *g, int kind, float speed, float ahead, float side, f
     float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
     b->pos[0] = f[0] * ahead + r[0] * side; b->pos[1] = GAME_EYE_Y + f[1] * ahead; b->pos[2] = f[2] * ahead + r[2] * side;
     for (int i = 0; i < 3; i++) b->vel[i] = d[i] / l * speed;
-    b->active = 1; ev(g, EV_FX_MUZZLE, b->pos, kind);
+    b->active = 1;
+    if (flash) {
+        float pc = D2R(g->pitch), u[3] = { sinf(vy) * sinf(pc), cosf(pc), cosf(vy) * sinf(pc) }, fp[3];   /* u = view-frame up */
+        for (int i = 0; i < 3; i++) fp[i] = b->pos[i] + f[i] * 30 - u[i] * drop;   /* +30: rec1 puts the AltGun flash at depth ~110, not 80 (68 px right, 96 px below the crosshair at 1024) */
+        ev(g, EV_FX_MUZZLE, fp, flash);
+    }
     return b;
 }
 
@@ -263,7 +269,7 @@ static void fire_weapons(Game *g, const GameInput *in) {
         for (int k = 1; k <= 3; k++) { int w = (g->weapon + k) % 3; if (cur_ammo(g, w) > 0) { g->weapon = w; break; } }
     if (in->pistol) g->weapon = 2;
     if (in->missile && g->missiles > 0 && g->missiles_flying < 2) {
-        GameEnt *m = pshot(g, GK_MISSILE, MISSILE_SPEED, 120, g->missiles_flying ? 100 : -100, 0);
+        GameEnt *m = pshot(g, GK_MISSILE, MISSILE_SPEED, 120, g->missiles_flying ? 100 : -100, 0, 0, 0);
         if (m) { m->i[0] = 130;                     /* life 130 ticks (0x4154B7) */ g->missiles_flying++; if (!g->cheat_ammo) g->missiles--; ev(g, EV_SND_MISSILE, m->pos, 0); }
     }
     if (in->flare && g->lv.daytime == 0 && g->flares > 0) {   /* a flare is only a light (SPEC-GAME-031); at most 4 in flight, the oldest is replaced */
@@ -299,15 +305,17 @@ static void fire_weapons(Game *g, const GameInput *in) {
         else { shot = g->gun_phase == 0 || g->gun_phase == 3; g->gun_phase = (g->gun_phase + 1) % 7; }
         if (shot) {
             float side = alt ? 8 : (g->gun_phase == 1 ? -30 : 30);   /* barrels alternate */
-            if (pshot(g, GK_PBULLET, 500, alt ? 80 : 220, side, alt == 2 ? 0.02f : 0)) {
+            if (pshot(g, GK_PBULLET, 500, alt ? 80 : 220, side, alt == 2 ? 0.02f : 0, 30, alt ? 10 : 20)) {
                 g->bullets -= dec; ev(g, EV_SND_MG, NULL, alt);
+                if (alt) { float f[3], br[3]; game_view_dir(g, f);   /* brass: 45 ahead of the mount, height 810 */
+                    br[0] = f[0] * 45; br[1] = 810; br[2] = f[2] * 45; ev(g, EV_FX_BRASS, br, 0); g->events[g->n_events - 1].yaw = g->yaw + g->shake; }
             }
         }
     } else if (g->weapon == 1 && g->shells > 0 && in->fire && g->cannon_cd == 0) {
         int live = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) live += g->ents[i].kind == GK_PSHELL;
-        if (live < 6 && pshot(g, GK_PSHELL, 400, 265, 0, 0)) { g->shells -= dec; g->cannon_cd = 30; ev(g, EV_SND_CANNON, NULL, 0); }
+        if (live < 6 && pshot(g, GK_PSHELL, 400, 265, 0, 0, 120, 10)) { g->shells -= dec; g->cannon_cd = 30; ev(g, EV_SND_CANNON, NULL, 0); }
     } else if (g->weapon == 2 && g->clip > 0 && pistol_edge) {
-        if (pshot(g, GK_PBULLET, 400, 100, 0, 0)) { g->clip -= dec; ev(g, EV_SND_PISTOL, NULL, 0); }
+        if (pshot(g, GK_PBULLET, 400, 100, 0, 0, 50, 16)) { g->clip -= dec; ev(g, EV_SND_PISTOL, NULL, 0); }
     }
 }
 

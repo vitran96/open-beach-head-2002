@@ -201,6 +201,20 @@ static void test_damage_sources(void) {
 
 
 /* Soldier rifle = instant roll (no flying bullet): 26.75% per shot, -1 shield, armour sound with pick 0..7. */
+/* SPEC-ENGINE-072: flash size per weapon in the event, brass only for AltGun, none for the missile */
+static void test_muzzle_flash(void) {
+    int want[3] = { 30, 120, 50 };
+    for (int w = 0; w < 3; w++) {
+        Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
+        GameInput in = { 0 }; g->weapon = w; g->lv.altgun = w == 0; in.fire = 1;
+        int flash = 0, brass = 0, n; const GameEvent *e;
+        game_step(g, &in); e = game_events(g, &n);
+        for (int i = 0; i < n; i++) { if (e[i].type == EV_FX_MUZZLE) flash = e[i].arg; brass += e[i].type == EV_FX_BRASS; }
+        CHECK(flash == want[w]); CHECK(brass == (w == 0));
+        free(g);
+    }
+}
+
 static void test_soldier_rifle(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 3);
     GameEnt *s = spawn_soldier(g, 1000, 0, 0, SO_IDLE, -1); s->timer = 1;
@@ -446,7 +460,7 @@ static void test_ordnance_and_states(void) {
 }
 
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_damage_matrix(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;

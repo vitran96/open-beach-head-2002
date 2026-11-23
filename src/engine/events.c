@@ -3,6 +3,7 @@
 #include "tune.h"
 #include <math.h>
 #include <string.h>
+#include <raylib.h>
 
 /* rand>>12 -> offset from S_METALBIG: Metalbig, Metalbig, Metalshort, Metalshort, Ricocht1..4 (jump table 0x4232be) */
 static const unsigned char ARMOUR_PICK[8] = { 0, 0, 1, 1, 2, 3, 4, 5 };
@@ -11,17 +12,39 @@ static const unsigned char ARMOUR_PICK[8] = { 0, 0, 1, 1, 2, 3, 4, 5 };
 static struct { int kind, born, life, frames; float p[3], size, rise; } FX[NFX];
 static int now, nextfx;
 
-void eng_fx_reset(void) { memset(FX, 0, sizeof FX); now = 0; }
+/* Brass casings (SPEC-ENGINE-072): 6 pooled models, Geometry objects 29..34; cosmetic, so the engine owns them (random spin and drift). */
+#define NBRASS 6
+static struct { int live; float p[3], v[3], yaw, spin; } BR[NBRASS];
+static int nextbr;
+
+void eng_fx_reset(void) { memset(FX, 0, sizeof FX); memset(BR, 0, sizeof BR); now = 0; }
+
+static float rnd1(void) { return (float)GetRandomValue(-1000, 1000) / 1000; }
+static void brass(const float *p, float yaw) {
+    int i = nextbr++ % NBRASS; float a = yaw * 3.14159265f / 180;
+    BR[i].live = 1; memcpy(BR[i].p, p, sizeof BR[i].p);
+    BR[i].v[0] = 6 * cosf(a); BR[i].v[2] = -6 * sinf(a);      /* sideways, to the right of the view; speed 6 */
+    BR[i].v[1] = 0; BR[i].yaw = 0; BR[i].spin = 16 * rnd1();
+}
+static void brass_step(void) {
+    for (int i = 0; i < NBRASS; i++) {
+        if (!BR[i].live) continue;
+        BR[i].v[0] *= 0.97f; BR[i].v[2] *= 0.97f; BR[i].v[1] -= 1;
+        for (int a = 0; a < 3; a++) BR[i].p[a] += BR[i].v[a];
+        BR[i].yaw += BR[i].spin;
+        if (BR[i].p[1] < 720) BR[i].live = 0;
+    }
+}
 
 static void spawn(int kind, const float *p, float size, int frames, float fps, float rise) {
     int i = nextfx++ % NFX;
     FX[i].kind = kind; FX[i].born = now; FX[i].frames = frames; FX[i].size = size; FX[i].rise = rise;
-    FX[i].life = (int)(frames * T_TICK_HZ / fps) + 1;
+    FX[i].life = (int)(frames * T_TICK_HZ / fps + 0.999f);   /* one frame per tick: a 5-frame strip lives 5 ticks */
     memcpy(FX[i].p, p, sizeof FX[i].p);
 }
 
 void eng_events(const Game *g) {
-    now++; gfx_shatter_step();
+    now++; gfx_shatter_step(); brass_step();
     for (int i = 0; i < g->n_events; i++) {
         const GameEvent *e = &g->events[i];
         switch (e->type) {
@@ -49,7 +72,11 @@ void eng_events(const Game *g) {
         case EV_FX_SMOKE: spawn(FX_SMOKE, e->pos, e->arg == GK_MISSILE ? 100 : 260, 1, 0.6f, 40); break;   /* SMOKEWHITE 200 x 0.2 growing to x 1.1 */
         case EV_FX_DUST: { float p[3] = { e->pos[0], e->pos[1] + 100, e->pos[2] };   /* DirtHit 80 x 2.0, 10 frames, bottom-anchored */
                            spawn(FX_DIRT, p, 160, 10, T_FX_FPS, 0); break; }
-        case EV_FX_MUZZLE: spawn(FX_EXPLODE_F, e->pos, 400, 5, T_FX_FPS, 0); break;   /* ExplodeF 200 x 2.0, first 5 frames */
+        case EV_FX_MUZZLE:                                                   /* ExplodeF quad, size = arg (30 gun, 120 cannon, 50 pistol, 400 tank), first 5 frames */
+            if (e->arg) spawn(FX_EXPLODE_F, e->pos, e->arg, 5, T_FX_FPS, 0);
+            else spawn(FX_TRACER, e->pos, 45, 1, 6.9f, 0);                  /* soldier rifle: tracer flash for 5 ticks */
+            break;
+        case EV_FX_BRASS: brass(e->pos, e->yaw); break;
         case EV_FX_BLOOD: spawn(FX_BLOOD, e->pos, 100, 10, T_FX_FPS, 0); break;      /* Blood 200 x 0.5 */
         case EV_FX_DEBRIS: spawn(FX_EXPLODE_V, e->pos, 260, 12, T_FX_FPS, 0);        /* ground unit: dust + 40 pieces (20 for APCs) */
                            gfx_shatter(e->slot, e->pos, e->yaw, e->arg == GK_TANK ? 40 : 20); break;
@@ -148,6 +175,8 @@ void eng_scene(const Game *g, EngScene *sc) {
         default: break;
         }
     }
+    for (int i = 0; i < NBRASS; i++)
+        if (BR[i].live && sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ 29 + i, BR[i].p[0], BR[i].p[1], BR[i].p[2], BR[i].yaw, 0 };
     for (int i = 0; i < NFX; i++) {
         if (!FX[i].life || now - FX[i].born >= FX[i].life) continue;
         int t = now - FX[i].born;

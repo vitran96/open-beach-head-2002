@@ -23,7 +23,7 @@ typedef struct { unsigned tick; int type, arg, slot; float pos[3]; } Rec;
 static Rec ring[RING]; static unsigned ring_n;
 static const char *EVNAME[] = { "snd_mg", "snd_pistol", "snd_cannon", "snd_missile", "snd_rifle", "snd_exclose", "snd_exfar", "snd_exmuffle", "snd_hitplayer",
     "snd_crash", "snd_prize", "snd_soldead", "snd_flare", "snd_armour", "snd_cannonfar", "fx_explosion", "fx_smoke", "fx_dust", "fx_muzzle", "fx_blood",
-    "fx_debris", "level_start", "level_won", "game_over" };
+    "fx_debris", "fx_brass", "level_start", "level_won", "game_over" };
 static JsonW W; static char OUT[1 << 18], LINE[JSON_MAX_LINE + 8];   /* replies up to 256 KiB (a full `state` is about 150 KiB) */
 
 /* ---- replies ---- */

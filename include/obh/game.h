@@ -63,7 +63,7 @@ typedef enum {
     EV_SND_SOLDEAD, EV_SND_FLARE,
     EV_SND_ARMOUR,                  /* arg 0..7 = rand>>12 pick: Metalbig x2, Metalshort x2, Ricocht1..4 (SPEC-ENGINE-034) */
     EV_SND_CANNONFAR,               /* tank shot */
-    EV_FX_EXPLOSION, EV_FX_SMOKE, EV_FX_DUST, EV_FX_MUZZLE, EV_FX_BLOOD, EV_FX_DEBRIS,
+    EV_FX_EXPLOSION, EV_FX_SMOKE, EV_FX_DUST, EV_FX_MUZZLE, EV_FX_BLOOD, EV_FX_DEBRIS, EV_FX_BRASS,   /* MUZZLE arg = flash quad size; BRASS yaw = view yaw */
     EV_LEVEL_START, EV_LEVEL_WON, EV_GAME_OVER
 } GameEventType;
 typedef struct { int type; float pos[3]; int arg; /* e.g. kind of the thing that blew up */

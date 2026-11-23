@@ -114,7 +114,7 @@ static void tank_fire(Game *g, GameEnt *e, int mount) {
     GameEnt *s = ent_alloc(g, GK_ESHELL); if (!s) return;
     for (int i = 0; i < 3; i++) { s->pos[i] = org[i] + ax[i] * 240; s->vel[i] = ax[i] * 500; }
     s->hp = 5; s->f[0] = 250; s->active = 1;
-    ev(g, EV_FX_MUZZLE, s->pos, e->kind); ev(g, EV_SND_CANNONFAR, s->pos, 0);
+    ev(g, EV_FX_MUZZLE, s->pos, 400); ev(g, EV_SND_CANNONFAR, s->pos, 0);
 }
 
 static void ai_ground(Game *g, GameEnt *e) {
@@ -240,7 +240,7 @@ static void ai_soldier(Game *g, GameEnt *s) {
                 /* Rifle shots are instant (0x411ee7..): a tracer flash 20 units toward the player, the Rifle
                    sample every shot, and a 26.75% chance (rand > 24000) of -1 shield; no flying bullet. */
                 float l = hdist(s) + 1, tr[3] = { s->pos[0] - s->pos[0] / l * 20, org[1], s->pos[2] - s->pos[2] / l * 20 };
-                ev(g, EV_SND_RIFLE, org, 0); ev(g, EV_FX_MUZZLE, tr, GK_SOLDIER);
+                ev(g, EV_SND_RIFLE, org, 0); ev(g, EV_FX_MUZZLE, tr, 0);   /* arg 0: tracer flash */
                 if (rnd(g) > 24000) player_hurt(g, 1);
             }
         }
