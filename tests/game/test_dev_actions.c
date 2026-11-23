@@ -63,6 +63,20 @@ int main(void) {
     game_init(&c, &w, 1, 99); run(&c, 600, 0);
     CHECK(!memcmp(&a, &c, sizeof a));
     CHECK(act(&a, "seed_restart", (DevArgs){ .value = -1 }) < 0);
+    /* 057 hash: equal states hash equal, one tick later it changes */
+    CHECK(dev_state_hash(&a) == dev_state_hash(&c)); run(&c, 1, 0); CHECK(dev_state_hash(&a) != dev_state_hash(&c));
+    /* 052..054 shield, ammo, refill */
+    game_init(&g, &w, 1, 1); game_init(&ref, &w, 1, 1);
+    CHECK(act(&g, "set_shield", (DevArgs){ .value = 37 }) == 0 && g.shield == 37 && act(&g, "set_shield", (DevArgs){ .value = 101 }) < 0);
+    CHECK(act(&g, "set_ammo", (DevArgs){ .value = 7, .which = 2 }) == 0 && g.shells == 7 && g.bullets == ref.bullets);
+    CHECK(act(&g, "set_ammo", (DevArgs){ .value = 3 }) == 0 && g.bullets == 3 && g.flares == 3);
+    run(&g, 300, 1);
+    CHECK(act(&g, "refill", (DevArgs){ 0 }) == 0 && g.bullets == ref.bullets && g.shells == ref.shells && g.missiles == ref.missiles && g.flares == ref.flares);
+    /* 055 kill_level: waiting units too; ENEMY reaches 0 and the level is won */
+    game_init(&g, &w, 1, 1); act(&g, "invulnerable", (DevArgs){ .on = 1 });
+    CHECK(act(&g, "kill_level", (DevArgs){ 0 }) == 0 && g.enemy == 0);
+    for (int t = 0; t < 400 && g.level == 1; t++) run(&g, 1, 0);
+    CHECK(g.level == 2);
     game_world_free(&w);
     puts("dev actions ok");
     return 0;

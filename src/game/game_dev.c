@@ -1,5 +1,6 @@
 #include "game_dev.h"
 #include "game_int.h"
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #ifdef _MSC_VER
@@ -11,7 +12,8 @@
 /* name, menu label, kind, view. Bodies are filled by DBG-02..12. */
 #define ITEMS(X) \
     X(invulnerable, "Invulnerable", DK_TOGGLE, 0) X(infinite_ammo, "Infinite ammo", DK_TOGGLE, 0) \
-    X(kill_next, "Kill next", DK_RUN, 0) X(kill_all, "Kill all", DK_RUN, 0) X(spawn, "Spawn", DK_RUN, 0) \
+    X(set_shield, "Shield: set", DK_VALUE, 0) X(set_ammo, "Ammo: set all", DK_VALUE, 0) X(refill, "Ammo: refill", DK_RUN, 0) \
+    X(kill_next, "Kill next", DK_RUN, 0) X(kill_all, "Kill all", DK_RUN, 0) X(kill_level, "Kill level (incl. waiting)", DK_RUN, 0) X(spawn, "Spawn", DK_RUN, 0) \
     X(level_set, "Level: set", DK_VALUE, 0) X(level_skip, "Level: skip", DK_RUN, 0) \
     X(time_pause, "Time: pause", DK_TOGGLE, 1) X(time_step, "Time: step", DK_VALUE, 1) X(time_scale, "Time: scale", DK_VALUE, 1) \
     X(hitboxes, "Show hitboxes", DK_TOGGLE, 1) X(counters, "Overlay counters", DK_TOGGLE, 1) X(free_fly, "Free-fly camera", DK_TOGGLE, 1) X(fly_to, "Fly: behind slot", DK_VALUE, 1) \
@@ -66,6 +68,27 @@ static int kill_nearest(Game *g, int all, char *out, size_t n) {
     return killed ? 0 : -1;
 }
 
+/* SPEC-DEBUG-055: units still waiting run their own spawn block first (side ring, hp), so the kill path sees a real unit */
+static int kill_level(Game *g, char *out, size_t n) {
+    int woke = 0;
+    for (int s = 0; s < GAME_LEVEL_ENTS; s++) {
+        GameEnt *e = &g->ents[s];
+        if (!game_is_hostile(e->kind) || e->kind == GK_SOLDIER || !(e->active ? e->state == GU_SPAWN : e->delay > 0)) continue;   /* a dead unit (inactive, no delay) stays dead */
+        e->active = 1; e->delay = 0; e->state = GU_SPAWN; ai_unit(g, e); woke++;
+    }
+    int r = kill_nearest(g, 1, out, n);
+    size_t l = strlen(out); snprintf(out + l, n - l, " (%d woken)", woke);
+    return woke || !r ? 0 : -1;
+}
+
+static int set_ammo(Game *g, const DevArgs *a, char *out, size_t n) {
+    int *w[4] = { &g->bullets, &g->shells, &g->missiles, &g->flares };
+    if (a->value < 0 || a->value > 9999 || a->which < 0 || a->which > 4) { snprintf(out, n, "ammo must be 0..9999"); return -1; }
+    for (int i = 0; i < 4; i++) if (!a->which || a->which == i + 1) *w[i] = (int)a->value;
+    snprintf(out, n, "ammo %d %d %d %d", g->bullets, g->shells, g->missiles, g->flares);
+    return 0;
+}
+
 static int spawn(Game *g, const DevArgs *a, char *out, size_t n) {
     int k = (int)a->value;
     if (k < 0 || k >= (int)(sizeof SPAWN / sizeof *SPAWN)) { snprintf(out, n, "bad kind"); return -1; }
@@ -109,6 +132,15 @@ int dev_action(Game *g, int id, const DevArgs *a, char *out, size_t n) {
     case D_infinite_ammo: g->cheat_ammo = a->on; snprintf(out, n, "infinite ammo %s", a->on ? "on" : "off"); r = 0; break;
     case D_kill_next: r = kill_nearest(g, 0, out, n); break;
     case D_kill_all: r = kill_nearest(g, 1, out, n); break;
+    case D_kill_level: r = kill_level(g, out, n); break;
+    case D_set_shield:
+        if (a->value < 0 || a->value > 100) snprintf(out, n, "shield must be 0..100");
+        else { g->shield = (int)a->value; snprintf(out, n, "shield %d", g->shield); r = 0; }   /* 0: the sim's own lose check runs next tick */
+        break;
+    case D_set_ammo: r = set_ammo(g, a, out, n); break;
+    case D_refill:
+        g->bullets = g->lv.ammo[0]; g->shells = g->lv.ammo[1]; g->missiles = g->lv.ammo[2]; g->flares = g->lv.ammo[3];   /* the level's starting counts, as game_init */
+        snprintf(out, n, "ammo %d %d %d %d", g->bullets, g->shells, g->missiles, g->flares); r = 0; break;
     case D_spawn: r = spawn(g, a, out, n); break;
     case D_level_set: r = a->value >= 1 && a->value <= 99 ? restart(g, (int)a->value, g->seed, out, n) : (snprintf(out, n, "level must be 1..99"), -1); break;
     case D_level_skip:
@@ -125,4 +157,16 @@ int dev_action(Game *g, int id, const DevArgs *a, char *out, size_t n) {
     }
     printf("obh-dev: %s -> %s\n", id >= 0 && id < dev_nitems() ? DEV_ITEMS[id].name : "?", out);
     return r;
+}
+
+unsigned dev_state_hash(const Game *g) {   /* FNV-1a over what the sim evolves (SPEC-DEBUG-057); world pointer and level data are left out */
+    unsigned h = 2166136261u;
+    const struct { const void *p; size_t n; } part[] = {
+        { &g->level, offsetof(Game, seed) - offsetof(Game, level) },     /* level, state, countdown, end_state, rng, tick */
+        { &g->shield, offsetof(Game, events) - offsetof(Game, shield) }, /* HUD counters, flags, view, entities (all 4-byte fields: no padding) */
+        { g->c130_left, sizeof *g - offsetof(Game, c130_left) },
+    };
+    for (size_t i = 0; i < sizeof part / sizeof *part; i++)
+        for (size_t k = 0; k < part[i].n; k++) h = (h ^ ((const unsigned char *)part[i].p)[k]) * 16777619u;
+    return h;
 }

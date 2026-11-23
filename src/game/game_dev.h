@@ -8,9 +8,9 @@
 
 typedef enum { DK_RUN, DK_TOGGLE, DK_VALUE } DevKind;
 typedef struct { const char *name, *label; DevKind kind; int view; } DevItem;   /* view: handled by the engine, not the sim */
-typedef struct { int on; double value; double x, z, dist; int has_pos; } DevArgs;
+typedef struct { int on; double value; double x, z, dist; int has_pos; int which; } DevArgs;
 /* value: item value (spawn: kind index, level_set: level, seed_restart: seed, time_scale: exponent of 2, time_step: ticks);
-   spawn at world x,z when has_pos, else dist (default 3000) in front of the gun. */
+   spawn at world x,z when has_pos, else dist (default 3000) in front of the gun; which: set_ammo weapon (0 all, 1 bullets .. 4 flares). */
 
 extern const DevItem DEV_ITEMS[];
 int dev_nitems(void);
@@ -21,4 +21,5 @@ extern unsigned dev_restarts;   /* bumped when an action restarted the sim (the 
 extern int (*dev_view_hook)(int id, const DevArgs *a, char *out, size_t n);
 /* Run action id. 0 = ok, <0 = error; out gets a one-line result (also logged as "obh-dev: ..."). g may be NULL for view actions. */
 int dev_action(Game *g, int id, const DevArgs *a, char *out, size_t n);
+unsigned dev_state_hash(const Game *g);   /* FNV-1a of the evolving sim state (SPEC-DEBUG-057) */
 #endif

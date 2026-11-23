@@ -25,6 +25,14 @@ static Rec ring[RING]; static unsigned ring_n;
 static const char *EVNAME[] = { "snd_mg", "snd_pistol", "snd_cannon", "snd_missile", "snd_rifle", "snd_exclose", "snd_exfar", "snd_exmuffle", "snd_hitplayer",
     "snd_crash", "snd_prize", "snd_soldead", "snd_flare", "snd_armour", "snd_cannonfar", "fx_explosion", "fx_smoke", "fx_dust", "fx_muzzle", "fx_blood",
     "fx_debris", "fx_brass", "level_start", "level_won", "game_over" };
+enum { NEV = sizeof EVNAME / sizeof *EVNAME };
+static unsigned ev_count[NEV], last_tick;   /* stats: events per type since the level (re)started */
+/* log rings (SPEC-DEBUG-060): per-tick hash with its slice of the event ring, and the last 512 command lines */
+typedef struct { unsigned tick, hash, ev0, ev1; } TickRec;
+static TickRec tring[RING]; static unsigned tring_n;
+enum { CRING = 512, CLEN = 1024 };
+static struct { unsigned tick; char line[CLEN]; } cring[CRING]; static unsigned cring_n;
+static int rec_on; static unsigned rec_every, rec_last, rec_n, frames; static char rec_dir[200];
 static JsonW W; static char OUT[1 << 18], LINE[JSON_MAX_LINE + 8];   /* replies up to 256 KiB (a full `state` is about 150 KiB) */
 
 /* ---- replies ---- */
@@ -78,6 +86,7 @@ static void write_state(const JsonObj *o, int all) {
     jw_int(&W, "tick", g->tick); jw_str(&W, "screen", screen_name()); jw_int(&W, "level", g->level);
     jw_int(&W, "game_state", g->state); jw_int(&W, "countdown", g->countdown); jw_int(&W, "seed", g->seed); jw_int(&W, "rng", g->rng);
     jw_int(&W, "enemy", g->enemy); jw_int(&W, "enemy_total", g->enemy_total);
+    { char h[12]; snprintf(h, sizeof h, "%08x", dev_state_hash(g)); jw_str(&W, "hash", h); }
     jw_open(&W, "player", '{');
     jw_num(&W, "yaw", g->yaw); jw_num(&W, "pitch", g->pitch); jw_int(&W, "shield", g->shield); jw_int(&W, "weapon", g->weapon);
     jw_int(&W, "bullets", g->bullets); jw_int(&W, "shells", g->shells); jw_int(&W, "missiles", g->missiles); jw_int(&W, "flares", g->flares); jw_int(&W, "clip", g->clip);
@@ -258,21 +267,83 @@ static const char *c_cheat(const JsonObj *o) {
     if (!e) e = num(o, "dist", 0, 0, 15000, &d);
     if (e) return e;
     a.on = on; a.x = x; a.z = z; a.dist = d; a.has_pos = json_get(o, "x", 0) || json_get(o, "z", 0);
+    const JsonField *wp = json_get(o, "weapon", 0);
+    if (wp) {
+        static const char *WN[] = { "bullets", "shells", "missiles", "flares" };
+        for (int i = 0; i < 4 && wp->type == J_STR; i++) if (!strcmp(wp->str, WN[i])) a.which = i + 1;
+        if (!a.which) return "unknown weapon";
+    }
     const JsonField *kd = json_get(o, "kind", 0);
     if (kd) { if (kd->type != J_STR || (a.value = dev_spawn_kind(kd->str)) < 0) return "unknown kind"; }
     if (dev_action(H.g, id, &a, RES, sizeof RES) < 0) return RES;
     jw_str(&W, "result", RES); return NULL;
 }
 
+/* ---- stats / record / log_export (SPEC-DEBUG-056, 058..060) ---- */
+static const char *c_stats(const JsonObj *o) {
+    (void)o; const Game *g = H.g; int cnt[GK_COUNT] = { 0 };
+    for (int i = 0; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind && g->ents[i].active) cnt[g->ents[i].kind]++;
+    jw_int(&W, "tick", g->tick); jw_int(&W, "level", g->level); jw_int(&W, "game_state", g->state);
+    jw_int(&W, "enemy", g->enemy); jw_int(&W, "enemy_total", g->enemy_total); jw_int(&W, "killed", g->enemy_total - g->enemy); jw_int(&W, "shield", g->shield);
+    jw_int(&W, "bullets", g->bullets); jw_int(&W, "shells", g->shells); jw_int(&W, "missiles", g->missiles); jw_int(&W, "flares", g->flares);
+    jw_open(&W, "active", '{'); for (int k = 1; k < GK_COUNT; k++) if (cnt[k]) jw_int(&W, dev_kind_name(k), cnt[k]); jw_close(&W, '}');
+    jw_open(&W, "events", '{'); for (int k = 0; k < NEV; k++) if (ev_count[k]) jw_int(&W, EVNAME[k], ev_count[k]); jw_close(&W, '}');
+    return NULL;
+}
+static const char *out_dir(const JsonObj *o, const char *def, char *dst, size_t n) {   /* SPEC-DEBUG-023 for a directory */
+    const JsonField *f = json_get(o, "dir", 0);
+    if (f && f->type != J_STR) return "bad dir";
+    const char *p = f ? f->str : def; size_t l = strlen(p);
+    if (l + 16 >= n || l < 5 || strncmp(p, "out/", 4) || strstr(p, "..") || strchr(p, '\\') || strchr(p, ':')) return "dir must be out/....";
+    memcpy(dst, p, l + 1); return NULL;
+}
+static const char *c_record_start(const JsonObj *o) {
+    char def[64], dir[sizeof rec_dir]; snprintf(def, sizeof def, "out/rec/%u", H.g->tick); double every;
+    const char *e = out_dir(o, def, dir, sizeof dir); if (!e) e = num(o, "every", 1, 1, 1000, &every);
+    if (e) return e;
+    MakeDirectory(dir); if (!DirectoryExists(dir)) return "cannot create dir";
+    memcpy(rec_dir, dir, sizeof dir); rec_on = 1; rec_every = (unsigned)every; rec_n = 0; jw_str(&W, "dir", rec_dir); return NULL;
+}
+static const char *c_record_stop(const JsonObj *o) {
+    (void)o; if (!rec_on) return "not recording";
+    rec_on = 0; jw_str(&W, "dir", rec_dir); jw_int(&W, "frames", rec_n); return NULL;
+}
+static const char *c_log_export(const JsonObj *o) {
+    char def[64], path[256]; snprintf(def, sizeof def, "out/logs/ctl-%u.jsonl", H.g->tick); double last;
+    const char *e = out_path(o, def, ".jsonl", path, sizeof path); if (!e) e = num(o, "last", 600, 1, RING, &last);
+    if (e) return e;
+    MakeDirectory(GetDirectoryPath(path));
+    FILE *f = fopen(path, "wb"); if (!f) return "cannot write file";
+    int lines = 0, ok = 1;
+#define LINE_OUT() do { jw_end(&W); ok &= fwrite(OUT, 1, W.len, f) == W.len; lines++;   /* jw_end ends the line */ } while (0)
+    jw_begin(&W, OUT, sizeof OUT); jw_str(&W, "kind", "meta"); jw_int(&W, "level", H.g->level); jw_int(&W, "seed", H.g->seed); jw_int(&W, "tick", H.g->tick); LINE_OUT();
+    for (unsigned i = cring_n > CRING ? cring_n - CRING : 0; i < cring_n; i++) {
+        jw_begin(&W, OUT, sizeof OUT); jw_str(&W, "kind", "cmd"); jw_int(&W, "tick", cring[i % CRING].tick); jw_str(&W, "line", cring[i % CRING].line); LINE_OUT();
+    }
+    for (unsigned i = tring_n > (unsigned)last ? tring_n - (unsigned)last : 0; i < tring_n; i++) {
+        const TickRec *t = &tring[i % RING]; char h[12]; snprintf(h, sizeof h, "%08x", t->hash);
+        jw_begin(&W, OUT, sizeof OUT); jw_str(&W, "kind", "tick"); jw_int(&W, "tick", t->tick); jw_str(&W, "hash", h);
+        jw_open(&W, "events", '[');
+        for (unsigned k = t->ev0 + RING >= ring_n ? t->ev0 : ring_n - RING; k < t->ev1; k++) jw_str(&W, NULL, EVNAME[ring[k % RING].type]);   /* older events were overwritten */
+        jw_close(&W, ']'); LINE_OUT();
+    }
+#undef LINE_OUT
+    ok &= fclose(f) == 0;
+    begin(cur_has, cur_id, 1); jw_str(&W, "path", path); jw_int(&W, "lines", lines);
+    return ok ? NULL : "write failed";
+}
+
 static const Cmd CMDS[] = {
     { "hello", c_hello }, { "pause", c_pause }, { "step", c_step }, { "seed", c_seed }, { "level", c_level }, { "input", c_input }, { "key", c_key },
     { "mouse", c_mouse }, { "ui", c_ui }, { "screenshot", c_screenshot }, { "state", c_state }, { "dump", c_dump }, { "events", c_events }, { "cheat", c_cheat },
+    { "stats", c_stats }, { "record_start", c_record_start }, { "record_stop", c_record_stop }, { "log_export", c_log_export },
     { "quit", c_quit }, { NULL, NULL },
 };
 
 static void dispatch(const char *line, int len) {
     JsonObj o; char err[64];
     cur_has = 0;
+    { int l = len < CLEN - 1 ? len : CLEN - 1; cring[cring_n % CRING].tick = H.g->tick; memcpy(cring[cring_n % CRING].line, line, (size_t)l); cring[cring_n++ % CRING].line[l] = 0; }   /* shortcut: lines over 1 KiB are cut in the log */
     if (json_parse(line, (size_t)len, &o, err, sizeof err)) { fail(err); return; }
     const JsonField *id = json_get(&o, "id", 0);
     if (id && id->type == J_NUM && id->num == (long long)id->num) { cur_has = 1; cur_id = (long long)id->num; }
@@ -300,7 +371,8 @@ void ctl_frame(void) {
     if (!is_open) return;
     in_inject_begin_frame();
     if (pend == P_STEP && step_done) {
-        begin(pend_has, pend_id, 1); jw_int(&W, "tick", H.g->tick); send_reply(); pend = P_NONE;
+        char h[12]; snprintf(h, sizeof h, "%08x", dev_state_hash(H.g));
+        begin(pend_has, pend_id, 1); jw_int(&W, "tick", H.g->tick); jw_str(&W, "hash", h); send_reply(); pend = P_NONE;
     }
     int n;
     while (pend == P_NONE && !quit && (n = obh_ctl_poll(LINE, sizeof LINE)) > 0) dispatch(LINE, n);
@@ -313,12 +385,23 @@ int ctl_take_steps(int play) {
 }
 void ctl_tick_input(GameInput *gi) { if (hold_fire > 0) { gi->fire = 1; hold_fire--; } }
 void ctl_tick_done(const Game *g) {
+    if (g->tick <= last_tick) memset(ev_count, 0, sizeof ev_count);   /* the level restarted */
+    last_tick = g->tick;
+    unsigned ev0 = ring_n;
     for (int i = 0; i < g->n_events; i++) {
         const GameEvent *e = &g->events[i];
         ring[ring_n++ % RING] = (Rec){ g->tick, e->type, e->arg, e->slot, { e->pos[0], e->pos[1], e->pos[2] } };
+        if (e->type >= 0 && e->type < NEV) ev_count[e->type]++;
     }
+    tring[tring_n++ % RING] = (TickRec){ g->tick, dev_state_hash(g), ev0, ring_n };
 }
 void ctl_after_draw(void) {
+    unsigned now = *H.screen == CTL_PLAY ? H.g->tick : frames++;   /* recording counts ticks in play, frames in the front-end */
+    if (rec_on && (!rec_n || now - rec_last >= rec_every)) {
+        char p[256]; snprintf(p, sizeof p, "%s/f%06u.png", rec_dir, rec_n);
+        Image img = eng_output_image(); ExportImage(img, p); UnloadImage(img);
+        rec_last = now; rec_n++;
+    }
     if (pend != P_SHOT) return;
     MakeDirectory(GetDirectoryPath(shot_path));
     Image img = eng_output_image(); int ok = ExportImage(img, shot_path), w = img.width, h = img.height; UnloadImage(img);

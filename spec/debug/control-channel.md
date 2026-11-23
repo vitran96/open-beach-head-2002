@@ -29,6 +29,7 @@ Status: IMPLEMENTED (WP2). Decision: ADR-0013 (Unix-domain socket with JSON line
 | SPEC-DEBUG-038 | `dump` | `path` (under `out/`) | the `state` result written to a file (for big scenes), replies `path` |
 | SPEC-DEBUG-039 | `events` | `since` (tick) | game events (EV_* with tick and position) emitted since that tick, from a ring of the last 4096 |
 | SPEC-DEBUG-040 | `cheat` | `action` (dev action name from SPEC-DEBUG-007..018, e.g. `invulnerable`, `kill_next`, `spawn`), action args (`kind`, `x`, `z`, `on`, `value`) | runs the shared dev action (SPEC-DEBUG-006), replies its result |
+| SPEC-DEBUG-056..061 | `stats`, `record_start`, `record_stop`, `log_export`, `hash` field, `cheat.weapon` | | see `test-framework.md` |
 | SPEC-DEBUG-041 | `quit` | - | replies, then closes the window normally (exit 0) |
 
 ## Determinism
