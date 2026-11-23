@@ -8,11 +8,15 @@
 
 typedef enum { DK_RUN, DK_TOGGLE, DK_VALUE } DevKind;
 typedef struct { const char *name, *label; DevKind kind; int view; } DevItem;   /* view: handled by the engine, not the sim */
-typedef struct { int on; double value; } DevArgs;   /* shortcut: spawn kind/x/z args are added by its own card (DBG-05) */
+typedef struct { int on; double value; double x, z, dist; int has_pos; } DevArgs;
+/* value: item value (spawn: kind index, level_set: level, seed_restart: seed, time_scale: exponent of 2, time_step: ticks);
+   spawn at world x,z when has_pos, else dist (default 3000) in front of the gun. */
 
 extern const DevItem DEV_ITEMS[];
 int dev_nitems(void);
 int dev_find(const char *name);   /* index or -1 */
+int dev_spawn_kind(const char *name);   /* spawn kind index from its name (case-insensitive) or -1 */
+extern unsigned dev_restarts;   /* bumped when an action restarted the sim (the engine resets its effects) */
 extern int (*dev_view_hook)(int id, const DevArgs *a, char *out, size_t n);
 /* Run action id. 0 = ok, <0 = error; out gets a one-line result (also logged as "obh-dev: ..."). g may be NULL for view actions. */
 int dev_action(Game *g, int id, const DevArgs *a, char *out, size_t n);

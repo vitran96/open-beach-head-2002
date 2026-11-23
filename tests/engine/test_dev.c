@@ -52,10 +52,10 @@ int main(void) {
     release(); CHECK(dev_overlay_update() == 1);
     chord(); CHECK(dev_overlay_update() == 0);
 
-    /* 3. table: names resolve, unknown id fails, skeleton bodies report not implemented */
+    /* 3. table: names resolve, unknown id fails, sim actions refuse without a running game */
     char out[96]; DevArgs args = { 0 };
     CHECK(dev_find("invulnerable") == 0 && dev_find("nope") < 0 && dev_nitems() > 10);
-    CHECK(dev_action(&g, dev_find("kill_all"), &args, out, sizeof out) < 0 && !strcmp(out, "not implemented"));
+    CHECK(dev_action(&g, dev_find("kill_all"), &args, out, sizeof out) < 0 && !strcmp(out, "no game running"));
     CHECK(dev_action(&g, 999, &args, out, sizeof out) < 0);
     puts("dev menu ok");
     return 0;

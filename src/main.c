@@ -158,6 +158,7 @@ int main(int argc, char **argv) {
         double t0 = GetTime(), t1, t2, t3;
 #ifdef OBH_DEV
         ctl_frame(); if (ctl_quit()) break;
+        { static unsigned seen; if (dev_restarts != seen) { seen = dev_restarts; level = G.level; eng_fx_reset(); sfx_silence(); } }   /* a dev action restarted the sim */
         int was_open = devopen; devopen = dev_overlay_update();
         if (state == ST_PLAY && devopen != was_open) {   /* open: show the cursor; close: as after a P pause */
             if (devopen) EnableCursor(); else { DisableCursor(); input_recentre(&in); acc = 0; }

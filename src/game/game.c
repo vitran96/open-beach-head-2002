@@ -182,7 +182,7 @@ void apply_hit(Game *g, GameEnt *e, int part) {
 }
 
 /* ---------------- level load ---------------- */
-static int slot_kind(int s) {
+int slot_kind(int s) {
     if (s >= 0x25 && s < 0x31) return GK_TANK;
     if (s >= 0x49 && s < 0x4d) return GK_APC1;
     if (s >= 0x4d && s < 0x51) return GK_APC2;

@@ -535,20 +535,20 @@ static void ai_crate(Game *g, GameEnt *c) {
     if (c->pos[1] < game_ground(g, c->pos[0], c->pos[2]) + 300) { c->kind = GK_NONE; c->active = 0; }
 }
 
-void enemy_ai(Game *g) {
-    for (int i = 0; i < GAME_MAX_ENTS; i++) {
-        GameEnt *e = &g->ents[i];
-        if (!e->active) continue;
-        switch (e->kind) {
-        case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3: ai_ground(g, e); break;
-        case GK_JET: ai_jet(g, e); break;
-        case GK_COBRA: ai_cobra(g, e); break;
-        case GK_CH53: ai_ch53(g, e); break;
-        case GK_C130: ai_c130(g, e); break;
-        case GK_BOMBER: ai_bomber(g, e); break;
-        case GK_SOLDIER: ai_soldier(g, e); break;
-        case GK_CRATE: ai_crate(g, e); break;
-        default: break;
-        }
+void ai_unit(Game *g, GameEnt *e) {
+    switch (e->kind) {
+    case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3: ai_ground(g, e); break;
+    case GK_JET: ai_jet(g, e); break;
+    case GK_COBRA: ai_cobra(g, e); break;
+    case GK_CH53: ai_ch53(g, e); break;
+    case GK_C130: ai_c130(g, e); break;
+    case GK_BOMBER: ai_bomber(g, e); break;
+    case GK_SOLDIER: ai_soldier(g, e); break;
+    case GK_CRATE: ai_crate(g, e); break;
+    default: break;
     }
+}
+
+void enemy_ai(Game *g) {
+    for (int i = 0; i < GAME_MAX_ENTS; i++) if (g->ents[i].active) ai_unit(g, &g->ents[i]);
 }

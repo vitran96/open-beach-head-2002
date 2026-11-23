@@ -1,6 +1,8 @@
 #include "game_dev.h"
+#include "game_int.h"
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 /* name, menu label, kind, view. Bodies are filled by DBG-02..12. */
 #define ITEMS(X) \
@@ -16,6 +18,8 @@
 
 #define ROW(n, l, k, v) { #n, l, k, v },
 const DevItem DEV_ITEMS[] = { ITEMS(ROW) };
+#define ID(n, l, k, v) D_##n,
+enum { ITEMS(ID) };
 int dev_nitems(void) { return (int)(sizeof DEV_ITEMS / sizeof *DEV_ITEMS); }
 
 int dev_find(const char *name) {
@@ -24,13 +28,91 @@ int dev_find(const char *name) {
 }
 
 int (*dev_view_hook)(int, const DevArgs *, char *, size_t);
+unsigned dev_restarts;
+
+static const struct { const char *name; int kind; } SPAWN[] = {
+    { "tank", GK_TANK }, { "apc1", GK_APC1 }, { "apc2", GK_APC2 }, { "apc3", GK_APC3 }, { "jet", GK_JET }, { "bomber", GK_BOMBER },
+    { "cobra", GK_COBRA }, { "ch53", GK_CH53 }, { "c130", GK_C130 }, { "soldier", GK_SOLDIER }, { "crate", GK_CRATE },
+};
+int dev_spawn_kind(const char *name) {
+    for (size_t i = 0; i < sizeof SPAWN / sizeof *SPAWN; i++) if (!strcasecmp(SPAWN[i].name, name)) return (int)i;
+    return -1;
+}
+
+static int is_target(const GameEnt *e) {   /* spawned, alive enemy: not waiting for its spawn block, not already falling or dying */
+    if (!e->active || !game_is_hostile(e->kind)) return 0;
+    return e->kind == GK_SOLDIER ? e->state != SO_DYING : e->state != GU_SPAWN && e->state != GU_DEAD_FALL;
+}
+
+static int kill_nearest(Game *g, int all, char *out, size_t n) {
+    int killed = 0, before = g->enemy;
+    do {
+        GameEnt *best = NULL;
+        for (int i = 0; i < GAME_MAX_ENTS; i++) if (is_target(&g->ents[i]) && (!best || hdist(&g->ents[i]) < hdist(best))) best = &g->ents[i];
+        if (!best) break;
+        apply_hit(g, best, 0); killed++;   /* the normal kill path: weights, debris, drops */
+    } while (all);
+    snprintf(out, n, "killed %d, enemy %d -> %d", killed, before, g->enemy);
+    return killed ? 0 : -1;
+}
+
+static int spawn(Game *g, const DevArgs *a, char *out, size_t n) {
+    int k = (int)a->value;
+    if (k < 0 || k >= (int)(sizeof SPAWN / sizeof *SPAWN)) { snprintf(out, n, "bad kind"); return -1; }
+    float x, z, d = a->dist > 0 ? (float)a->dist : 3000;
+    if (a->has_pos) { x = (float)a->x; z = (float)a->z; } else { fwd(g->yaw, &x, &z); x *= d; z *= d; }
+    if (fabsf(x) > 15000 || fabsf(z) > 15000) { snprintf(out, n, "outside the map"); return -1; }
+    GameEnt *e = NULL;
+    switch (SPAWN[k].kind) {
+    case GK_SOLDIER: e = spawn_soldier(g, x, z, game_ground(g, x, z), SO_WALK, -1); break;
+    case GK_CRATE: e = ent_alloc(g, GK_CRATE); if (e) { e->active = 1; e->pos[0] = x; e->pos[2] = z; e->pos[1] = game_ground(g, x, z) + 1500; } break;
+    default:
+        for (int s = 0; s < GAME_LEVEL_ENTS && !e; s++) if (!g->ents[s].kind && slot_kind(s) == SPAWN[k].kind) e = &g->ents[s];
+        if (!e) break;
+        { short slot = e->slot; memset(e, 0, sizeof *e); e->slot = slot; e->parent = -1; }
+        e->kind = (unsigned char)SPAWN[k].kind; e->active = 1; e->state = GU_SPAWN;
+        ai_unit(g, e);   /* the kind's own spawn block (side ring, speed, hp, timers), then moved to the requested place */
+        e->pos[0] = x; e->pos[2] = z; e->yaw = bearing(-x, -z);
+        if (e->kind <= GK_APC3) e->pos[1] = game_ground(g, x, z);
+    }
+    if (!e) { snprintf(out, n, "no free slot for %s", SPAWN[k].name); return -1; }
+    snprintf(out, n, "spawned %s slot %d at %.0f,%.0f", SPAWN[k].name, e->slot, x, z);
+    return 0;
+}
+
+static int restart(Game *g, int level, unsigned seed, char *out, size_t n) {
+    int keep[5] = { g->loose, g->invert, g->sound_on, g->cheat_ammo, g->cheat_shield };   /* run settings survive, as when the next level loads */
+    if (game_init(g, g->world, level, seed)) { snprintf(out, n, "cannot load level %d", level); return -1; }
+    g->loose = keep[0]; g->invert = keep[1]; g->sound_on = keep[2]; g->cheat_ammo = keep[3]; g->cheat_shield = keep[4];
+    dev_restarts++;
+    snprintf(out, n, "level %d seed %u", level, seed);
+    return 0;
+}
 
 int dev_action(Game *g, int id, const DevArgs *a, char *out, size_t n) {
-    (void)g;
     int r = -1;
     if (id < 0 || id >= dev_nitems()) snprintf(out, n, "unknown action");
-    else if (DEV_ITEMS[id].view && dev_view_hook) r = dev_view_hook(id, a, out, n);
-    else snprintf(out, n, "not implemented");   /* empty body until its DBG card */
+    else if (DEV_ITEMS[id].view) { if (dev_view_hook) r = dev_view_hook(id, a, out, n); else snprintf(out, n, "needs the engine"); }
+    else if (!g || g->level < 1) snprintf(out, n, "no game running");
+    else switch (id) {
+    case D_invulnerable: g->cheat_shield = a->on; snprintf(out, n, "invulnerable %s", a->on ? "on" : "off"); r = 0; break;
+    case D_infinite_ammo: g->cheat_ammo = a->on; snprintf(out, n, "infinite ammo %s", a->on ? "on" : "off"); r = 0; break;
+    case D_kill_next: r = kill_nearest(g, 0, out, n); break;
+    case D_kill_all: r = kill_nearest(g, 1, out, n); break;
+    case D_spawn: r = spawn(g, a, out, n); break;
+    case D_level_set: r = a->value >= 1 && a->value <= 99 ? restart(g, (int)a->value, g->seed, out, n) : (snprintf(out, n, "level must be 1..99"), -1); break;
+    case D_level_skip:
+        if (g->state >= GS_END_LOST) snprintf(out, n, "run is over");
+        else { g->state = GS_WON_COUNT; g->countdown = 1; snprintf(out, n, "level %d won, next on the following tick", g->level); r = 0; }   /* the normal advance */
+        break;
+    case D_force_game_over:
+        g->cheat_shield = 0; g->shield = 0;
+        if (g->state < GS_LOST_COUNT) { g->state = GS_LOST_COUNT; g->countdown = 150; }
+        snprintf(out, n, "game over in %d ticks", g->countdown); r = 0; break;
+    case D_seed_restart:
+        r = a->value >= 0 && a->value <= 4294967295.0 ? restart(g, g->level, (unsigned)a->value, out, n) : (snprintf(out, n, "seed must be a uint32"), -1); break;
+    default: snprintf(out, n, "not implemented");
+    }
     printf("obh-dev: %s -> %s\n", id >= 0 && id < dev_nitems() ? DEV_ITEMS[id].name : "?", out);
     return r;
 }
