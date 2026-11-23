@@ -312,7 +312,7 @@ static void draw_screen(void) {
     Vector2 m = mouse_canvas(); float b = ui_flow_frame(&F), d = ui_flow_door(&F);
     int closing = F.trans == TR_CLOSE, cover = F.trans == TR_PLAY || F.trans == TR_QUIT;   /* TR_PLAY/QUIT show only doors + frame over black */
     int scr = closing ? F.prev : F.screen;
-    if (scr == US_TITLE || F.trans == TR_IN) fullpage("TEXMENU/ini", WHITE);   /* SPEC-UI-082a: also what shows through the closing doors */
+    if (scr == US_TITLE || F.trans == TR_IN || (scr == US_SLIDES && F.deck == DECK_CREDITS)) fullpage("TEXMENU/ini", WHITE);   /* SPEC-UI-082a: also behind the credits cards and what shows through the closing doors */
     if (!cover) switch (scr) {
     case US_INTRO: draw_intro(); break;
     case US_TITLE: draw_title(m); break;
