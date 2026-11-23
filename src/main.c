@@ -89,7 +89,6 @@ static int static_scene(int n, EngScene *sc) {
         float a = s * 0.9f, r = air ? 5000 + (s % 7) * 600 : 2500 + (s % 11) * 450;
         float x = r * sinf(a), z = -r * cosf(a), y = air ? 1800 + (s % 5) * 300 : gfx_ground(x, z);
         if (sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ s, x, y, z, a * 57.3f + 180, 0 };
-        if (!air && sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_SHADOW, x, y, z, 0, 0 };
     }
     return lv.daytime;
 }

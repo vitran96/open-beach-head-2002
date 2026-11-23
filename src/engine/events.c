@@ -143,6 +143,15 @@ static void add_sprite(EngScene *sc, int kind, const float *p, float size, int f
     if (sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ kind, p[0], p[1], p[2], size, frame };
 }
 
+/* Shadow object of a unit slot (SPEC-ENGINE-073): tanks 0x25.. -> 250.., APCs 0x49.. -> 262.., cobras 0x8E.. -> 274.., CH53 0xB2.. -> 286..;
+   active while |X|,|Z| < 14000. Sprite size carries the yaw, frame the object. */
+static void add_shadow(EngScene *sc, const GameEnt *e, float yaw) {
+    static const int base[4][3] = { { 0x25, 0x31, 250 }, { 0x49, 0x55, 262 }, { 0x8E, 0x9A, 274 }, { 0xB2, 0xBA, 286 } };
+    if (fabsf(e->pos[0]) >= 14000 || fabsf(e->pos[2]) >= 14000) return;
+    for (int i = 0; i < 4; i++)
+        if (e->slot >= base[i][0] && e->slot < base[i][1]) { add_sprite(sc, FX_SHADOW, e->pos, yaw, base[i][2] + e->slot - base[i][0]); return; }
+}
+
 void eng_scene(const Game *g, EngScene *sc) {
     sc->nm = sc->ns = 0;
     for (int i = 0; i < GAME_MAX_ENTS; i++) {
@@ -154,10 +163,10 @@ void eng_scene(const Game *g, EngScene *sc) {
         switch (e->kind) {
         case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3:
             add_model(sc, e->slot, e, yaw, e->turret_yaw);
-            add_sprite(sc, FX_SHADOW, e->pos, 0, 0); break;
+            add_shadow(sc, e, yaw); break;
         case GK_COBRA: case GK_CH53:
             add_model(sc, e->slot, e, yaw, g->rotor[0]);                   /* rotor phase for linked children: guess */
-            add_sprite(sc, FX_SHADOW, e->pos, 0, 0); break;
+            add_shadow(sc, e, yaw); break;
         case GK_JET: case GK_BOMBER: case GK_C130: add_model(sc, e->slot, e, yaw, g->rotor[1]); break;
         case GK_SOLDIER: {
             float p[3] = { e->pos[0], e->pos[1] + 100, e->pos[2] };       /* sprite centre; frame = state/anim: guess */

@@ -419,14 +419,27 @@ float gfx_ground(float x, float z) {
     return h * 8;
 }
 
-static void ground_quad(Texture2D t, float x, float y, float z, float size) {
-    float h = size / 2;
-    rlSetTexture(t.id); rlBegin(RL_QUADS); rlColor4ub(255, 255, 255, 255);
-    rlTexCoord2f(0, 0); rlVertex3f(x - h, y, z - h);
-    rlTexCoord2f(0, 1); rlVertex3f(x - h, y, z + h);
-    rlTexCoord2f(1, 1); rlVertex3f(x + h, y, z + h);
-    rlTexCoord2f(1, 0); rlVertex3f(x + h, y, z - h);
-    rlEnd(); rlSetTexture(0);
+/* Draped shadow (SPEC-ENGINE-073): the unit's shadow object, yaw only, every vertex Y = terrain at that vertex + 12.
+   Fills out[] with triangle corners (x, y, z, u, v) and returns how many corners; *tex = texture slot. */
+int gfx_drape(int obj, float x, float z, float yaw, float (*out)[5], int cap, int *tex) {
+    int idx[64], n = 0;
+    if (obj < 0 || obj >= NSLOT || !G.objects[obj].used) return 0;
+    int total = obh_geom_collect(&G, obj, NULL, 0);
+    if (total <= 0 || total > 64) return 0;
+    obh_geom_collect(&G, obj, idx, total);
+    float cy = cosf(yaw * DEG), sy = sinf(yaw * DEG);
+    for (int i = 0; i < total; i++) {
+        const ObhPoly *p = &G.polys[idx[i]];
+        if (!drawable(p->type) || p->n < 3) continue;
+        *tex = p->tex;
+        for (int f = 1; f + 1 < p->n && n + 3 <= cap; f++)
+            for (int c = 0; c < 3; c++, n++) {
+                const ObhVert *v = &G.verts[p->first + (c ? f + c - 1 : 0)];
+                float wx = x + v->x * cy + v->z * sy, wz = z - v->x * sy + v->z * cy;
+                out[n][0] = wx; out[n][1] = gfx_ground(wx, wz) + T_SHADOW_LIFT; out[n][2] = wz; out[n][3] = v->u; out[n][4] = v->v;
+            }
+    }
+    return n;
 }
 
 typedef struct { const EngSprite *s; float d; } Sorted;
@@ -439,7 +452,7 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
     int k = 0;
     for (int i = 0; i < n; i++) {                                    /* skip sprites behind the eye */
         float dx = sp[i].x - cam.position.x, dy = sp[i].y - cam.position.y, dz = sp[i].z - cam.position.z;
-        if (dx * f.x + dy * f.y + dz * f.z < -sp[i].size) continue;
+        if (dx * f.x + dy * f.y + dz * f.z < -(sp[i].kind == FX_SHADOW ? 300 : sp[i].size)) continue;   /* a shadow's size field is its yaw */
         o[k].s = &sp[i]; o[k++].d = dx * dx + dy * dy + dz * dz;
     }
     n = k;
@@ -451,7 +464,10 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
         const EngSprite *s = o[i].s; Vector3 p = { s->x, s->y, s->z };
         if (s->kind == FX_SHADOW) {
             BLEND(3);
-            ground_quad(gfx_tex(15, NULL), p.x, gfx_ground(s->x, s->z) + T_SHADOW_LIFT, p.z, s->size ? s->size : T_SHADOW_SIZE);
+            static float dv[192][5]; int tx = -1, nv = gfx_drape(s->frame, s->x, s->z, s->size, dv, 192, &tx);   /* size = yaw, frame = shadow object */
+            rlSetTexture(gfx_tex(tx, NULL).id); rlBegin(RL_TRIANGLES); rlColor4ub(255, 255, 255, 255);
+            for (int k = 0; k < nv; k++) { rlTexCoord2f(dv[k][3], dv[k][4]); rlVertex3f(dv[k][0], dv[k][1], dv[k][2]); }
+            rlEnd(); rlSetTexture(0);
             continue;
         }
         Texture2D t; Rectangle src; int mode;
@@ -476,9 +492,14 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
 }
 
 /* ---------- frame ---------- */
-int gfx_init(void) {
+int gfx_load_data(void) {                       /* no GL needed: tests use it */
     if (obh_geom_load("Geometry.3D", &G)) return -1;
     if (obh_map_load("HMap1501x1501.hmap", &HM)) memset(&HM, 0, sizeof HM);   /* shadows fall back to y=0 */
+    return 0;
+}
+
+int gfx_init(void) {
+    if (gfx_load_data()) return -1;
     keyed = LoadShaderFromMemory(NULL,
         "#version 330\nin vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
         "void main(){ vec4 t = texture(texture0, fragTexCoord); if (t.a < 0.5) discard; o = t * fragColor * colDiffuse; }\n");

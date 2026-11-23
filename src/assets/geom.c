@@ -109,7 +109,7 @@ void obh_geom_free(ObhGeom *g) {
 }
 
 static int collect(const ObhGeom *g, int slot, int *idx, int cap, int n, int depth) {
-    if (slot < 0 || slot >= g->n_objects || !g->objects[slot].used || depth > 8) return n;
+    if (slot < 0 || slot >= g->n_objects || !g->objects[slot].used || depth > 16) return n;   /* Copy chains run 12 deep (shadow objects 250..261) */
     const ObhObject *o = &g->objects[slot];
     int src = o->instance >= 0 ? o->instance : slot;   /* Instance reuses the other object's geometry */
     if (src != slot) return collect(g, src, idx, cap, n, depth + 1);

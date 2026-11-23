@@ -14,6 +14,8 @@ typedef struct { int shield, ammo, ammo_max, enemy, enemy_total, level, flares, 
                  int missiles, missiles_flying, bomber; } EngHud;   /* trailing fields: weapon group state (SPEC-ENGINE-006) */
 
 /* gfx.c */
+int  gfx_load_data(void);                      /* Geometry.3D + heightmap only (no GL), called by gfx_init */
+int  gfx_drape(int obj, float x, float z, float yaw, float (*out)[5], int cap, int *tex);   /* SPEC-ENGINE-073 shadow triangles (x,y,z,u,v) */
 int  gfx_init(void);                           /* loads Geometry.3D + maps; 0 = ok */
 void gfx_shutdown(void);
 void gfx_warm(void);                           /* build all meshes/materials/strips now (call at level load; idempotent) */
