@@ -6,7 +6,7 @@
 #include "view_fit.h"
 #include <raylib.h>
 
-typedef struct { int slot; float x, y, z, yaw, yaw2; int bare; } EngModel;  /* slot = Geometry.3D hull slot; yaw2 = turret / rotor angle for linked children; bare = draw the hull without its children (tank wreck) */
+typedef struct { int slot; float x, y, z, yaw, yaw2; int bare; float ramp; } EngModel;  /* slot = Geometry.3D hull slot; yaw2 = turret / rotor angle for linked children; bare = draw the hull without its children (tank wreck); ramp = APC / CH53 ramp angle (pitch about X, SPEC-ENGINE-075) */
 enum { FX_TRACER, FX_EXPLODE_V, FX_EXPLODE_F, FX_EXPLODE_A, FX_FIRE, FX_DIRT, FX_BLOOD, FX_SMOKE,
        FX_SOLDIER, FX_SOLDIER2, FX_SHADOW, FX_FLARE, FX_GRENADE, FX_COUNT };
 typedef struct { int kind; float x, y, z, size; int frame; } EngSprite;   /* frame: animation frame (wraps) */
@@ -16,7 +16,8 @@ typedef struct { int shield, ammo, ammo_max, enemy, enemy_total, level, flares, 
                  int missiles, missiles_flying, bomber; } EngHud;   /* trailing fields: weapon group state (SPEC-ENGINE-006) */
 
 /* gfx.c */
-int  gfx_load_data(void);                      /* Geometry.3D + heightmap only (no GL), called by gfx_init */
+int  gfx_load_data(void);
+void gfx_child_point(int child, float turret_yaw, float ramp, const float in[3], float out[3]);   /* child-local point -> parent model space with the pose draw_tree uses (tests) */                      /* Geometry.3D + heightmap only (no GL), called by gfx_init */
 int  gfx_drape(int obj, float x, float z, float yaw, float (*out)[5], int cap, int *tex);   /* SPEC-ENGINE-073 shadow triangles (x,y,z,u,v) */
 int  gfx_init(void);                           /* loads Geometry.3D + maps; 0 = ok */
 void gfx_shutdown(void);

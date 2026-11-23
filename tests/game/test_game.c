@@ -226,7 +226,7 @@ static void test_c130_waves(void) {
 static void test_ch53_unload(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject CH53\nEnd\n", NULL, 4);
     GameInput in = { 0 }; game_step(g, &in);
-    GameEnt *h = &g->ents[0xb2]; h->state = 3; h->speed = 0; h->gun_pitch = 0; h->pos[1] = 800; h->pos[0] = 3000; h->pos[2] = 3000; h->i[0] = 0;
+    GameEnt *h = &g->ents[0xb2]; h->state = 3; h->speed = 0; h->ramp = 0; h->pos[1] = 800; h->pos[0] = 3000; h->pos[2] = 3000; h->i[0] = 0;
     int first = -1, release = -1, five = -1, soldiers = 0;
     for (int t = 1; t <= 200 && five < 0; t++) {
         game_step(g, &in);
@@ -272,7 +272,7 @@ static void test_apc_deploy(void) {
         steps(g, &in, 89); CHECK(e->state == 8);                        /* 90-tick wait */
         steps(g, &in, 2);
         if (k == 0) { CHECK(e->state == 0); steps(g, &in, 300); CHECK(e->state == 0 && e->speed == 0); }   /* APC1 parked for good */
-        else CHECK(e->state != 0 && e->state != 8 && e->turret_yaw < 120);                              /* APC2 drives again */
+        else CHECK(e->state != 0 && e->state != 8 && e->ramp < 120);                              /* APC2 drives again */
         free(g);
     }
 }
@@ -631,7 +631,7 @@ static void test_apc_exit_queue(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject APC1\nEnd\n", NULL, 3); GameInput in = { 0 };
     game_step(g, &in);
     GameEnt *e = &g->ents[0x49];
-    e->pos[0] = 0; e->pos[2] = 3000; e->yaw = 0; e->speed = 0; e->state = 7; e->turret_yaw = 118; e->i[2] = 0; g->cheat_shield = 1;   /* next tick: ramp 120, deploy */
+    e->pos[0] = 0; e->pos[2] = 3000; e->yaw = 0; e->speed = 0; e->state = 7; e->ramp = 118; e->i[2] = 0; g->cheat_shield = 1;   /* next tick: ramp 120, deploy */
     GameEnt hull = *e;
     queue_check(g, &hull, 22, 10, 242, 90);
     free(g);
@@ -639,7 +639,7 @@ static void test_apc_exit_queue(void) {
 static void test_ch53_exit_queue(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject CH53\nEnd\n", NULL, 4); GameInput in = { 0 };
     game_step(g, &in);
-    GameEnt *h = &g->ents[0xb2]; h->state = 3; h->speed = 0; h->gun_pitch = 34; h->pos[0] = 3000; h->pos[2] = 3000; h->pos[1] = 100 + 338; h->yaw = 0; h->i[0] = 0;
+    GameEnt *h = &g->ents[0xb2]; h->state = 3; h->speed = 0; h->ramp = 34; h->pos[0] = 3000; h->pos[2] = 3000; h->pos[1] = 100 + 338; h->yaw = 0; h->i[0] = 0;
     GameEnt hull = *h;
     queue_check(g, &hull, 32, 13, 480, 110);
     free(g);
@@ -709,7 +709,7 @@ static void test_soldier_settle(void) {
 static void test_squad_phases(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject APC1\nEnd\n", NULL, 3); GameInput in = { 0 };
     game_step(g, &in); GameEnt *e = &g->ents[0x49];
-    e->pos[0] = 0; e->pos[2] = 3000; e->yaw = 0; e->speed = 0; e->state = 7; e->turret_yaw = 118; e->i[2] = 0; g->cheat_shield = 1;
+    e->pos[0] = 0; e->pos[2] = 3000; e->yaw = 0; e->speed = 0; e->state = 7; e->ramp = 118; e->i[2] = 0; g->cheat_shield = 1;
     steps(g, &in, 80);                                              /* the last lands at tick 72 */
     int same = 0, pairs = 0;
     for (int t = 0; t < 100; t++) {

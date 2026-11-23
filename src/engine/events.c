@@ -122,7 +122,7 @@ int eng_soldier_frame(const GameEnt *e) {
 }
 
 static void add_model(EngScene *sc, int slot, const GameEnt *e, float yaw, float yaw2) {
-    if (sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ slot, e->pos[0], e->pos[1], e->pos[2], yaw, yaw2, e->kind == GK_TANK && e->state == GU_WRECK };
+    if (sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ slot, e->pos[0], e->pos[1], e->pos[2], yaw, yaw2, e->kind == GK_TANK && e->state == GU_WRECK, e->ramp };
 }
 static void add_sprite(EngScene *sc, int kind, const float *p, float size, int frame) {
     if (sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ kind, p[0], p[1], p[2], size, frame };

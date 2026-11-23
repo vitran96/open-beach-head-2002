@@ -56,7 +56,8 @@ typedef struct {
     int delay;                      /* level units: ticks until activation (SPEC-GAME-004) */
     float pos[3], yaw, pitch, roll;
     float vel[3], speed;
-    float turret_yaw, gun_pitch;    /* tank/APC turret+gun, CH53 ramp pitch (gun_pitch) */
+    float turret_yaw, gun_pitch;    /* tank/APC turret+gun yaw/pitch */
+    float ramp;                     /* APC / CH53 rear ramp angle in degrees (0 closed), SPEC-ENGINE-075 */
     int i[4]; float f[4];           /* kind-private scratch (AI) */
     int parent;
 } GameEnt;

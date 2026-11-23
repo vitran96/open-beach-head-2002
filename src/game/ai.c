@@ -139,7 +139,7 @@ static void ai_ground(Game *g, GameEnt *e) {
         }
         e->speed = 0; e->f[0] = (rnd(g) >> 3) - 2048; e->f[1] = (rnd(g) >> 3) - 2048;
         e->f[2] = 0; e->i[0] = 0; e->i[1] = 400 + (rnd(g) >> 8); e->i[2] = 0; e->i[3] = 2; e->timer = 0;
-        e->turret_yaw = e->gun_pitch = 0; e->state = 2; ground_align(g, e); return;
+        e->turret_yaw = e->gun_pitch = e->ramp = 0; e->state = 2; ground_align(g, e); return;
     }
     float gx = e->f[0], gz = e->f[1];
     if (apc && !e->i[2]) { gx = gz = 0; }                  /* APCs head for the player until deployed */
@@ -178,16 +178,17 @@ static void ai_ground(Game *g, GameEnt *e) {
         if (armed && r6 >= 320 && r6 < 320 + w) e->state = 3;
         /* turret returns to neutral while driving */
         e->turret_yaw -= clampf(e->turret_yaw, -1.5f, 1.5f); e->gun_pitch -= clampf(e->gun_pitch, -1.5f, 1.5f);
+        if (e->kind != GK_APC1 && e->ramp > 0) e->ramp = fmaxf(e->ramp - 2, 0);   /* APC1 stays open */
         break; }
     case APC_STOPPING: if (e->speed <= 0) e->state = APC_RAMP; break;
-    case APC_RAMP:                                             /* ramp rises 2 degrees per tick to 120 (turret_yaw doubles as the ramp child angle of APC1) */
-        e->turret_yaw += 2;
-        if (e->turret_yaw >= 120) { deploy_soldiers(g, e); e->state = APC_WAIT; e->timer = 90; }
+    case APC_RAMP:                                             /* ramp rises 2 degrees per tick to 120 */
+        e->ramp += 2;
+        if (e->ramp >= 120) { deploy_soldiers(g, e); e->state = APC_WAIT; e->timer = 90; }
         break;
     case APC_WAIT:
         if (--e->timer > 0) break;
         if (e->kind == GK_APC1) e->state = APC_PARKED;          /* parks for good, still a target */
-        else { e->turret_yaw = 0; e->state = 2; }               /* APC2/3 drive on like tanks */
+        else e->state = 2;                                      /* APC2/3 drive on like tanks, closing the ramp 2 per tick as they go */
         break;
     case 3: if (e->speed <= 0) e->state = 4; break;           /* braking */
     case 4: {                                                  /* aim turret at the origin */
@@ -546,8 +547,8 @@ static void ai_ch53(Game *g, GameEnt *e) {
         if (d < 4830 && e->speed <= 0 && e->pos[1] <= gh + 340) { e->state = 3; e->timer = 0; }
         break;
     case 3:                                                    /* ramp opens (+2 per tick to 35), then the 6 soldiers leave */
-        e->gun_pitch = clampf(e->gun_pitch + 2, 0, 35);
-        if (e->gun_pitch >= 35) {
+        e->ramp = clampf(e->ramp + 2, 0, 35);
+        if (e->ramp >= 35) {
             static const float OFF[6] = { 290, 210, 130, 50, -30, -110 };
             exit_queue(g, e, OFF, -270, 310, 2.6f);
             e->i[0] = 1; e->state = 4; e->timer = 90;
@@ -555,7 +556,7 @@ static void ai_ch53(Game *g, GameEnt *e) {
         break;
     case 4: if (--e->timer <= 0) e->state = 5; break;           /* 90-tick wait after the release */
     case 5:                                                    /* close ramp, climb out */
-        e->gun_pitch = clampf(e->gun_pitch - 2, 0, 35);
+        e->ramp = clampf(e->ramp - 2, 0, 35);
         turn_to(e, bearing(e->pos[0], e->pos[2]), 3);
         e->speed = clampf(e->speed + 3, 0, 168); e->pitch = 25;
         climb_to(e, 3000, 8);
