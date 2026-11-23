@@ -47,6 +47,13 @@ Paths follow SPEC-DEBUG-023 (relative, `out/` prefix, no `..`, `\`, `:`).
 ## Transport on Windows (TF-07, open)
 - **SPEC-DEBUG-075** `--control tcp:PORT` (Windows; also accepted elsewhere): listen on 127.0.0.1 only, write a random 128-bit token (hex) to `out/ctl/obh.token`; the first request must be `hello` with `token`, else the connection is closed; a malformed line before that closes it too. The runner and the MCP bridge use `tcp:` when `process.platform === 'win32'`.
 
+## Test style: `node:test` files (SPEC-DEBUG-076..079; ADR-0019 amendment)
+- **SPEC-DEBUG-076**: play tests are plain `.mjs` files under `tests/play/` using Node's built-in `node:test` and `node:assert`; no third-party test framework is installed. Run: `node --test --test-concurrency=1 tests/play/` (serial; one game at a time). Acceptance: the command runs every file and exits non-zero on any failure.
+- **SPEC-DEBUG-077**: `tests/play/lib/game.mjs` exports `startGame({level, seed, size})` and `stopGame(game)`. A test calls them in `beforeEach` and `afterEach`. `startGame` spawns the game hidden with its own socket path, waits for the socket (timeout 60 s), sends `hello` and fails if the reply is missing or the game is not paused, then restarts at `level` and `seed`. Acceptance: ten consecutive tests leave no game process or socket file behind.
+- **SPEC-DEBUG-078**: `stopGame` sends `quit`, waits for exit, and kills the process after 5 s. Acceptance: a test that throws still ends with no game process.
+- **SPEC-DEBUG-079**: on failure `afterEach` writes `out/logs/<run>/<test>-fail/` (log export, state dump, last screenshot, seed). Helpers on the returned object: `step`, `waitUntil(pred, maxTicks)`, `state`, `stats`, `cheat`, `shot`, `record`, `exportLog`. Acceptance: a deliberately failing test leaves the bundle.
+- Existing JSON and `.mjs` cases run through `scripts/play-test.mjs` until ported (card TF-08); no new runner features (baseline updater, replay, report) are added.
+
 ## Task cards
 | Card | Tier | Goal | Output | Acceptance |
 |---|---|---|---|---|
@@ -57,3 +64,4 @@ Paths follow SPEC-DEBUG-023 (relative, `out/` prefix, no `..`, `\`, `:`).
 | TF-05 | E | samples 074 | `tests/play/*.json|mjs` | all pass on seed 42 |
 | TF-06 | E | MCP 073 | `tools/obh-mcp/server.mjs` | selftest green; `tools/list` shows the tools |
 | TF-07 | E | Windows TCP transport 075 | `src/platform/win32.c`, `posix.c`, runner, bridge | `node scripts/test-win.mjs` runs a sample under Wine |
+- **TF-08** (E): write `tests/play/lib/game.mjs`, port the 13 existing cases to `node:test` files, drop `scripts/play-test.mjs` once all pass. Acceptance: SPEC-DEBUG-076..079; `node --test --test-concurrency=1 tests/play/` green; commit `test(play): move play tests to node:test`.
