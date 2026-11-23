@@ -86,7 +86,6 @@ int  dev_overlay_hidden(void);                  /* HIDE_* bits */
 void dev_overlay_view(EngView *v);              /* fills hide + free-fly camera; moves the camera by this frame's keys */
 
 /* events.c: game events -> sounds + effect sprites; looping emitters */
-float eng_draw_limit(int kind);                 /* per-class draw distance, 0 = unlimited (SPEC-ENGINE-008) */
 int  eng_soldier_frame(const GameEnt *e);       /* sheet frame 0..305 (strip 0 = 0..206, strip 1 = 207..) */
 void eng_hud(const Game *g, EngHud *h);         /* fills every HUD field from the game state */
 void eng_events(const Game *g);                 /* call after each game_step */

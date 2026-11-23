@@ -103,6 +103,8 @@ static void write_state(const JsonObj *o, int all) {
         jw_int(&W, "hp", e->hp); jw_int(&W, "timer", e->timer); jw_int(&W, "delay", e->delay);
         jw_open(&W, "pos", '['); for (int k = 0; k < 3; k++) jw_num(&W, NULL, e->pos[k]); jw_close(&W, ']');
         jw_num(&W, "yaw", e->yaw);
+        jw_int(&W, "anim", e->anim); jw_int(&W, "sub", e->sub); jw_int(&W, "parent", e->parent); jw_num(&W, "speed", e->speed);
+        jw_num(&W, "turret_yaw", e->turret_yaw); jw_num(&W, "gun_pitch", e->gun_pitch);
         jw_close(&W, '}');
     }
     jw_close(&W, ']');

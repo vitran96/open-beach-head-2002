@@ -104,20 +104,6 @@ void eng_loops(const Game *g) {                 /* SPEC-ENGINE-033: nearest acti
 }
 
 
-/* Draw distance: an entity is drawn only when its horizontal distance to the view centre is below a per-class limit
-   (visibility pass in 0x4154B7, SPEC-ENGINE-008). Returns 0 for classes without a limit. */
-float eng_draw_limit(int kind) {
-    switch (kind) {
-    case GK_TANK: return 5288; case GK_APC1: case GK_APC2: case GK_APC3: return 5268;
-    case GK_COBRA: return 5590; case GK_CH53: return 5933; case GK_C130: return 6270;
-    case GK_JET: return 5670; case GK_BOMBER: return 6100;
-    case GK_EBULLET: case GK_ESHELL: case GK_EROCKET: return 5130;
-    case GK_CRATE: return 5300;
-    case GK_MISSILE: case GK_FLARE: return 5144;
-    }
-    return 0;
-}
-
 /* Soldier sprite frame = the original's per-soldier counter, which indexes the two Film strips as one 306-frame sheet
    (strip 0 = 0..206, strip 1 = 207..305). Counter values per state were read from the handlers (SPEC-ENGINE-010a);
    our coarse states map onto them, one frame per tick. */
@@ -157,8 +143,7 @@ void eng_scene(const Game *g, EngScene *sc) {
     for (int i = 0; i < GAME_MAX_ENTS; i++) {
         const GameEnt *e = &g->ents[i];
         if (!e->kind || !e->active) continue;
-        float lim = eng_draw_limit(e->kind);
-        if (lim && hypotf(e->pos[0], e->pos[2]) > lim) continue;
+        if (hypotf(e->pos[0], e->pos[2]) > 32700) continue;           /* far clip only (SPEC-ENGINE-074) */
         float yaw = e->yaw, v = atan2f(-e->vel[0], -e->vel[2]) * 180.0f / 3.14159265f;
         switch (e->kind) {
         case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3:

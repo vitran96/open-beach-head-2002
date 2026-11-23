@@ -14,41 +14,8 @@ const R = (p) => path.resolve(root, p);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sub = (v, vars) => JSON.parse(JSON.stringify(v).replaceAll('"$slot"', JSON.stringify(vars.slot ?? null)));   // "$slot" -> saved slot number
 
-// ---- PNG: 8-bit RGB/RGBA, non-interlaced (SPEC-DEBUG-067) ----
-export function decodePng(buf) {
-  assert(buf.length > 33 && buf.readUInt32BE(0) === 0x89504e47, 'not a PNG');
-  let w, h, bpp, idat = [];
-  for (let o = 8; o < buf.length;) {
-    const len = buf.readUInt32BE(o), type = buf.toString('latin1', o + 4, o + 8), d = buf.subarray(o + 8, o + 8 + len);
-    if (type === 'IHDR') {
-      w = d.readUInt32BE(0); h = d.readUInt32BE(4);
-      assert(d[8] === 8 && (d[9] === 2 || d[9] === 6) && d[12] === 0, `unsupported PNG (depth ${d[8]}, color ${d[9]}, interlace ${d[12]})`);
-      bpp = d[9] === 2 ? 3 : 4;
-    } else if (type === 'IDAT') idat.push(d);
-    o += 12 + len;
-  }
-  const raw = zlib.inflateSync(Buffer.concat(idat)), stride = w * bpp, out = Buffer.alloc(h * stride);
-  for (let y = 0; y < h; y++) {
-    const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, dst = y * stride;
-    for (let i = 0; i < stride; i++) {
-      const a = i >= bpp ? out[dst + i - bpp] : 0, b = y ? out[dst - stride + i] : 0, c = y && i >= bpp ? out[dst - stride + i - bpp] : 0;
-      const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
-      const pred = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f];
-      assert(f <= 4, `bad PNG filter ${f}`);
-      out[dst + i] = (raw[src + i] + pred) & 255;
-    }
-  }
-  return { w, h, bpp, data: out };
-}
-
-// share of pixels with any RGB channel differing by more than 24; 1 when the sizes differ
-export function pngDiff(a, b) {
-  if (a.w !== b.w || a.h !== b.h) return 1;
-  let bad = 0;
-  for (let p = 0; p < a.w * a.h; p++)
-    for (let c = 0; c < 3; c++) if (Math.abs(a.data[p * a.bpp + c] - b.data[p * b.bpp + c]) > 24) { bad++; break; }
-  return bad / (a.w * a.h);
-}
+import { decodePng, pngDiff } from './png.mjs';
+export { decodePng, pngDiff };
 
 function selftest() {
   const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
@@ -116,6 +83,10 @@ async function runStep(t, step0) {
     const d = pngDiff(png(rel), png(base)), tol = s.tolerance ?? 0.02;
     t.assert(d <= tol, `screenshot ${s.screenshot} differs from baseline in ${(d * 100).toFixed(2)}% of pixels (tolerance ${tol * 100}%)`);
     return;
+  }
+  if ('screenshot_raw' in s) {                                    // screenshot without a baseline: the case compares the files itself
+    const rel = `out/play/${run}/${name}/${s.screenshot_raw}.png`; t.artifacts.push(rel);
+    return call('screenshot', { path: rel });
   }
   if ('record_start' in s) {
     t.recDir = `out/rec/${run}/${name}/${++t.recN}`; t.recEvery = s.record_start.every ?? 1;

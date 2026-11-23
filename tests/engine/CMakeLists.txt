@@ -19,3 +19,6 @@ add_executable(test_view_fit test_view_fit.c ${PROJECT_SOURCE_DIR}/src/engine/vi
 target_include_directories(test_view_fit PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(test_view_fit ${OBH_M})
 add_test(NAME view_fit COMMAND test_view_fit)
+add_executable(test_scene_far test_scene_far.c)
+target_link_libraries(test_scene_far obh_engine raylib)
+add_test(NAME scene_far COMMAND test_scene_far)

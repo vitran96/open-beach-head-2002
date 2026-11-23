@@ -110,13 +110,12 @@ void dev_overlay_filter(EngScene *sc) {
 static void draw_counters(void) {
     const GfxStats *st = gfx_stats(); int cnt[GK_COUNT] = { 0 };
     for (int i = 0; i < GAME_MAX_ENTS; i++) if (game->ents[i].kind && game->ents[i].active) cnt[game->ents[i].kind]++;
-    char l[4][260] = { "" }; int n = 4;
+    char l[3][260] = { "" }; int n = 3;
     snprintf(l[0], sizeof l[0], "fps %d tick %u level %d seed %u", GetFPS(), game->tick, game->level, game->seed);
     snprintf(l[1], sizeof l[1], "draw: %d models %d draws %d tris %d sprites", st->models, st->draws, st->tris, st->sprites);
-    strcpy(l[2], "active:"); strcpy(l[3], "limit:");
+    strcpy(l[2], "active:");
     for (int k = 1; k < GK_COUNT; k++) {   /* snprintf at the current end: a too-long line is cut, never overrun */
         if (cnt[k]) snprintf(l[2] + strlen(l[2]), sizeof l[2] - strlen(l[2]), " %s %d", dev_kind_name(k), cnt[k]);
-        if (eng_draw_limit(k)) snprintf(l[3] + strlen(l[3]), sizeof l[3] - strlen(l[3]), " %s %.0f", dev_kind_name(k), eng_draw_limit(k));
     }
     for (int i = 0; i < n; i++) { int w = MeasureText(l[i], 12), x = GetScreenWidth() - w - 8; if (x < 4) x = 4; DrawRectangle(x - 4, 40 + 14 * i, w + 8, 14, (Color){ 0, 0, 0, 170 }); DrawText(l[i], x, 41 + 14 * i, 12, WHITE); }
 }
