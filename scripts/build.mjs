@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { ensureToolchain } from './lib.mjs';
+import { emitLicenses } from './licenses.mjs';
 
 ensureToolchain(fileURLToPath(import.meta.url), process.argv.slice(2));   // native cmake/ninja/cc on PATH are used as-is
 
@@ -22,3 +23,4 @@ const sanFlags = '-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sani
 run(...wrap, 'cmake', '-S', root, '-B', dir, '-G', 'Ninja', ...toolchain, ...(san ? [`-DCMAKE_C_FLAGS=${sanFlags}`, `-DCMAKE_EXE_LINKER_FLAGS=${sanFlags}`] : []),
   `-DCMAKE_BUILD_TYPE=${process.env.BUILD_TYPE || 'Debug'}`, `-DOBH_DEV=${process.env.OBH_DEV || 'ON'}`, '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON');
 run(...wrap, 'cmake', '--build', dir, '-j', String(jobs));
+emitLicenses(dir);   // every build output carries LICENSE + THIRD-PARTY-LICENSES.txt (ADR-0016)
