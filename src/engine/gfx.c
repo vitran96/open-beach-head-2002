@@ -482,15 +482,16 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
             t = st->c[f / st->cf]; mode = st->mode;
             src = (Rectangle){ 0, (float)(f % st->cf) * st->fh, (float)st->fw, (float)st->vis };
         } else {
-            int slot = s->kind == FX_FLARE ? 8 : s->kind == FX_SMOKE ? 11 : s->kind == FX_TRACER ? 9 : -1;
+            int slot = s->kind == FX_FLARE ? 8 : s->kind == FX_SMOKE ? 11 : s->kind == FX_TRACER ? 9 : s->kind == FX_GRENADE ? 17 : -1;
             if (slot < 0) continue;
             t = gfx_tex(slot, &mode); src = (Rectangle){ 0, 0, (float)t.width, (float)t.height };
+            if (s->kind == FX_GRENADE) { src.x = 1; src.y = 1; src.width = 30; src.height = 56; }   /* u 0..31, v 0..57 minus the key-colour edge columns */
         }
         if (!t.id) continue;
         ST_PERF.sprites++; if (t.id != last_tex) { ST_PERF.sprite_tex++; last_tex = t.id; }
         BLEND(mode == TM_ADD ? 1 : mode == TM_MULT ? 3 : 2);
         DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, s->size * src.height / src.width },
-                         night && (s->kind == FX_SOLDIER || s->kind == FX_SOLDIER2) ? (Color){ 40, 40, 40, 255 } : WHITE);   /* 0x282828 at night */
+                         night && (s->kind == FX_SOLDIER || s->kind == FX_SOLDIER2) ? (Color){ 40, 40, 40, 255 } : night && s->kind == FX_GRENADE ? (Color){ 64, 64, 64, 255 } : WHITE);   /* 0x282828 soldiers, 0x404040 grenades at night */
     }
     if (cur) EndBlendMode();
     rlEnableDepthMask();
@@ -590,7 +591,7 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
         float dx = m[i].x - eye[0], dy = m[i].y - eye[1], dz = m[i].z - eye[2], dl = sqrtf(dx * dx + dy * dy + dz * dz);
         if (dl > T_CULL_R && (dx * cd[0] + dy * cd[1] + dz * cd[2]) / dl < cosf(cull_ang * DEG + asinf(T_CULL_R / dl))) continue;   /* outside the view cone */
         Matrix t = MatrixMultiply(MatrixRotateY(m[i].yaw * DEG), MatrixTranslate(m[i].x, m[i].y, m[i].z));
-        draw_tree(m[i].slot, t, night && m[i].slot == 531 ? (Color){ 64, 64, 64, 255 } : tint, m[i].yaw2, m[i].bare ? 5 : 0);   /* 0x404040 grenade colour at night */      /* hull + linked children (turret, rotor) */
+        draw_tree(m[i].slot, t, tint, m[i].yaw2, m[i].bare ? 5 : 0);     /* hull + linked children (turret, rotor) */
     }
     draw_pieces();
     if (!(v->hide & HIDE_GUN)) draw_weapons(v, tint);

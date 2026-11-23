@@ -163,7 +163,7 @@ void eng_scene(const Game *g, EngScene *sc) {
         case GK_ESHELL: case GK_PSHELL: add_model(sc, 29, e, v, 0); break;
         case GK_EROCKET: add_model(sc, e->sub ? 472 : 480, e, v, 0); break;   /* APC3 pods own entities 0x1D8.. (MISSILE objects), cobra pods 0x1E0.. (ROCKETS) */
         case GK_MISSILE: add_model(sc, 470, e, v, 0); break;     /* launcher entities 0x1D6/0x1D7 = objects 470/471 */
-        case GK_GRENADE: add_model(sc, 531, e, 0, 0); break;
+        case GK_GRENADE: add_sprite(sc, FX_GRENADE, e->pos, 16, 0); break;   /* Grenades quad 16 x 30 as a camera-facing sprite (SPEC-ENGINE-076): the model's quad has no vertices of its own */
         case GK_BOMB: add_model(sc, 496, e, v, 0); break;       /* ordnance entities 0x1F0.. = BOMBS objects 496.. */
         case GK_FLARE: add_sprite(sc, FX_FLARE, e->pos, e->i[1] ? 450 : 30, 0); break;   /* FLARES 30 x 1.0 in flight, x 15.0 once deployed (light) */
         default: break;

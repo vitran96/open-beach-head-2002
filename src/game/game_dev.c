@@ -38,7 +38,7 @@ unsigned dev_restarts;
 
 static const struct { const char *name; int kind; } SPAWN[] = {
     { "tank", GK_TANK }, { "apc1", GK_APC1 }, { "apc2", GK_APC2 }, { "apc3", GK_APC3 }, { "jet", GK_JET }, { "bomber", GK_BOMBER },
-    { "cobra", GK_COBRA }, { "ch53", GK_CH53 }, { "c130", GK_C130 }, { "soldier", GK_SOLDIER }, { "crate", GK_CRATE },
+    { "cobra", GK_COBRA }, { "ch53", GK_CH53 }, { "c130", GK_C130 }, { "soldier", GK_SOLDIER }, { "crate", GK_CRATE }, { "grenade", GK_GRENADE },
 };
 int dev_spawn_kind(const char *name) {
     for (size_t i = 0; i < sizeof SPAWN / sizeof *SPAWN; i++) if (!strcasecmp(SPAWN[i].name, name)) return (int)i;
@@ -99,6 +99,7 @@ static int spawn(Game *g, const DevArgs *a, char *out, size_t n) {
     switch (SPAWN[k].kind) {
     case GK_SOLDIER: e = spawn_soldier(g, x, z, game_ground(g, x, z), SO_WALK, -1); break;
     case GK_CRATE: e = ent_alloc(g, GK_CRATE); if (e) { e->active = 1; e->pos[0] = x; e->pos[2] = z; e->pos[1] = game_ground(g, x, z) + 1500; } break;
+    case GK_GRENADE: e = ent_alloc(g, GK_GRENADE); if (e) { e->active = 1; e->pos[0] = x; e->pos[2] = z; e->pos[1] = game_ground(g, x, z) + 250; e->hp = 5; e->f[0] = 200; } break;   /* hangs there until stepped */
     default:
         for (int s = 0; s < GAME_LEVEL_ENTS && !e; s++) if (!g->ents[s].kind && slot_kind(s) == SPAWN[k].kind) e = &g->ents[s];
         if (!e) break;
