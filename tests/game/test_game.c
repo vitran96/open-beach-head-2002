@@ -2,6 +2,7 @@
 #include "obh/game.h"
 void player_hurt(Game *g, int amount);   /* internal, see src/game/game_int.h */
 void apply_hit(Game *g, GameEnt *e, int part);
+int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]);
 GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent);
 GameEnt *ent_alloc(Game *g, int kind);
 GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, float jitter, int dmg, float radius);
@@ -68,7 +69,10 @@ static void test_kill_and_prize(void) {
     t->pos[0] = 0; t->pos[2] = 3000; t->pos[1] = 100; t->speed = 0; t->state = 4;
     in.fire = 1; g->yaw = 180; g->pitch = -11.7f;
     steps(g, &in, 12);
-    CHECK(g->enemy == 0 && g->ents[0x25].kind == GK_NONE);
+    CHECK(g->enemy == 10 && g->ents[0x25].kind == GK_TANK);   /* machine gun: spark only (SPEC-GAME-060) */
+    t->pos[2] = 3000; t->speed = 0; t->state = 4; in.next_weapon = 1; game_step(g, &in); in.next_weapon = 0;
+    steps(g, &in, 12);
+    CHECK(g->enemy == 0 && g->ents[0x25].kind == GK_NONE);   /* cannon shell kills */
     CHECK(g->state == GS_WON_COUNT);
     free(g);
     g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
@@ -79,6 +83,35 @@ static void test_kill_and_prize(void) {
     g->shells = 1; g->pitch = 0; steps(g, &in, 12);
     CHECK(g->shells == 5 && g->msg_timer > 0);
     free(g);
+}
+
+/* behaviour-damage.md section 2: projectile x target -> consumed, HP, ENEMY delta (shape parts via projectile_hit) */
+static void test_damage_matrix(void) {
+    static const struct { const char *obj; int slot, pk, part; float y; int pass, enemy_d, hp_d, dead; } T[] = {
+        /* tank/APC: bullets never hurt, consumed with a spark; a high bullet flies on */
+        { "TANK", 0x25, GK_PBULLET, 0, 100, 0, 0, 0, 0 }, { "APC1", 0x49, GK_PBULLET, 1, 100, 0, 0, 0, 0 },
+        { "TANK", 0x25, GK_PBULLET, 0, 800, 1, 0, 0, 0 },
+        { "TANK", 0x25, GK_PSHELL, 2, 100, 0, -10, 0, 1 }, { "APC1", 0x49, GK_PSHELL, 2, 100, 0, -6, 0, 1 },
+        { "APC2", 0x4d, GK_PSHELL, 1, 100, 0, -11, 0, 1 },
+        /* jet: part 0 kills, parts 1/2 cost 2/1 HP; below 750 bullets miss; shells kill on any part */
+        { "JET", 0x75, GK_PBULLET, 0, 1500, 0, -10, 0, 1 }, { "JET", 0x75, GK_PBULLET, 1, 1500, 0, 0, -2, 0 },
+        { "JET", 0x75, GK_PBULLET, 2, 1500, 0, 0, -1, 0 }, { "JET", 0x75, GK_PBULLET, 0, 400, 1, 0, 0, 0 },
+        { "JET", 0x75, GK_PSHELL, 2, 1500, 0, -10, 0, 1 },
+        /* cobra, bomber */
+        { "COBRA", 0x8e, GK_PBULLET, 1, 1500, 0, 0, -2, 0 }, { "COBRA", 0x8e, GK_PSHELL, 1, 1500, 0, -10, 0, 1 },
+        { "BOMBERS", 0x85, GK_PBULLET, 2, 1500, 0, 0, 0, 1 },
+    };
+    for (unsigned i = 0; i < sizeof T / sizeof *T; i++) {
+        char lv[160]; snprintf(lv, sizeof lv, "Ammo 400 5 10 0\nDaytime\n%s%s\nEnd\n", T[i].slot == 0x85 ? "Bombers\nObject TANK\nDelay 9000\n" : "Object ", T[i].slot == 0x85 ? "" : T[i].obj);
+        Game *g = mk(lv, NULL, 1);
+        GameEnt *e = &g->ents[T[i].slot];
+        if (T[i].slot == 0x85) { memset(e, 0, sizeof *e); e->kind = GK_BOMBER; e->active = 1; e->slot = 0x85; e->hp = 8; }
+        e->state = 4; e->hp = e->hp ? e->hp : 8;
+        int en = g->enemy, hp = e->hp; float p[3] = { 0, T[i].y, 3000 };
+        int used = projectile_hit(g, e, T[i].part, T[i].pk, p);
+        CHECK(used == !T[i].pass && g->enemy - en == T[i].enemy_d && e->hp - hp == T[i].hp_d && (e->kind == GK_NONE || e->state == GU_DEAD_FALL) == T[i].dead);
+        free(g);
+    }
 }
 
 static void test_flow(void) {
@@ -357,11 +390,14 @@ static void test_ordnance_and_states(void) {
     steps(g, &in, 1); CHECK(fabsf(bo->pos[0] - 3) < 1e-3f && fabsf(bo->vel[1] + 1.5f) < 1e-3f);
     steps(g, &in, 2); CHECK(fabsf(bo->pos[0] - 6) < 1e-3f);        /* 3 + 2 + 1 */
     steps(g, &in, 3); CHECK(fabsf(bo->pos[0] - 6) < 1e-3f);        /* push spent */
+    bo->kind = GK_NONE; bo->active = 0; g->shield = 100;
+    bo = ent_alloc(g, GK_BOMB); bo->pos[0] = 0; bo->pos[1] = 5; bo->pos[2] = 200; bo->vel[1] = -50; bo->f[1] = 0; bo->active = 1;
+    game_step(g, &in); CHECK(g->shield == 95 && g->shake != 0);    /* impact within 300 hurts the player (SPEC-GAME-027) */
     free(g);
 }
 
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley();
+    test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_damage_matrix(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;

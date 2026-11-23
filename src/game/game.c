@@ -174,11 +174,24 @@ void apply_hit(Game *g, GameEnt *e, int part) {
         g->msg_timer = 150; g->msg_prize = e->sub; ev(g, EV_SND_PRIZE, e->pos, e->sub);
         e->kind = GK_NONE; e->active = 0;
         break;
-    case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3: destroy(g, e); break;
+    case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3: case GK_BOMBER: destroy(g, e); break;
     default:   /* aircraft: part 0 kills, body parts remove hit points */
         if (part == 0) destroy(g, e);
         else { e->hp -= part == 1 ? 2 : 1; if (e->hp <= 0) destroy(g, e); else ev(g, EV_FX_SMOKE, e->pos, e->kind); }
     }
+}
+
+/* A player projectile touched t (shape part, position p). Returns 1 when it is consumed (behaviour-damage.md section 2, SPEC-GAME-060):
+   bullets (pool 0x462260) never hurt tanks/APCs (spark only), need Y < 750 for ground targets and Y >= 750 for jets/cobras/C130;
+   a bomber dies to anything; shells and missiles kill on any polygon. */
+int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]) {
+    if (pk == GK_PBULLET) {
+        int k = t->kind, ground = k <= GK_APC3 || k == GK_SOLDIER;
+        if ((ground && p[1] >= 750) || ((k == GK_JET || k == GK_COBRA || k == GK_C130) && p[1] < 750)) return 0;
+        if (k <= GK_APC3) { ev(g, EV_FX_DUST, p, pk); return 1; }
+    } else part = 0;
+    apply_hit(g, t, part);
+    return 1;
 }
 
 /* ---------------- level load ---------------- */
@@ -306,7 +319,7 @@ static void player_input(Game *g, const GameInput *in) {
 
 /* ---------------- projectiles ---------------- */
 /* Ordnance impact (0x4154B7 loop A, SPEC-GAME-033): only live ground soldiers within 500 (horizontal) are killed; vehicles are not
-   scanned by this routine. A bomb that lands within 300 of the player also costs 5 shield (rockets and bomber ordnance share it). */
+   scanned by this routine. An impact within 300 (horizontal) of the player costs 5 shield and shakes the view (rockets and bomber ordnance share it). */
 static void bomb_blast(Game *g, const float p[3]) {
     explode_snd(g, p);
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) {
@@ -314,6 +327,7 @@ static void bomb_blast(Game *g, const float p[3]) {
         if (t->kind != GK_SOLDIER || !targetable(t)) continue;
         if (hypotf(t->pos[0] - p[0], t->pos[2] - p[2]) < 500) apply_hit(g, t, 0);
     }
+    if (hypotf(p[0], p[2]) < 300) player_hurt(g, 5);
 }
 
 /* Player missile (0x4154B7, SPEC-GAME-032): 280 per tick, life 130. Guidance only above Y=800 and once the life counter is under
@@ -401,14 +415,7 @@ static void update_projectiles(Game *g) {
         else if (b->pos[1] < gh) {
             dead = 1;
             if (k == GK_BOMB) bomb_blast(g, b->pos);
-            else if (k == GK_EROCKET) {                         /* rocket: hurts only when it reaches the terrain within 300 of the player */
-                explode_snd(g, b->pos);
-                for (int j = GAME_LEVEL_ENTS; j < GAME_MAX_ENTS; j++) {
-                    GameEnt *t = &g->ents[j];
-                    if (t->kind == GK_SOLDIER && targetable(t) && hypotf(t->pos[0] - b->pos[0], t->pos[2] - b->pos[2]) < 500) apply_hit(g, t, 0);
-                }
-                if (hypotf(b->pos[0], b->pos[2]) < 300) player_hurt(g, 5);
-            }
+            else if (k == GK_EROCKET) bomb_blast(g, b->pos);   /* rocket: same impact rule as a bomb */
             else if (k == GK_GRENADE) ev(g, EV_FX_EXPLOSION, b->pos, 0);
             else { ev(g, EV_FX_DUST, b->pos, k); if (k >= GK_EBULLET && k <= GK_EROCKET && !(g->tick & 7)) ev(g, EV_SND_EXMUFFLE, b->pos, 0); }
         } else if (k == GK_PBULLET || k == GK_PSHELL) {
@@ -416,7 +423,7 @@ static void update_projectiles(Game *g) {
                 GameEnt *t = &g->ents[j];
                 if (j == i || !targetable(t)) continue;
                 int part = ent_hit(g, t, a, b->pos);
-                if (part >= 0) { apply_hit(g, t, part); dead = 1; if (k == GK_PSHELL) explode_snd(g, b->pos); }
+                if (part >= 0 && projectile_hit(g, t, part, k, b->pos)) { dead = 1; if (k == GK_PSHELL) explode_snd(g, b->pos); }
             }
         } else if (k >= GK_EBULLET && k <= GK_GRENADE && k != GK_EROCKET) {      /* grenade: hits when it passes within 200 of the player (0x418950) */
             if (seg_point_dist(a, b->pos, P) < b->f[0]) { player_hurt(g, b->hp); dead = 1; }
