@@ -4,7 +4,7 @@
 #define OBH_ENGINE_H
 #include "obh/game.h"
 
-typedef struct { int slot; float x, y, z, yaw, yaw2; } EngModel;  /* slot = Geometry.3D hull slot; yaw2 = turret / rotor angle for linked children */
+typedef struct { int slot; float x, y, z, yaw, yaw2; int bare; } EngModel;  /* slot = Geometry.3D hull slot; yaw2 = turret / rotor angle for linked children; bare = draw the hull without its children (tank wreck) */
 enum { FX_TRACER, FX_EXPLODE_V, FX_EXPLODE_F, FX_EXPLODE_A, FX_FIRE, FX_DIRT, FX_BLOOD, FX_SMOKE,
        FX_SOLDIER, FX_SOLDIER2, FX_SHADOW, FX_FLARE, FX_COUNT };
 typedef struct { int kind; float x, y, z, size; int frame; } EngSprite;   /* frame: animation frame (wraps) */

@@ -40,7 +40,7 @@ typedef enum {
 
 typedef enum { SO_FALL = 1, SO_WALK, SO_IDLE, SO_RIFLE, SO_CROUCH, SO_GRENADE, SO_DYING } GameSoldierState;
 /* Aircraft/ground units: state 1 = initial (spawn block runs next AI tick); GS_DEAD_FALL = shot down. */
-enum { GU_SPAWN = 1, GU_DEAD_FALL = 99 };
+enum { GU_SPAWN = 1, GU_WRECK = 98 /* tank hull after the kill: inert, brakes to a stop */, GU_DEAD_FALL = 99 };
 typedef enum { PRIZE_SHIELD, PRIZE_BULLETS, PRIZE_SHELLS, PRIZE_MISSILES } GamePrize;
 
 typedef struct {

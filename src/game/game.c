@@ -117,7 +117,7 @@ static int ent_hit(const Game *g, const GameEnt *e, const float a[3], const floa
 }
 static int targetable(const GameEnt *e) {
     if (!e->active) return 0;
-    if (e->kind >= GK_TANK && e->kind <= GK_C130) return e->state != GU_SPAWN && e->state != GU_DEAD_FALL;
+    if (e->kind >= GK_TANK && e->kind <= GK_C130) return e->state != GU_SPAWN && e->state != GU_DEAD_FALL && e->state != GU_WRECK;
     if (e->kind == GK_SOLDIER) return e->state != SO_DYING;
     return e->kind == GK_CRATE;
 }
@@ -153,7 +153,11 @@ static void destroy(Game *g, GameEnt *e) {
     }
     enemy_sub(g, w);
     explode_snd(g, e->pos);
-    if (e->kind <= GK_APC3) { ev_unit(g, EV_FX_DEBRIS, e); e->kind = GK_NONE; e->active = 0; }
+    if (e->kind == GK_TANK) {                       /* the turret is blown off, the hull stays as an inert wreck (SPEC-GAME-015) */
+        ev_unit(g, EV_FX_DEBRIS, e); g->events[g->n_events - 1].slot = e->slot + 0xC;   /* debris = the turret object */
+        e->state = GU_WRECK; e->i[2] = 0;
+    }
+    else if (e->kind <= GK_APC3) { ev_unit(g, EV_FX_DEBRIS, e); e->kind = GK_NONE; e->active = 0; }
     else { e->state = GU_DEAD_FALL; e->vel[1] = 0; }
 }
 void apply_hit(Game *g, GameEnt *e, int part) {

@@ -545,7 +545,7 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
         float dx = m[i].x, dy = m[i].y - T_EYE_Y, dz = m[i].z, dl = sqrtf(dx * dx + dy * dy + dz * dz);
         if (dl > T_CULL_R && (dx * d[0] + dy * d[1] + dz * d[2]) / dl < cosf(T_CULL_ANG * DEG + asinf(T_CULL_R / dl))) continue;   /* outside the view cone */
         Matrix t = MatrixMultiply(MatrixRotateY(m[i].yaw * DEG), MatrixTranslate(m[i].x, m[i].y, m[i].z));
-        draw_tree(m[i].slot, t, night && m[i].slot == 531 ? (Color){ 64, 64, 64, 255 } : tint, m[i].yaw2, 0);   /* 0x404040 grenade colour at night */      /* hull + linked children (turret, rotor) */
+        draw_tree(m[i].slot, t, night && m[i].slot == 531 ? (Color){ 64, 64, 64, 255 } : tint, m[i].yaw2, m[i].bare ? 5 : 0);   /* 0x404040 grenade colour at night */      /* hull + linked children (turret, rotor) */
     }
     draw_pieces();
     if (!(v->hide & HIDE_GUN)) draw_weapons(v, tint);

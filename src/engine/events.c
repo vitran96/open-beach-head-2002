@@ -96,7 +96,7 @@ void eng_loops(const Game *g) {                 /* SPEC-ENGINE-033: nearest acti
         case GK_JET: grp = 2; break; case GK_BOMBER: grp = 3; break; case GK_COBRA: grp = 4; break;
         case GK_CH53: grp = 5; break; case GK_C130: grp = 6; break; default: continue;
         }
-        if (grp < 2 && e->state == 0) continue;
+        if (grp < 2 && (e->state == 0 || e->state == GU_WRECK)) continue;
         float c = fmaxf(fabsf(e->pos[0]), fabsf(e->pos[2]));
         if (d[grp] < 0 || c < d[grp]) d[grp] = c;
     }
@@ -136,7 +136,7 @@ int eng_soldier_frame(const GameEnt *e) {
 }
 
 static void add_model(EngScene *sc, int slot, const GameEnt *e, float yaw, float yaw2) {
-    if (sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ slot, e->pos[0], e->pos[1], e->pos[2], yaw, yaw2 };
+    if (sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ slot, e->pos[0], e->pos[1], e->pos[2], yaw, yaw2, e->kind == GK_TANK && e->state == GU_WRECK };
 }
 static void add_sprite(EngScene *sc, int kind, const float *p, float size, int frame) {
     if (sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ kind, p[0], p[1], p[2], size, frame };

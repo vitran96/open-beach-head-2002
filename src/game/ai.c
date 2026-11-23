@@ -120,6 +120,7 @@ static void tank_fire(Game *g, GameEnt *e, int mount) {
 static void ai_ground(Game *g, GameEnt *e) {
     int tank = e->kind == GK_TANK, apc = !tank;
     int aggr = g->lv.aggression[0];
+    if (e->state == GU_WRECK) { e->speed = fmaxf(e->speed - 1, 0); move_fwd(e); ground_align(g, e); return; }   /* brakes at -1 per tick, no AI */
     if (e->state == GU_SPAWN) {
         int side = side_of(g, kind_group(e->kind));
         for (int t = 0; t < 64; t++) {                      /* cap retries (original loops forever) */

@@ -72,7 +72,7 @@ static void test_kill_and_prize(void) {
     CHECK(g->enemy == 10 && g->ents[0x25].kind == GK_TANK);   /* machine gun: spark only (SPEC-GAME-060) */
     t->pos[2] = 3000; t->speed = 0; t->state = 4; in.next_weapon = 1; game_step(g, &in); in.next_weapon = 0;
     steps(g, &in, 12);
-    CHECK(g->enemy == 0 && g->ents[0x25].kind == GK_NONE);   /* cannon shell kills */
+    CHECK(g->enemy == 0 && g->ents[0x25].kind == GK_TANK && g->ents[0x25].state == GU_WRECK);   /* cannon shell kills; the hull stays */
     CHECK(g->state == GS_WON_COUNT);
     free(g);
     g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
@@ -109,9 +109,24 @@ static void test_damage_matrix(void) {
         e->state = 4; e->hp = e->hp ? e->hp : 8;
         int en = g->enemy, hp = e->hp; float p[3] = { 0, T[i].y, 3000 };
         int used = projectile_hit(g, e, T[i].part, T[i].pk, p);
-        CHECK(used == !T[i].pass && g->enemy - en == T[i].enemy_d && e->hp - hp == T[i].hp_d && (e->kind == GK_NONE || e->state == GU_DEAD_FALL) == T[i].dead);
+        CHECK(used == !T[i].pass && g->enemy - en == T[i].enemy_d && e->hp - hp == T[i].hp_d && (e->kind == GK_NONE || e->state == GU_DEAD_FALL || e->state == GU_WRECK) == T[i].dead);
         free(g);
     }
+}
+
+/* SPEC-GAME-015: a killed tank leaves an inert wreck that brakes to a stop and is never hit again */
+static void test_tank_wreck(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
+    GameEnt *t = &g->ents[0x25]; GameInput in = { 0 };
+    game_step(g, &in);
+    t->active = 1; t->pos[0] = 0; t->pos[2] = 3000; t->yaw = 0; t->speed = 5.5f; t->state = 4; t->hp = 8;
+    float p[3] = { 0, 100, 3000 };
+    projectile_hit(g, t, 2, GK_PSHELL, p);
+    CHECK(t->kind == GK_TANK && t->state == GU_WRECK && g->enemy == 0);
+    float z0 = t->pos[2]; steps(g, &in, 3);
+    steps(g, &in, 20); CHECK(t->speed == 0 && t->pos[2] != z0);
+    float zs = t->pos[2]; steps(g, &in, 10); CHECK(t->pos[2] == zs && t->state == GU_WRECK);   /* stopped for good */
+    free(g);
 }
 
 /* SPEC-GAME-016: APC halts inside 2800, brakes, 60-tick ramp, six soldiers in a line, 90-tick wait; APC1 parks, APC2 drives on */
@@ -460,7 +475,7 @@ static void test_ordnance_and_states(void) {
 }
 
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;

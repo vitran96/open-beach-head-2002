@@ -10,7 +10,7 @@ static int act(Game *g, const char *name, DevArgs a) { return dev_action(g, dev_
 static void run(Game *g, int n, int fire) { for (int i = 0; i < n; i++) game_step(g, &(GameInput){ .fire = (unsigned char)fire }); }
 static int hostile_alive(const Game *g) {
     int c = 0;
-    for (int i = 0; i < GAME_MAX_ENTS; i++) { const GameEnt *e = &g->ents[i]; if (e->active && game_is_hostile(e->kind) && e->state != GU_DEAD_FALL && e->state != GU_SPAWN && e->state != SO_DYING) c++; }
+    for (int i = 0; i < GAME_MAX_ENTS; i++) { const GameEnt *e = &g->ents[i]; if (e->active && game_is_hostile(e->kind) && e->state != GU_DEAD_FALL && e->state != GU_WRECK && e->state != GU_SPAWN && e->state != SO_DYING) c++; }
     return c;
 }
 
