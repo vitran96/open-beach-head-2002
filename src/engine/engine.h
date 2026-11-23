@@ -8,7 +8,8 @@ typedef struct { int slot; float x, y, z, yaw, yaw2; } EngModel;  /* slot = Geom
 enum { FX_TRACER, FX_EXPLODE_V, FX_EXPLODE_F, FX_EXPLODE_A, FX_FIRE, FX_DIRT, FX_BLOOD, FX_SMOKE,
        FX_SOLDIER, FX_SOLDIER2, FX_SHADOW, FX_FLARE, FX_COUNT };
 typedef struct { int kind; float x, y, z, size; int frame; } EngSprite;   /* frame: animation frame (wraps) */
-typedef struct { float yaw, pitch; int weapon, altgun, spot; } EngView;   /* weapon 0 MG / 1 cannon / 2 pistol, altgun 0..2: picks the in-view gun models (SPEC-GAME-047); spot: night searchlight on */
+enum { HIDE_FLASH = 1, HIDE_SHADOWS = 2, HIDE_PARTICLES = 4, HIDE_HUD = 8, HIDE_GUN = 16, HIDE_SKY = 32 };   /* dev toggles (SPEC-DEBUG-017) */
+typedef struct { float yaw, pitch; int weapon, altgun, spot, hide; } EngView;   /* weapon 0 MG / 1 cannon / 2 pistol, altgun 0..2: picks the in-view gun models (SPEC-GAME-047); spot: night searchlight on */
 typedef struct { int shield, ammo, ammo_max, enemy, enemy_total, level, flares, night, weapon;
                  int missiles, missiles_flying, bomber; } EngHud;   /* trailing fields: weapon group state (SPEC-ENGINE-006) */
 
@@ -58,6 +59,10 @@ void dev_overlay_enable(Game *g);               /* --dev: arms the Ctrl+Shift+D 
 int  dev_overlay_update(void);                  /* once per frame at the top: handles keys, returns 1 while open (sim paused, input gated) */
 void dev_overlay_draw(void);                    /* between BeginDrawing and EndDrawing */
 int  dev_overlay_is_open(void);
+int  dev_overlay_time_paused(void);             /* SPEC-DEBUG-012: dev time pause */
+int  dev_overlay_take_steps(void);              /* ticks owed to the dev step action (consumed) */
+double dev_overlay_time_scale(void);            /* 2^exponent, 1 = normal */
+int  dev_overlay_hidden(void);                  /* HIDE_* bits */
 
 /* events.c: game events -> sounds + effect sprites; looping emitters */
 float eng_draw_limit(int kind);                 /* per-class draw distance, 0 = unlimited (SPEC-ENGINE-008) */
@@ -66,6 +71,7 @@ void eng_hud(const Game *g, EngHud *h);         /* fills every HUD field from th
 void eng_events(const Game *g);                 /* call after each game_step */
 void eng_loops(const Game *g);
 typedef struct { EngModel *m; int nm, mcap; EngSprite *s; int ns, scap; } EngScene;
+void dev_overlay_filter(EngScene *sc);          /* OBH_DEV: drops the sprites hidden by the toggles (SPEC-DEBUG-017); after eng_scene */
 void eng_scene(const Game *g, EngScene *sc);   /* entities + live effects -> draw lists (caller provides arrays) */
 void eng_fx_reset(void);
 

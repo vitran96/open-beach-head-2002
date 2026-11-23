@@ -57,6 +57,19 @@ int main(void) {
     CHECK(dev_find("invulnerable") == 0 && dev_find("nope") < 0 && dev_nitems() > 10);
     CHECK(dev_action(&g, dev_find("kill_all"), &args, out, sizeof out) < 0 && !strcmp(out, "no game running"));
     CHECK(dev_action(&g, 999, &args, out, sizeof out) < 0);
+    /* 4. view actions through the same table: time control, effect toggles + sprite filter, counters */
+    CHECK(!dev_overlay_time_paused() && dev_overlay_time_scale() == 1);
+    CHECK(dev_action(&g, dev_find("time_pause"), &(DevArgs){ .on = 1 }, out, sizeof out) == 0 && dev_overlay_time_paused());
+    CHECK(dev_action(&g, dev_find("time_step"), &(DevArgs){ .value = 5 }, out, sizeof out) == 0 && dev_overlay_take_steps() == 5 && dev_overlay_take_steps() == 0);
+    CHECK(dev_action(&g, dev_find("time_scale"), &(DevArgs){ .value = 1 }, out, sizeof out) == 0 && dev_overlay_time_scale() == 2);
+    CHECK(dev_action(&g, dev_find("time_scale"), &(DevArgs){ .value = 9 }, out, sizeof out) == 0 && dev_overlay_time_scale() == 4);
+    EngSprite sp[4] = { { FX_SHADOW }, { FX_EXPLODE_F }, { FX_SMOKE }, { FX_TRACER } };
+    EngScene sc = { NULL, 0, 0, sp, 4, 4 };
+    dev_overlay_filter(&sc); CHECK(sc.ns == 4);
+    CHECK(dev_action(&g, dev_find("hide_shadows"), &(DevArgs){ .on = 1 }, out, sizeof out) == 0 && (dev_overlay_hidden() & HIDE_SHADOWS));
+    CHECK(dev_action(&g, dev_find("hide_particles"), &(DevArgs){ .on = 1 }, out, sizeof out) == 0);
+    dev_overlay_filter(&sc); CHECK(sc.ns == 2 && sp[0].kind == FX_EXPLODE_F && sp[1].kind == FX_TRACER);
+    CHECK(dev_action(&g, dev_find("hide_shadows"), &(DevArgs){ .on = 0 }, out, sizeof out) == 0 && !(dev_overlay_hidden() & HIDE_SHADOWS) && (dev_overlay_hidden() & HIDE_PARTICLES));
     puts("dev menu ok");
     return 0;
 }

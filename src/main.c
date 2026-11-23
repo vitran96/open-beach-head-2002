@@ -190,10 +190,14 @@ int main(int argc, char **argv) {
         int day = 1; t1 = t0;
         int extra = 0, frozen = 0;                              /* extra: ticks owed to a control `step`; frozen: control pause */
 #ifdef OBH_DEV
-        extra = ctl_take_steps(1); frozen = ctl_paused();
+        extra = ctl_take_steps(1) + dev_overlay_take_steps(); frozen = ctl_paused() || dev_overlay_time_paused();
 #endif
         if (!static_mode) {
-            if (paused || devopen || frozen) acc = 0; else acc += GetFrameTime();
+            double scale = 1;
+#ifdef OBH_DEV
+            scale = dev_overlay_time_scale();
+#endif
+            if (paused || devopen || frozen) acc = 0; else acc += GetFrameTime() * scale;
             for (; extra > 0 || (!paused && !devopen && !frozen && (shot ? ticks < shot_ticks : acc >= 1.0 / T_TICK_HZ)); ) {
                 GameInput gi; input_take(&in, &gi);
 #ifdef OBH_DEV
@@ -209,8 +213,14 @@ int main(int argc, char **argv) {
             }
             t1 = GetTime();
             view.yaw = G.yaw + G.shake; view.pitch = G.pitch; view.weapon = G.weapon; view.altgun = G.lv.altgun;
-            view.spot = G.lv.spotlight && G.shield >= 26;      /* the searchlight drops below 26 shield (0x4021C4) */
+            view.spot = G.lv.spotlight && G.shield >= 26;
+#ifdef OBH_DEV
+            view.hide = dev_overlay_hidden();
+#endif      /* the searchlight drops below 26 shield (0x4021C4) */
             eng_scene(&G, &sc);
+#ifdef OBH_DEV
+            dev_overlay_filter(&sc);
+#endif
             day = G.lv.daytime;
             eng_hud(&G, &h);
             if (G.state >= GS_END_LOST && !shot && !perf) {   /* --perf has no front-end to return to */              /* run over: next level on a win, else the front-end */
@@ -229,6 +239,9 @@ int main(int argc, char **argv) {
         audio_update();
         BeginDrawing();
         gfx_frame(&view, day, sc.m, sc.nm, sc.s, sc.ns);
+#ifdef OBH_DEV
+        if (!(dev_overlay_hidden() & HIDE_HUD))
+#endif
         hud_draw(&h, 1, banner());
 #ifdef OBH_DEV
         dev_overlay_draw();

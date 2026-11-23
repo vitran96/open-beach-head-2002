@@ -516,7 +516,7 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
     BeginMode3D(cam);
     rlDisableBackfaceCulling();                                      /* polygon winding of the original is unknown */
     rlDisableDepthMask(); rlDisableDepthTest();                       /* sky first, behind everything */
-    draw_slot(daytime ? 8 : 9, MatrixTranslate(0, -1000, 0), tint);
+    if (!(v->hide & HIDE_SKY)) draw_slot(daytime ? 8 : 9, MatrixTranslate(0, -1000, 0), tint);
     rlEnableDepthTest(); rlEnableDepthMask();
     for (int t = 10; t <= 18; t++) draw_slot(t, MatrixIdentity(), tint);
     draw_slot(daytime ? 533 : 534, MatrixIdentity(), tint);           /* foliage / ground cover */
@@ -527,7 +527,7 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
         draw_tree(m[i].slot, t, night && m[i].slot == 531 ? (Color){ 64, 64, 64, 255 } : tint, m[i].yaw2, 0);   /* 0x404040 grenade colour at night */      /* hull + linked children (turret, rotor) */
     }
     draw_pieces();
-    draw_weapons(v, tint);
+    if (!(v->hide & HIDE_GUN)) draw_weapons(v, tint);
     draw_sprites(cam, s, ns);
     EndMode3D();
 }

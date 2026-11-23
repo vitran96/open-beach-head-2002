@@ -39,6 +39,12 @@ int dev_spawn_kind(const char *name) {
     return -1;
 }
 
+const char *dev_kind_name(int k) {
+    static const char *N[GK_COUNT] = { "none", "tank", "apc1", "apc2", "apc3", "jet", "cobra", "ch53", "c130", "bomber", "soldier", "crate",
+        "ebullet", "eshell", "erocket", "grenade", "pbullet", "pshell", "missile", "flare", "bomb" };
+    return k >= 0 && k < GK_COUNT ? N[k] : "?";
+}
+
 static int is_target(const GameEnt *e) {   /* spawned, alive enemy: not waiting for its spawn block, not already falling or dying */
     if (!e->active || !game_is_hostile(e->kind)) return 0;
     return e->kind == GK_SOLDIER ? e->state != SO_DYING : e->state != GU_SPAWN && e->state != GU_DEAD_FALL;

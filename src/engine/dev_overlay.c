@@ -3,7 +3,9 @@
 #include "engine.h"
 #include "game/game_dev.h"
 #include <raylib.h>
+#include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #define MAXI 64
 static int enabled, open, sel;
@@ -11,8 +13,54 @@ static DevArgs args[MAXI];
 static char result[96];
 static Game *game;
 
-void dev_overlay_enable(Game *g) { enabled = 1; game = g; }
+/* ---- view actions: time control (012), counters (014), effect toggles (017). Called through dev_view_hook. ---- */
+static struct { int paused, steps, counters; double exp; unsigned hide; } V;
+static int view_action(int id, const DevArgs *a, char *out, size_t n) {
+    const char *name = DEV_ITEMS[id].name;
+    static const struct { const char *name; unsigned bit; } HIDE[] = { { "hide_flash", HIDE_FLASH }, { "hide_shadows", HIDE_SHADOWS }, { "hide_particles", HIDE_PARTICLES },
+        { "hide_hud", HIDE_HUD }, { "hide_gun", HIDE_GUN }, { "hide_sky", HIDE_SKY } };
+    for (size_t i = 0; i < sizeof HIDE / sizeof *HIDE; i++) if (!strcmp(name, HIDE[i].name)) {
+        V.hide = a->on ? V.hide | HIDE[i].bit : V.hide & ~HIDE[i].bit; snprintf(out, n, "%s %s", name, a->on ? "on" : "off"); return 0;
+    }
+    if (!strcmp(name, "time_pause")) { V.paused = a->on; snprintf(out, n, "time %s", a->on ? "paused" : "running"); return 0; }
+    if (!strcmp(name, "time_step")) { V.steps += a->value >= 1 ? (int)a->value : 1; V.paused = 1; snprintf(out, n, "stepping, %d ticks queued", V.steps); return 0; }
+    if (!strcmp(name, "time_scale")) { V.exp = fmin(fmax(a->value, -2), 2); snprintf(out, n, "time scale %g", pow(2, V.exp)); return 0; }
+    if (!strcmp(name, "counters")) { V.counters = a->on; snprintf(out, n, "counters %s", a->on ? "on" : "off"); return 0; }
+    snprintf(out, n, "not implemented"); return -1;   /* hitboxes, free-fly: DBG-12 */
+}
+
+void dev_overlay_enable(Game *g) { enabled = 1; game = g; dev_view_hook = view_action; }
 int dev_overlay_is_open(void) { return open; }
+int dev_overlay_time_paused(void) { return V.paused; }
+int dev_overlay_take_steps(void) { int s = V.steps; V.steps = 0; return s; }
+double dev_overlay_time_scale(void) { return pow(2, V.exp); }
+int dev_overlay_hidden(void) { return (int)V.hide; }
+void dev_overlay_filter(EngScene *sc) {
+    if (!(V.hide & (HIDE_FLASH | HIDE_SHADOWS | HIDE_PARTICLES))) return;
+    int k = 0;
+    for (int i = 0; i < sc->ns; i++) {
+        int f = sc->s[i].kind;
+        unsigned bit = f == FX_EXPLODE_F ? HIDE_FLASH : f == FX_SHADOW ? HIDE_SHADOWS
+            : f == FX_EXPLODE_V || f == FX_EXPLODE_A || f == FX_FIRE || f == FX_DIRT || f == FX_BLOOD || f == FX_SMOKE ? HIDE_PARTICLES : 0;
+        if (!(V.hide & bit)) sc->s[k++] = sc->s[i];
+    }
+    sc->ns = k;
+}
+
+static void draw_counters(void) {
+    const GfxStats *st = gfx_stats(); int cnt[GK_COUNT] = { 0 };
+    for (int i = 0; i < GAME_MAX_ENTS; i++) if (game->ents[i].kind && game->ents[i].active) cnt[game->ents[i].kind]++;
+    char l[4][160]; int n = 0;
+    snprintf(l[n++], sizeof l[0], "fps %d tick %u level %d seed %u", GetFPS(), game->tick, game->level, game->seed);
+    snprintf(l[n++], sizeof l[0], "draw: %d models %d draws %d tris %d sprites", st->models, st->draws, st->tris, st->sprites);
+    char *p = l[n], *e = l[n] + sizeof l[0]; p += snprintf(p, (size_t)(e - p), "active:");
+    for (int k = 1; k < GK_COUNT; k++) if (cnt[k]) p += snprintf(p, (size_t)(e - p), " %s %d", dev_kind_name(k), cnt[k]);
+    n++;
+    p = l[n]; p += snprintf(p, (size_t)(e - p), "limit:");
+    for (int k = 1; k < GK_COUNT; k++) if (eng_draw_limit(k)) p += snprintf(p, (size_t)(e - p), " %s %.0f", dev_kind_name(k), eng_draw_limit(k));
+    n++;
+    for (int i = 0; i < n; i++) { int w = MeasureText(l[i], 12); DrawRectangle(GetScreenWidth() - w - 12, 40 + 14 * i, w + 8, 14, (Color){ 0, 0, 0, 170 }); DrawText(l[i], GetScreenWidth() - w - 8, 41 + 14 * i, 12, WHITE); }
+}
 
 static void run(int id) {
     if (dev_action(game, id, &args[id], result, sizeof result) < 0 && DEV_ITEMS[id].kind == DK_TOGGLE) args[id].on = !args[id].on;   /* failed toggle: undo */
@@ -41,6 +89,7 @@ int dev_overlay_update(void) {
 }
 
 void dev_overlay_draw(void) {
+    if (enabled && V.counters && game->level > 0) draw_counters();
     if (!open) return;
     int n = dev_nitems(), h = 24 + 18 * (n + 2);
     DrawRectangle(4, 4, 260, h, (Color){ 0, 0, 0, 200 });

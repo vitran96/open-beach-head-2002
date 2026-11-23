@@ -15,6 +15,7 @@ typedef struct { int on; double value; double x, z, dist; int has_pos; } DevArgs
 extern const DevItem DEV_ITEMS[];
 int dev_nitems(void);
 int dev_find(const char *name);   /* index or -1 */
+const char *dev_kind_name(int kind);   /* GameKind name for state dumps and counters */
 int dev_spawn_kind(const char *name);   /* spawn kind index from its name (case-insensitive) or -1 */
 extern unsigned dev_restarts;   /* bumped when an action restarted the sim (the engine resets its effects) */
 extern int (*dev_view_hook)(int id, const DevArgs *a, char *out, size_t n);
