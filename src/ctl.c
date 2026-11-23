@@ -2,6 +2,7 @@
 #include "engine/jsonl.h"
 #include "game/game_dev.h"
 #include "obh/platform.h"
+#include "ui/ui.h"
 #include "ui/ui_flow.h"
 #include <ctype.h>
 #include <math.h>
@@ -241,9 +242,8 @@ static const char *c_mouse(const JsonObj *o) {
     int b = -1; const JsonField *f = json_get(o, "button", 0);
     if (f) { if (f->type == J_STR && !strcmp(f->str, "left")) b = 0; else if (f->type == J_STR && !strcmp(f->str, "right")) b = 1; else return "bad button"; }
     else if (a >= 0) b = 0;
-    if (*H.screen == CTL_MENU) {   /* menu coordinates are the 640x480 canvas, letterboxed in the window like ui.c does */
-        float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight(), sc = fminf(sw / UI_W, sh / UI_H);
-        x = x * sc + (sw - UI_W * sc) / 2; y = y * sc + (sh - UI_H * sc) / 2;
+    if (*H.screen == CTL_MENU) {   /* menu coordinates are the 640x480 canvas, fitted into the window like ui.c does */
+        float wx, wy; ui_canvas_to_window((float)x, (float)y, &wx, &wy); x = wx; y = wy;
     }
     in_inject_mouse((float)x, (float)y, b, a < 0 ? IN_PRESS : a); return NULL;
 }

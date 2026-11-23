@@ -1,6 +1,7 @@
 #include "ui.h"
 #include "ui_vehicle.h"
 #include "engine/engine.h"
+#include "engine/view_fit.h"
 #include "audio/audio.h"
 #include "obh/assets_rl.h"
 #include "obh/platform.h"
@@ -12,7 +13,7 @@
 
 static UiFlow F;
 static UiConfig C;
-static RenderTexture2D RT;
+static RenderTexture2D RT, RT2;                            /* canvas; its nearest-prescaled copy for sharp bilinear (SPEC-ENGINE-067) */
 static char cfg_path[512], save_dir[512];
 static struct { char name[96]; Texture2D t; } TC[200]; static int ntc;
 static const int RES[3][2] = { { 640, 480 }, { 800, 600 }, { 1024, 768 } };
@@ -127,7 +128,7 @@ void ui_init(void) {
 void ui_shutdown(void) {
     save_cfg();
     for (int i = 0; i < ntc; i++) if (TC[i].t.id) UnloadTexture(TC[i].t);
-    ui_vehicle_shutdown(); UnloadRenderTexture(RT);
+    ui_vehicle_shutdown(); UnloadRenderTexture(RT); if (RT2.id) UnloadRenderTexture(RT2);
 }
 
 int ui_widescreen(void) { return C.widescreen; }
@@ -153,11 +154,12 @@ void ui_game_over(const Game *g, int level, int died) {
 }
 
 /* ---- input (canvas coordinates) ---- */
+static ViewFit window_fit(void) { return view_fit(GetScreenWidth(), GetScreenHeight(), UI_W, UI_H); }
 static Vector2 mouse_canvas(void) {
-    float sw = GetScreenWidth(), sh = GetScreenHeight(), s = fminf(sw / UI_W, sh / UI_H);
-    Vector2 m; in_mouse_pos(&m.x, &m.y);
-    return (Vector2){ (m.x - (sw - UI_W * s) / 2) / s, (m.y - (sh - UI_H * s) / 2) / s };
+    ViewFit f = window_fit(); Vector2 m, c; in_mouse_pos(&m.x, &m.y);
+    view_unfit(&f, m.x, m.y, &c.x, &c.y); return c;
 }
+void ui_canvas_to_window(float cx, float cy, float *wx, float *wy) { ViewFit f = window_fit(); *wx = cx * f.s + f.x; *wy = cy * f.s + f.y; }
 
 static UiEvent update(void) {
     UiEvent e = { 0 }, t = ui_flow_tick(&F, GetFrameTime());
@@ -359,14 +361,23 @@ static void draw_screen(void) {
     }
 }
 
-static void present(void) {                    /* canvas -> window, letterboxed */
-    float sw = GetScreenWidth(), sh = GetScreenHeight(), s = fminf(sw / UI_W, sh / UI_H);
+static void present(void) {                    /* canvas -> window through the shared fit (SPEC-ENGINE-066/067) */
+    ViewFit f = window_fit(); int n = (int)f.s;
+    Texture2D src = RT.texture; Rectangle sr = { 0, 0, UI_W, -UI_H };
+    if (f.s != n && n >= 2) {                    /* sharp bilinear: nearest up to floor(s)x, bilinear for the rest */
+        static int rn;
+        if (rn != n) { if (rn) UnloadRenderTexture(RT2); RT2 = LoadRenderTexture(UI_W * n, UI_H * n); SetTextureFilter(RT2.texture, TEXTURE_FILTER_BILINEAR); rn = n; }
+        SetTextureFilter(RT.texture, TEXTURE_FILTER_POINT);
+        BeginTextureMode(RT2); DrawTexturePro(RT.texture, sr, (Rectangle){ 0, 0, UI_W * n, UI_H * n }, (Vector2){ 0 }, 0, WHITE); EndTextureMode();
+        SetTextureFilter(RT.texture, TEXTURE_FILTER_BILINEAR);
+        src = RT2.texture; sr = (Rectangle){ 0, 0, (float)UI_W * n, -(float)UI_H * n };
+    } else SetTextureFilter(RT.texture, f.s == n ? TEXTURE_FILTER_POINT : TEXTURE_FILTER_BILINEAR);
     ClearBackground(BLACK);
-    DrawTexturePro(RT.texture, (Rectangle){ 0, 0, UI_W, -UI_H }, (Rectangle){ (sw - UI_W * s) / 2, (sh - UI_H * s) / 2, UI_W * s, UI_H * s }, (Vector2){ 0 }, 0, WHITE);
+    DrawTexturePro(src, sr, (Rectangle){ (float)f.x, (float)f.y, (float)f.w, (float)f.h }, (Vector2){ 0 }, 0, WHITE);
 }
-static void pointer(void) {                  /* the cursor is the arrow in cuadrados.tga (u .754..1, v 0...25), 64x64 (main loop tail of 0x402050) */
-    Vector2 m; in_mouse_pos(&m.x, &m.y); Texture2D t = tex("TEXMENU/cuadrados");
-    src_blit(t, (Rectangle){ 193, 0, 63, 64 }, (Rectangle){ m.x, m.y, 64, 64 }, WHITE);
+static void pointer(void) {                  /* the cursor is the arrow in cuadrados.tga (u .754..1, v 0...25), 64 canvas px = 64*s output px (main loop tail of 0x402050) */
+    Vector2 m; in_mouse_pos(&m.x, &m.y); Texture2D t = tex("TEXMENU/cuadrados"); float k = window_fit().s;
+    src_blit(t, (Rectangle){ 193, 0, 63, 64 }, (Rectangle){ m.x, m.y, 64 * k, 64 * k }, WHITE);
 }
 
 static void (*overlay)(void);

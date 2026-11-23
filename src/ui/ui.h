@@ -15,6 +15,7 @@ void ui_game_started(Game *g);               /* apply settings to the sim, stop 
 void ui_level_won(const Game *g, int level);
 void ui_game_over(const Game *g, int level, int died);   /* persists settings; died = lost (not an Esc quit); moves to MAIN (FILE open) or SCORES */
 void ui_pin_window(void);                     /* --size / screenshot runs: keep Width/Height/Fullscreen of obh.ini as they are */
+void ui_canvas_to_window(float cx, float cy, float *wx, float *wy);   /* 640x480 canvas coordinate -> window pixel (control-channel mouse) */
 int  ui_widescreen(void);                     /* obh.ini Widescreen (SPEC-ENGINE-062) */
 int  ui_render_pct(void);                     /* obh.ini RenderScale as percent (SPEC-ENGINE-068) */
 int  ui_textures(void);                      /* always 1: the original Texturas ini value has no consumer (SPEC-UI-090) */
