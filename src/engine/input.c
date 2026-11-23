@@ -12,7 +12,8 @@ static struct {
     int chars[CHARQ], nchars, anykey;
 } inj;
 
-static int gated;
+static int gated, inject_only;
+void in_inject_only(int on) { inject_only = on; }
 int in_gate(int on) { int p = gated; gated = on; return p; }
 static int kok(int k) { return k >= 0 && k < KEYS; }
 static int bok(int b) { return b >= 0 && b < BTNS; }
@@ -52,7 +53,7 @@ void in_inject_mouse(float x, float y, int b, int a) {
 void input_recentre(EngInput *s) { s->ox = s->oy = s->last_oy = 0; }
 
 void input_poll(EngInput *s) {
-    Vector2 d = GetMouseDelta();
+    Vector2 d = inject_only ? (Vector2){ 0 } : GetMouseDelta();   /* control channel: the real pointer must not change the run */
     s->ox = fminf(fmaxf(s->ox + d.x * T_MOUSE_PX_SCALE, -320), 319);
     s->oy = fminf(fmaxf(s->oy + d.y * T_MOUSE_PX_SCALE, -240), 239);
     GameInput *i = &s->in;

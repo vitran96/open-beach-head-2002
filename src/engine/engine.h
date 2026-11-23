@@ -50,6 +50,7 @@ int  in_char(void);                             /* next typed character (0 = non
 int  in_any_key(void);                          /* a key pressed this frame (0 = none), as raylib GetKeyPressed */
 enum { IN_PRESS, IN_DOWN, IN_UP };
 int  in_gate(int on);                           /* on: key/mouse reads return nothing (a modal overlay owns input); returns the previous state */
+void in_inject_only(int on);                    /* on: ignore the real mouse movement in input_poll (deterministic control runs) */
 void in_inject_begin_frame(void);               /* call once per frame before injecting: ends last frame's one-frame presses */
 void in_inject_key(int key, int action);        /* PRESS = down for one frame; DOWN = held until UP */
 void in_inject_mouse(float x, float y, int btn, int action);   /* btn < 0: move only */

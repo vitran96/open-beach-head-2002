@@ -50,16 +50,15 @@ void dev_overlay_filter(EngScene *sc) {
 static void draw_counters(void) {
     const GfxStats *st = gfx_stats(); int cnt[GK_COUNT] = { 0 };
     for (int i = 0; i < GAME_MAX_ENTS; i++) if (game->ents[i].kind && game->ents[i].active) cnt[game->ents[i].kind]++;
-    char l[4][160]; int n = 0;
-    snprintf(l[n++], sizeof l[0], "fps %d tick %u level %d seed %u", GetFPS(), game->tick, game->level, game->seed);
-    snprintf(l[n++], sizeof l[0], "draw: %d models %d draws %d tris %d sprites", st->models, st->draws, st->tris, st->sprites);
-    char *p = l[n], *e = l[n] + sizeof l[0]; p += snprintf(p, (size_t)(e - p), "active:");
-    for (int k = 1; k < GK_COUNT; k++) if (cnt[k]) p += snprintf(p, (size_t)(e - p), " %s %d", dev_kind_name(k), cnt[k]);
-    n++;
-    p = l[n]; p += snprintf(p, (size_t)(e - p), "limit:");
-    for (int k = 1; k < GK_COUNT; k++) if (eng_draw_limit(k)) p += snprintf(p, (size_t)(e - p), " %s %.0f", dev_kind_name(k), eng_draw_limit(k));
-    n++;
-    for (int i = 0; i < n; i++) { int w = MeasureText(l[i], 12); DrawRectangle(GetScreenWidth() - w - 12, 40 + 14 * i, w + 8, 14, (Color){ 0, 0, 0, 170 }); DrawText(l[i], GetScreenWidth() - w - 8, 41 + 14 * i, 12, WHITE); }
+    char l[4][260] = { "" }; int n = 4;
+    snprintf(l[0], sizeof l[0], "fps %d tick %u level %d seed %u", GetFPS(), game->tick, game->level, game->seed);
+    snprintf(l[1], sizeof l[1], "draw: %d models %d draws %d tris %d sprites", st->models, st->draws, st->tris, st->sprites);
+    strcpy(l[2], "active:"); strcpy(l[3], "limit:");
+    for (int k = 1; k < GK_COUNT; k++) {   /* snprintf at the current end: a too-long line is cut, never overrun */
+        if (cnt[k]) snprintf(l[2] + strlen(l[2]), sizeof l[2] - strlen(l[2]), " %s %d", dev_kind_name(k), cnt[k]);
+        if (eng_draw_limit(k)) snprintf(l[3] + strlen(l[3]), sizeof l[3] - strlen(l[3]), " %s %.0f", dev_kind_name(k), eng_draw_limit(k));
+    }
+    for (int i = 0; i < n; i++) { int w = MeasureText(l[i], 12), x = GetScreenWidth() - w - 8; if (x < 4) x = 4; DrawRectangle(x - 4, 40 + 14 * i, w + 8, 14, (Color){ 0, 0, 0, 170 }); DrawText(l[i], x, 41 + 14 * i, 12, WHITE); }
 }
 
 static void run(int id) {

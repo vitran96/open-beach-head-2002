@@ -92,7 +92,7 @@ static void music_update(void) {
 /* ---- settings ---- */
 static void apply_settings(void) {
     int r = C.resolution; if (r < 0 || r > 2) r = 2;
-    if (GetScreenWidth() != RES[r][0] && !IsWindowFullscreen()) SetWindowSize(RES[r][0], RES[r][1]);
+    if (GetScreenWidth() != RES[r][0] && !IsWindowFullscreen() && !IsWindowHidden()) SetWindowSize(RES[r][0], RES[r][1]);
     ui_config_save(&C, cfg_path);
 }
 static void rescan(void) { ui_slots_scan(save_dir, F.slots); }
@@ -104,7 +104,7 @@ void ui_init(void) {
     ui_config_load(&C, cfg_path);
     ui_flow_init(&F); rescan();
     RT = LoadRenderTexture(UI_W, UI_H); SetTextureFilter(RT.texture, TEXTURE_FILTER_BILINEAR);
-    if (!IsWindowFullscreen()) SetWindowSize(RES[C.resolution][0], RES[C.resolution][1]);
+    if (!IsWindowFullscreen() && !IsWindowHidden()) SetWindowSize(RES[C.resolution][0], RES[C.resolution][1]);   /* a hidden window keeps its real 800x600 surface (--hidden, control runs) */
     audio_fx(C.fx);
     HideCursor();
 }

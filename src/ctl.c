@@ -2,7 +2,11 @@
 #include "engine/jsonl.h"
 #include "game/game_dev.h"
 #include "obh/platform.h"
+#include "ui/ui_flow.h"
+#include <ctype.h>
+#include <math.h>
 #include <raylib.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -10,7 +14,16 @@ static CtlHost H;
 static int is_open, paused, quit, defer;
 static enum { P_NONE, P_STEP, P_SHOT } pend;
 static long long cur_id, pend_id; static int cur_has, pend_has;
-static int steps_left, step_done;
+static int steps_left, step_done, hold_fire;   /* hold_fire: ticks of injected fire left */
+static char shot_path[256];
+
+/* event ring (SPEC-DEBUG-039): the last 4096 game events with the tick they were emitted on (g->tick after the step) */
+enum { RING = 4096 };
+typedef struct { unsigned tick; int type, arg, slot; float pos[3]; } Rec;
+static Rec ring[RING]; static unsigned ring_n;
+static const char *EVNAME[] = { "snd_mg", "snd_pistol", "snd_cannon", "snd_missile", "snd_rifle", "snd_exclose", "snd_exfar", "snd_exmuffle", "snd_hitplayer",
+    "snd_crash", "snd_prize", "snd_soldead", "snd_flare", "snd_armour", "snd_cannonfar", "fx_explosion", "fx_smoke", "fx_dust", "fx_muzzle", "fx_blood",
+    "fx_debris", "level_start", "level_won", "game_over" };
 static JsonW W; static char OUT[1 << 18], LINE[JSON_MAX_LINE + 8];   /* replies up to 256 KiB (a full `state` is about 150 KiB) */
 
 /* ---- replies ---- */
@@ -57,8 +70,205 @@ static const char *c_step(const JsonObj *o) {
 }
 static const char *c_quit(const JsonObj *o) { (void)o; quit = 1; return NULL; }
 
+
+/* ---- state / dump / events ---- */
+static void write_state(const JsonObj *o, int all) {
+    const Game *g = H.g;
+    jw_int(&W, "tick", g->tick); jw_str(&W, "screen", screen_name()); jw_int(&W, "level", g->level);
+    jw_int(&W, "game_state", g->state); jw_int(&W, "countdown", g->countdown); jw_int(&W, "seed", g->seed); jw_int(&W, "rng", g->rng);
+    jw_int(&W, "enemy", g->enemy); jw_int(&W, "enemy_total", g->enemy_total);
+    jw_open(&W, "player", '{');
+    jw_num(&W, "yaw", g->yaw); jw_num(&W, "pitch", g->pitch); jw_int(&W, "shield", g->shield); jw_int(&W, "weapon", g->weapon);
+    jw_int(&W, "bullets", g->bullets); jw_int(&W, "shells", g->shells); jw_int(&W, "missiles", g->missiles); jw_int(&W, "flares", g->flares); jw_int(&W, "clip", g->clip);
+    jw_bool(&W, "cheat_ammo", g->cheat_ammo); jw_bool(&W, "cheat_shield", g->cheat_shield);
+    jw_close(&W, '}');
+    int nk = json_count(o, "kinds");
+    jw_open(&W, "entities", '[');
+    for (int i = 0; i < GAME_MAX_ENTS; i++) {
+        const GameEnt *e = &g->ents[i];
+        if (!e->kind || (!all && !e->active)) continue;
+        if (nk) { int hit = 0; for (int k = 0; k < nk; k++) hit |= !strcmp(json_get(o, "kinds", k)->str, dev_kind_name(e->kind)); if (!hit) continue; }
+        jw_open(&W, NULL, '{');
+        jw_int(&W, "slot", i); jw_str(&W, "kind", dev_kind_name(e->kind)); jw_bool(&W, "active", e->active); jw_int(&W, "state", e->state);
+        jw_int(&W, "hp", e->hp); jw_int(&W, "timer", e->timer); jw_int(&W, "delay", e->delay);
+        jw_open(&W, "pos", '['); for (int k = 0; k < 3; k++) jw_num(&W, NULL, e->pos[k]); jw_close(&W, ']');
+        jw_num(&W, "yaw", e->yaw);
+        jw_close(&W, '}');
+    }
+    jw_close(&W, ']');
+}
+static const char *state_args(const JsonObj *o, int *all) {
+    for (int i = 0; i < json_count(o, "kinds"); i++) {
+        const JsonField *f = json_get(o, "kinds", i); int ok = 0;
+        for (int k = 1; k < GK_COUNT && f->type == J_STR; k++) ok |= !strcmp(f->str, dev_kind_name(k));
+        if (!ok) return "unknown kind";
+    }
+    return flag(o, "all", 0, all);
+}
+static const char *c_state(const JsonObj *o) { int all; const char *e = state_args(o, &all); if (e) return e; write_state(o, all); return NULL; }
+
+/* Output paths (SPEC-DEBUG-023): relative, under out/, no "..", a .png/.json name. shortcut: symlinks inside out/ are followed, upgrade if out/ is ever shared. */
+static const char *out_path(const JsonObj *o, const char *def, const char *ext, char *dst, size_t n) {
+    const JsonField *f = json_get(o, "path", 0);
+    const char *p = f ? f->str : def;
+    if (f && f->type != J_STR) return "bad path";
+    size_t l = strlen(p), el = strlen(ext);
+    if (l >= n || l < el + 5 || strncmp(p, "out/", 4) || strcmp(p + l - el, ext) || strstr(p, "..") || strchr(p, '\\') || strchr(p, ':')) return "path must be out/....";
+    memcpy(dst, p, l + 1); return NULL;
+}
+static const char *c_dump(const JsonObj *o) {
+    char path[256]; int all; const char *e = out_path(o, "out/ctl/state.json", ".json", path, sizeof path);
+    if (!e) e = state_args(o, &all);
+    if (e) return e;
+    jw_begin(&W, OUT, sizeof OUT); write_state(o, all);
+    if (jw_end(&W)) return "state too large";
+    MakeDirectory(GetDirectoryPath(path));
+    FILE *f = fopen(path, "wb"); if (!f) return "cannot write file";
+    int ok = fwrite(OUT, 1, W.len, f) == W.len; ok &= fclose(f) == 0;
+    begin(cur_has, cur_id, 1); jw_str(&W, "path", path);
+    return ok ? NULL : "write failed";
+}
+static const char *c_events(const JsonObj *o) {
+    double since; const char *e = num(o, "since", 0, 0, 4294967295.0, &since); if (e) return e;
+    jw_open(&W, "events", '[');
+    unsigned first = ring_n > RING ? ring_n - RING : 0; int trunc = 0;
+    for (unsigned i = first; i < ring_n; i++) {
+        const Rec *r = &ring[i % RING];
+        if (r->tick <= since) continue;
+        if (W.len > sizeof OUT - 2048) { trunc = 1; break; }   /* the rest: ask again with since = the last tick shown */
+        jw_open(&W, NULL, '{'); jw_int(&W, "tick", r->tick); jw_str(&W, "type", EVNAME[r->type]); jw_int(&W, "arg", r->arg);
+        if (r->slot >= 0) jw_int(&W, "slot", r->slot);
+        jw_open(&W, "pos", '['); for (int k = 0; k < 3; k++) jw_num(&W, NULL, r->pos[k]); jw_close(&W, ']'); jw_close(&W, '}');
+    }
+    jw_close(&W, ']'); jw_bool(&W, "truncated", trunc);
+    return NULL;
+}
+
+/* ---- screenshot / ui / level / seed ---- */
+static const char *c_screenshot(const JsonObj *o) {
+    char def[64]; snprintf(def, sizeof def, "out/ctl/shot-%u.png", H.g->tick);
+    const char *e = out_path(o, def, ".png", shot_path, sizeof shot_path); if (e) return e;
+    pend = P_SHOT; defer = 1; return NULL;
+}
+static const char *c_ui(const JsonObj *o) {
+    const JsonField *f = json_get(o, "screen", 0);
+    if (!f || f->type != J_STR) return "missing screen";
+    if (*H.screen != CTL_MENU) return "not in the front-end";
+    return H.ui_goto(f->str) ? "unknown screen" : NULL;
+}
+static const char *c_level(const JsonObj *o) {
+    double n, seed; const char *e = num(o, "n", 0, 1, 99, &n); if (!e) e = num(o, "seed", 0, 0, 4294967295.0, &seed);
+    if (e) return e;
+    if (!json_get(o, "n", 0)) return "missing n";
+    if (H.start((int)n, json_get(o, "seed", 0) != NULL, (unsigned)seed)) return "cannot start level";
+    jw_int(&W, "level", H.g->level); jw_int(&W, "seed", H.g->seed); return NULL;
+}
+static char RES[96];
+static const char *c_seed(const JsonObj *o) {
+    double v; int restart; const char *e = num(o, "value", 0, 0, 4294967295.0, &v); if (!e) e = flag(o, "restart", 1, &restart);
+    if (e) return e;
+    if (!json_get(o, "value", 0)) return "missing value";
+    if (!restart) return "restart=false is not supported";   /* shortcut: the seed only applies by restarting; upgrade if a test needs it deferred */
+    if (*H.screen != CTL_PLAY) return "no game running";
+    if (dev_action(H.g, dev_find("seed_restart"), &(DevArgs){ .value = v }, RES, sizeof RES) < 0) return RES;
+    jw_int(&W, "seed", H.g->seed); jw_int(&W, "tick", H.g->tick); return NULL;
+}
+
+/* ---- input / key / mouse / cheat ---- */
+static const struct { const char *name; size_t off; } GI[] = {
+#define F(n) { #n, offsetof(GameInput, n) }
+    F(fire), F(next_weapon), F(missile), F(flare), F(bomber), F(pistol), F(loose_toggle), F(invert), F(sound_toggle), F(cheat_ammo), F(cheat_shield), F(pause), F(clear_enemy), F(quit),
+#undef F
+};
+static const char *c_input(const JsonObj *o) {
+    double ticks, ax, ay; const char *e = num(o, "ticks", 1, 1, 100000, &ticks);
+    if (!e) e = num(o, "game.aim_x", 0, -320, 319, &ax);
+    if (!e) e = num(o, "game.aim_y", 0, -240, 239, &ay);
+    if (e) return e;
+    for (int i = 0; i < o->n; i++) {
+        const char *k = o->f[i].key;
+        if (strncmp(k, "game.", 5) || !strcmp(k, "game.aim_x") || !strcmp(k, "game.aim_y")) continue;
+        int known = 0; for (size_t j = 0; j < sizeof GI / sizeof *GI; j++) known |= !strcmp(k + 5, GI[j].name);
+        if (!known) return "unknown input field";
+        if (o->f[i].type != J_BOOL) return "bad boolean argument";
+    }
+    for (size_t j = 0; j < sizeof GI / sizeof *GI; j++) {
+        char k[JSON_KEY_LEN]; snprintf(k, sizeof k, "game.%s", GI[j].name);
+        const JsonField *f = json_get(o, k, 0);
+        if (!f) continue;
+        if (!strcmp(GI[j].name, "fire")) hold_fire = f->num ? (int)ticks : 0;
+        else if (f->num) ((unsigned char *)&H.in->in)[GI[j].off] = 1;   /* one-shot edge, consumed by the next tick */
+    }
+    if (json_get(o, "game.aim_x", 0)) H.in->ox = (float)ax;
+    if (json_get(o, "game.aim_y", 0)) H.in->oy = (float)ay;
+    return NULL;
+}
+static int key_code(const char *n) {
+    if (n[0] && !n[1] && ((n[0] >= 'A' && n[0] <= 'Z') || (n[0] >= '0' && n[0] <= '9'))) return n[0];
+    static const char *D[] = { "ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE" };
+    for (int i = 0; i < 10; i++) if (!strcmp(n, D[i])) return '0' + i;
+    static const struct { const char *n; int k; } T[] = {
+#define K(x) { #x, KEY_##x }
+        K(ENTER), K(KP_ENTER), K(ESCAPE), K(SPACE), K(TAB), K(BACKSPACE), K(UP), K(DOWN), K(LEFT), K(RIGHT), K(EQUAL), K(MINUS),
+        K(LEFT_CONTROL), K(RIGHT_CONTROL), K(LEFT_SHIFT), K(RIGHT_SHIFT), K(LEFT_ALT), K(RIGHT_ALT),
+        K(F1), K(F2), K(F3), K(F4), K(F5), K(F6), K(F7), K(F8), K(F9), K(F10), K(F11), K(F12),
+#undef K
+    };
+    for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!strcmp(n, T[i].n)) return T[i].k;
+    return -1;
+}
+static const char *act_arg(const JsonObj *o, int *a) {
+    const JsonField *f = json_get(o, "action", 0);
+    if (!f) { *a = IN_PRESS; return NULL; }
+    if (f->type == J_STR && !strcmp(f->str, "press")) *a = IN_PRESS;
+    else if (f->type == J_STR && !strcmp(f->str, "down")) *a = IN_DOWN;
+    else if (f->type == J_STR && !strcmp(f->str, "up")) *a = IN_UP;
+    else if (f->type == J_STR && !strcmp(f->str, "move")) *a = -1;
+    else return "bad action";
+    return NULL;
+}
+static const char *c_key(const JsonObj *o) {
+    const JsonField *f = json_get(o, "key", 0); int a;
+    if (!f || f->type != J_STR) return "missing key";
+    int k = key_code(f->str); const char *e = act_arg(o, &a);
+    if (e) return e;
+    if (k < 0 || a < 0) return "unknown key or action";
+    in_inject_key(k, a); return NULL;
+}
+static const char *c_mouse(const JsonObj *o) {
+    double x, y; int a = -1; const char *e = num(o, "x", 0, -100000, 100000, &x); if (!e) e = num(o, "y", 0, -100000, 100000, &y);
+    if (!e && json_get(o, "action", 0)) e = act_arg(o, &a);
+    if (e) return e;
+    int b = -1; const JsonField *f = json_get(o, "button", 0);
+    if (f) { if (f->type == J_STR && !strcmp(f->str, "left")) b = 0; else if (f->type == J_STR && !strcmp(f->str, "right")) b = 1; else return "bad button"; }
+    else if (a >= 0) b = 0;
+    if (*H.screen == CTL_MENU) {   /* menu coordinates are the 640x480 canvas, letterboxed in the window like ui.c does */
+        float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight(), sc = fminf(sw / UI_W, sh / UI_H);
+        x = x * sc + (sw - UI_W * sc) / 2; y = y * sc + (sh - UI_H * sc) / 2;
+    }
+    in_inject_mouse((float)x, (float)y, b, a < 0 ? IN_PRESS : a); return NULL;
+}
+static const char *c_cheat(const JsonObj *o) {
+    const JsonField *f = json_get(o, "action", 0);
+    if (!f || f->type != J_STR) return "missing action";
+    int id = dev_find(f->str); if (id < 0) return "unknown action";
+    DevArgs a = { 0 }; double x, z, d; int on; const char *e = flag(o, "on", 1, &on);
+    if (!e) e = num(o, "value", 0, -4294967296.0, 4294967296.0, &a.value);
+    if (!e) e = num(o, "x", 0, -15000, 15000, &x);
+    if (!e) e = num(o, "z", 0, -15000, 15000, &z);
+    if (!e) e = num(o, "dist", 0, 0, 15000, &d);
+    if (e) return e;
+    a.on = on; a.x = x; a.z = z; a.dist = d; a.has_pos = json_get(o, "x", 0) || json_get(o, "z", 0);
+    const JsonField *kd = json_get(o, "kind", 0);
+    if (kd) { if (kd->type != J_STR || (a.value = dev_spawn_kind(kd->str)) < 0) return "unknown kind"; }
+    if (dev_action(H.g, id, &a, RES, sizeof RES) < 0) return RES;
+    jw_str(&W, "result", RES); return NULL;
+}
+
 static const Cmd CMDS[] = {
-    { "hello", c_hello }, { "pause", c_pause }, { "step", c_step }, { "quit", c_quit }, { NULL, NULL },
+    { "hello", c_hello }, { "pause", c_pause }, { "step", c_step }, { "seed", c_seed }, { "level", c_level }, { "input", c_input }, { "key", c_key },
+    { "mouse", c_mouse }, { "ui", c_ui }, { "screenshot", c_screenshot }, { "state", c_state }, { "dump", c_dump }, { "events", c_events }, { "cheat", c_cheat },
+    { "quit", c_quit }, { NULL, NULL },
 };
 
 static void dispatch(const char *line, int len) {
@@ -82,7 +292,7 @@ static void dispatch(const char *line, int len) {
 }
 
 /* ---- main-loop hooks ---- */
-int ctl_open(const CtlHost *h, const char *path) { H = *h; is_open = obh_ctl_open(path) == 0; return is_open ? 0 : -1; }
+int ctl_open(const CtlHost *h, const char *path) { H = *h; in_inject_only(1); is_open = obh_ctl_open(path) == 0; return is_open ? 0 : -1; }
 void ctl_close(void) { obh_ctl_close(); is_open = 0; }
 int ctl_paused(void) { return paused; }
 int ctl_quit(void) { return quit; }
@@ -102,6 +312,18 @@ int ctl_take_steps(int play) {
     if (!play) { if (--steps_left <= 0) step_done = 1; return 0; }
     int n = steps_left; steps_left = 0; step_done = 1; return n;
 }
-void ctl_tick_input(GameInput *gi) { (void)gi; }
-void ctl_tick_done(const Game *g) { (void)g; }
-void ctl_after_draw(void) {}
+void ctl_tick_input(GameInput *gi) { if (hold_fire > 0) { gi->fire = 1; hold_fire--; } }
+void ctl_tick_done(const Game *g) {
+    for (int i = 0; i < g->n_events; i++) {
+        const GameEvent *e = &g->events[i];
+        ring[ring_n++ % RING] = (Rec){ g->tick, e->type, e->arg, e->slot, { e->pos[0], e->pos[1], e->pos[2] } };
+    }
+}
+void ctl_after_draw(void) {
+    if (pend != P_SHOT) return;
+    MakeDirectory(GetDirectoryPath(shot_path));
+    Image img = LoadImageFromScreen(); int ok = ExportImage(img, shot_path), w = img.width, h = img.height; UnloadImage(img);
+    pend = P_NONE;
+    if (!ok) { begin(pend_has, pend_id, 0); jw_str(&W, "error", "cannot write screenshot"); send_reply(); return; }
+    begin(pend_has, pend_id, 1); jw_str(&W, "path", shot_path); jw_int(&W, "w", w); jw_int(&W, "h", h); jw_int(&W, "tick", H.g->tick); send_reply();
+}
