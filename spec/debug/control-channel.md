@@ -1,5 +1,5 @@
 # Control channel: Claude drives our game (SPEC-DEBUG-020..049)
-Status: PLANNED. Decision: ADR-0013 (Unix-domain socket with JSON lines inside the game, behind `--control`; Node stdio MCP bridge with no dependencies). Gating as SPEC-DEBUG-001/002: compiled only with `OBH_DEV=ON`, active only with `--control`.
+Status: IMPLEMENTED (WP2). Decision: ADR-0013 (Unix-domain socket with JSON lines inside the game, behind `--control`; Node stdio MCP bridge with no dependencies). Gating as SPEC-DEBUG-001/002: compiled only with `OBH_DEV=ON`, active only with `--control`.
 
 ## Transport and security
 - **SPEC-DEBUG-020** `obh --control [PATH]` opens a listening `AF_UNIX` stream socket; default PATH `out/ctl/obh.sock` (relative to the working directory, which `scripts/run.mjs` sets to the repo root). The game creates `out/ctl/` with mode 0700 and the socket with mode 0600 (umask 077 before bind). If PATH exists: unlink it only if it is a socket (stale), else refuse to start with an error. The socket is unlinked on exit. Acceptance: `stat -c %a out/ctl out/ctl/obh.sock` = `700 600`; a regular file at PATH makes `obh --control` exit non-zero without touching it.
@@ -61,6 +61,23 @@ Every card: ponytail full, `ponytail:ponytail-review`, build via `scripts/build.
 | CC-10 | G | Register MCP locally and document (046, 049): run the `claude mcp add` line, append the usage section here | CC-08 | this file's tail | `claude mcp list` shows `obh` | CC-08 |
 
 ## Driving the game from Claude
-(CC-10 fills this in.)
+Register once per user (never committed), from the repo root: `claude mcp add -s local obh -- node tools/obh-mcp/server.mjs`. The game needs `out/assets` (`node scripts/extract-assets.mjs`) and a display; it takes about 10 s to load before the socket exists.
+
+Typical flow, every visual check saved under `out/verify/<card>/`:
+1. `obh_launch {level, seed, hidden}` starts `node scripts/run.mjs --control ...` (or attaches to a running game), then `obh_pause`.
+2. Set the scene: `obh_cheat {action:"spawn", kind:"tank", dist:2000}`, `{action:"invulnerable"}`, `obh_seed {value}`, `obh_level {n}`.
+3. Drive it: `obh_input {game:{fire:true}, ticks:30}`, `obh_key {key:"ESCAPE"}`, `obh_mouse`, `obh_ui {screen:"file"}`, then `obh_step {n}`.
+4. Look: `obh_screenshot {path:"out/verify/FX-02/a.png"}` (returned as an image), `obh_state {kinds:["tank"]}`, `obh_events {since}`, `obh_dump`.
+5. `obh_quit`.
+
+Tools: `obh_launch obh_attach obh_hello obh_pause obh_step obh_seed obh_level obh_input obh_key obh_mouse obh_ui obh_screenshot obh_state obh_dump obh_events obh_cheat obh_quit`. Check: `node tools/obh-mcp/selftest.mjs` (about 60 s, exits 0).
+
+Behaviour notes (decisions made while implementing):
+- `step` in play runs n sim ticks in one frame; in the front-end it runs n frames. A paused game answers in a couple of frames (no vsync under `--control`).
+- `input.game.fire` is held for `ticks` ticks; the other fields are one-shot edges consumed by the next tick; `aim_x/aim_y` set the cursor offset (the vertical offset change becomes that tick's pitch delta). `--control` ignores real mouse movement so runs stay deterministic.
+- `events`: returns events with tick > `since` (tick = `Game.tick` after the step that emitted them); `truncated:true` means ask again from the last tick shown. `state` and `dump` print numbers with `%.9g`; the bridge strips the request id from results so two state texts compare equal.
+- `seed` always restarts (`restart:false` is refused). `level` takes an optional `seed`. `cheat` toggles take `on` (default true); `time_scale` takes `value` as an exponent of 2 (-2..2).
+- Paths for `screenshot` and `dump` must start with `out/` and end with `.png` / `.json`, no `..`, `:` or `\`. Symlinks inside `out/` are followed.
+- `--hidden` windows keep their 800x600 surface; a visible window uses the size from the user's config.
 
 **Maintainer decision (2026-11-23): the chord Ctrl+Shift+D and path `out/ctl/obh.sock` are approved; the socket exists only when `--control [PATH]` is passed, never by default, ini or environment (SPEC-DEBUG-021/048). Purpose: let an AI agent interact with the game to debug and test.**
