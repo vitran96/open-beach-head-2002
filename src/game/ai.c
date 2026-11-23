@@ -49,7 +49,7 @@ GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, flo
 GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent) {
     GameEnt *s = ent_alloc(g, GK_SOLDIER); if (!s) return NULL;
     s->pos[0] = x; s->pos[1] = y; s->pos[2] = z; s->state = state; s->parent = parent; s->active = 1;
-    s->yaw = bearing(-x, -z); s->timer = 0; return s;
+    s->yaw = bearing(-x, -z); s->timer = 0; s->anim = 87; s->speed = 4.0f; return s;
 }
 
 /* ---- movement helpers ---- */
@@ -210,62 +210,98 @@ static void ai_ground(Game *g, GameEnt *e) {
     }
 }
 
-/* ---- soldiers ---- */
+/* ---- soldiers (SPEC-GAME-083) ---- */
+/* choose (0x11): a new goal (random point while radial >= 2500, else the gun), heading, speed 4, then the box tests pick walk / far / near. */
+static void so_choose(Game *g, GameEnt *s) {
+    float gx = 0, gz = 0;
+    if (hdist(s) >= 2500) { gx = (float)(rnd(g) >> 3) - 2048; gz = (float)(rnd(g) >> 3) - 2048; }
+    s->f[0] = gx; s->f[1] = gz;
+    s->yaw = bearing(gx - s->pos[0], gz - s->pos[2]); s->speed = 4.0f; s->state = SO_WALK;
+    if (fabsf(s->pos[0]) > 2500 || fabsf(s->pos[2]) > 2500) s->state = SO_FAR;
+    else if (fabsf(s->pos[0]) < 1200 && fabsf(s->pos[2]) < 1200) s->state = SO_NEAR;
+}
+/* one walking tick: slide along the heading (comfort scale SPEC-GAME-070), wrap the 79..92 counter; returns 1 on counter 88 (the once-per-14-ticks roll) */
+static int so_step(Game *g, GameEnt *s) {
+    float fx, fz; fwd(s->yaw, &fx, &fz);
+    float v = s->speed * g->soldier_pct / 100;
+    s->pos[0] += fx * v; s->pos[2] += fz * v; s->pos[1] = game_ground(g, s->pos[0], s->pos[2]);
+    if (s->anim > 92) s->anim = 79;
+    return s->anim == 88;
+}
+/* rifle shot (SPEC-GAME-021b): tracer flash 20 toward the gun, Rifle sample, 26.75 % of -1 shield, no flying bullet */
+static void so_shoot(Game *g, GameEnt *s, float h) {
+    float org[3] = { s->pos[0], s->pos[1] + h, s->pos[2] };
+    float l = hdist(s) + 1, tr[3] = { s->pos[0] - s->pos[0] / l * 20, org[1], s->pos[2] - s->pos[2] / l * 20 };
+    ev(g, EV_SND_RIFLE, org, 0); ev(g, EV_FX_MUZZLE, tr, 0);   /* arg 0: tracer flash */
+    if (rnd(g) > 24000) player_hurt(g, 1);
+}
+/* temporary fire poses: stand 125..137 (fires at 137), crouch 118..124 up, fires, back down to 118; i[1] = 1 for a settled soldier (returns to it), else *choose* */
+static void so_pose(GameEnt *s, int state, int first) { s->state = state; s->speed = 0; s->anim = first - 1; s->i[2] = 0; }
+static void so_end(GameEnt *s) { s->anim = 87; s->speed = 0; s->state = s->i[1] ? SO_IDLE : SO_CHOOSE; }
+
 static void ai_soldier(Game *g, GameEnt *s) {
     s->anim++;
     float gh = game_ground(g, s->pos[0], s->pos[2]);
-    float d = hdist(s);
     switch (s->state) {
     case SO_FALL:                                                /* the hanging soldier sits 300 below its carrier, which falls 10 per tick (SPEC-GAME-082) */
         s->pos[1] -= 10;
         if (s->pos[1] < gh) { s->pos[1] = gh; s->state = SO_LAND; s->timer = 10; }
         break;
     case SO_LAND:
-        if (--s->timer <= 0) { s->state = SO_WALK; s->i[0] = 0; }   /* then choose */
+        if (--s->timer <= 0) { s->state = SO_CHOOSE; s->anim = 87; }
         break;
     case SO_EXIT: {
         float fx, fz; fwd(s->yaw, &fx, &fz); s->pos[0] += fx * 6; s->pos[2] += fz * 6;
         if (s->f[2] < 6) s->f[2] += 6; else s->pos[1] -= s->f[3];
-        if (s->pos[1] < gh) { s->pos[1] = gh; s->state = SO_WALK; s->i[0] = 0; s->f[2] = s->f[3] = 0; }   /* lands: choose */
+        if (s->pos[1] < gh) { s->pos[1] = gh; s->state = SO_CHOOSE; s->anim = 87; s->f[2] = s->f[3] = 0; }   /* lands: choose */
         break; }
-    case SO_WALK: {
-        if (!s->i[0]) { s->f[0] = d > 2500 ? (rnd(g) >> 3) - 2048 : 0; s->f[1] = d > 2500 ? (rnd(g) >> 3) - 2048 : 0; s->i[0] = 1; }
-        float dx = s->f[0] - s->pos[0], dz = s->f[1] - s->pos[2], l = hypotf(dx, dz);
-        if (d < 1200 || l < 20) { s->state = SO_IDLE; s->timer = 30 + (rnd(g) & 31); break; }
-        s->yaw = bearing(dx, dz); float v = 4.0f * g->soldier_pct / 100;   /* comfort scale (SPEC-GAME-070) */
-        s->pos[0] += dx / l * v; s->pos[2] += dz / l * v;
-        s->pos[1] = game_ground(g, s->pos[0], s->pos[2]);
-        break; }
-    case SO_IDLE:
-        if (--s->timer > 0) break;
-        if (d > 1250) { s->state = SO_WALK; s->f[0] = s->f[1] = 0; s->i[0] = 1; break; }
-        { int r = rnd(g) >> 11;                                /* 0..15 */
-          s->timer = 20;
-          s->state = (r == 13) ? SO_GRENADE : r < 8 ? SO_RIFLE : SO_CROUCH; }
+    case SO_CHOOSE: so_choose(g, s); break;
+    case SO_FAR:
+        so_step(g, s);
+        if (fabsf(s->pos[0]) < 2500 && fabsf(s->pos[2]) < 2500) s->state = SO_CHOOSE;
         break;
-    case SO_RIFLE: case SO_CROUCH: case SO_GRENADE:
+    case SO_WALK:
+        if (so_step(g, s) && !(fabsf(s->pos[0]) < 1200 && fabsf(s->pos[2]) < 1200)) {
+            int r = rnd(g) >> 11;                                /* 0..15: aim A / aim B come with FX-19b */
+            if (r == 6) so_pose(s, SO_RIFLE, 125);
+        } else if (fabsf(s->pos[0]) < 1200 && fabsf(s->pos[2]) < 1200) s->state = SO_CHOOSE;
+        break;
+    case SO_NEAR:
+        if (so_step(g, s)) {
+            if (hdist(s) < 700) { s->speed = 0; s->state = SO_IDLE; s->i[1] = 1; break; }
+            int r = rnd(g) >> 11;                                /* aim A/B (1, 3) and the near throw (13) come with FX-19b / FX-20 */
+            if (r == 5) so_pose(s, SO_RIFLE, 125); else if (r == 9) so_pose(s, SO_CROUCH, 118);
+        } else if (hdist(s) < 700) { s->speed = 0; s->state = SO_IDLE; s->i[1] = 1; }
+        break;
+    case SO_IDLE:                                                /* settled: shuffle 79..92, one roll per pass (roles come with FX-20; until then the old rifle/crouch/grenade mix) */
+        if (s->anim > 92) s->anim = 79;
+        if (s->anim == 88) {
+            int r = rnd(g) >> 11;
+            if (r == 13) { s->state = SO_GRENADE; s->timer = 20; }
+            else so_pose(s, r < 8 ? SO_RIFLE : SO_CROUCH, r < 8 ? 125 : 118);
+        }
+        break;
+    case SO_RIFLE:
+        if (s->anim >= 137) { so_shoot(g, s, 80); so_end(s); }
+        break;
+    case SO_CROUCH:
+        if (s->i[2]) { s->anim -= 2; if (s->anim <= 118) so_end(s); }                 /* counting back down */
+        else if (s->anim >= 124) { so_shoot(g, s, 100); s->i[2] = 1; }
+        break;
+    case SO_GRENADE:
         if (--s->timer > 0) break;
         {
-            float org[3] = { s->pos[0], s->pos[1] + (s->state == SO_CROUCH ? 100 : 80), s->pos[2] };
-            if (s->state == SO_GRENADE) {
-                GameEnt *gr = ent_alloc(g, GK_GRENADE);
-                if (gr) {
-                    float tx = rr(g, 300), tz = rr(g, 300), dx = tx - s->pos[0], dz = tz - s->pos[2], l = hypotf(dx, dz) + 1;
-                    float T = l / 40;                          /* ballistic with gravity 1/tick */
-                    gr->pos[0] = org[0]; gr->pos[1] = s->pos[1] + 120; gr->pos[2] = org[2];
-                    gr->vel[0] = dx / T; gr->vel[2] = dz / T;
-                    gr->vel[1] = (GAME_PLAYER_Y - gr->pos[1] + 0.5f * T * T) / T;
-                    gr->hp = 5; gr->f[0] = 200; gr->active = 1;
-                }
-            } else {
-                /* Rifle shots are instant (0x411ee7..): a tracer flash 20 units toward the player, the Rifle
-                   sample every shot, and a 26.75% chance (rand > 24000) of -1 shield; no flying bullet. */
-                float l = hdist(s) + 1, tr[3] = { s->pos[0] - s->pos[0] / l * 20, org[1], s->pos[2] - s->pos[2] / l * 20 };
-                ev(g, EV_SND_RIFLE, org, 0); ev(g, EV_FX_MUZZLE, tr, 0);   /* arg 0: tracer flash */
-                if (rnd(g) > 24000) player_hurt(g, 1);
+            GameEnt *gr = ent_alloc(g, GK_GRENADE);
+            if (gr) {
+                float tx = rr(g, 300), tz = rr(g, 300), dx = tx - s->pos[0], dz = tz - s->pos[2], l = hypotf(dx, dz) + 1;
+                float T = l / 40;                          /* ballistic with gravity 1/tick */
+                gr->pos[0] = s->pos[0]; gr->pos[1] = s->pos[1] + 120; gr->pos[2] = s->pos[2];
+                gr->vel[0] = dx / T; gr->vel[2] = dz / T;
+                gr->vel[1] = (GAME_PLAYER_Y - gr->pos[1] + 0.5f * T * T) / T;
+                gr->hp = 5; gr->f[0] = 200; gr->active = 1;
             }
         }
-        s->state = SO_IDLE; s->timer = 30 + (rnd(g) & 31);
+        so_end(s);
         break;
     case SO_BLAST:   /* counter climbs to its ceiling and holds; thrown flight until it falls below Y = 0 (SPEC-ENGINE-010a) */
         if (s->anim > s->timer) s->anim = s->timer;   /* anim was already stepped above */

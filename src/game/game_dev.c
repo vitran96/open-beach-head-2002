@@ -97,7 +97,7 @@ static int spawn(Game *g, const DevArgs *a, char *out, size_t n) {
     if (fabsf(x) > 15000 || fabsf(z) > 15000) { snprintf(out, n, "outside the map"); return -1; }
     GameEnt *e = NULL;
     switch (SPAWN[k].kind) {
-    case GK_SOLDIER: e = spawn_soldier(g, x, z, game_ground(g, x, z), SO_WALK, -1); break;
+    case GK_SOLDIER: e = spawn_soldier(g, x, z, game_ground(g, x, z), SO_CHOOSE, -1); break;
     case GK_CRATE: e = ent_alloc(g, GK_CRATE); if (e) { e->active = 1; e->pos[0] = x; e->pos[2] = z; e->pos[1] = game_ground(g, x, z) + 1500; } break;
     case GK_GRENADE: e = ent_alloc(g, GK_GRENADE); if (e) { e->active = 1; e->pos[0] = x; e->pos[2] = z; e->pos[1] = game_ground(g, x, z) + 250; e->hp = 5; e->f[0] = 200; } break;   /* hangs there until stepped */
     default:

@@ -120,7 +120,7 @@ static void test_comfort(void) {
     game_step(g, &in);
     CHECK(t->state == 3 || t->state == 4);              /* braking into the aim cycle instead of driving closer */
     GameEnt *s = spawn_soldier(g, 0, 5000, 0, SO_WALK, -1);
-    g->soldier_pct = 50; s->i[0] = 1; s->f[0] = 0; s->f[1] = 9000; float z0 = s->pos[2];
+    g->soldier_pct = 50; float z0 = s->pos[2];
     game_step(g, &in);
     CHECK(fabsf(fabsf(s->pos[2] - z0) - 2.0f) < 0.01f);
     free(g);
@@ -342,7 +342,7 @@ static void test_muzzle_flash(void) {
 
 static void test_soldier_rifle(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 3);
-    GameEnt *s = spawn_soldier(g, 1000, 0, 0, SO_IDLE, -1); s->timer = 1;
+    GameEnt *s = spawn_soldier(g, 1000, 0, 0, SO_IDLE, -1); s->i[1] = 1;   /* settled: one roll per 14-tick pass */
     g->cheat_shield = 1;
     GameInput in = { 0 };
     int shots = 0, armour = 0, bullets = 0, bad = 0;
@@ -585,7 +585,7 @@ static void test_ordnance_and_states(void) {
 }
 
 /* SPEC-GAME-086: bullet versus soldier is a box in the bullet frame, state >= 2, first match only */
-static GameEnt *idle_soldier(Game *g, float x, float z) { GameEnt *s = spawn_soldier(g, x, z, 100, SO_IDLE, -1); s->timer = 100000; return s; }
+static GameEnt *idle_soldier(Game *g, float x, float z) { GameEnt *s = spawn_soldier(g, x, z, 100, SO_IDLE, -1); s->speed = 0; s->anim = 79; return s; }   /* settled and still: no roll for 9 ticks */
 static void shoot(Game *g, float x, float y, float zend, float vy) {   /* one bullet, level along -Z, ends this tick at (x, y, zend) */
     GameEnt *b = ent_alloc(g, GK_PBULLET); b->active = 1; b->pos[0] = x; b->pos[1] = y - vy; b->pos[2] = zend + 500; b->vel[1] = vy; b->vel[2] = -500; b->i[0] = 100;
     GameInput in = { 0 }; game_step(g, &in);
@@ -656,12 +656,72 @@ static void test_paratrooper_fall(void) {
     while (s->state == SO_FALL && t < 1000) { game_step(g, &in); t++; }
     CHECK(abs(t - (int)ceilf((y0 - h) / 10)) <= 1 && s->state == SO_LAND && s->pos[1] == h);
     int land = 0; while (s->state == SO_LAND && land < 20) { game_step(g, &in); land++; }
-    CHECK(land == 10 && s->state == SO_WALK);
+    CHECK(land == 10 && s->state == SO_CHOOSE && s->anim == 87);
+    free(g);
+}
+
+/* SPEC-GAME-083 */
+static float hdist_xz(const GameEnt *s) { return hypotf(s->pos[0], s->pos[2]); }
+static Game *so_game(void) { return mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 5); }
+static void test_soldier_choose(void) {
+    Game *g = so_game(); GameInput in = { 0 }; float gx[20]; int distinct = 0;
+    for (int k = 0; k < 20; k++) {
+        g->rng = 1000u + 77u * k;
+        GameEnt *s = spawn_soldier(g, 0, 3000, 100, SO_CHOOSE, -1); game_step(g, &in);
+        CHECK(s->f[0] >= -2048 && s->f[0] <= 2047 && s->f[1] >= -2048 && s->f[1] <= 2047 && s->state == SO_FAR);
+        gx[k] = s->f[0]; distinct += k == 0 || gx[k] != gx[k - 1]; s->kind = GK_NONE; s->active = 0;
+    }
+    CHECK(distinct >= 18);
+    GameEnt *s = spawn_soldier(g, 0, 2000, 100, SO_CHOOSE, -1); game_step(g, &in);
+    CHECK(s->f[0] == 0 && s->f[1] == 0 && s->speed == 4.0f && s->state == SO_WALK);
+    float fx = -sinf(s->yaw * 0.017453293f), fz = -cosf(s->yaw * 0.017453293f); CHECK(fabsf(fx) < 1e-4f && fabsf(fz + 1) < 1e-4f);
+    GameEnt *f = spawn_soldier(g, 2600, 0, 100, SO_CHOOSE, -1); game_step(g, &in); CHECK(f->state == SO_FAR);
+    GameEnt *n = spawn_soldier(g, 1000, 1000, 100, SO_CHOOSE, -1); game_step(g, &in); CHECK(n->state == SO_NEAR);
+    free(g);
+}
+/* a soldier held in walk rolls exactly once per 14 ticks (the roll draws rand; nothing else in walking does) */
+static void test_soldier_roll_rate(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    GameEnt *s = spawn_soldier(g, 0, 2000, 100, SO_CHOOSE, -1); game_step(g, &in); int rolls = 0;
+    for (int t = 0; t < 1400; t++) {
+        s->state = SO_WALK; s->pos[0] = 0; s->pos[2] = 2000;          /* held in walk, away from every box edge */
+        int a = s->anim; unsigned r0 = g->rng; game_step(g, &in); rolls += g->rng != r0;
+        if (s->state != SO_WALK) { s->state = SO_WALK; s->anim = a + 1 > 92 ? 79 : a + 1; }   /* a roll that raised the rifle: undo, keep the phase */
+    }
+    CHECK(rolls == 100);
+    free(g);
+}
+/* walking on to radial 700 takes 76 +-1 ticks from (0,0,1000) and ends settled with speed 0 */
+static void test_soldier_settle(void) {
+    int tested = 0;
+    for (unsigned seed = 1; seed <= 60 && !tested; seed++) {
+        Game *g = so_game(); GameInput in = { 0 }; g->rng = seed * 7919u;
+        GameEnt *s = spawn_soldier(g, 0, 1000, 100, SO_CHOOSE, -1); game_step(g, &in);
+        CHECK(s->state == SO_NEAR);
+        int t = 0, acted = 0; while (s->state != SO_IDLE && t < 200) { game_step(g, &in); t++; acted |= s->state == SO_RIFLE || s->state == SO_CROUCH; }
+        if (!acted) { CHECK(abs(t - 76) <= 1 && s->speed == 0 && hdist_xz(s) < 700); tested = 1; }
+        free(g);
+    }
+    CHECK(tested);
+}
+/* the six soldiers of one APC walk with distinct counters (landings 10 ticks apart, loop 14) */
+static void test_squad_phases(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject APC1\nEnd\n", NULL, 3); GameInput in = { 0 };
+    game_step(g, &in); GameEnt *e = &g->ents[0x49];
+    e->pos[0] = 0; e->pos[2] = 3000; e->yaw = 0; e->speed = 0; e->state = 7; e->turret_yaw = 118; e->i[2] = 0; g->cheat_shield = 1;
+    steps(g, &in, 80);                                              /* the last lands at tick 72 */
+    int same = 0, pairs = 0;
+    for (int t = 0; t < 100; t++) {
+        game_step(g, &in); int c[6], n = 0;
+        for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) { const GameEnt *s = &g->ents[i]; if (s->kind == GK_SOLDIER && (s->state == SO_WALK || s->state == SO_FAR || s->state == SO_NEAR) && n < 6) c[n++] = s->anim; }
+        for (int a = 0; a < n; a++) for (int b = a + 1; b < n; b++) { pairs++; same += c[a] == c[b]; }
+    }
+    CHECK(pairs > 0 && same * 5 <= pairs);                         /* equal counters on no more than 20 % of the pairs */
     free(g);
 }
 
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;

@@ -28,7 +28,7 @@ int main(void) {
     in_inject_begin_frame();
     CHECK(!in_mouse_pressed(MOUSE_BUTTON_LEFT));
     GameEnt so = { 0 };                                   /* SPEC-ENGINE-010a counters */
-    so.state = SO_WALK; so.anim = 14 * 5 + 3; CHECK(eng_soldier_frame(&so) == 82);
+    so.state = SO_WALK; so.anim = 82; CHECK(eng_soldier_frame(&so) == 82);
     so.state = SO_DYING; so.sub = 0; so.timer = 14; CHECK(eng_soldier_frame(&so) == 162);
     so.timer = 1; CHECK(eng_soldier_frame(&so) == 175);
     so.sub = 2; so.timer = 14; CHECK(eng_soldier_frame(&so) == 192);
