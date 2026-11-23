@@ -2,7 +2,10 @@
    Inert unless dev_overlay_enable() was called (--dev). */
 #include "engine.h"
 #include "game/game_dev.h"
+#include "game/game_int.h"
+#include "tune.h"
 #include <raylib.h>
+#include <rlgl.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -14,7 +17,45 @@ static char result[96];
 static Game *game;
 
 /* ---- view actions: time control (012), counters (014), effect toggles (017). Called through dev_view_hook. ---- */
-static struct { int paused, steps, counters; double exp; unsigned hide; } V;
+static struct { int paused, steps, counters, boxes, fly; double exp; unsigned hide; float cx, cy, cz, yaw, pitch; } V;
+
+/* SPEC-DEBUG-013: ShapeData polygons in the unit's yaw-only frame (exactly what the hit test uses; part 0 yellow, others green),
+   projectiles as their last-tick segment. Drawn through gfx_overlay3d inside the 3D pass. */
+static void draw_boxes(void) {
+    const ObhShapeData *sd = game->world && game->world->have_shapes ? &game->world->shapes : NULL;
+    rlDisableDepthTest();
+    for (int i = 0; i < GAME_MAX_ENTS; i++) {
+        const GameEnt *e = &game->ents[i];
+        if (!e->kind || !e->active) continue;
+        if (e->kind >= GK_EBULLET) { DrawLine3D((Vector3){ e->pos[0], e->pos[1], e->pos[2] }, (Vector3){ e->pos[0] - e->vel[0], e->pos[1] - e->vel[1], e->pos[2] - e->vel[2] }, RED); continue; }
+        int si = shape_of(e->kind);
+        if (!sd || si < 0 || si >= sd->n_shapes) continue;
+        float cy = cosf(e->yaw * DEG2RAD), sy = sinf(e->yaw * DEG2RAD);
+        const ObhShape *s = &sd->shapes[si];
+        for (int p = s->first_poly; p < s->first_poly + s->n_poly; p++) {
+            const ObhShapePoly *pl = &sd->polys[p]; Vector3 w[2]; Color c = pl->part <= 0 ? YELLOW : GREEN;
+            if (pl->n < 2) continue;
+            for (int k = 0; k <= pl->n; k++) {   /* closed outline */
+                const float *v = &sd->verts[3 * (pl->first + k % pl->n)];
+                w[1] = (Vector3){ e->pos[0] + v[0] * cy + v[2] * sy, e->pos[1] + v[1], e->pos[2] - v[0] * sy + v[2] * cy };
+                if (k) DrawLine3D(w[0], w[1], c);
+                w[0] = w[1];
+            }
+        }
+    }
+    rlEnableDepthTest();
+}
+
+/* SPEC-DEBUG-015: view-only camera. Arrows move/turn, PgUp/PgDn climb, Home/End pitch, Shift fast. */
+static void fly_start(float x, float y, float z, float yaw, float pitch) { V.cx = x; V.cy = y; V.cz = z; V.yaw = yaw; V.pitch = pitch; }
+static void fly_update(void) {
+    float dt = GetFrameTime(), sp = (in_key_down(KEY_LEFT_SHIFT) || in_key_down(KEY_RIGHT_SHIFT) ? 12000 : 3000) * dt, tr = 90 * dt;
+    float f[3]; eng_view_dir(&(EngView){ .yaw = V.yaw }, f);
+    float m = (float)(in_key_down(KEY_UP) - in_key_down(KEY_DOWN));
+    V.cx += f[0] * sp * m; V.cz += f[2] * sp * m; V.cy += sp * (float)(in_key_down(KEY_PAGE_UP) - in_key_down(KEY_PAGE_DOWN));
+    V.yaw += tr * (float)(in_key_down(KEY_LEFT) - in_key_down(KEY_RIGHT)); V.pitch += tr * (float)(in_key_down(KEY_HOME) - in_key_down(KEY_END));
+    V.pitch = fminf(fmaxf(V.pitch, -89), 89);
+}
 static int view_action(int id, const DevArgs *a, char *out, size_t n) {
     const char *name = DEV_ITEMS[id].name;
     static const struct { const char *name; unsigned bit; } HIDE[] = { { "hide_flash", HIDE_FLASH }, { "hide_shadows", HIDE_SHADOWS }, { "hide_particles", HIDE_PARTICLES },
@@ -26,7 +67,21 @@ static int view_action(int id, const DevArgs *a, char *out, size_t n) {
     if (!strcmp(name, "time_step")) { V.steps += a->value >= 1 ? (int)a->value : 1; V.paused = 1; snprintf(out, n, "stepping, %d ticks queued", V.steps); return 0; }
     if (!strcmp(name, "time_scale")) { V.exp = fmin(fmax(a->value, -2), 2); snprintf(out, n, "time scale %g", pow(2, V.exp)); return 0; }
     if (!strcmp(name, "counters")) { V.counters = a->on; snprintf(out, n, "counters %s", a->on ? "on" : "off"); return 0; }
-    snprintf(out, n, "not implemented"); return -1;   /* hitboxes, free-fly: DBG-12 */
+    if (!strcmp(name, "hitboxes")) { V.boxes = a->on; gfx_overlay3d = a->on ? draw_boxes : NULL; snprintf(out, n, "hitboxes %s", a->on ? "on" : "off"); return 0; }
+    if (!strcmp(name, "free_fly")) {
+        if (a->on && !V.fly) fly_start(0, T_EYE_Y, 0, game->yaw, game->pitch);
+        if (a->on && a->has_pos) fly_start((float)a->x, game_ground(game, (float)a->x, (float)a->z) + 600, (float)a->z, (float)a->value, -10);   /* value = yaw */
+        V.fly = a->on; snprintf(out, n, "free-fly %s", a->on ? "on" : "off"); return 0;
+    }
+    if (!strcmp(name, "fly_to")) {   /* behind the unit in slot `value`, looking at it */
+        int i = (int)a->value; const GameEnt *e = i >= 0 && i < GAME_MAX_ENTS ? &game->ents[i] : NULL;
+        if (!e || !e->kind) { snprintf(out, n, "no entity in slot %d", i); return -1; }
+        float len = sqrtf(e->pos[0] * e->pos[0] + e->pos[2] * e->pos[2]); if (len < 1) len = 1;   /* behind = on the gun's side of it */
+        float bx = e->pos[0] - e->pos[0] / len * 1500, bz = e->pos[2] - e->pos[2] / len * 1500, by = e->pos[1] + 500;
+        fly_start(bx, by, bz, atan2f(-(e->pos[0] - bx), -(e->pos[2] - bz)) * RAD2DEG, atan2f(e->pos[1] - by, 1500) * RAD2DEG);
+        V.fly = 1; snprintf(out, n, "camera behind slot %d", i); return 0;
+    }
+    snprintf(out, n, "not implemented"); return -1;
 }
 
 void dev_overlay_enable(Game *g) { enabled = 1; game = g; dev_view_hook = view_action; }
@@ -35,6 +90,11 @@ int dev_overlay_time_paused(void) { return V.paused; }
 int dev_overlay_take_steps(void) { int s = V.steps; V.steps = 0; return s; }
 double dev_overlay_time_scale(void) { return pow(2, V.exp); }
 int dev_overlay_hidden(void) { return (int)V.hide; }
+void dev_overlay_view(EngView *v) {
+    v->hide = (int)V.hide; v->fly = V.fly;
+    if (V.fly && !open) fly_update();
+    v->fx = V.cx; v->fy = V.cy; v->fz = V.cz; v->fyaw = V.yaw; v->fpitch = V.pitch;
+}
 void dev_overlay_filter(EngScene *sc) {
     if (!(V.hide & (HIDE_FLASH | HIDE_SHADOWS | HIDE_PARTICLES))) return;
     int k = 0;

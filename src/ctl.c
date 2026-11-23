@@ -153,7 +153,6 @@ static const char *c_screenshot(const JsonObj *o) {
 static const char *c_ui(const JsonObj *o) {
     const JsonField *f = json_get(o, "screen", 0);
     if (!f || f->type != J_STR) return "missing screen";
-    if (*H.screen != CTL_MENU) return "not in the front-end";
     return H.ui_goto(f->str) ? "unknown screen" : NULL;
 }
 static const char *c_level(const JsonObj *o) {

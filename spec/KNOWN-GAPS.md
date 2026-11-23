@@ -1,5 +1,5 @@
 # Known gaps (ranked, Phase F)
-Updated 2026-11-23 (planner, card F-E1/F-E2). Severity: **S1** breaks play or a core rule, **S2** clearly visible fidelity gap, **S3** polish, minor or unverified. Evidence: `rec1` = `out/ref/rec-2026-11-22T17-36-09-144Z/` (frame `fNNN` of the game window, `menu fNN`), REA = `BH2.exe` / `bh2.ews` address. "Ours" names the code as read on 2026-11-23. Fix cards: `spec/IMPLEMENTATION-PLAN.md`. Status 2026-11-23 (end of F2): rows 1-21 fixed (**DONE**, cards FX-01..FX-15, checks in `spec/analysis/verify-ours.md`); rows 22-23 wait for FX-16; rows 24-25 are dev-tool limits. Original counts: **S1 4, S2 7, S3 12 with a card** plus 9 carried-over groups without one.
+Updated 2026-11-23 (planner, card F-E1/F-E2). Severity: **S1** breaks play or a core rule, **S2** clearly visible fidelity gap, **S3** polish, minor or unverified. Evidence: `rec1` = `out/ref/rec-2026-11-22T17-36-09-144Z/` (frame `fNNN` of the game window, `menu fNN`), REA = `BH2.exe` / `bh2.ews` address. "Ours" names the code as read on 2026-11-23. Fix cards: `spec/IMPLEMENTATION-PLAN.md`. Status 2026-11-23 (end of F2): rows 1-21 fixed (**DONE**, cards FX-01..FX-15, checks in `spec/analysis/verify-ours.md`); rows 22-23 wait for FX-16; row 24 fixed, row 25 is a dev-tool limit. Original counts: **S1 4, S2 7, S3 12 with a card** plus 9 carried-over groups without one.
 
 ## S1 - breaks play
 | # | Gap | Original (source) | Ours | Spec | Card |
@@ -35,7 +35,7 @@ Updated 2026-11-23 (planner, card F-E1/F-E2). Severity: **S1** breaks play or a 
 | 21 | Comfort options | n/a (ours, ADR-0014) | not implemented | SPEC-GAME-070..072 | FX-14 **DONE** |
 | 22 | Night, tank-heavy and later levels | not recorded yet | unverified | SPEC-ENGINE-007 | FX-16 |
 | 23 | Short effect timings | flash/hit timing below 440 ms not measurable in rec1 | REA values used | SPEC-ENGINE-040, 072 | FX-16 |
-| 24 | Control `ui` command is ignored while a run is playing | n/a (tooling) | `ui {screen}` needs the front-end: use Esc first (verify-ours.md row 11) | `spec/debug/control-channel.md` | open, dev only |
+| 24 | Control `ui` command is ignored while a run is playing | n/a (tooling) | `ui {screen}` now leaves the run first, as Esc does (`host_ui` in `src/main.c`) | `spec/debug/control-channel.md` | **DONE** (DBG-12) |
 | 25 | `kill_*` cheats ignore the level's own units | n/a (tooling) | act on spawned units only (verify-ours.md row 12) | `spec/debug/cheat-menu.md` | open, dev only |
 
 ### Carried over without a card (kept from the pre-Phase-F list; nothing dropped)

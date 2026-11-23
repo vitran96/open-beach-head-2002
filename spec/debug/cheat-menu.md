@@ -1,5 +1,5 @@
 # Hidden cheat / debug menu (SPEC-DEBUG-001..019)
-Status: IMPLEMENTED except SPEC-DEBUG-013 hitboxes and SPEC-DEBUG-015 free-fly (DBG-12, not done). Decision: ADR-0013. Purpose: reach any scene fast for comparison with the original (ADR-0012) and for bug hunting. Not a player feature.
+Status: IMPLEMENTED (DBG-12 done: hitboxes and free-fly). Decision: ADR-0013. Purpose: reach any scene fast for comparison with the original (ADR-0012) and for bug hunting. Not a player feature.
 
 ## Gating (absent or inert in normal play)
 - **SPEC-DEBUG-001** Compiled only when CMake option `OBH_DEV` is ON (default ON for dev builds). `scripts/package.mjs` configures release packages with `-DOBH_DEV=OFF`; then no dev code, strings or key handling exist in the binary. Acceptance: `strings out/dist/.../obh | grep -c DEV-MENU` is 0 for a package build; a CTest built with `OBH_DEV=OFF` compiles and passes.
@@ -29,7 +29,7 @@ Sim actions live in `src/game/` (no raylib, deterministic, unit-tested in `game_
 | SPEC-DEBUG-018 | Set seed / restart level | restarts the current level with seed N | two restarts with the same seed and no input give identical state dumps after 600 ticks |
 | SPEC-DEBUG-019 | Log | prints the action and its result to stdout (`obh-dev: ...`) | each action logs one line |
 
-Implementation notes: `kill_*` act on spawned units only (a unit still waiting for its spawn block is skipped); `spawn` uses the kind's own spawn block and then moves the unit, it does not raise the ENEMY counter; menu `Spawn` cycles the kind with Left/Right (value = kind index) and spawns 3000 in front of the gun; `time_scale` value is an exponent of 2 (-2..2); `time_step` also pauses; the shadow/flash/particle toggles filter sprites by kind (`dev_overlay_filter`).
+Implementation notes: hitboxes draw the ShapeData polygons the hit test uses (yaw-only frame; part 0 yellow, others green) and each projectile as its last-tick segment (pos to pos minus velocity) through the `gfx_overlay3d` hook; free-fly keys are arrows (move/turn), PgUp/PgDn (climb), Home/End (pitch), Shift (fast), because WASD and the mouse are the game's own keys (A and S toggle options, the mouse aims the gun); item `fly_to` (value = slot) puts the camera 1500 behind a unit, `free_fly` via the control channel takes optional `x`,`z`,`value`=yaw; `kill_*` act on spawned units only (a unit still waiting for its spawn block is skipped); `spawn` uses the kind's own spawn block and then moves the unit, it does not raise the ENEMY counter; menu `Spawn` cycles the kind with Left/Right (value = kind index) and spawns 3000 in front of the gun; `time_scale` value is an exponent of 2 (-2..2); `time_step` also pauses; the shadow/flash/particle toggles filter sprites by kind (`dev_overlay_filter`).
 
 ## Task cards
 Every card: ponytail full, `ponytail:ponytail-review`, build via `scripts/build.mjs`, `jj commit`.

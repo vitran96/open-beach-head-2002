@@ -76,6 +76,10 @@ static int host_start(int n, int has_seed, unsigned seed) {
     state = ST_PLAY; DisableCursor(); input_recentre(&in); acc = 0;
     return 0;
 }
+static int host_ui(const char *name) {   /* a `ui` command during play leaves the run first, as Esc does (KNOWN-GAPS 24) */
+    if (state == ST_PLAY) { ui_game_over(&G, level, 0); state = ST_MENU; sfx_silence(); }
+    return ui_debug_goto(name);
+}
 #endif
 
 /* --static: place the level's declared units on a ring so the renderer can be checked without the sim */
@@ -145,7 +149,7 @@ int main(int argc, char **argv) {
     if (state == ST_PLAY && !static_mode && start_level(level)) { fprintf(stderr, "obh: cannot load level %d\n", level); return 3; }
 #ifdef OBH_DEV
     if (control) {
-        static const CtlHost host = { &G, &in, &state, host_start, ui_debug_goto };
+        static const CtlHost host = { &G, &in, &state, host_start, host_ui };
         if (ctl_open(&host, ctl_path)) return 4;
         if (state == ST_PLAY && use_ui) { ui_game_started(&G); DisableCursor(); }
     }
@@ -210,7 +214,7 @@ int main(int argc, char **argv) {
             view.yaw = G.yaw + G.shake; view.pitch = G.pitch; view.weapon = G.weapon; view.altgun = G.lv.altgun;
             view.spot = G.lv.spotlight && G.shield >= 26;
 #ifdef OBH_DEV
-            view.hide = dev_overlay_hidden();
+            dev_overlay_view(&view);
 #endif      /* the searchlight drops below 26 shield (0x4021C4) */
             eng_scene(&G, &sc);
 #ifdef OBH_DEV

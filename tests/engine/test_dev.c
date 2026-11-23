@@ -70,6 +70,16 @@ int main(void) {
     CHECK(dev_action(&g, dev_find("hide_particles"), &(DevArgs){ .on = 1 }, out, sizeof out) == 0);
     dev_overlay_filter(&sc); CHECK(sc.ns == 2 && sp[0].kind == FX_EXPLODE_F && sp[1].kind == FX_TRACER);
     CHECK(dev_action(&g, dev_find("hide_shadows"), &(DevArgs){ .on = 0 }, out, sizeof out) == 0 && !(dev_overlay_hidden() & HIDE_SHADOWS) && (dev_overlay_hidden() & HIDE_PARTICLES));
+    /* 5. hitboxes + free-fly (DBG-12): hook set/cleared; camera detaches, moves with arrows, empty slot refused */
+    EngView ev = { 0 };
+    CHECK(dev_action(&g, dev_find("hitboxes"), &(DevArgs){ .on = 1 }, out, sizeof out) == 0 && gfx_overlay3d);
+    CHECK(dev_action(&g, dev_find("hitboxes"), &(DevArgs){ .on = 0 }, out, sizeof out) == 0 && !gfx_overlay3d);
+    dev_overlay_view(&ev); CHECK(!ev.fly);
+    CHECK(dev_action(&g, dev_find("free_fly"), &(DevArgs){ .on = 1 }, out, sizeof out) == 0);
+    dev_overlay_view(&ev); CHECK(ev.fly && ev.fy == 820);
+    CHECK(dev_action(&g, dev_find("fly_to"), &(DevArgs){ .value = 5 }, out, sizeof out) < 0);
+    CHECK(dev_action(&g, dev_find("free_fly"), &(DevArgs){ .on = 0 }, out, sizeof out) == 0);
+    dev_overlay_view(&ev); CHECK(!ev.fly);
     puts("dev menu ok");
     return 0;
 }

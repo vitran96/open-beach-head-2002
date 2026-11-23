@@ -9,7 +9,7 @@ enum { FX_TRACER, FX_EXPLODE_V, FX_EXPLODE_F, FX_EXPLODE_A, FX_FIRE, FX_DIRT, FX
        FX_SOLDIER, FX_SOLDIER2, FX_SHADOW, FX_FLARE, FX_COUNT };
 typedef struct { int kind; float x, y, z, size; int frame; } EngSprite;   /* frame: animation frame (wraps) */
 enum { HIDE_FLASH = 1, HIDE_SHADOWS = 2, HIDE_PARTICLES = 4, HIDE_HUD = 8, HIDE_GUN = 16, HIDE_SKY = 32 };   /* dev toggles (SPEC-DEBUG-017) */
-typedef struct { float yaw, pitch; int weapon, altgun, spot, hide; } EngView;   /* weapon 0 MG / 1 cannon / 2 pistol, altgun 0..2: picks the in-view gun models (SPEC-GAME-047); spot: night searchlight on */
+typedef struct { float yaw, pitch; int weapon, altgun, spot, hide; int fly; float fx, fy, fz, fyaw, fpitch; } EngView;   /* weapon 0 MG / 1 cannon / 2 pistol, altgun 0..2: picks the in-view gun models (SPEC-GAME-047); spot: night searchlight on; fly: dev free-fly camera at (fx,fy,fz) with fyaw/fpitch instead of the gun's eye (SPEC-DEBUG-015) */
 typedef struct { int shield, ammo, ammo_max, enemy, enemy_total, level, flares, night, weapon;
                  int missiles, missiles_flying, bomber; } EngHud;   /* trailing fields: weapon group state (SPEC-ENGINE-006) */
 
@@ -30,6 +30,7 @@ void eng_view_dir(const EngView *v, float out[3]);   /* unit forward vector in o
 /* Per-frame draw statistics of the last gfx_frame (for --perf); builds = lazy mesh builds so far. */
 typedef struct { int models, draws, tris, blends, sprites, sprite_tex; unsigned builds; } GfxStats;
 const GfxStats *gfx_stats(void);
+extern void (*gfx_overlay3d)(void);   /* dev: called inside the 3D pass after the scene (hitboxes, SPEC-DEBUG-013) */
 
 /* hud.c */
 void hud_draw(const EngHud *h, int crosshair, const char *banner);
@@ -66,6 +67,7 @@ int  dev_overlay_time_paused(void);             /* SPEC-DEBUG-012: dev time paus
 int  dev_overlay_take_steps(void);              /* ticks owed to the dev step action (consumed) */
 double dev_overlay_time_scale(void);            /* 2^exponent, 1 = normal */
 int  dev_overlay_hidden(void);                  /* HIDE_* bits */
+void dev_overlay_view(EngView *v);              /* fills hide + free-fly camera; moves the camera by this frame's keys */
 
 /* events.c: game events -> sounds + effect sprites; looping emitters */
 float eng_draw_limit(int kind);                 /* per-class draw distance, 0 = unlimited (SPEC-ENGINE-008) */

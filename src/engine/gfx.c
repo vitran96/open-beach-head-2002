@@ -524,10 +524,13 @@ void gfx_shutdown(void) {
     ready = 0;
 }
 
+void (*gfx_overlay3d)(void);
 void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const EngSprite *s, int ns) {
     float d[3]; eng_view_dir(v, d);
+    float eye[3] = { 0, T_EYE_Y, 0 }, cd[3] = { d[0], d[1], d[2] };   /* camera: the gun's eye, or the dev free-fly camera */
+    if (v->fly) { eye[0] = v->fx; eye[1] = v->fy; eye[2] = v->fz; eng_view_dir(&(EngView){ .yaw = v->fyaw, .pitch = v->fpitch }, cd); }
     { unsigned b = ST_PERF.builds; ST_PERF = (GfxStats){ 0 }; ST_PERF.builds = b; ST_PERF.models = nm; }
-    Camera3D cam = { { 0, T_EYE_Y, 0 }, { d[0], T_EYE_Y + d[1], d[2] }, { 0, 1, 0 }, 2 * atanf(0.5f * GetScreenHeight() / GetScreenWidth()) * RAD2DEG, CAMERA_PERSPECTIVE };   /* focal = W px (SPEC-ENGINE-004) */
+    Camera3D cam = { { eye[0], eye[1], eye[2] }, { eye[0] + cd[0], eye[1] + cd[1], eye[2] + cd[2] }, { 0, 1, 0 }, 2 * atanf(0.5f * GetScreenHeight() / GetScreenWidth()) * RAD2DEG, CAMERA_PERSPECTIVE };   /* focal = W px (SPEC-ENGINE-004) */
     ClearBackground(daytime ? (Color){ 150, 185, 225, 255 } : (Color){ 8, 10, 30, 255 });
     if (!ready) return;
     Color tint = WHITE;                                              /* night darkness comes from the lights, not a tint */
@@ -542,13 +545,14 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
     for (int t = 10; t <= 18; t++) draw_slot(t, MatrixIdentity(), tint);
     draw_slot(daytime ? 533 : 534, MatrixIdentity(), tint);           /* foliage / ground cover */
     for (int i = 0; i < nm; i++) {
-        float dx = m[i].x, dy = m[i].y - T_EYE_Y, dz = m[i].z, dl = sqrtf(dx * dx + dy * dy + dz * dz);
-        if (dl > T_CULL_R && (dx * d[0] + dy * d[1] + dz * d[2]) / dl < cosf(T_CULL_ANG * DEG + asinf(T_CULL_R / dl))) continue;   /* outside the view cone */
+        float dx = m[i].x - eye[0], dy = m[i].y - eye[1], dz = m[i].z - eye[2], dl = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (dl > T_CULL_R && (dx * cd[0] + dy * cd[1] + dz * cd[2]) / dl < cosf(T_CULL_ANG * DEG + asinf(T_CULL_R / dl))) continue;   /* outside the view cone */
         Matrix t = MatrixMultiply(MatrixRotateY(m[i].yaw * DEG), MatrixTranslate(m[i].x, m[i].y, m[i].z));
         draw_tree(m[i].slot, t, night && m[i].slot == 531 ? (Color){ 64, 64, 64, 255 } : tint, m[i].yaw2, m[i].bare ? 5 : 0);   /* 0x404040 grenade colour at night */      /* hull + linked children (turret, rotor) */
     }
     draw_pieces();
     if (!(v->hide & HIDE_GUN)) draw_weapons(v, tint);
     draw_sprites(cam, s, ns);
+    if (gfx_overlay3d) gfx_overlay3d();
     EndMode3D();
 }

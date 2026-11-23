@@ -10,7 +10,7 @@
     X(kill_next, "Kill next", DK_RUN, 0) X(kill_all, "Kill all", DK_RUN, 0) X(spawn, "Spawn", DK_RUN, 0) \
     X(level_set, "Level: set", DK_VALUE, 0) X(level_skip, "Level: skip", DK_RUN, 0) \
     X(time_pause, "Time: pause", DK_TOGGLE, 1) X(time_step, "Time: step", DK_VALUE, 1) X(time_scale, "Time: scale", DK_VALUE, 1) \
-    X(hitboxes, "Show hitboxes", DK_TOGGLE, 1) X(counters, "Overlay counters", DK_TOGGLE, 1) X(free_fly, "Free-fly camera", DK_TOGGLE, 1) \
+    X(hitboxes, "Show hitboxes", DK_TOGGLE, 1) X(counters, "Overlay counters", DK_TOGGLE, 1) X(free_fly, "Free-fly camera", DK_TOGGLE, 1) X(fly_to, "Fly: behind slot", DK_VALUE, 1) \
     X(force_game_over, "Force game over", DK_RUN, 0) \
     X(hide_flash, "Hide muzzle flash", DK_TOGGLE, 1) X(hide_shadows, "Hide shadows", DK_TOGGLE, 1) X(hide_particles, "Hide particles", DK_TOGGLE, 1) \
     X(hide_hud, "Hide HUD", DK_TOGGLE, 1) X(hide_gun, "Hide gun model", DK_TOGGLE, 1) X(hide_sky, "Hide sky", DK_TOGGLE, 1) \
