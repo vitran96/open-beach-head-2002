@@ -1,6 +1,6 @@
 /* Open Beach Head 2002: front-end (src/ui) -> game -> result -> front-end.
    Flags (web build: only --level --play --ui-screen --seed, passed from the page's query string): --level N, --play (start in the level at once, no menu), --static (render the level's units without the simulation),
-          --dev (arms the Ctrl+Shift+D cheat menu, OBH_DEV builds), --seed N (level RNG seed instead of a random one),
+          --no-dev (disarms the Ctrl+Shift+D cheat menu, armed by default in OBH_DEV builds), --seed N (level RNG seed instead of a random one),
           --control [PATH] (control socket for tools/obh-mcp, implies --dev, starts in play unless --ui), --hidden (hidden window), --ui (start in the front-end),
           --size WxH (window size, not saved to obh.ini), --widescreen 0|1 (override obh.ini Widescreen: 1 = Hor+ full window, 0 = centred 4:3 view), --render-scale PERCENT (override RenderScale, 50/75/100/150/200),
           --screenshot FILE [ticks] (run N ticks, save PNG, exit),
@@ -232,7 +232,7 @@ static void web_frame(void) { if (frame())   /* raylib web: WindowShouldClose sl
 #endif
 
 int main(int argc, char **argv) {
-    const char *ui_shot = NULL, *ctl_path = NULL; int play_flag = 0, hidden = 0, dev = 0, control = 0, ui_flag = 0, size_w = 0, size_h = 0, ws_flag = -1, rs_flag = 0;
+    const char *ui_shot = NULL, *ctl_path = NULL; int play_flag = 0, hidden = 0, dev = 1, control = 0, ui_flag = 0, size_w = 0, size_h = 0, ws_flag = -1, rs_flag = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--level") && i + 1 < argc) level = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--play")) play_flag = 1;
@@ -240,7 +240,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--ui-screen") && i + 1 < argc) ui_shot = argv[++i];
 #ifndef __EMSCRIPTEN__
         else if (!strcmp(argv[i], "--static")) static_mode = 1;
-        else if (!strcmp(argv[i], "--dev")) dev = 1;
+        else if (!strcmp(argv[i], "--dev")) dev = 1;   /* kept for old scripts: the default */
+        else if (!strcmp(argv[i], "--no-dev")) dev = 0;
         else if (!strcmp(argv[i], "--control")) { control = dev = 1; ctl_path = i + 1 < argc && argv[i + 1][0] != '-' ? argv[++i] : "out/ctl/obh.sock"; }
         else if (!strcmp(argv[i], "--hidden")) hidden = 1;
         else if (!strcmp(argv[i], "--ui")) ui_flag = 1;
@@ -278,9 +279,12 @@ int main(int argc, char **argv) {
     if (ui_shot && ui_debug_goto(ui_shot)) { fprintf(stderr, "obh: unknown --ui-screen %s\n", ui_shot); return 1; }
     if (have_game) game_world_load(&W);
 #ifdef OBH_DEV
-    if (dev) { dev_overlay_enable(&G); ui_set_overlay(dev_overlay_draw); }
+    if (dev || control) {
+        dev_overlay_enable(&G, !shot && !control && !perf); ui_set_overlay(dev_overlay_menu_draw);   /* hint only for a human at the keyboard (SPEC-DEBUG-051) */
+        if (!shot && !control && !perf) puts("obh: dev build, Ctrl+Shift+D opens the dev menu");
+    }
 #else
-    if (dev) fputs("obh: built without OBH_DEV, --dev ignored\n", stderr);
+    (void)dev;
 #endif
     state = ((shot || perf || play_flag) && !ui_shot) || (control && !ui_flag) ? ST_PLAY : ST_MENU;
     sc = (EngScene){ MODELS, 0, (int)(sizeof MODELS / sizeof *MODELS), SPRITES, 0, (int)(sizeof SPRITES / sizeof *SPRITES) };

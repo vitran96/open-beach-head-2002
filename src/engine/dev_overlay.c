@@ -1,5 +1,5 @@
 /* Cheat menu (SPEC-DEBUG-004/005): Ctrl+Shift+D, drawn over everything. Items only call dev_action (SPEC-DEBUG-006).
-   Inert unless dev_overlay_enable() was called (--dev). */
+   Inert unless dev_overlay_enable() was called (default in OBH_DEV builds, SPEC-DEBUG-050). */
 #include "engine.h"
 #include "game/game_dev.h"
 #include "game/game_int.h"
@@ -11,7 +11,7 @@
 #include <string.h>
 
 #define MAXI 64
-static int enabled, open, sel;
+static int enabled, open, sel, hint;
 static DevArgs args[MAXI];
 static char result[96];
 static Game *game;
@@ -84,7 +84,7 @@ static int view_action(int id, const DevArgs *a, char *out, size_t n) {
     snprintf(out, n, "not implemented"); return -1;
 }
 
-void dev_overlay_enable(Game *g) { enabled = 1; game = g; dev_view_hook = view_action; }
+void dev_overlay_enable(Game *g, int h) { enabled = 1; hint = h; game = g; dev_view_hook = view_action; }
 int dev_overlay_is_open(void) { return open; }
 int dev_overlay_time_paused(void) { return V.paused; }
 int dev_overlay_take_steps(void) { int s = V.steps; V.steps = 0; return s; }
@@ -162,4 +162,9 @@ void dev_overlay_draw(void) {
         DrawText(b, 12, 34 + 18 * i, 14, i == sel ? WHITE : LIGHTGRAY);
     }
     DrawText(result, 12, 36 + 18 * n, 12, GREEN);
+}
+
+void dev_overlay_menu_draw(void) {
+    dev_overlay_draw();
+    if (enabled && hint && !open) DrawText("Ctrl+Shift+D: dev menu", 6, GetScreenHeight() - 16, 10, (Color){ 200, 200, 200, 110 });
 }

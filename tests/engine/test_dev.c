@@ -40,7 +40,7 @@ int main(void) {
     free(a); free(b); game_world_free(&w);
 
     /* 2. enabled: chord opens (gating input), Down/Enter run an item through the table, Esc closes, chord toggles */
-    static Game g; dev_overlay_enable(&g);
+    static Game g; dev_overlay_enable(&g, 0);
     chord(); CHECK(dev_overlay_update() == 1 && dev_overlay_is_open());
     in_inject_begin_frame(); CHECK(dev_overlay_update() == 1);
     CHECK(!in_key_pressed(KEY_ENTER));                       /* gated: the game would not see keys while open */

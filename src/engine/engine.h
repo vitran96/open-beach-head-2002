@@ -74,9 +74,10 @@ void in_window_hotkeys(void);
 int  in_alt_down(void);
 
 /* dev_overlay.c: cheat menu (SPEC-DEBUG-004/005), only compiled with OBH_DEV; the main loop calls these under #ifdef OBH_DEV. */
-void dev_overlay_enable(Game *g);               /* --dev: arms the Ctrl+Shift+D chord */
+void dev_overlay_enable(Game *g, int hint);     /* arms the Ctrl+Shift+D chord (default in OBH_DEV builds, --no-dev skips); hint: front-end shows how to open it */
 int  dev_overlay_update(void);                  /* once per frame at the top: handles keys, returns 1 while open (sim paused, input gated) */
 void dev_overlay_draw(void);                    /* between BeginDrawing and EndDrawing */
+void dev_overlay_menu_draw(void);               /* front-end overlay: dev_overlay_draw plus the hint line (SPEC-DEBUG-051) */
 int  dev_overlay_is_open(void);
 int  dev_overlay_time_paused(void);             /* SPEC-DEBUG-012: dev time pause */
 int  dev_overlay_take_steps(void);              /* ticks owed to the dev step action (consumed) */
