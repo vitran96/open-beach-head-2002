@@ -16,4 +16,17 @@ const char *obh_platform_exe_dir(void);
    case-insensitively (exact match first). 0 = entry exists, path updated; <0 = not found/too long. */
 int obh_platform_find_ci(char *path, size_t n, const char *comp, size_t clen);
 
+
+/* Control socket (SPEC-DEBUG-020..022): one AF_UNIX listener, one client at a time, non-blocking. Windows: unsupported.
+   open: creates the parent dir (0700) and the socket (0600); a stale socket at path is replaced, any other file is refused.
+         0 = ok, <0 = error (message on stderr). */
+int obh_ctl_open(const char *path);
+/* Next complete request line (newline stripped, NUL-terminated) into line[cap]. >0 = its length; 0 = nothing yet.
+   A second client gets {"ok":false,"error":"busy"} and is closed; a line over 65536 bytes (or cap) gets an error reply and drops the client. */
+int obh_ctl_poll(char *line, size_t cap);
+/* Write n bytes to the client (waits up to 1 s if its buffer is full). 0 = ok, -1 = no client or error. */
+int obh_ctl_send(const char *buf, size_t n);
+/* Close client and listener and unlink the socket. Safe to call when not open. */
+void obh_ctl_close(void);
+
 #endif
