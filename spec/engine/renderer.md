@@ -37,7 +37,12 @@ Night differences found in code: SkyNight instead of SkyDay, sun off, soldier sp
 | 0x40 | death after crouch fire | 207..221 |
 | 0x41 | death after aim A | 240..254 |
 | 0x42 | death after aim B | 255..269 |
-Frames 0..13 and 48..78 outside the loops above are reached by the pose chains; frames 270..305 belong to states 0x46+ (not decoded). Acceptance: rec1 f390..440 soldiers walk with the 14-frame shuffle (79..92) and fall in the 14-frame sequences above; the screenshot next to rec1 in `out/verify/FX-09/`.
+| 0x41, 0x42 end | death sequences finish | state 0 (soldier gone) at counter 254 (0x41) and 269 (0x42) |
+| 0x46..0x4A | **thrown by a blast** (REA 2026-11-23: set in the four blast loops of the projectile routine 0x4154B7 family, 0x417f8c / 0x41a8d4 / 0x41c1b3 / 0x41cc1c; handlers 0x413e17..0x413f38) | the counter starts per pose, advances 1 per tick and **holds** at a ceiling: 0x46 138..145, 0x47 146..153, 0x48 154..161, 0x49 222..229, 0x4A 270..274 |
+| 0x43..0x45 | no handler (the byte map sends them to the default) | unused |
+
+**Blast launch (0x46..0x4A).** Every live soldier in its normal states (2..0x29) within the blast radius (400 horizontally for the shell/missile copies, 500 for rocket/bomb) is hit once: ENEMY -1; horizontal velocity = 0.05 x its offset from the blast centre, upward velocity 20 + rand x 0.0005 (20..36), a second random draw that is stored in a spare field, then pose = rand>>12 (0..7): {0,1} -> 0x46, {2,3} -> 0x47, {4,5} -> 0x48, 6 -> 0x49, 7 -> 0x4A (so 0x49 and 0x4A are rarer). Each tick for states >= 0x46: horizontal velocity x 0.98, vertical -2, position += velocity; the soldier is removed when its Y drops below 0 (no terrain test, as SPEC-GAME-021 says for shot parachutists). Our port: `SO_BLAST` (`soldier_blast` in `src/game/game.c`, step in `ai.c`), bombs, rockets and missile ground impacts use it; direct bullet hits keep the 14-frame death falls. Not found in any handler: frames 275..305 (the second strip's tail), so no soldier state shows them.
+Frames 0..13 and 48..78 outside the loops above are reached by the pose chains; frames 270..274 belong to state 0x4A, frames 275..305 are never set by a soldier handler. Acceptance: rec1 f390..440 soldiers walk with the 14-frame shuffle (79..92) and fall in the 14-frame sequences above; the screenshot next to rec1 in `out/verify/FX-09/`.
 
 ## raylib mapping summary (guess, to be validated visually)
 - `Camera3D` position (0,820,0), forward from yaw/pitch, `fovy` from SPEC-ENGINE-004, near 10 far 32700 (set via `rlSetClipPlanes`).

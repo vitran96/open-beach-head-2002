@@ -26,3 +26,6 @@ Method: `node scripts/run.mjs --control --hidden --level 9 --seed 5 --dev`, unit
 | CH53 | Large silhouette with the rotor blades on the ground, no slab, no z-fighting. No rec1 frame shows a CH53 shadow. Pass (visual only) |
 | Tank, APC1 | Thin dark contact shadow under and beside the hull, follows the terrain. No rec1 frame has one. Pass (visual only) |
 Nothing needed fixing. Tooling note: `fly_to` shows an APC only after it is within the draw distance; the first test spawn at z=5000 was not drawn.
+
+## Soldier blast frames (SPEC-ENGINE-010a, states 0x46..0x4A), 2026-11-23
+Missile ground impact near 12 spawned soldiers (control channel, level 9 seed 5, `out/verify/FX-09b/blast-{1,3,6,12}.png`): the soldier in range becomes `SO_BLAST` (state 8), flies up and away (y 328 -> 585 over 13 ticks, x drift +9 per tick) and shows the thrown pose from the second strip; unit tests `test_soldier_blast` and the frame check in `tests/engine/test_input.c`. Not measurable in rec1 (440 ms frames). Gap: a player shell's ground impact does not blast soldiers (the original has four blast sites; ours has bomb, rocket and missile).
