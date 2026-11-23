@@ -14,7 +14,7 @@ Written 2026-11-23 by the planner for a fresh session. Inputs: `spec/KNOWN-GAPS.
 ```
 WP1 dev-tool base ─> WP2 control channel + cheats ─> WP3 S1 fixes ─> WP4 S2 fixes ─> WP5 S3 fixes ─> WP6 new capture
                                                       (FX-01 may start right after WP1: it is tiny and blocks no one)
-WP7 resolution: PENDING (ADR-0012), not dispatched
+WP7 resolution: IMPLEMENTED
 ```
 
 ## WP1 - Dev-tool base (elephant owns; parallel cards)
@@ -64,8 +64,8 @@ Order: CC-04 -> (CC-05, CC-06, CC-07, DBG-02..07, DBG-09..11 in parallel; DBG-08
 |---|---|---|---|---|
 | FX-16 | maintainer plays, E analyses | Record the original on a night (`Spotlight`) level, a tank level, a firing burst, Esc during play and during GAME OVER | `node scripts/wine-setup.mjs` (once), `node scripts/wine-play.mjs`, `node tools/wine-ref/record.mjs [seconds]` (stop: `touch out/ref/STOP`); set the level in `out/wine/game/BeachheadIn` or by the menu | `spec/analysis/<topic>-rec2.md`; KNOWN-GAPS rows 22, 23 closed or re-ranked |
 
-## WP7 - Resolution / upscaling: PENDING
-ADR-0011, `spec/engine/resolution.md`, cards R-01..R-08 in `spec/engine/resolution-tasks.md`. Not planned, not dispatched until Phase F exits (ADR-0012).
+## WP7 - Resolution / upscaling: IMPLEMENTED
+ADR-0011, `spec/engine/resolution.md`, cards R-01..R-08 in `spec/engine/resolution-tasks.md`. Done after Phase F (ADR-0012).
 
 ## Decisions needed from the maintainer (before WP3)
 1. Accept the `CHANGED BY ORIGINAL` items in `spec/game/playtest-fixes.md`: SPEC-GAME-057 (2800), 058 (no clamp), 059 (4.0/tick), SPEC-ENGINE-072 (bigger flash), 073 (no jet shadows), SPEC-UI-088 (world runs during the countdown), SPEC-GAME-061 (Esc quits at once, pause dialog removed).

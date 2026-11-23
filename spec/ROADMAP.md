@@ -15,7 +15,7 @@ ISO (`out/BEACHHEAD2002.iso`, 440 files, 154 MiB). Game data lives in `BH2Game/`
 - **Misc**: `BH2002.ini`, `BeachheadIn`/`BeachheadOut`, `DATA.TAG`, `SETUP.INI`, `lang.dat`, `os.dat`, `bh2.ews`, `Fichas/saveload/FINDER.DAT`. `DATAENG/`, `DATARUS/`, `Disk1/`, `Save/` appear empty on the ISO (installer may populate them).
 
 ## Priority (2026-11-23, ADR-0012)
-**Match the original as closely as possible first.** Phase F below runs ahead of every other open item. Resolution/upscaling (ADR-0011, R-01..R-08) is released after Phase F (WP7).
+**Match the original as closely as possible first.** Phase F below runs ahead of every other open item. Resolution/upscaling (ADR-0011, R-01..R-08) was released after Phase F and is implemented (WP7).
 
 ## Phase F - Fidelity to the original (current)
 **Status: F1 analysis done; F2 implementation complete 2026-11-23 (FX-01..FX-15 fixed and verified, `spec/analysis/verify-ours.md`); FX-16 (new recording, needs the maintainer) and the maintainer's play check are open; plan: `spec/IMPLEMENTATION-PLAN.md` (WP1 dev tools -> WP2 control channel -> WP3 S1 -> WP4 S2 -> WP5 S3 -> WP6 new capture).**
@@ -98,5 +98,5 @@ Stack (ADR-0001), no assets in repo (0002), swarm (0003), build cap (0004), REA/
 ## Future
 - **Playtest fixes**: moved into Phase F (verified against the original first, F-B9), then implemented as F2 cards.
 - **MSVC / Visual Studio**: generate a VS solution from CMake (SPEC-PLAT-010..015, `spec/platform/platform.md`). Needs a Windows machine or CI to verify.
-- **WP7 (released) - Resolution / upscaling / fullscreen**: logical 640x480 front-end canvas + native-resolution battlefield (Hor+), integer-preferred fit, borderless fullscreen (F11/Alt+Enter), sizes 640x480..3840x2160, assets never resampled. `spec/engine/resolution.md` (SPEC-ENGINE-060..071), ADR-0011, cards R-01..R-08 in `spec/engine/resolution-tasks.md`.
+- **WP7 IMPLEMENTED - Resolution / upscaling / fullscreen**: logical 640x480 front-end canvas + native-resolution battlefield (Hor+), integer-preferred fit, borderless fullscreen (F11/Alt+Enter), sizes 640x480..3840x2160, assets never resampled. `spec/engine/resolution.md` (SPEC-ENGINE-060..071), ADR-0011, cards R-01..R-08 in `spec/engine/resolution-tasks.md`.
 

@@ -1,5 +1,7 @@
 # Resolution / upscale task cards (R-01..R-08)
 
+**Status: IMPLEMENTED** (R-04..R-06 landed in one commit; see `spec/engine/resolution.md` implementation notes).
+
 Spec: `spec/engine/resolution.md` (SPEC-ENGINE-060..071). Decision: ADR-0011. Every card: ponytail full, `ponytail:ponytail-review` before commit, build via `scripts/build.mjs` (max 4 jobs), no asset files touched (SPEC-ENGINE-070). Screenshots go to `out/shots/res/` (already under ignored `out/`).
 
 Order: R-01 and R-02 in parallel -> R-03, R-04 (parallel) -> R-05 -> R-06 -> R-07 -> R-08.

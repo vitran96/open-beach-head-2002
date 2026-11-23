@@ -1,4 +1,4 @@
-# Resolution, upscaling and fullscreen (status: IN PROGRESS)
+# Resolution, upscaling and fullscreen (status: IMPLEMENTED)
 
 Decision: ADR-0011. Task cards: `spec/engine/resolution-tasks.md` (R-01..R-08).
 
@@ -30,3 +30,10 @@ Ultrawide (21:9) HUD polish beyond the anchors above, AI/offline upscaling of ar
 
 ## Open questions (one, with recommendation)
 - Widescreen default on (`Widescreen=1`) or original 4:3 by default? **Recommended: on**; original look is one ini key or a later options row away.
+
+## Implementation notes (WP7, R-01..R-08)
+- Verified: ctest `view_fit`, `ui_logic` (display ini keys), ASAN ctest, `obh-mcp` selftest, `--win` build, sweep `node scripts/shots-resolution.mjs` (72/72 PNGs with exact sizes; (c) art box 4:3, bars black, HUD inside the view rect checked by eye on samples).
+- HUD scale k is a whole number, `view_h / 600` (1 below 1200 px high), so the FX-08 pixel checks at 1024x768 hold; crisp icons at 1440p/4K (k = 2 / 3).
+- `gfx_frame` keeps its signature; the view rect comes from `gfx_view_rect()` (also used by `hud_draw`) instead of a parameter. The cone cull angle follows the view's frustum corner (+8 degrees, equal to the old 40 at 4:3).
+- Extra switch `--render-scale PERCENT`; plain `--screenshot` runs ignore the ini, so the sweep needs it. `--size` runs never write Width/Height/Fullscreen to obh.ini.
+- Not verifiable here (niri tiling WM sizes windows itself): (d) `--perf` at a real 3840x2160 window, (e) hand checks of F11/Alt+Enter, live resize, clicks at 1366x768 and 3840x2160. Offscreen screenshots have no MSAA.

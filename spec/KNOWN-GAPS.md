@@ -40,7 +40,7 @@ Updated 2026-11-23 (planner, card F-E1/F-E2). Severity: **S1** breaks play or a 
 
 ### Carried over without a card (kept from the pre-Phase-F list; nothing dropped)
 - After level 99: `BH2.exe` plays `Level_91 + n % 10` forever (`Level_100` would be missing at level 109); the front-end's handling is unknown; done in FX-04: we replay 91-99 and the END screen is gone (maintainer decision 2026-11-23, SPEC-UI-086).
-- Front-end window: the original menu is always a 640x480 window; ours scales the 640x480 canvas into the game window. Resolution work is WP7 (ADR-0011).
+- Front-end window: the original menu is always a 640x480 window; ours scales the 640x480 canvas into the game window. Resolution work (WP7, ADR-0011) is IMPLEMENTED: any size, Hor+, F11/Alt+Enter.
 - Letter keys work regardless of case (original: lowercase only): deliberate (ADR-0014). Start-up yaw drift not copied (SPEC-GAME-040): deliberate.
 - Assets: `ConvertTexturedL` TxtrAdjust formula and `Animated`/`Film` slot arithmetic (SPEC-ASSET-023); sonidos entry 4 signedness; negative level numbers clamp to 0; `obh-view` shows vertex colours only.
 - Engine: spot cone/range term order; rotor/turret yaw2 phase; unit and shot pitch/roll in `EngModel` (yaw only); HUD missile pip fine positions; back-face culling off (winding unknown); flash vs gun-model z-order (REA open); performance only measured on Iris Xe.
