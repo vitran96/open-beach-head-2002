@@ -118,11 +118,11 @@ async function runStep(t, step0) {
     return;
   }
   if ('record_start' in s) {
-    t.recDir = `out/rec/${run}/${name}/${++t.recN}`;
+    t.recDir = `out/rec/${run}/${name}/${++t.recN}`; t.recEvery = s.record_start.every ?? 1;
     return call('record_start', { dir: t.recDir, every: s.record_start.every ?? 1 });
   }
   if ('record_stop' in s) {
-    const r = await call('record_stop', {}), every = s.record_stop.every ?? 1; t.artifacts.push(t.recDir);
+    const r = await call('record_stop', {}), every = t.recEvery; t.artifacts.push(t.recDir);
     if (!hasFfmpeg()) { t.notes.push('ffmpeg not found, frames only'); return r; }
     const enc = (out, extra = []) => spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(34 / every), '-i', R(`${t.recDir}/f%06d.png`), ...extra, R(`${t.recDir}/${out}`)]);
     if (enc('video.mp4', ['-pix_fmt', 'yuv420p']).status === 0) t.artifacts.push(`${t.recDir}/video.mp4`); else t.notes.push('ffmpeg failed to encode video.mp4');
