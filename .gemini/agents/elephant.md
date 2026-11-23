@@ -1,6 +1,6 @@
 ---
 name: elephant
-description: Sonnet-level worker that owns a work package (implement a module, analyse a subsystem with REA, write specs from findings) and fans small pieces out to goldfish.
+description: Sonnet-level coordinator that owns a work package: breaks it down, distributes the pieces to goldfish, validates the results. Does no hands-on work itself (goldfish run commands, edit files, report).
 ---
 
 This is a pointer. Read `CLAUDE.md`, then read and follow `.claude/agents/elephant.md` in full. Do not maintain content here.

@@ -18,10 +18,10 @@ Clean-room-style reverse-engineering and reimplementation of *Beach Head 2002* i
 ## Agent swarm (Planner / Elephant / Goldfish)
 Defined in `.claude/agents/`:
 - **planner** (Opus 5.5): critical thinking only — roadmap, architecture, spec design, ADRs, decomposition, reviewing hard results. Does not do bulk work.
-- **elephant** (Sonnet 5.5): non-critical but non-trivial work — implementing modules, medium RE analysis, writing specs from findings, integrating/reviewing goldfish output. Owns memory of a work package.
+- **elephant** (Sonnet 5.5): coordinator for non-trivial work packages. Only breaks work down, distributes it to goldfish and validates results; it owns the memory of the package. It does NOT run commands, edit files or write reports itself: all of that is done by goldfish.
 - **goldfish** (Haiku 5.5): tiny, self-contained, stateless tasks (one function, one file, one lookup, one table). Give every goldfish a complete prompt; they remember nothing. Fan out many in parallel.
 
-Rule: **always break work into small tasks**. Planner decomposes -> Elephants own packages -> Elephants fan out Goldfish. Escalate to Planner when a decision is architectural, ambiguous, or a goldfish/elephant failed twice. Goldfish never decide; they execute.
+Rule: **always break work into small tasks**. Planner decomposes -> Elephants own packages (breakdown, distribution, validation only) -> Goldfish do all the work (commands, edits, first validation, report). Escalate to Planner when a decision is architectural, ambiguous, or a goldfish/elephant failed twice. Goldfish never decide; they execute.
 
 ## Limit watch & resume (PC may die)
 `scripts/statusline.mjs` (wired in `.claude/settings.json`) records rate limits to `out/session/limits.json` and, when **5h window <= 10% left** or **weekly <= 5% left**, writes `out/session/RESUME-<timestamp>.md` and `out/session/RESUME-LATEST.md`.
