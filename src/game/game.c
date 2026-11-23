@@ -149,7 +149,7 @@ static void destroy(Game *g, GameEnt *e) {
     case GK_APC1: w = e->i[2] ? 0 : 6; break;
     case GK_APC2: case GK_APC3: w = 5 + (e->i[2] ? 0 : 6); break;
     case GK_CH53: w = e->i[0] ? 0 : 6; break;
-    case GK_C130: { int *st = g->c130_left[e->slot - 0xd2]; w = st[4]; st[4] = 0; break; }
+    case GK_C130: { int *st = g->c130_left[e->slot - 0xd2]; w = st[4] + st[5]; st[4] = st[5] = 0; break; }
     }
     enemy_sub(g, w);
     explode_snd(g, e->pos);
@@ -293,9 +293,13 @@ static void fire_weapons(Game *g, const GameInput *in) {
             g->flares--; ev(g, EV_SND_FLARE, NULL, 0);
         }
     }
-    if (in->bomber && g->bomber_ready && g->ents[0x85].kind == GK_NONE) {
-        GameEnt *b = &g->ents[0x85];
-        b->kind = GK_BOMBER; b->active = 1; b->state = GU_SPAWN; g->bomber_ready = 0;
+    if (in->bomber && g->bomber_ready) {                     /* the raid: all 9 bombers at once on one random heading (SPEC-GAME-027) */
+        float heading = (float)(rnd(g) >> 7) * 1.40625f;
+        for (int s = 0x85; s < 0x8e; s++) {
+            GameEnt *b = &g->ents[s];
+            memset(b, 0, sizeof *b); b->kind = GK_BOMBER; b->slot = s; b->parent = -1; b->active = 1; b->state = GU_SPAWN; b->yaw = heading;
+        }
+        g->bomber_ready = 0;
     }
     if (g->cannon_cd > 0) g->cannon_cd--;
     int pistol_edge = in->fire && !g->pistol_held;

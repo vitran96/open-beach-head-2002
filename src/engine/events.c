@@ -184,7 +184,7 @@ void eng_scene(const Game *g, EngScene *sc) {
         }
     }
     for (int i = 0; i < NBRASS; i++)
-        if (BR[i].live && sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ 29 + i, BR[i].p[0], BR[i].p[1], BR[i].p[2], BR[i].yaw, 0 };
+        if (BR[i].live && sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ 29 + i, BR[i].p[0], BR[i].p[1], BR[i].p[2], BR[i].yaw, 0, 0 };
     for (int i = 0; i < NFX; i++) {
         if (!FX[i].life || now - FX[i].born >= FX[i].life) continue;
         int t = now - FX[i].born;

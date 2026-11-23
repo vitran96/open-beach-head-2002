@@ -112,7 +112,7 @@ typedef struct {
     /* data */
     GameEnt ents[GAME_MAX_ENTS];
     GameEvent events[GAME_MAX_EVENTS]; int n_events;   /* valid after game_step; cleared at next step */
-    int c130_left[8][5];            /* internal: remaining drop stock per C130 (4 crate kinds + troops) */
+    int c130_left[8][6];            /* internal: remaining stock per C130 (4 crate kinds, troops wave 1, troops wave 2) */
     int ch53_goal[8][2];
 } Game;
 

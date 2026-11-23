@@ -350,7 +350,7 @@ static void ai_jet(Game *g, GameEnt *e) {
 /* Cobra (jump table 0x41527C, spec/game/states.md): 2 cruise, 5 hover turn, 6 altitude change, 8 exit run, 9 rocket-run face, 10 rocket volley,
    11 gun-run face, 12 hold, 13 burst. Dice R = rand>>7 per tick in the cruise state. */
 static void ai_cobra(Game *g, GameEnt *e) {
-    int gA = g->lv.aggression[2], gR = g->lv.aggression[3];
+    int gA = g->lv.aggression[2];
     if (e->state == GU_DEAD_FALL) { air_dead(g, e); return; }
     if (e->state == GU_SPAWN) {
         e->pos[1] = 1500 + (rnd(g) >> 5); e->speed = 140;
@@ -368,7 +368,7 @@ static void ai_cobra(Game *g, GameEnt *e) {
         if (R == 20 && in15) { turn = (float)(rnd(g) >> 13) - 1.5f; e->i[0] = (rnd(g) >> 7) + 30; e->state = 5; }
         else if (R == 30) { tgt = 1000 + (rnd(g) >> 5); e->state = 6; }
         else if (R >= 40 && R <= 40 + gA && zone && e->speed >= 130) { e->state = 11; }          /* gun run */
-        else if (R >= 50 && R <= 50 + gR && (ax > 10000 || az > 10000) && e->speed >= 130) { e->i[0] = 150; e->state = 9; }   /* rocket run */
+        else if (R >= 50 && R <= 53 && (ax > 10000 || az > 10000) && e->speed >= 130) { e->i[0] = 150; e->state = 9; }   /* rocket run */
         else if (e->i[3] && (ax > 20000 || az > 20000)) {                   /* strayed out: turn back toward the arena */
             float err = wrap180(toward(e, 0, 0) - e->yaw); turn = fabsf(err) < 2 ? 0 : err > 0 ? 2 : -2;
             if (fabsf(err) < 2) e->i[3] = 0;
@@ -445,22 +445,21 @@ static void ai_ch53(Game *g, GameEnt *e) {
         turn_to(e, toward(e, e->f[0], e->f[1]), 3);
         if (d < 4800) e->speed = clampf(e->speed - 4, 0, 168);
         climb_to(e, d < 4830 ? gh + 338 : fmaxf(e->pos[1], gh + 600), 12);
-        if (d < 4830 && e->speed <= 0 && e->pos[1] <= gh + 340) { e->state = 3; e->timer = 90; }
+        if (d < 4830 && e->speed <= 0 && e->pos[1] <= gh + 340) { e->state = 3; e->timer = 0; }
         break;
-    case 3: if (--e->timer <= 0) { e->state = 4; e->timer = 90; } break;
-    case 4:                                                    /* ramp down, release 6 soldiers once */
+    case 3:                                                    /* ramp opens (+2 per tick to 35), then the 6 soldiers leave */
         e->gun_pitch = clampf(e->gun_pitch + 2, 0, 35);
-        if (!e->i[0]) {
+        if (e->gun_pitch >= 35) {
             float fx, fz; fwd(e->yaw, &fx, &fz);
             for (int i = 0; i < 6; i++) {
                 float off = 290 - 80 * i;                      /* behind the helicopter along its axis */
                 float x = e->pos[0] - fx * off, z = e->pos[2] - fz * off;
                 spawn_soldier(g, x, z, game_ground(g, x, z), SO_WALK, e->slot);
             }
-            e->i[0] = 1;
+            e->i[0] = 1; e->state = 4; e->timer = 90;
         }
-        if (--e->timer <= 0) e->state = 5;
         break;
+    case 4: if (--e->timer <= 0) e->state = 5; break;           /* 90-tick wait after the release */
     case 5:                                                    /* close ramp, climb out */
         e->gun_pitch = clampf(e->gun_pitch - 2, 0, 35);
         turn_to(e, bearing(e->pos[0], e->pos[2]), 3);
@@ -478,6 +477,7 @@ static void c130_drop(Game *g, GameEnt *e, int idx) {
     int k = rnd(g) >> 12; if (k > 4) k = 4;
     if (st[k] <= 0) { for (k = 0; k < 5 && st[k] <= 0; k++); if (k == 5) return; }
     st[k]--;
+    if (k == 4 && !st[4] && st[5]) { st[4] = st[5]; st[5] = 0; }      /* troops1 spent: troops2 becomes the wave */
     if (k == 4) spawn_soldier(g, e->pos[0] + rr(g, 30), e->pos[2] + rr(g, 30), e->pos[1] - 100, SO_FALL, e->slot);
     else {
         GameEnt *c = ent_alloc(g, GK_CRATE);
@@ -491,9 +491,11 @@ static void ai_c130(Game *g, GameEnt *e) {
     if (e->state == GU_SPAWN) {
         const ObhC130 *c = &g->lv.c130[idx];
         int *st = g->c130_left[idx];
-        st[0] = c->hdrop; st[1] = c->adrop; st[2] = c->pdrop; st[3] = c->mdrop; st[4] = c->troops1 + c->troops2;
-        e->pos[1] = 4000 + (rnd(g) >> 4); e->speed = 136; e->hp = 8;
-        spawn_ring(g, e, side_of(g, 6), 32000 + (rnd(g) >> 1), (rnd(g) >> 1) - 8192);
+        st[0] = c->hdrop; st[1] = c->adrop; st[2] = c->pdrop; st[3] = c->mdrop; st[4] = c->troops1; st[5] = c->troops2;   /* troops2 = second wave */
+        e->pos[1] = 4000 + (rnd(g) >> 4); e->speed = 140; e->hp = 8;
+        int lane = (rnd(g) >> 2) - 4096;
+        if (c->far_flag && abs(lane) < 4096) lane += lane >= 0 ? 4096 : -4096;   /* far planes fly beside the player's axis */
+        spawn_ring(g, e, side_of(g, 6), 32000 + (rnd(g) >> 1), lane);
         float amp = c->far_flag ? 9000 : 5000;               /* spawn heading: toward a point inside the same box */
         e->yaw = toward(e, rr(g, amp), rr(g, amp));
         e->state = 2; e->timer = 8; e->i[0] = 0; e->i[1] = c->passes;
@@ -508,10 +510,10 @@ static void ai_c130(Game *g, GameEnt *e) {
     if (fabsf(e->pos[0]) <= box && fabsf(e->pos[2]) <= box) e->i[0] = 1;
     if (e->i[0] && d > 800 && e->timer == 0) { c130_drop(g, e, idx); e->timer = 8; }
     if (e->i[0] && (fabsf(e->pos[0]) > 48000 || fabsf(e->pos[2]) > 48000)) {
-        int left = st[0] + st[1] + st[2] + st[3] + st[4];
+        int left = st[0] + st[1] + st[2] + st[3] + st[4] + st[5];
         if (--e->i[1] <= 0 || !left) {
-            g->enemy -= st[4]; if (g->enemy < 0) g->enemy = 0;   /* undelivered troops never land */
-            st[4] = 0; drop_unit(g, e); return;
+            g->enemy -= st[4] + st[5]; if (g->enemy < 0) g->enemy = 0;   /* undelivered troops never land */
+            st[4] = st[5] = 0; drop_unit(g, e); return;
         }
         e->yaw = fmodf(e->yaw + 180, 360); e->i[0] = 0;
     }
@@ -528,8 +530,9 @@ static void bomb_drop(Game *g, GameEnt *e) {
 }
 static void ai_bomber(Game *g, GameEnt *e) {
     if (e->state == GU_SPAWN) {
-        e->pos[1] = 2240 + (rnd(g) >> 4); e->speed = 200;
-        spawn_ring(g, e, 1 + (rnd(g) >> 13), 65000, (rnd(g) >> 2) - 4096);
+        e->pos[1] = 2240 + (rnd(g) >> 4); e->speed = 200;               /* e->yaw = the raid heading, set when B is pressed */
+        float fx, fz, dist = 65000 + 4 * (float)rnd(g), lat = (float)(rnd(g) >> 2) - 4096; fwd(e->yaw, &fx, &fz);
+        e->pos[0] = -fx * dist - fz * lat; e->pos[2] = -fz * dist + fx * lat;
         e->state = 2; e->i[2] = 0; e->timer = 0; e->hp = 4;
     }
     switch (e->state) {

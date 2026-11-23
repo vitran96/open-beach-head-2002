@@ -129,6 +129,69 @@ static void test_tank_wreck(void) {
     free(g);
 }
 
+/* SPEC-GAME-027: B launches all 9 bombers at once on one heading, 65000.. away, speed 200 */
+static void test_bomber_raid(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nBombers\nObject TANK\nDelay 9000\nEnd\n", NULL, 5);
+    GameInput in = { 0 }; in.bomber = 1; game_step(g, &in);
+    int n = 0, same = 1; float r_min = 1e9f;
+    for (int s = 0x85; s < 0x8e; s++) {
+        const GameEnt *b = &g->ents[s]; n += b->kind == GK_BOMBER && b->active;
+        same &= b->yaw == g->ents[0x85].yaw; if (hypotf(b->pos[0], b->pos[2]) < r_min) r_min = hypotf(b->pos[0], b->pos[2]);
+    }
+    CHECK(n == 9 && same && !g->bomber_ready && r_min > 60000 && g->ents[0x85].speed == 200);
+    free(g);
+}
+
+/* SPEC-GAME-023: the cobra rocket window is the fixed dice range 50..53 (about 4/256 per tick), whatever the level's 4th aggression value says */
+static void test_cobra_rocket_window(void) {
+    Game *g = mk("Ammo 400 5 10 0\nAggression 3 4 3 9\nDaytime\nObject COBRA\nEnd\n", NULL, 2);
+    GameInput in = { 0 }; game_step(g, &in);
+    GameEnt *c = &g->ents[0x8e]; int hits = 0;
+    for (int t = 0; t < 20000; t++) {
+        c->state = 2; c->speed = 140; c->pos[0] = 12500; c->pos[1] = 2000; c->pos[2] = 0; c->active = 1; g->ents[0x8e].hp = 8;
+        game_step(g, &in); hits += c->state == 9;
+    }
+    CHECK(hits > 150 && hits < 450);          /* 4/256 -> ~312; the old 50..59 window gives ~780 */
+    free(g);
+}
+
+/* SPEC-GAME-028: C130 speed 140, far planes spawn beside the axis, troops2 becomes the wave when troops1 is spent */
+static void test_c130_waves(void) {
+    int ok = 1;
+    for (unsigned seed = 1; seed <= 40; seed++) {
+        Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject C130\nfar\ntroops1 1\ntroops2 2\nEnd\n", NULL, seed);
+        GameInput in = { 0 }; game_step(g, &in);
+        const GameEnt *e = &g->ents[0xd2];
+        ok &= e->speed == 140 && fminf(fabsf(e->pos[0]), fabsf(e->pos[2])) >= 4000 && g->c130_left[0][4] == 1 && g->c130_left[0][5] == 2;
+        free(g);
+    }
+    CHECK(ok);
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject C130\ntroops1 1\ntroops2 2\nEnd\n", NULL, 3);
+    GameInput in = { 0 }; game_step(g, &in);
+    g->c130_left[0][0] = g->c130_left[0][1] = g->c130_left[0][2] = g->c130_left[0][3] = 0;   /* only troops left: every drop is a trooper */
+    GameEnt *e = &g->ents[0xd2]; e->pos[0] = 1000; e->pos[2] = 3000; e->speed = 0; e->timer = 0; e->i[0] = 1;
+    for (int t = 0; t < 20 && g->c130_left[0][4] == 1; t++) game_step(g, &in);
+    CHECK(g->c130_left[0][4] == 2 && g->c130_left[0][5] == 0);   /* the one wave-1 trooper dropped: wave 2 moved up */
+    free(g);
+}
+
+/* SPEC-GAME-030: CH53 ramp opens (18 ticks), then 6 soldiers leave, then the 90-tick wait */
+static void test_ch53_unload(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject CH53\nEnd\n", NULL, 4);
+    GameInput in = { 0 }; game_step(g, &in);
+    GameEnt *h = &g->ents[0xb2]; h->state = 3; h->speed = 0; h->gun_pitch = 0; h->pos[1] = 800; h->pos[0] = 3000; h->pos[2] = 3000; h->i[0] = 0;
+    int first = -1, release = -1, five = -1, soldiers = 0;
+    for (int t = 1; t <= 200 && five < 0; t++) {
+        game_step(g, &in);
+        soldiers = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) soldiers += g->ents[i].kind == GK_SOLDIER;
+        if (soldiers && first < 0) { first = t; release = soldiers; }
+        if (h->state == 5) five = t;
+    }
+    CHECK(first == 18 && release == 6);                       /* ramp 0 -> 36 at +2 per tick */
+    CHECK(five - first >= 89 && five - first <= 91);          /* then the 90-tick wait */
+    free(g);
+}
+
 /* SPEC-GAME-016: APC halts inside 2800, brakes, 60-tick ramp, six soldiers in a line, 90-tick wait; APC1 parks, APC2 drives on */
 static void test_apc_deploy(void) {
     static const char *const OBJ[2] = { "APC1", "APC2" };
@@ -475,7 +538,7 @@ static void test_ordnance_and_states(void) {
 }
 
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;
