@@ -34,9 +34,7 @@ static void panel(int x, int y, int w, int pct, Color c, const char *txt) {
 }
 
 void hud_draw(const EngHud *h, int crosshair, const char *banner) {
-    float k = fmaxf(1.0f, GetScreenHeight() / 600.0f);    /* the original draws 1:1 at 800x600; bigger windows scale the layout uniformly */
-    int W = (int)(GetScreenWidth() / k), H = (int)(GetScreenHeight() / k), dx = W - T_HUD_W, dy = H - T_HUD_H;
-    rlDrawRenderBatchActive(); rlPushMatrix(); rlScalef(k, k, 1);
+    int W = GetScreenWidth(), H = GetScreenHeight(), dx = W - T_HUD_W, dy = H - T_HUD_H;   /* never scaled (SPEC-ENGINE-006) */
     if (crosshair) {   /* Crosshair object (535): 1000 x 1000 quad 14000 ahead in the Mount frame, colour (255,0,32), screen blend (SPEC-GAME-047) */
         int mode; Texture2D t = gfx_tex(7, &mode);
         float sz = W * (1000.0f / 14000.0f), ox = W * (8.0f / 14000.0f), oy = W * (20.0f / 14000.0f);   /* focal = W px; x +8; Mount is 20 below the eye */
@@ -65,7 +63,6 @@ void hud_draw(const EngHud *h, int crosshair, const char *banner) {
     if (banner && !strcmp(banner, "LEVEL COMPLETE")) icon(0, 64, 127, 31, W / 2 - 64, H / 2 - 16, 127, 31);
     else if (banner && !strcmp(banner, "GAME OVER")) icon(0, 96, 127, 31, W / 2 - 128, H / 2 - 24, 255, 48);
     else if (banner) { int w = MeasureText(banner, 32); DrawText(banner, (W - w) / 2, H / 2 - 16, 32, WHITE); }
-    rlDrawRenderBatchActive(); rlPopMatrix();
 }
 
 void eng_hud(const Game *g, EngHud *h) {
