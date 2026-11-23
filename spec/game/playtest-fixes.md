@@ -8,7 +8,7 @@ Status: SETTLED, not implemented (cards in `spec/IMPLEMENTATION-PLAN.md`). Prece
 ## 2. APC, tanks, soldiers (SPEC-GAME-057..060 defined here; base rules SPEC-GAME-013/016/019 in `spec/game/enemy-ai.md`)
 - **SPEC-GAME-057 Stop distance: CHANGED BY ORIGINAL.** Request 4000..5000 from the player. Original: an APC carrying soldiers stops when its horizontal distance to the player is below **2800** or its 400..527-tick lifetime runs out, then deploys (SPEC-GAME-016). 2800 is still outside the soldiers' 1200 firing range.
 - **SPEC-GAME-058 Never reaches the player: CHANGED BY ORIGINAL.** Request: no ground unit closer than 3000. Original: no clamp exists. A loaded APC halts at 2800; after deploying, **APC1 parks for good**, **APC2/APC3 drive on like tanks**; tanks have no distance rule at all and can drive up to and past the player. Comfort option SPEC-GAME-071 (default off).
-- **SPEC-GAME-059 Soldier advance: CHANGED BY ORIGINAL.** Request about 0.5 units per tick. Original **4.0 per tick**, stops advancing inside 1200, pauses to shoot about 3 times per 8 walk cycles. The "short pauses, no bursts" part of the request matches. Comfort option SPEC-GAME-070 (default 1.0).
+- **SPEC-GAME-059 Soldier advance: CHANGED BY ORIGINAL.** Request about 0.5 units per tick. Original **4.0 per tick**, walks on to radial 700 (corrected 2026-11-23, SPEC-GAME-083; earlier text said it stops at 1200), pauses to shoot about 3 times per 8 walk cycles. The "short pauses, no bursts" part of the request matches. Comfort option SPEC-GAME-070 (default 1.0).
 - **SPEC-GAME-060 Gun vs APC: CONFIRMED and wider.** Bullets (machine gun, AltGun, AltGun2, pistol) do nothing to APCs **and tanks** (spark, bullet consumed). Cannon shells and missiles destroy either on any polygon. Full matrix: `behaviour-damage.md` section 2.
 - Acceptance (sim tests, FX-02/FX-03): bullets leave tank/APC state unchanged; one shell or one missile kills; APC halts below 2800 or at lifetime end, brakes, raises the ramp 60 ticks, deploys exactly 6 soldiers in a line along its axis, waits 90 ticks; APC1 then stays in state 0, APC2/3 return to driving; soldiers move 4.0 per tick until inside 1200.
 
@@ -28,7 +28,7 @@ Keys in play (original, `behaviour-damage.md` section 8): mouse aim, left button
 
 ## 6. Comfort settings (ours, optional, default = original; ADR-0014)
 Read from `[COMFORT]` in `obh.ini` (SPEC-UI-020 file); no menu row, no effect at the defaults; a missing or out-of-range value means the default.
-- **SPEC-GAME-070** `SoldierSpeed` percent, 25..100, default 100: scales the soldier walking speed (4.0 per tick at 100).
+- **SPEC-GAME-070** `SoldierSpeed` percent, 25..100, default 100: scales the soldier walking, strafe and run speeds (4.0 / 4.0 / 8.0 per tick at 100, SPEC-GAME-083/084); not the vehicle-exit slide (6) or the parachute fall.
 - **SPEC-GAME-071** `GroundMinDist` units, 0..5000, default 0 (off): tanks and APCs that would come closer than this horizontal distance to the player brake and run their stop-and-aim cycle there instead.
 - **SPEC-GAME-072** `FlashScale` percent, 25..100, default 100: scales the player muzzle-flash quad (SPEC-ENGINE-072).
 - Acceptance: unit test: defaults reproduce the original numbers exactly; each key changes only its value; garbage values fall back to the default.
