@@ -30,7 +30,7 @@
 /* HUD (SPEC-ENGINE-006) base layout */
 #define T_HUD_W        640
 #define T_HUD_H        480
-#define T_HUD_FONT     16.0f
+#define T_HUD_FONT     14.0f
 
 /* sound (SPEC-ENGINE-030..033) */
 #define T_SFX_LOOP_PERIOD_TICKS 1

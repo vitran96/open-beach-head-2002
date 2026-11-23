@@ -19,10 +19,10 @@ static void icon(int sx, int sy, int sw, int sh, int x, int y, int dw, int dh) {
     /* observed (Wine): opaque, the icon art carries its own dark background; additive washed it out */
     DrawTexturePro(t, (Rectangle){ sx, sy, sw, sh }, (Rectangle){ x, y, dw, dh }, (Vector2){ 0 }, 0, WHITE);
 }
-/* observed (Wine): bold ~16 px label centred over the panel, drawn on top of the bar */
+/* observed (rec1 f100): solid light-grey (232,228,232) caps ~10 px high, centred over the panel, on top of the bar */
 static void label(int x, int y, int w, const char *txt, Color c) {
     Font f = GetFontDefault();
-    static int smooth; if (!smooth) { SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR); smooth = 1; }
+    static int crisp; if (!crisp) { SetTextureFilter(f.texture, TEXTURE_FILTER_POINT); crisp = 1; }
     Vector2 m = MeasureTextEx(f, txt, T_HUD_FONT, 1);
     DrawTextEx(f, txt, (Vector2){ x + (w - m.x) / 2, y + (22 - m.y) / 2 }, T_HUD_FONT, 1, c);
 }
@@ -30,7 +30,7 @@ static void panel(int x, int y, int w, int pct, Color c, const char *txt) {
     DrawRectangle(x, y, w, 22, BLACK);
     pct = pct < 0 ? 0 : pct > 100 ? 100 : pct;
     DrawRectangle(x + 4, y + 4, pct, 14, c);
-    label(x, y, w, txt, WHITE);
+    label(x, y, w, txt, (Color){ 232, 228, 232, 255 });
 }
 
 void hud_draw(const EngHud *h, int crosshair, const char *banner) {
