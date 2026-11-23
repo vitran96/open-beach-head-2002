@@ -122,6 +122,18 @@ static int targetable(const GameEnt *e) {
     return e->kind == GK_CRATE;
 }
 
+/* SPEC-GAME-086: a player bullet kills a soldier (state >= 2) only inside a box in the bullet's own frame: lateral < 30 horizontally,
+   -500..0 along the flight (the stretch just covered), -130..-10 along the frame's up axis (feet below the bullet). e = end point, v = velocity. */
+static int soldier_hit(const GameEnt *t, const float e[3], const float v[3]) {
+    float hl = hypotf(v[0], v[2]), vl = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (vl < 1e-3f) return 0;
+    float hx = hl > 1e-3f ? v[0] / hl : 0, hz = hl > 1e-3f ? v[2] / hl : 1, sp = v[1] / vl, cp = hl / vl;
+    float dx = t->pos[0] - e[0], dy = t->pos[1] - e[1], dz = t->pos[2] - e[2];
+    float along_h = dx * hx + dz * hz, lat = dx * -hz + dz * hx;
+    float along = along_h * cp + dy * sp, up = -along_h * sp + dy * cp;
+    return fabsf(lat) < 30 && along > -500 && along < 0 && up > -130 && up < -10;
+}
+
 /* ---------------- damage ---------------- */
 void player_hurt(Game *g, int amt) {
     g->shield -= amt; if (g->shield < 0) g->shield = 0;
@@ -453,7 +465,9 @@ static void update_projectiles(Game *g) {
             for (int j = 0; j < GAME_MAX_ENTS && !dead; j++) {
                 GameEnt *t = &g->ents[j];
                 if (j == i || !targetable(t)) continue;
-                int part = ent_hit(g, t, a, b->pos);
+                int part;
+                if (t->kind == GK_SOLDIER && t->state != SO_FALL) part = k == GK_PBULLET && soldier_hit(t, b->pos, b->vel) ? 0 : -1;   /* shells reach soldiers by their blast only; SO_FALL keeps the sphere until FX-24 */
+                else part = ent_hit(g, t, a, b->pos);
                 if (part >= 0 && projectile_hit(g, t, part, k, b->pos)) { dead = 1; if (k == GK_PSHELL) explode_snd(g, b->pos); }
             }
         } else if (k >= GK_EBULLET && k <= GK_GRENADE && k != GK_EROCKET) {      /* grenade: hits when it passes within 200 of the player (0x418950) */

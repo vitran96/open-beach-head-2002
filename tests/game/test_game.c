@@ -583,8 +583,33 @@ static void test_ordnance_and_states(void) {
     free(g);
 }
 
+/* SPEC-GAME-086: bullet versus soldier is a box in the bullet frame, state >= 2, first match only */
+static GameEnt *idle_soldier(Game *g, float x, float z) { GameEnt *s = spawn_soldier(g, x, z, 100, SO_IDLE, -1); s->timer = 100000; return s; }
+static void shoot(Game *g, float x, float y, float zend, float vy) {   /* one bullet, level along -Z, ends this tick at (x, y, zend) */
+    GameEnt *b = ent_alloc(g, GK_PBULLET); b->active = 1; b->pos[0] = x; b->pos[1] = y - vy; b->pos[2] = zend + 500; b->vel[1] = vy; b->vel[2] = -500; b->i[0] = 100;
+    GameInput in = { 0 }; game_step(g, &in);
+}
+static void test_soldier_hit_box(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 5);
+    GameEnt *a = idle_soldier(g, -100, -800), *b = idle_soldier(g, 0, -800), *c = idle_soldier(g, 100, -800);
+    shoot(g, 0, 180, -1000, 0);                                       /* 80 above their feet, passes the middle one */
+    CHECK(a->state == SO_IDLE && b->state == SO_DYING && c->state == SO_IDLE);
+    GameEnt *n31 = idle_soldier(g, 531, -800), *n29 = idle_soldier(g, 629, -800);
+    shoot(g, 500, 180, -1000, 0); CHECK(n31->state == SO_IDLE);        /* 31 off the line */
+    shoot(g, 600, 180, -1000, 0); CHECK(n29->state == SO_DYING);       /* 29 off */
+    GameEnt *far = idle_soldier(g, 1000, -800);
+    shoot(g, 1000, 180, -1301, 0); CHECK(far->state == SO_IDLE);       /* 501 behind the end point */
+    shoot(g, 1000, 180, -1299, 0); CHECK(far->state == SO_DYING);      /* 499 */
+    GameEnt *hi = idle_soldier(g, 1500, -800);
+    shoot(g, 1500, 760, -1000, 0); CHECK(hi->state == SO_IDLE);        /* bullets from Y 750 up hit no ground unit */
+    GameEnt *pile[5]; for (int i = 0; i < 5; i++) pile[i] = idle_soldier(g, 2000 + 8 * i, -800);
+    for (int k = 1; k <= 5; k++) { shoot(g, 2016, 180, -1000, 0); int dead = 0; for (int i = 0; i < 5; i++) dead += pile[i]->state == SO_DYING; CHECK(dead == k); }
+    /* hanging paratroopers (SO_FALL) are not box targets: FX-24 owns that test */
+    free(g);
+}
+
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;
