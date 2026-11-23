@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { wine } from './lib.mjs';
+import { wine, sevenZip } from './lib.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = process.argv[2] || `${root}/out/BEACHHEAD2002.iso`;
@@ -15,8 +15,8 @@ mkdirSync(game, { recursive: true });
 
 const st = statSync(src, { throwIfNoEntry: false });
 if (st?.isFile()) { // ISO: extract the installed layout (launcher, menu, BH2Game, Fichas, vehicles)
-  const r = spawnSync('7z', ['x', '-y', `-o${game}`, src, '-xr!setup_*.EXE', '-xr!DirectX', '-xr!Disk1', '-xr!*.cab', '-xr!*.hdr', '-xr!_*'], { stdio: ['ignore', 'ignore', 'inherit'] });
-  if (r.status !== 0) { console.error('7z failed'); process.exit(1); }
+  const r = spawnSync(sevenZip(), ['x', '-y', `-o${game}`, src, '-xr!setup_*.EXE', '-xr!DirectX', '-xr!Disk1', '-xr!*.cab', '-xr!*.hdr', '-xr!_*'], { stdio: ['ignore', 'ignore', 'inherit'] });
+  if (r.status !== 0) { console.error('7-zip failed'); process.exit(1); }
 } else if (st?.isDirectory()) { // installed game folder (the one holding BH2002.exe)
   cpSync(src, game, { recursive: true, filter: (f) => !skip.test(path.basename(f)) || f === src });
 } else { console.error(`not found: ${src}`); process.exit(1); }

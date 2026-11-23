@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { sevenZip } from './lib.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = process.argv[2] || `${root}/out/BEACHHEAD2002.iso`;
@@ -13,7 +14,7 @@ mkdirSync(dest, { recursive: true });
 const st = statSync(src, { throwIfNoEntry: false });
 if (st?.isDirectory()) cpSync(src, dest, { recursive: true });
 else if (st?.isFile()) {
-  const r = spawnSync('7z', ['x', '-y', `-o${dest}`, src], { stdio: ['ignore', 'ignore', 'inherit'] });
-  if (r.status !== 0) { console.error('7z failed'); process.exit(r.status ?? 1); }
+  const r = spawnSync(sevenZip(), ['x', '-y', `-o${dest}`, src], { stdio: ['ignore', 'ignore', 'inherit'] });
+  if (r.status !== 0) { console.error('7-zip failed'); process.exit(r.status ?? 1); }
 } else { console.error(`not found: ${src}`); process.exit(1); }
 console.log(`extracted to ${dest} (gitignored; do not commit)`);

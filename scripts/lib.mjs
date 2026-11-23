@@ -2,6 +2,8 @@
 import { spawnSync } from 'node:child_process';
 
 export const has = (cmd, arg = '--version') => !spawnSync(cmd, [arg], { stdio: 'ignore' }).error;
+// 7-Zip binary: 7zz (maintained, nix _7zz), 7z (p7zip or distro), 7za, whichever is on PATH.
+export const sevenZip = () => ['7zz', '7z', '7za'].find((c) => has(c, '--help')) ?? '7z';
 // Re-run `node <script> <args>` inside `nix develop` when cmake is not on PATH but nix is (this repo's Linux dev setup).
 export function ensureToolchain(script, args, need = 'cmake') {
   if (has(need) || !has('nix') || process.env.BH_IN_NIX) return;

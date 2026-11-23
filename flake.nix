@@ -14,11 +14,13 @@
       };
     in {
       devShells.${system}.default = pkgs.mkShell {
-        packages = [ pkgs.ghidra pkgs.jdk25 pkgs.gcc pkgs.cmake pkgs.ninja pkgs.pkg-config pkgs.raylib pkgs.p7zip pkgs.wineWow64Packages.stable pkgs.pkgsCross.ucrt64.stdenv.cc
+        packages = [ pkgs.ghidra pkgs.jdk25 pkgs.gcc pkgs.cmake pkgs.ninja pkgs.pkg-config pkgs.raylib pkgs.p7zip pkgs._7zz pkgs.wineWow64Packages.stable pkgs.pkgsCross.ucrt64.stdenv.cc
           # MSVC-ABI cross build from Linux (clang-cl + xwin SDK, see cmake/toolchains/msvc-clang-cl.cmake)
           pkgs.xwin pkgs.llvmPackages.clang-unwrapped pkgs.llvmPackages.lld pkgs.llvmPackages.llvm
           # Web build (ADR-0015/0017) and its browser test: emcc, plus Playwright with nix-provided browsers (no npm install)
-          pkgs.emscripten pkgs.playwright-driver ];
+          pkgs.emscripten pkgs.playwright-driver
+          # Video/screenshot capture of the original under Wine and of our game (ADR-0020): Xvfb virtual display, grim/wf-recorder for niri
+          pkgs.xvfb pkgs.grim pkgs.wf-recorder pkgs.wayland-utils ];
         GHIDRA_INSTALL_DIR = "${pkgs.ghidra}/lib/ghidra";
         JAVA_HOME = "${pkgs.jdk25}/lib/openjdk";
         PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";

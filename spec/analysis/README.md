@@ -70,3 +70,10 @@ Analysis done. A, B (as two merged REA passes: `spec/re/behaviour-damage.md`, `s
 
 ## Order
 F-A0, F-A18, F-B1..B6, F-C1..C3, F-D2 start at once (`||`). F-A1..A17 after F-A0. F-A19, F-A20 after the segments. F-C4 after F-A18. F-B8 after F-A20 + B1..B6, then F-B9. F-D1 after F-A17. F-E1 last, then F-E2. CC-* and DBG-* cards (`spec/debug/`) run in parallel with all of this; once CC-07 is in, A/C reviewers may re-shoot ours in action (firing, aircraft overhead).
+
+## Video capture and timing (ADR-0020)
+Periodic screenshots (`tools/wine-ref/record.mjs`, ~440 ms apart) cannot time effects under 1 s. Use video in a private virtual display (Xvfb + ffmpeg x11grab; nothing on your desktop):
+- Record: `node tools/wine-ref/video.mjs original [--level N] [--width 1024] [--max S]` (ours: `video.mjs ours [--size 1024x768] -- --level 2`). The original needs about 50 s before the first picture. Stop with `touch out/ref/STOP`. Add notes with `node tools/wine-ref/video.mjs mark "tank hit"`. Output `out/ref/vid-<time>/`: `rec.mkv` (lossless), `rec.mp4`, `frames/NNNNNN.png` (one per distinct image), `frames.tsv` (frame, ms since start), `events.log`, `game.log`.
+- Measure: `node tools/wine-ref/frames.mjs info latest`; `sheet latest N M --crop 300x300+400+300` (contact sheet); `diff latest N M --crop WxH+X+Y` (changed pixels per frame: read effect start/end in ms); `at latest MS`.
+- Real frame rate: ours 24..37 fps, the original about 11 fps under Wine with software GL (median interval 100 ms). The game logic runs at 34.5 ticks/s on the wall clock, so ms values are true; a frame is about 3 ticks.
+- Single shots on the desktop: `node tools/wine-ref/shot.mjs screen|region X,Y,WxH|window APP_ID [out/x.png]` (screen/region capture everything visible, including other windows).
