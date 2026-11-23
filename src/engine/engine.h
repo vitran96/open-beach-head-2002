@@ -48,9 +48,16 @@ void in_mouse_pos(float *x, float *y);
 int  in_char(void);                             /* next typed character (0 = none): raylib's queue, then injected key presses */
 int  in_any_key(void);                          /* a key pressed this frame (0 = none), as raylib GetKeyPressed */
 enum { IN_PRESS, IN_DOWN, IN_UP };
+int  in_gate(int on);                           /* on: key/mouse reads return nothing (a modal overlay owns input); returns the previous state */
 void in_inject_begin_frame(void);               /* call once per frame before injecting: ends last frame's one-frame presses */
 void in_inject_key(int key, int action);        /* PRESS = down for one frame; DOWN = held until UP */
 void in_inject_mouse(float x, float y, int btn, int action);   /* btn < 0: move only */
+
+/* dev_overlay.c: cheat menu (SPEC-DEBUG-004/005), only compiled with OBH_DEV; the main loop calls these under #ifdef OBH_DEV. */
+void dev_overlay_enable(Game *g);               /* --dev: arms the Ctrl+Shift+D chord */
+int  dev_overlay_update(void);                  /* once per frame at the top: handles keys, returns 1 while open (sim paused, input gated) */
+void dev_overlay_draw(void);                    /* between BeginDrawing and EndDrawing */
+int  dev_overlay_is_open(void);
 
 /* events.c: game events -> sounds + effect sprites; looping emitters */
 float eng_draw_limit(int kind);                 /* per-class draw distance, 0 = unlimited (SPEC-ENGINE-008) */

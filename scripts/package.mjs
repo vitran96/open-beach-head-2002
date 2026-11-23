@@ -9,8 +9,8 @@ import path from 'node:path';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const win = process.argv.includes('--win');
 const sh = (cmd, args, o = {}) => spawnSync(cmd, args, { cwd: root, encoding: 'utf8', ...o });
-const build = sh('node', ['scripts/build.mjs', ...(win ? ['--win'] : [])], { stdio: 'inherit', env: { ...process.env, BUILD_TYPE: 'Release' } });
-if (build.status !== 0) process.exit(build.status ?? 1);   // Debug dir out/build is reused for the host: reconfigured as Release
+const build = sh('node', ['scripts/build.mjs', ...(win ? ['--win'] : [])], { stdio: 'inherit', env: { ...process.env, BUILD_TYPE: 'Release', OBH_DEV: 'OFF' } });
+if (build.status !== 0) process.exit(build.status ?? 1);   // OBH_DEV=OFF: no cheat menu or control channel in packages (SPEC-DEBUG-001). Debug dir out/build is reused for the host: reconfigured as Release
 
 const rev = (sh('jj', ['log', '-r', '@-', '--no-graph', '-T', 'commit_id.short()']).stdout || 'dev').trim() || 'dev';
 const name = `obh-${rev}-${win ? 'windows' : 'linux'}`, stage = `${root}/out/dist/${name}`;

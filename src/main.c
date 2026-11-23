@@ -1,5 +1,6 @@
 /* Open Beach Head 2002: front-end (src/ui) -> game -> result -> front-end.
    Flags: --level N, --static (render the level's units without the simulation),
+          --dev (arms the Ctrl+Shift+D cheat menu, OBH_DEV builds), --seed N (level RNG seed instead of a random one),
           --screenshot FILE [ticks] (run N ticks, save PNG, exit),
           --ui-screen NAME [--screenshot FILE] (front-end screen: intro0..3 title main file options help save load audio video
           controls overview keys mouse interface gamescreen weapons vehicle0..8 credits scores name final end), --perf [FRAMES] (level straight into play, no vsync/fps cap, prints frame-time + draw-call stats every 120 frames and a summary after FRAMES, default 600), --headless-check (= screenshot out/headless.png, hidden window). */
@@ -13,6 +14,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <raylib.h>
+#ifdef OBH_DEV
+#include "game/game_dev.h"
+#endif
 
 #ifndef OBH_HAVE_GAME     /* simulation library not linked: only --static works */
 int game_init(Game *g, const GameWorld *w, int l, unsigned s) { (void)g; (void)w; (void)l; (void)s; return -1; }
@@ -26,7 +30,8 @@ enum { ST_MENU, ST_PLAY };
 
 static Game G;
 static GameWorld W;
-static int perf, ui_available, level = 1, static_mode, have_game;
+static int perf, ui_available, level = 1, static_mode, have_game, seed_set;
+static unsigned seed_val;
 static EngModel MODELS[GAME_MAX_ENTS + 16];
 static EngSprite SPRITES[GAME_MAX_ENTS + 600];
 
@@ -52,7 +57,7 @@ static void apply_textures(int smooth) {
 }
 
 static int start_level(int n) {
-    if (game_init(&G, &W, n, (unsigned)GetRandomValue(1, 1 << 30))) return -1;
+    if (game_init(&G, &W, n, seed_set ? seed_val : (unsigned)GetRandomValue(1, 1 << 30))) return -1;
     level = n; eng_fx_reset(); sfx_silence(); gfx_warm(); apply_textures(ui_available ? ui_textures() : 1);
     return 0;
 }
@@ -81,10 +86,12 @@ static const char *banner(void) {
 }
 
 int main(int argc, char **argv) {
-    const char *shot = NULL, *ui_shot = NULL; int shot_ticks = 60, hidden = 0;
+    const char *shot = NULL, *ui_shot = NULL; int shot_ticks = 60, hidden = 0, dev = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--level") && i + 1 < argc) level = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--static")) static_mode = 1;
+        else if (!strcmp(argv[i], "--dev")) dev = 1;
+        else if (!strcmp(argv[i], "--seed") && i + 1 < argc) { seed_val = (unsigned)strtoul(argv[++i], NULL, 10); seed_set = 1; }
         else if (!strcmp(argv[i], "--ui-screen") && i + 1 < argc) ui_shot = argv[++i];
         else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) { shot = argv[++i]; if (i + 1 < argc && argv[i + 1][0] != '-') shot_ticks = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--perf")) { perf = 600; if (i + 1 < argc && argv[i + 1][0] != '-') perf = atoi(argv[++i]); if (perf < 1) perf = 600; }
@@ -107,6 +114,12 @@ int main(int argc, char **argv) {
     if (use_ui) { ui_init(); ui_available = 1; }
     if (ui_shot && ui_debug_goto(ui_shot)) { fprintf(stderr, "obh: unknown --ui-screen %s\n", ui_shot); return 1; }
     if (have_game) game_world_load(&W);
+#ifdef OBH_DEV
+    if (dev) { dev_overlay_enable(&G); ui_set_overlay(dev_overlay_draw); }
+#else
+    if (dev) fputs("obh: built without OBH_DEV, --dev ignored\n", stderr);
+#endif
+    int devopen = 0;
 
     int state = (shot || perf) && !ui_shot ? ST_PLAY : ST_MENU;
     EngInput in = { 0 };
@@ -116,6 +129,12 @@ int main(int argc, char **argv) {
 
     while (!WindowShouldClose()) {
         double t0 = GetTime(), t1, t2, t3;
+#ifdef OBH_DEV
+        int was_open = devopen; devopen = dev_overlay_update();
+        if (state == ST_PLAY && devopen != was_open) {   /* open: show the cursor; close: as after a P pause */
+            if (devopen) EnableCursor(); else { DisableCursor(); input_recentre(&in); acc = 0; }
+        }
+#endif
         if (state == ST_MENU) {
             UiEvent e = ui_frame();
             if (e.act == UA_QUIT) break;
@@ -129,7 +148,7 @@ int main(int argc, char **argv) {
             continue;
         }
         int paused = use_ui && ui_screen() == US_PAUSE;
-        if (!shot && !paused) {
+        if (!shot && !paused && !devopen) {
             input_poll(&in);
             in.in.quit = 0;                                     /* Esc opens the pause menu instead of ending the run */
             if (use_ui && in_key_pressed(KEY_ESCAPE)) { ui_pause(); paused = 1; }
@@ -138,8 +157,8 @@ int main(int argc, char **argv) {
         EngHud h = { 100, 0, 1, 0, 1, level, 0, 0, 0 };
         int day = 1; t1 = t0;
         if (!static_mode) {
-            if (paused) acc = 0; else acc += GetFrameTime();
-            for (; !paused && (shot ? ticks < shot_ticks : acc >= 1.0 / T_TICK_HZ); acc -= 1.0 / T_TICK_HZ) {
+            if (paused || devopen) acc = 0; else acc += GetFrameTime();
+            for (; !paused && !devopen && (shot ? ticks < shot_ticks : acc >= 1.0 / T_TICK_HZ); acc -= 1.0 / T_TICK_HZ) {
                 GameInput gi; input_take(&in, &gi);
                 if (gi.sound_toggle) sfx_toggle();
                 game_step(&G, &gi); ticks++;
@@ -168,6 +187,9 @@ int main(int argc, char **argv) {
         BeginDrawing();
         gfx_frame(&view, day, sc.m, sc.nm, sc.s, sc.ns);
         hud_draw(&h, 1, banner());
+#ifdef OBH_DEV
+        dev_overlay_draw();
+#endif
         if (perf) DrawFPS(GetScreenWidth() / 2 - 30, GetScreenHeight() - 24);   /* debug overlay hid the weapon icons */
         if (paused) {
             UiEvent e = ui_pause_frame();

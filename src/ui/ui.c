@@ -351,11 +351,14 @@ static void pointer(void) {                  /* the cursor is the arrow in cuadr
     src_blit(t, (Rectangle){ 193, 0, 63, 64 }, (Rectangle){ m.x, m.y, 64, 64 }, WHITE);
 }
 
+static void (*overlay)(void);
+void ui_set_overlay(void (*draw)(void)) { overlay = draw; }
+
 UiEvent ui_frame(void) {
     UiEvent e = update(); music_update();
     VT = F.screen == US_VEHDATA ? ui_vehicle_render(F.vehicle, (float)GetTime(), VEH_W, VEH_H) : NULL;
     BeginTextureMode(RT); ClearBackground(BLACK); draw_screen(); EndTextureMode();
-    BeginDrawing(); present(); pointer(); EndDrawing();
+    BeginDrawing(); present(); pointer(); if (overlay) overlay(); EndDrawing();
     return e;
 }
 

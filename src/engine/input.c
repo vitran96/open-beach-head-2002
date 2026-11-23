@@ -12,24 +12,27 @@ static struct {
     int chars[CHARQ], nchars, anykey;
 } inj;
 
+static int gated;
+int in_gate(int on) { int p = gated; gated = on; return p; }
 static int kok(int k) { return k >= 0 && k < KEYS; }
 static int bok(int b) { return b >= 0 && b < BTNS; }
-int in_key_pressed(int k) { return IsKeyPressed(k) || (kok(k) && inj.kpress[k]); }
-int in_key_down(int k) { return IsKeyDown(k) || (kok(k) && inj.kdown[k]); }
-int in_mouse_pressed(int b) { return IsMouseButtonPressed(b) || (bok(b) && inj.bpress[b]); }
-int in_mouse_down(int b) { return IsMouseButtonDown(b) || (bok(b) && inj.bdown[b]); }
+int in_key_pressed(int k) { return !gated && (IsKeyPressed(k) || (kok(k) && inj.kpress[k])); }
+int in_key_down(int k) { return !gated && (IsKeyDown(k) || (kok(k) && inj.kdown[k])); }
+int in_mouse_pressed(int b) { return !gated && (IsMouseButtonPressed(b) || (bok(b) && inj.bpress[b])); }
+int in_mouse_down(int b) { return !gated && (IsMouseButtonDown(b) || (bok(b) && inj.bdown[b])); }
 void in_mouse_pos(float *x, float *y) {
     Vector2 m = GetMousePosition();
     *x = inj.mouse_set ? inj.mx : m.x; *y = inj.mouse_set ? inj.my : m.y;   /* shortcut: injected position sticks until restart, no release */
 }
 int in_char(void) {
     int c = GetCharPressed();
+    if (gated) return 0;
     if (c) return c;
     if (!inj.nchars) return 0;
     c = inj.chars[0]; memmove(inj.chars, inj.chars + 1, sizeof(int) * (size_t)--inj.nchars);
     return c;
 }
-int in_any_key(void) { int k = GetKeyPressed(); return k ? k : inj.anykey; }
+int in_any_key(void) { int k = GetKeyPressed(); return gated ? 0 : k ? k : inj.anykey; }
 
 void in_inject_begin_frame(void) { memset(inj.kpress, 0, sizeof inj.kpress); memset(inj.bpress, 0, sizeof inj.bpress); inj.nchars = inj.anykey = 0; }
 void in_inject_key(int k, int a) {
