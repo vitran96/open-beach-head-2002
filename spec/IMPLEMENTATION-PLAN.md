@@ -74,7 +74,7 @@ Step 2:  FX-18 (E)                       needs step 1 done (events.c, test_game.
 Step 3:  FX-24 (G)  -> FX-19a (E) -> FX-19b (E) -> FX-20 (E)     (all ai.c + eng_soldier_frame)
 Step 4:  FX-23 (E)                       after FX-20 (ai.c ramp angles, events.c, gfx.c); sign from FX-25 if it exists, else chosen on screen
 ```
-Every card: inputs = the named spec IDs (read the whole requirement, its acceptance is the card's acceptance), `CLAUDE.md`, this file's rules; build/test as in "Rules for every card"; play cases run with `node scripts/play-test.mjs tests/play/<case>` (OBH_DEV build). New sim tests go in `tests/game/test_game.c` (ctest `game`) or `tests/engine/` as named. A play case that only saves screenshots for review must still assert its numeric part.
+Every card: inputs = the named spec IDs (read the whole requirement, its acceptance is the card's acceptance), `CLAUDE.md`, this file's rules; build/test as in "Rules for every card"; play tests run with `node --test --test-concurrency=1 tests/play/<name>.test.mjs` (OBH_DEV build). New sim tests go in `tests/game/test_game.c` (ctest `game`) or `tests/engine/` as named. A play case that only saves screenshots for review must still assert its numeric part.
 
 | Card | Tier | Goal | Inputs | Output files | Acceptance | Commit |
 |---|---|---|---|---|---|---|

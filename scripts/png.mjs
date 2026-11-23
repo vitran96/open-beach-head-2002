@@ -1,4 +1,4 @@
-// PNG decode + pixel diff shared by play-test.mjs and play cases (SPEC-DEBUG-067).
+// PNG decode + pixel diff for the play tests (SPEC-DEBUG-067).
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
 // ---- PNG: 8-bit RGB/RGBA, non-interlaced (SPEC-DEBUG-067) ----

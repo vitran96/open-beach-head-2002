@@ -54,18 +54,14 @@ async function launch({ level = 1, seed, hidden = false, ui = false } = {}) {
   throw new Error(exited ? 'the game exited while starting (see out/ctl/game.log)' : 'no control socket after 60 s (see out/ctl/game.log)');
 }
 
-function runTest({ target = 'tests/play', update_baseline = false } = {}) {
+function runTest({ target = 'tests/play' } = {}) {
   const abs = path.resolve(root, target);
   if (path.relative(`${root}/tests/play`, abs).startsWith('..')) throw new Error('target must be under tests/play/');
-  return new Promise((res, rej) => {
+  return new Promise((res) => {
     let out = '';
-    const p = spawn(process.execPath, [`${root}/scripts/play-test.mjs`, abs, ...(update_baseline ? ['--update-baseline'] : [])], { cwd: root });
-    p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => log(String(d).trim()));
-    p.on('exit', (code) => {
-      const m = /report: (\S+)/.exec(out);
-      if (!m) return rej(new Error(`play-test exited ${code} without a report:\n${out}`));
-      res({ ...JSON.parse(fs.readFileSync(path.resolve(root, m[1]), 'utf8')), exit: code });
-    });
+    const p = spawn(process.execPath, ['--test', '--test-concurrency=1', abs], { cwd: root });
+    p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
+    p.on('exit', (code) => res({ ok: code === 0, exit: code, output: out.slice(-8000) }));
   });
 }
 
@@ -92,7 +88,7 @@ const TOOLS = {
   obh_record_start: { d: 'Write a PNG per drawn frame (every n-th tick in play) to a dir under out/ until obh_record_stop.', p: { dir: S('string', 'out/<dir>, default out/rec/<tick>'), every: S('integer', '1..1000, default 1') }, cmd: 'record_start' },
   obh_record_stop: { d: 'Stop recording; returns dir and frame count.', cmd: 'record_stop' },
   obh_log_export: { d: 'Write the last commands plus per-tick hash/events of the last `last` ticks as JSONL under out/.', p: { path: S('string', 'out/<dir>/<name>.jsonl, default out/logs/ctl-<tick>.jsonl'), last: S('integer', 'ticks, 1..4096, default 600') }, cmd: 'log_export' },
-  obh_run_test: { d: 'Run play-test cases (separate game per case, not the attached one) and return the report JSON. target: a case file or dir under tests/play/ (default all).', p: { target: S('string', 'tests/play/<case>.json|mjs or dir'), update_baseline: S('boolean', 'rewrite screenshot baselines') }, run: runTest },
+  obh_run_test: { d: 'Run node:test play tests (`node --test --test-concurrency=1`; a separate game per test, not the attached one) and return {ok, exit, output} (the last 8000 chars of the report). target: a *.test.mjs file or dir under tests/play/ (default all).', p: { target: S('string', 'tests/play/<name>.test.mjs or dir') }, run: runTest },
   obh_quit: { d: 'Close the game (exit 0).', cmd: 'quit' },
 };
 

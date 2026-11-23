@@ -1,9 +1,0 @@
-{
-  "name": "esc-menu", "level": 1, "seed": 42,
-  "steps": [
-    { "step": 3 },
-    { "key": "ESCAPE" },
-    { "step": 5 },
-    { "assert": { "source": "hello", "path": "screen", "eq": "menu" } }
-  ]
-}

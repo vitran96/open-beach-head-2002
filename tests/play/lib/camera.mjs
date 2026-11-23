@@ -1,4 +1,4 @@
-// Projection helpers for play cases (SPEC-ENGINE-004): eye (0,820,0), focal = screen width, forward = (-sin yaw cos p, sin p, -cos yaw cos p).
+// Projection helpers for play tests (SPEC-ENGINE-004): eye (0,820,0), focal = screen width, forward = (-sin yaw cos p, sin p, -cos yaw cos p).
 import { decodePng, pngDiff } from '../../../scripts/png.mjs';
 import fs from 'node:fs';
 const rad = Math.PI / 180;
@@ -19,9 +19,9 @@ export function boxDiff(fa, fb, x, y, h = 20) {
   return pngDiff(crop(a), crop(b));
 }
 // Free-fly camera 1500 to the side of a unit's travel axis (looking at a point `back` behind its centre), for review screenshots (dev build).
-export async function sideCam(t, e, { back = 120, dist = 1500 } = {}) {
+export async function sideCam(g, e, { back = 120, dist = 1500 } = {}) {
   const y = e.yaw * rad, fx = -Math.sin(y), fz = -Math.cos(y);                // heading
   const cx = e.pos[0] - fx * back, cz = e.pos[2] - fz * back, px = Math.cos(y), pz = -Math.sin(y);
   const x = cx + px * dist, z = cz + pz * dist, yaw = Math.atan2(px, pz) / rad;   // looking back along -perp
-  return t.call('cheat', { action: 'free_fly', on: true, x, z, value: yaw });
+  return g.cheat('free_fly', { on: true, x, z, value: yaw });
 }

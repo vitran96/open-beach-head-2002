@@ -71,7 +71,7 @@ Typical flow, every visual check saved under `out/verify/<card>/`:
 4. Look: `obh_screenshot {path:"out/verify/FX-02/a.png"}` (returned as an image), `obh_state {kinds:["tank"]}`, `obh_events {since}`, `obh_dump`.
 5. `obh_quit`.
 
-Tools: `obh_launch obh_attach obh_hello obh_pause obh_step obh_seed obh_level obh_input obh_key obh_mouse obh_ui obh_screenshot obh_state obh_dump obh_events obh_cheat obh_stats obh_record_start obh_record_stop obh_log_export obh_run_test obh_quit`. Declarative play tests: `node scripts/play-test.mjs` (`test-framework.md`). Check: `node tools/obh-mcp/selftest.mjs` (about 60 s, exits 0).
+Tools: `obh_launch obh_attach obh_hello obh_pause obh_step obh_seed obh_level obh_input obh_key obh_mouse obh_ui obh_screenshot obh_state obh_dump obh_events obh_cheat obh_stats obh_record_start obh_record_stop obh_log_export obh_run_test obh_quit`. Play tests: `node --test --test-concurrency=1 tests/play/` (`test-framework.md`). Check: `node tools/obh-mcp/selftest.mjs` (about 60 s, exits 0).
 
 Behaviour notes (decisions made while implementing):
 - `step` in play runs n sim ticks in one frame; in the front-end it runs n frames. A paused game answers in a couple of frames (no vsync under `--control`).

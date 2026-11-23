@@ -1,4 +1,4 @@
-// Control-channel client for the play-test runner (SPEC-DEBUG-062..063). Node built-ins only.
+// Control-channel client for the node:test play tests (SPEC-DEBUG-063, 077). Node built-ins only.
 import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// addr: a socket path, or `tcp:PORT` (future Windows transport; the game does not listen there yet)
+// addr: a socket path, or `tcp:PORT` (the game does not listen there; Windows transport was dropped)
 function connectOnce(addr) {
   return new Promise((res, rej) => {
     const s = addr.startsWith('tcp:') ? net.connect({ host: '127.0.0.1', port: +addr.slice(4) }) : net.connect(addr);
@@ -45,12 +45,12 @@ export async function connect(addr, { onSend, onRecv } = {}) {
 }
 
 // Spawn the game through scripts/run.mjs in its own process group and attach to it.
-export async function launch({ level = 1, seed = 42, ui = false, sock, logFile, hooks } = {}) {
+export async function launch({ level = 1, seed = 42, ui = false, size, sock, logFile, hooks } = {}) {
   fs.mkdirSync(path.dirname(path.resolve(root, sock)), { recursive: true });
   fs.mkdirSync(path.dirname(path.resolve(root, logFile)), { recursive: true });
   fs.rmSync(path.resolve(root, sock), { force: true });
   const fd = fs.openSync(path.resolve(root, logFile), 'w');
-  const args = [`${root}/scripts/run.mjs`, '--control', sock, '--hidden', '--level', String(level), '--seed', String(seed), ...(ui ? ['--ui'] : [])];
+  const args = [`${root}/scripts/run.mjs`, '--control', sock, '--hidden', '--level', String(level), '--seed', String(seed), ...(ui ? ['--ui'] : []), ...(size ? ['--size', size] : [])];
   const child = spawn(process.execPath, args, { cwd: root, stdio: ['ignore', fd, fd], detached: true });
   let exited = false; child.once('exit', () => { exited = true; });
   const kill = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} };
