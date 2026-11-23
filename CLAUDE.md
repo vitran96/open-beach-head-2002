@@ -44,5 +44,8 @@ Examples: `spec(audio): document XM music and WAV sfx loading` · `feat(gfx): lo
 - Builds are all local (no CI): `scripts/build.mjs [--win|--msvc|--web|--web-static|--all-web]`, packaging `scripts/package.mjs`. Builds may bundle assets (`--with-assets`, default; `--no-assets` to skip); the source never does (`scripts/check-no-assets.mjs`, ctest `no_assets`, ADR-0017). Source license MIT (`LICENSE`); every build includes `LICENSE` + `THIRD-PARTY-LICENSES.txt` (`scripts/licenses.mjs`, ADR-0016).
 - Tests: sim/unit in ctest; real-game play tests drive the control channel from Node (`tests/play/`, `node:test`, one game per test, serial, SPEC-DEBUG-076..079); web: `node scripts/test-web.mjs` (Playwright). Dev menu: Ctrl+Shift+D in dev builds. Scripts are Node `.mjs`, built-ins only.
 
+## Other AI agents
+Claude format is the source of truth; Codex, Gemini CLI and Antigravity only get pointer files (`AGENTS.md`, `GEMINI.md`, `.agents/skills/`, `.codex/agents/`, `.gemini/agents/`). Never copy rules into them; run `ai-agnostic-sync` after editing `CLAUDE.md` or `.claude/`.
+
 ## Layout
 `src/` game code · `include/` headers · `cmake/` toolchains/modules · `scripts/` extract/build/tools · `spec/` specs · `adr/` decisions · `out/` ALL temp/extracted/build output (ignored).
