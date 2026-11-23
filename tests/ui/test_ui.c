@@ -29,6 +29,12 @@ static void test_config(void) {
     char path[256]; snprintf(path, sizeof path, "obh_ui_test_%d.ini", (int)getpid());
     CHECK(ui_config_save(&c, path) == 0 && ui_config_load(&d, path) == 0 && d.progress == 17); remove(path);
     CHECK(ui_config_load(&d, "/nonexistent/x.ini") == 0 && d.progress == 1);
+    /* [COMFORT] (SPEC-GAME-070..072): defaults off, not written at defaults, clamped, round trip */
+    CHECK(d.soldier_speed == 100 && d.ground_min == 0 && d.flash_scale == 100 && !strstr(buf, "COMFORT"));
+    ui_config_parse(&d, "[COMFORT]\nSoldierSpeed=10\nGroundMinDist=99999\nFlashScale=50\n");
+    CHECK(d.soldier_speed == 25 && d.ground_min == 5000 && d.flash_scale == 50);
+    CHECK(ui_config_format(&d, buf, sizeof buf) > 0); ui_config_parse(&c, buf);
+    CHECK(c.soldier_speed == 25 && c.ground_min == 5000 && c.flash_scale == 50);
 }
 
 /* garbage config/save text must never overflow or crash */

@@ -154,6 +154,7 @@ static void ai_ground(Game *g, GameEnt *e) {
     float bx, bz;
     switch (e->state) {
     case 2: {
+        if (g->ground_min && hdist(e) < g->ground_min) { e->state = apc && !e->i[2] ? APC_STOPPING : 3; break; }   /* comfort: stop-and-aim cycle at the minimum distance (SPEC-GAME-071) */
         if (dist2(e, gx, gz) < 400 && !(apc && !e->i[2])) { e->f[0] = (rnd(g) >> 3) - 2048; e->f[1] = (rnd(g) >> 3) - 2048; }
         if (fabsf(e->pos[0]) > 10000 || fabsf(e->pos[2]) > 10000) { e->f[0] = (rnd(g) >> 3) - 2048; e->f[1] = (rnd(g) >> 3) - 2048; }
         if (apc && !e->i[2]) {                              /* aboard: halt inside 2800 or when the 400..527 lifetime is spent, but only inside the +-10000 box */
@@ -213,7 +214,8 @@ static void ai_soldier(Game *g, GameEnt *s) {
         if (!s->i[0]) { s->f[0] = d > 2500 ? (rnd(g) >> 3) - 2048 : 0; s->f[1] = d > 2500 ? (rnd(g) >> 3) - 2048 : 0; s->i[0] = 1; }
         float dx = s->f[0] - s->pos[0], dz = s->f[1] - s->pos[2], l = hypotf(dx, dz);
         if (d < 1200 || l < 20) { s->state = SO_IDLE; s->timer = 30 + (rnd(g) & 31); break; }
-        s->yaw = bearing(dx, dz); s->pos[0] += dx / l * 4; s->pos[2] += dz / l * 4;
+        s->yaw = bearing(dx, dz); float v = 4.0f * g->soldier_pct / 100;   /* comfort scale (SPEC-GAME-070) */
+        s->pos[0] += dx / l * v; s->pos[2] += dz / l * v;
         s->pos[1] = game_ground(g, s->pos[0], s->pos[2]);
         break; }
     case SO_IDLE:

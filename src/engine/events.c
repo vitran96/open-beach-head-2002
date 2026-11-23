@@ -73,7 +73,7 @@ void eng_events(const Game *g) {
         case EV_FX_DUST: { float p[3] = { e->pos[0], e->pos[1] + 100, e->pos[2] };   /* DirtHit 80 x 2.0, 10 frames, bottom-anchored */
                            spawn(FX_DIRT, p, 160, 10, T_FX_FPS, 0); break; }
         case EV_FX_MUZZLE:                                                   /* ExplodeF quad, size = arg (30 gun, 120 cannon, 50 pistol, 400 tank), first 5 frames */
-            if (e->arg) spawn(FX_EXPLODE_F, e->pos, e->arg, 5, T_FX_FPS, 0);
+            if (e->arg) spawn(FX_EXPLODE_F, e->pos, e->arg < 400 ? e->arg * g->flash_pct / 100 : e->arg, 5, T_FX_FPS, 0);   /* comfort scale on the player's flashes only (SPEC-GAME-072) */
             else spawn(FX_TRACER, e->pos, 45, 1, 6.9f, 0);                  /* soldier rifle: tracer flash for 5 ticks */
             break;
         case EV_FX_BRASS: brass(e->pos, e->yaw); break;

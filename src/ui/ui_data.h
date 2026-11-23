@@ -11,6 +11,7 @@
 typedef struct {
     int resolution, music, fx, mouse_mode, mouse_invert, texturas;   /* BH2002.ini [SETTINGS] */
     char name[UI_NAME_MAX];
+    int soldier_speed, ground_min, flash_scale;                      /* [COMFORT] (SPEC-GAME-070..072), defaults 100 / 0 / 100 */
     int progress;                                                    /* highest level reached, 1..99 */
     char hs_name[UI_HS][UI_NAME_MAX]; int hs_score[UI_HS];
 } UiConfig;

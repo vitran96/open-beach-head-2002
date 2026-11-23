@@ -15,7 +15,7 @@ void ui_name_set(char *dst, const char *src) {
 }
 
 void ui_config_default(UiConfig *c) {
-    *c = (UiConfig){ .resolution = 2, .music = 1, .fx = 1, .mouse_mode = 0, .mouse_invert = 1, .texturas = 0, .progress = 1 };
+    *c = (UiConfig){ .resolution = 2, .music = 1, .fx = 1, .mouse_mode = 0, .mouse_invert = 1, .texturas = 0, .progress = 1, .soldier_speed = 100, .flash_scale = 100 };
     strcpy(c->name, "BEACH HEAD");
     for (int i = 0; i < UI_HS; i++) { strcpy(c->hs_name[i], "BEACH HEAD"); c->hs_score[i] = HS_DEF[i]; }
 }
@@ -28,6 +28,9 @@ static void set_kv(UiConfig *c, const char *k, const char *v) {
     else if (!strcmp(k, "MouseMode")) c->mouse_mode = n != 0;
     else if (!strcmp(k, "MouseInvert")) c->mouse_invert = n != 0;
     else if (!strcmp(k, "Texturas")) c->texturas = n != 0;
+    else if (!strcmp(k, "SoldierSpeed")) c->soldier_speed = clampi(n, 25, 100);
+    else if (!strcmp(k, "GroundMinDist")) c->ground_min = clampi(n, 0, 5000);
+    else if (!strcmp(k, "FlashScale")) c->flash_scale = clampi(n, 25, 100);
     else if (!strcmp(k, "Name")) ui_name_set(c->name, v);
     else if (!strcmp(k, "Level")) c->progress = clampi(n, 1, UI_LEVELS);
     else if (sscanf(k, "Name%d", &i) == 1 && i >= 1 && i <= UI_HS) ui_name_set(c->hs_name[i - 1], v);
@@ -53,7 +56,9 @@ int ui_config_format(const UiConfig *c, char *out, size_t n) {
     for (int i = 0; i < UI_HS && w >= 0 && (size_t)w < n; i++) w += snprintf(out + w, n - w, "Name%02d=%s\n", i + 1, c->hs_name[i]);
     if (w >= 0 && (size_t)w < n) w += snprintf(out + w, n - w, "[SCORES]\n");
     for (int i = 0; i < UI_HS && w >= 0 && (size_t)w < n; i++) w += snprintf(out + w, n - w, "Score%02d=%d\n", i + 1, c->hs_score[i]);
-    return (size_t)w < n ? w : -1;
+    if (w >= 0 && (size_t)w < n && (c->soldier_speed != 100 || c->ground_min || c->flash_scale != 100))   /* only written when changed */
+        w += snprintf(out + w, n - w, "[COMFORT]\nSoldierSpeed=%d\nGroundMinDist=%d\nFlashScale=%d\n", c->soldier_speed, c->ground_min, c->flash_scale);
+    return w >= 0 && (size_t)w < n ? w : -1;
 }
 
 static char *slurp(const char *path) {

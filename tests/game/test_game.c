@@ -95,6 +95,23 @@ static void test_kill_and_prize(void) {
     free(g);
 }
 
+/* comfort options (SPEC-GAME-070/071): off by default; soldier speed scales, tanks stop at the minimum distance */
+static void test_comfort(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", NULL, 1);
+    GameInput in = { 0 };
+    CHECK(g->soldier_pct == 100 && g->ground_min == 0 && g->flash_pct == 100);
+    game_step(g, &in);
+    GameEnt *t = &g->ents[0x25];
+    g->ground_min = 3000; t->pos[0] = 0; t->pos[2] = 2000; t->state = 2; t->speed = 10;
+    game_step(g, &in);
+    CHECK(t->state == 3 || t->state == 4);              /* braking into the aim cycle instead of driving closer */
+    GameEnt *s = spawn_soldier(g, 0, 5000, 0, SO_WALK, -1);
+    g->soldier_pct = 50; s->i[0] = 1; s->f[0] = 0; s->f[1] = 9000; float z0 = s->pos[2];
+    game_step(g, &in);
+    CHECK(fabsf(fabsf(s->pos[2] - z0) - 2.0f) < 0.01f);
+    free(g);
+}
+
 /* behaviour-damage.md section 2: projectile x target -> consumed, HP, ENEMY delta (shape parts via projectile_hit) */
 static void test_damage_matrix(void) {
     static const struct { const char *obj; int slot, pk, part; float y; int pass, enemy_d, hp_d, dead; } T[] = {
@@ -548,7 +565,7 @@ static void test_ordnance_and_states(void) {
 }
 
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;
