@@ -216,9 +216,12 @@ static void ai_soldier(Game *g, GameEnt *s) {
     float gh = game_ground(g, s->pos[0], s->pos[2]);
     float d = hdist(s);
     switch (s->state) {
-    case SO_FALL:
-        s->pos[1] -= 2.6f;
-        if (s->pos[1] <= gh) { s->pos[1] = gh; s->state = SO_IDLE; s->timer = 30 + (rnd(g) & 31); }
+    case SO_FALL:                                                /* the hanging soldier sits 300 below its carrier, which falls 10 per tick (SPEC-GAME-082) */
+        s->pos[1] -= 10;
+        if (s->pos[1] < gh) { s->pos[1] = gh; s->state = SO_LAND; s->timer = 10; }
+        break;
+    case SO_LAND:
+        if (--s->timer <= 0) { s->state = SO_WALK; s->i[0] = 0; }   /* then choose */
         break;
     case SO_EXIT: {
         float fx, fz; fwd(s->yaw, &fx, &fz); s->pos[0] += fx * 6; s->pos[2] += fz * 6;
@@ -497,7 +500,7 @@ static void c130_drop(Game *g, GameEnt *e, int idx) {
     if (st[k] <= 0) { for (k = 0; k < 5 && st[k] <= 0; k++); if (k == 5) return; }
     st[k]--;
     if (k == 4 && !st[4] && st[5]) { st[4] = st[5]; st[5] = 0; }      /* troops1 spent: troops2 becomes the wave */
-    if (k == 4) spawn_soldier(g, e->pos[0] + rr(g, 30), e->pos[2] + rr(g, 30), e->pos[1] - 100, SO_FALL, e->slot);
+    if (k == 4) spawn_soldier(g, e->pos[0] + rr(g, 30), e->pos[2] + rr(g, 30), e->pos[1] - 300, SO_FALL, e->slot);   /* shortcut: no carrier entity, the soldier carries its hang point; sideways smoothing (0.992/0.008) not modelled, FX-25 */
     else {
         GameEnt *c = ent_alloc(g, GK_CRATE);
         if (c) { c->pos[0] = e->pos[0]; c->pos[1] = e->pos[1] - 250; c->pos[2] = e->pos[2]; c->sub = k; c->active = 1; c->parent = e->slot; }

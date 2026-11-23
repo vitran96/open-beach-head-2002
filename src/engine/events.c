@@ -110,7 +110,8 @@ void eng_loops(const Game *g) {                 /* SPEC-ENGINE-033: nearest acti
 int eng_soldier_frame(const GameEnt *e) {
     int el = 20 - e->timer; if (el < 0) el = 0;                  /* ticks since a pose started (all poses start at timer 20) */
     switch (e->state) {
-    case SO_FALL: return 27 + e->anim % 12;                      /* parachute loop 27..38 */
+    case SO_FALL: return 230;                                    /* hanging under the parachute */
+    case SO_LAND: { int k = 10 - e->timer; return 231 + (k < 0 ? 0 : k > 8 ? 8 : k); }                /* touch-down 231..239, one frame per tick, the last held */
     case SO_WALK: case SO_IDLE: return 79 + e->anim % 14;        /* walk and rest shuffle share 79..92 */
     case SO_RIFLE: return el < 6 ? 14 + el : 51 + (el - 6) % 14; /* raise 14..19, aim loop 51..64 */
     case SO_CROUCH: return 118 + (el < 6 ? el : 6);              /* 118..124 */

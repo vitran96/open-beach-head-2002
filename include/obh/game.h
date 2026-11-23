@@ -39,7 +39,8 @@ typedef enum {
 } GameKind;
 
 typedef enum { SO_FALL = 1, SO_WALK, SO_IDLE, SO_RIFLE, SO_CROUCH, SO_GRENADE, SO_DYING, SO_BLAST,
-                    SO_EXIT /* leaving an APC or CH53 at the rear door (SPEC-GAME-080/081) */ } GameSoldierState;
+                    SO_EXIT /* leaving an APC or CH53 at the rear door (SPEC-GAME-080/081) */,
+                    SO_LAND /* parachutist touching down, 10 ticks (SPEC-GAME-082) */ } GameSoldierState;
 /* Aircraft/ground units: state 1 = initial (spawn block runs next AI tick); GS_DEAD_FALL = shot down. */
 enum { GU_SPAWN = 1, GU_WRECK = 98 /* tank hull after the kill: inert, brakes to a stop */, GU_DEAD_FALL = 99 };
 typedef enum { PRIZE_SHIELD, PRIZE_BULLETS, PRIZE_SHELLS, PRIZE_MISSILES } GamePrize;

@@ -644,8 +644,24 @@ static void test_ch53_exit_queue(void) {
     free(g);
 }
 
+/* SPEC-GAME-082: the paratrooper falls 10 per tick with its carrier, lands on the terrain, shows the touch-down for 10 ticks, then chooses */
+static void test_paratrooper_fall(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject C130\ntroops1 1\nEnd\n", NULL, 3); GameInput in = { 0 }; game_step(g, &in);
+    g->c130_left[0][0] = g->c130_left[0][1] = g->c130_left[0][2] = g->c130_left[0][3] = 0;
+    GameEnt *c = &g->ents[0xd2]; c->pos[0] = 1000; c->pos[1] = 4000; c->pos[2] = 3000; c->speed = 0; c->timer = 0; c->i[0] = 1;
+    GameEnt *s = NULL;
+    for (int t = 0; t < 20 && !s; t++) { game_step(g, &in); for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind == GK_SOLDIER) s = &g->ents[i]; }
+    CHECK(s && s->state == SO_FALL && fabsf(s->pos[1] - (4000 - 300 - 10)) < 1e-3f);    /* hangs 300 below the plane, one fall step taken */
+    float h = game_ground(g, s->pos[0], s->pos[2]), y0 = s->pos[1]; int t = 0;
+    while (s->state == SO_FALL && t < 1000) { game_step(g, &in); t++; }
+    CHECK(abs(t - (int)ceilf((y0 - h) / 10)) <= 1 && s->state == SO_LAND && s->pos[1] == h);
+    int land = 0; while (s->state == SO_LAND && land < 20) { game_step(g, &in); land++; }
+    CHECK(land == 10 && s->state == SO_WALK);
+    free(g);
+}
+
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;
