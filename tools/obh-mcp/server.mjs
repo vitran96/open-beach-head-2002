@@ -54,6 +54,21 @@ async function launch({ level = 1, seed, hidden = false, ui = false } = {}) {
   throw new Error(exited ? 'the game exited while starting (see out/ctl/game.log)' : 'no control socket after 60 s (see out/ctl/game.log)');
 }
 
+function runTest({ target = 'tests/play', update_baseline = false } = {}) {
+  const abs = path.resolve(root, target);
+  if (path.relative(`${root}/tests/play`, abs).startsWith('..')) throw new Error('target must be under tests/play/');
+  return new Promise((res, rej) => {
+    let out = '';
+    const p = spawn(process.execPath, [`${root}/scripts/play-test.mjs`, abs, ...(update_baseline ? ['--update-baseline'] : [])], { cwd: root });
+    p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => log(String(d).trim()));
+    p.on('exit', (code) => {
+      const m = /report: (\S+)/.exec(out);
+      if (!m) return rej(new Error(`play-test exited ${code} without a report:\n${out}`));
+      res({ ...JSON.parse(fs.readFileSync(path.resolve(root, m[1]), 'utf8')), exit: code });
+    });
+  });
+}
+
 // ---- tools: one table (SPEC-DEBUG-044) ----
 const S = (type, description, extra = {}) => ({ type, description, ...extra });
 const TOOLS = {
@@ -72,7 +87,12 @@ const TOOLS = {
   obh_state: { d: 'Sim state: tick, level, enemy counter, player, entities (active ones unless all).', p: { kinds: S('array', 'filter by kind names, e.g. ["tank","cobra"]', { items: { type: 'string' } }), all: S('boolean', 'include inactive slots') }, cmd: 'state' },
   obh_dump: { d: 'Write the state to a JSON file under out/.', p: { path: S('string', 'out/<dir>/<name>.json'), kinds: S('array', 'filter', { items: { type: 'string' } }), all: S('boolean', 'include inactive slots') }, cmd: 'dump' },
   obh_events: { d: 'Game events (EV_*) emitted after tick `since`, from a ring of the last 4096.', p: { since: S('integer', 'tick, default 0') }, cmd: 'events' },
-  obh_cheat: { d: 'Run a dev action: invulnerable, infinite_ammo, kill_next, kill_all, spawn (kind tank|apc1|apc2|apc3|jet|bomber|cobra|ch53|c130|soldier|crate, x, z or dist), level_set, level_skip, force_game_over, seed_restart, time_pause, time_step, time_scale (value = exponent of 2), counters, hide_flash|shadows|particles|hud|gun|sky.', p: { action: S('string', 'action name'), on: S('boolean', 'toggles, default true'), value: S('number', 'level, seed, ticks, ...'), kind: S('string', 'spawn kind'), x: S('number', 'world x'), z: S('number', 'world z'), dist: S('number', 'spawn distance in front of the gun, default 3000') }, req: ['action'], cmd: 'cheat' },
+  obh_cheat: { d: 'Run a dev action: invulnerable, infinite_ammo, kill_next, kill_all, spawn (kind tank|apc1|apc2|apc3|jet|bomber|cobra|ch53|c130|soldier|crate, x, z or dist), level_set, level_skip, force_game_over, seed_restart, time_pause, time_step, time_scale (value = exponent of 2), counters, hide_flash|shadows|particles|hud|gun|sky, set_shield (value 0..100), set_ammo (value 0..9999, weapon bullets|shells|missiles|flares, default all), refill (starting ammo), kill_level (kill every hostile of the level, incl. those still waiting).', p: { action: S('string', 'action name'), on: S('boolean', 'toggles, default true'), value: S('number', 'level, seed, ticks, ...'), kind: S('string', 'spawn kind'), x: S('number', 'world x'), z: S('number', 'world z'), dist: S('number', 'spawn distance in front of the gun, default 3000'), weapon: S('string', 'set_ammo: bullets | shells | missiles | flares') }, req: ['action'], cmd: 'cheat' },
+  obh_stats: { d: 'Counters: tick, level, game_state, enemy, enemy_total, killed, shield, ammo, active units per kind, events per type since the level started.', cmd: 'stats' },
+  obh_record_start: { d: 'Write a PNG per drawn frame (every n-th tick in play) to a dir under out/ until obh_record_stop.', p: { dir: S('string', 'out/<dir>, default out/rec/<tick>'), every: S('integer', '1..1000, default 1') }, cmd: 'record_start' },
+  obh_record_stop: { d: 'Stop recording; returns dir and frame count.', cmd: 'record_stop' },
+  obh_log_export: { d: 'Write the last commands plus per-tick hash/events of the last `last` ticks as JSONL under out/.', p: { path: S('string', 'out/<dir>/<name>.jsonl, default out/logs/ctl-<tick>.jsonl'), last: S('integer', 'ticks, 1..4096, default 600') }, cmd: 'log_export' },
+  obh_run_test: { d: 'Run play-test cases (separate game per case, not the attached one) and return the report JSON. target: a case file or dir under tests/play/ (default all).', p: { target: S('string', 'tests/play/<case>.json|mjs or dir'), update_baseline: S('boolean', 'rewrite screenshot baselines') }, run: runTest },
   obh_quit: { d: 'Close the game (exit 0).', cmd: 'quit' },
 };
 
