@@ -153,6 +153,11 @@ static void test_tank_wreck(void) {
     float z0 = t->pos[2]; steps(g, &in, 3);
     steps(g, &in, 20); CHECK(t->speed == 0 && t->pos[2] != z0);
     float zs = t->pos[2]; steps(g, &in, 10); CHECK(t->pos[2] == zs && t->state == GU_WRECK);   /* stopped for good */
+    /* a wreck is not a target: a shell flying through it neither destroys it again nor spawns debris */
+    GameEnt *sh = ent_alloc(g, GK_PSHELL); sh->pos[0] = t->pos[0]; sh->pos[1] = t->pos[1] + 100; sh->pos[2] = t->pos[2] - 300;
+    sh->vel[2] = 500; sh->hp = 5; sh->f[0] = 250; sh->active = 1;
+    int debris = 0; for (int k = 0; k < 4; k++) { game_step(g, &in); for (int i = 0; i < g->n_events; i++) debris += g->events[i].type == EV_FX_DEBRIS || (g->events[i].type == EV_FX_EXPLOSION && g->events[i].slot == 0x25); }
+    CHECK(t->kind == GK_TANK && t->state == GU_WRECK && !debris);
     free(g);
 }
 
