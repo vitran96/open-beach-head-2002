@@ -37,6 +37,18 @@ static void test_config(void) {
     CHECK(c.soldier_speed == 25 && c.ground_min == 5000 && c.flash_scale == 50);
 }
 
+/* SPEC-ENGINE-061/062/068 keys: defaults, round trip, invalid values fall back */
+static void test_display_keys(void) {
+    UiConfig c, d; ui_config_default(&c);
+    CHECK(c.width == 0 && c.height == 0 && !c.fullscreen && c.widescreen == 1 && c.render_pct == 100);
+    c.width = 1366; c.height = 768; c.fullscreen = 1; c.widescreen = 0; c.render_pct = 50;
+    char buf[2048]; CHECK(ui_config_format(&c, buf, sizeof buf) > 0); ui_config_parse(&d, buf);
+    CHECK(d.width == 1366 && d.height == 768 && d.fullscreen && !d.widescreen && d.render_pct == 50);
+    ui_config_parse(&d, "Width=100\nHeight=99999\nRenderScale=3\nWidescreen=0\n");
+    CHECK(d.width == 0 && d.height == 0 && d.render_pct == 100 && !d.widescreen);
+    ui_config_parse(&d, "RenderScale=0.75\n"); CHECK(d.render_pct == 75);
+}
+
 /* garbage config/save text must never overflow or crash */
 static void test_fuzz(void) {
     const char *seed = "[SETTINGS]\nResolution=1\nName=ACE\nLevel=17\nName01=ZED\nScore01=60\nName10=X\nScore99=1\n[SCORES]\n";
@@ -237,7 +249,7 @@ static void test_recovered_rects(void) {
 
 int main(void) {
     test_recovered_rects();
-    test_config(); test_fuzz(); test_highscore(); test_slots(); test_intro(); test_title(); test_flow();
+    test_config(); test_display_keys(); test_fuzz(); test_highscore(); test_slots(); test_intro(); test_title(); test_flow();
     puts(fails ? "ui: FAILED" : "ui: ok");
     return fails != 0;
 }

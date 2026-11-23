@@ -94,10 +94,17 @@ static void music_update(void) {
 }
 
 /* ---- settings ---- */
+static int last_res, pinned;                                      /* Resolution row last applied: other settings must not snap a resized window back */
+void ui_pin_window(void) { pinned = 1; }
+static void save_cfg(void) {
+    if (!IsWindowHidden() && !pinned) { C.fullscreen = win_fullscreen(); if (!C.fullscreen) { C.width = GetScreenWidth(); C.height = GetScreenHeight(); } }
+    ui_config_save(&C, cfg_path);
+}
 static void apply_settings(void) {
     int r = C.resolution; if (r < 0 || r > 2) r = 2;
-    if (GetScreenWidth() != RES[r][0] && !IsWindowFullscreen() && !IsWindowHidden()) SetWindowSize(RES[r][0], RES[r][1]);
-    ui_config_save(&C, cfg_path);
+    if (r != last_res && !win_fullscreen() && !IsWindowHidden()) SetWindowSize(RES[r][0], RES[r][1]);
+    last_res = r;
+    save_cfg();
 }
 static void rescan(void) { ui_slots_scan(save_dir, F.slots); }
 
@@ -108,17 +115,23 @@ void ui_init(void) {
     ui_config_load(&C, cfg_path);
     ui_flow_init(&F); rescan();
     RT = LoadRenderTexture(UI_W, UI_H); SetTextureFilter(RT.texture, TEXTURE_FILTER_BILINEAR);
-    if (!IsWindowFullscreen() && !IsWindowHidden()) SetWindowSize(RES[C.resolution][0], RES[C.resolution][1]);   /* a hidden window keeps its real 800x600 surface (--hidden, control runs) */
+    last_res = C.resolution;
+    if (!IsWindowHidden()) {   /* a hidden window keeps its real 800x600 surface (--hidden, control runs) */
+        if (C.width && C.height) SetWindowSize(C.width, C.height); else SetWindowSize(RES[C.resolution][0], RES[C.resolution][1]);
+        if (C.fullscreen) win_toggle_fullscreen();
+    }
     audio_fx(C.fx);
     HideCursor();
 }
 
 void ui_shutdown(void) {
-    ui_config_save(&C, cfg_path);
+    save_cfg();
     for (int i = 0; i < ntc; i++) if (TC[i].t.id) UnloadTexture(TC[i].t);
     ui_vehicle_shutdown(); UnloadRenderTexture(RT);
 }
 
+int ui_widescreen(void) { return C.widescreen; }
+int ui_render_pct(void) { return C.render_pct; }
 int ui_textures(void) { return 1; }   /* Texturas is read and written by the original menu but nothing consumes it (SPEC-UI-090) */
 UiScreen ui_screen(void) { return (UiScreen)F.screen; }
 void ui_abort_start(void) { F.screen = US_MAIN; F.trans = TR_NONE; ShowCursor(); EnableCursor(); }
@@ -132,11 +145,11 @@ void ui_game_started(Game *g) {
 }
 void ui_level_won(const Game *g, int level) {
     C.fx = audio_fx_on(); C.mouse_invert = g->loose; C.mouse_mode = g->invert;      /* in-game toggles carry to the next level */
-    ui_flow_level_won(&C, level); ui_config_save(&C, cfg_path); }
+    ui_flow_level_won(&C, level); save_cfg(); }
 void ui_game_over(const Game *g, int level, int died) {
     C.fx = audio_fx_on(); C.mouse_invert = g->loose; C.mouse_mode = g->invert;      /* in-game S / A / I toggles persist */
     ui_flow_game_over(&F, &C, level, died);
-    ShowCursor(); EnableCursor(); ui_config_save(&C, cfg_path);
+    ShowCursor(); EnableCursor(); save_cfg();
 }
 
 /* ---- input (canvas coordinates) ---- */
@@ -150,7 +163,8 @@ static UiEvent update(void) {
     UiEvent e = { 0 }, t = ui_flow_tick(&F, GetFrameTime());
     if (t.act) e = t;
     int ch; while ((ch = in_char())) ui_flow_char(&F, ch);
-    int key = in_key_pressed(KEY_ESCAPE) || in_mouse_pressed(MOUSE_BUTTON_RIGHT) ? UK_ESC
+    int hk = IsKeyPressed(KEY_F11) || (in_alt_down() && IsKeyPressed(KEY_ENTER));   /* window hotkeys are not menu keys */
+    int key = hk ? -1 : in_key_pressed(KEY_ESCAPE) || in_mouse_pressed(MOUSE_BUTTON_RIGHT) ? UK_ESC
             : in_key_pressed(KEY_ENTER) || in_key_pressed(KEY_KP_ENTER) ? UK_ENTER
             : in_key_pressed(KEY_LEFT) ? UK_LEFT : in_key_pressed(KEY_RIGHT) || in_key_pressed(KEY_SPACE) ? UK_RIGHT
             : in_key_pressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE) ? UK_BACKSPACE : in_any_key() ? UK_OTHER : -1;
@@ -160,8 +174,8 @@ static UiEvent update(void) {
         t = ui_flow_click(&F, &C, (int)m.x, (int)m.y); if (t.act) e = t; if (t.snd >= 0) play(t.snd);
     }
     if (e.act == UA_SETTINGS) apply_settings();
-    else if (e.act == UA_SAVE) { ui_slot_write(save_dir, e.arg, &C, C.name); rescan(); ui_config_save(&C, cfg_path); }
-    else if (e.act == UA_SCORES) ui_config_save(&C, cfg_path);
+    else if (e.act == UA_SAVE) { ui_slot_write(save_dir, e.arg, &C, C.name); rescan(); save_cfg(); }
+    else if (e.act == UA_SCORES) save_cfg();
     if (F.trans == TR_OPEN && F.tt == 0 && (F.screen == US_SAVE || F.screen == US_LOAD)) rescan();
     return e;
 }

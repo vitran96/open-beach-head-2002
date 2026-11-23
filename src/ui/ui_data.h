@@ -10,6 +10,7 @@
 
 typedef struct {
     int resolution, music, fx, mouse_mode, mouse_invert, texturas;   /* BH2002.ini [SETTINGS] */
+    int width, height, fullscreen, widescreen, render_pct;           /* SPEC-ENGINE-061/062/068: 0x0 = use the Resolution row; render_pct 50/75/100/150/200 */
     char name[UI_NAME_MAX];
     int soldier_speed, ground_min, flash_scale;                      /* [COMFORT] (SPEC-GAME-070..072), defaults 100 / 0 / 100 */
     int progress;                                                    /* highest level reached, 1..99 */

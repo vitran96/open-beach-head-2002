@@ -15,7 +15,7 @@ void ui_name_set(char *dst, const char *src) {
 }
 
 void ui_config_default(UiConfig *c) {
-    *c = (UiConfig){ .resolution = 2, .music = 1, .fx = 1, .mouse_mode = 0, .mouse_invert = 1, .texturas = 0, .progress = 1, .soldier_speed = 100, .flash_scale = 100 };
+    *c = (UiConfig){ .resolution = 2, .music = 1, .fx = 1, .mouse_mode = 0, .mouse_invert = 1, .texturas = 0, .widescreen = 1, .render_pct = 100, .progress = 1, .soldier_speed = 100, .flash_scale = 100 };
     strcpy(c->name, "BEACH HEAD");
     for (int i = 0; i < UI_HS; i++) { strcpy(c->hs_name[i], "BEACH HEAD"); c->hs_score[i] = HS_DEF[i]; }
 }
@@ -28,6 +28,11 @@ static void set_kv(UiConfig *c, const char *k, const char *v) {
     else if (!strcmp(k, "MouseMode")) c->mouse_mode = n != 0;
     else if (!strcmp(k, "MouseInvert")) c->mouse_invert = n != 0;
     else if (!strcmp(k, "Texturas")) c->texturas = n != 0;
+    else if (!strcmp(k, "Width")) c->width = n >= 640 && n <= 7680 ? n : 0;
+    else if (!strcmp(k, "Height")) c->height = n >= 480 && n <= 4320 ? n : 0;
+    else if (!strcmp(k, "Fullscreen")) c->fullscreen = n != 0;
+    else if (!strcmp(k, "Widescreen")) c->widescreen = n != 0;
+    else if (!strcmp(k, "RenderScale")) { int p = (int)(atof(v) * 100 + 0.5); c->render_pct = p == 50 || p == 75 || p == 100 || p == 150 || p == 200 ? p : 100; }
     else if (!strcmp(k, "SoldierSpeed")) c->soldier_speed = clampi(n, 25, 100);
     else if (!strcmp(k, "GroundMinDist")) c->ground_min = clampi(n, 0, 5000);
     else if (!strcmp(k, "FlashScale")) c->flash_scale = clampi(n, 25, 100);
@@ -51,8 +56,8 @@ void ui_config_parse(UiConfig *c, const char *text) {
 
 int ui_config_format(const UiConfig *c, char *out, size_t n) {
     int w = snprintf(out, n, "[SETTINGS]\nResolution=%d\nMusic=%d\nFx=%d\nMouseMode=%d\nMouseInvert=%d\nTexturas=%d\n"
-                     "[PLAYER]\nName=%s\nLevel=%d\n[NAMESCORES]\n", c->resolution, c->music, c->fx, c->mouse_mode,
-                     c->mouse_invert, c->texturas, c->name, c->progress);
+                     "Width=%d\nHeight=%d\nFullscreen=%d\nWidescreen=%d\nRenderScale=%g\n[PLAYER]\nName=%s\nLevel=%d\n[NAMESCORES]\n", c->resolution, c->music, c->fx, c->mouse_mode,
+                     c->mouse_invert, c->texturas, c->width, c->height, c->fullscreen, c->widescreen, c->render_pct / 100.0, c->name, c->progress);
     for (int i = 0; i < UI_HS && w >= 0 && (size_t)w < n; i++) w += snprintf(out + w, n - w, "Name%02d=%s\n", i + 1, c->hs_name[i]);
     if (w >= 0 && (size_t)w < n) w += snprintf(out + w, n - w, "[SCORES]\n");
     for (int i = 0; i < UI_HS && w >= 0 && (size_t)w < n; i++) w += snprintf(out + w, n - w, "Score%02d=%d\n", i + 1, c->hs_score[i]);

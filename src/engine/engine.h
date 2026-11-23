@@ -19,6 +19,7 @@ int  gfx_drape(int obj, float x, float z, float yaw, float (*out)[5], int cap, i
 int  gfx_init(void);                           /* loads Geometry.3D + maps; 0 = ok */
 void gfx_shutdown(void);
 void gfx_warm(void);                           /* build all meshes/materials/strips now (call at level load; idempotent) */
+extern int gfx_widescreen, gfx_render_pct;     /* SPEC-ENGINE-062 (1 = whole window, 0 = centred 4:3), SPEC-ENGINE-068 (50/75/100/150/200) */
 void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const EngSprite *s, int ns);
 int  gfx_weapon_slots(int weapon, int altgun, int out[3]);   /* Geometry.3D slots of the in-view gun models */
 void gfx_shatter(int slot, const float at[3], float yaw, int count);   /* SPEC-ENGINE-041: unit polygons -> falling pieces */
@@ -57,6 +58,12 @@ void in_inject_only(int on);                    /* on: ignore the real mouse mov
 void in_inject_begin_frame(void);               /* call once per frame before injecting: ends last frame's one-frame presses */
 void in_inject_key(int key, int action);        /* PRESS = down for one frame; DOWN = held until UP */
 void in_inject_mouse(float x, float y, int btn, int action);   /* btn < 0: move only */
+
+/* Window modes (SPEC-ENGINE-061): borderless fullscreen toggle, F11 / Alt+Enter handled by in_window_hotkeys once per frame. */
+int  win_fullscreen(void);
+void win_toggle_fullscreen(void);
+void in_window_hotkeys(void);
+int  in_alt_down(void);
 
 /* dev_overlay.c: cheat menu (SPEC-DEBUG-004/005), only compiled with OBH_DEV; the main loop calls these under #ifdef OBH_DEV. */
 void dev_overlay_enable(Game *g);               /* --dev: arms the Ctrl+Shift+D chord */

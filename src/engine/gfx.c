@@ -525,6 +525,7 @@ void gfx_shutdown(void) {
 }
 
 void (*gfx_overlay3d)(void);
+int gfx_widescreen = 1, gfx_render_pct = 100;
 void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const EngSprite *s, int ns) {
     float d[3]; eng_view_dir(v, d);
     float eye[3] = { 0, T_EYE_Y, 0 }, cd[3] = { d[0], d[1], d[2] };   /* camera: the gun's eye, or the dev free-fly camera */

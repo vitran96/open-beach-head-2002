@@ -71,3 +71,11 @@ void input_take(EngInput *s, GameInput *out) {
     unsigned char f = s->in.fire;
     s->in = (GameInput){ .fire = f };
 }
+
+/* ---- window modes (SPEC-ENGINE-061) ---- */
+int win_fullscreen(void) { return IsWindowFullscreen() || IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE); }
+void win_toggle_fullscreen(void) { if (!IsWindowHidden()) ToggleBorderlessWindowed(); }
+int in_alt_down(void) { return IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT); }
+void in_window_hotkeys(void) {
+    if (!gated && (IsKeyPressed(KEY_F11) || (in_alt_down() && IsKeyPressed(KEY_ENTER)))) win_toggle_fullscreen();
+}

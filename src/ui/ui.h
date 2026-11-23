@@ -14,6 +14,9 @@ void ui_abort_start(void);                   /* a start request failed: back to 
 void ui_game_started(Game *g);               /* apply settings to the sim, stop music */
 void ui_level_won(const Game *g, int level);
 void ui_game_over(const Game *g, int level, int died);   /* persists settings; died = lost (not an Esc quit); moves to MAIN (FILE open) or SCORES */
+void ui_pin_window(void);                     /* --size / screenshot runs: keep Width/Height/Fullscreen of obh.ini as they are */
+int  ui_widescreen(void);                     /* obh.ini Widescreen (SPEC-ENGINE-062) */
+int  ui_render_pct(void);                     /* obh.ini RenderScale as percent (SPEC-ENGINE-068) */
 int  ui_textures(void);                      /* always 1: the original Texturas ini value has no consumer (SPEC-UI-090) */
 int  ui_debug_goto(const char *name);        /* --ui-screen NAME for screenshots; 0 = ok */
 #endif
