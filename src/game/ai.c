@@ -221,13 +221,20 @@ static void so_choose(Game *g, GameEnt *s) {
     else if (fabsf(s->pos[0]) < 1200 && fabsf(s->pos[2]) < 1200) s->state = SO_NEAR;
 }
 /* one walking tick: slide along the heading (comfort scale SPEC-GAME-070), wrap the 79..92 counter; returns 1 on counter 88 (the once-per-14-ticks roll) */
-static int so_step(Game *g, GameEnt *s) {
+static void so_move(Game *g, GameEnt *s) {
     float fx, fz; fwd(s->yaw, &fx, &fz);
     float v = s->speed * g->soldier_pct / 100;
     s->pos[0] += fx * v; s->pos[2] += fz * v; s->pos[1] = game_ground(g, s->pos[0], s->pos[2]);
+}
+static int so_step(Game *g, GameEnt *s) {
+    so_move(g, s);
     if (s->anim > 92) s->anim = 79;
     return s->anim == 88;
 }
+/* aim A / B (SPEC-GAME-084): the rifle comes up for 6 ticks (A counter 14..20, B 1..7), standing still */
+static void so_aim(GameEnt *s, int sense) { s->state = SO_AIM; s->i[3] = sense; s->speed = 0; s->anim = sense ? 0 : 13; }
+/* strafe / run loops: counter range, end-roll counter and speed per (state, sense) */
+static const struct { int lo, hi, roll; } LOOP[2][2] = { { { 51, 64, 64 }, { 65, 78, 78 } }, { { 27, 38, 30 }, { 39, 50, 47 } } };   /* [run][sense B] */
 /* rifle shot (SPEC-GAME-021b): tracer flash 20 toward the gun, Rifle sample, 26.75 % of -1 shield, no flying bullet */
 static void so_shoot(Game *g, GameEnt *s, float h) {
     float org[3] = { s->pos[0], s->pos[1] + h, s->pos[2] };
@@ -262,15 +269,15 @@ static void ai_soldier(Game *g, GameEnt *s) {
         break;
     case SO_WALK:
         if (so_step(g, s) && !(fabsf(s->pos[0]) < 1200 && fabsf(s->pos[2]) < 1200)) {
-            int r = rnd(g) >> 11;                                /* 0..15: aim A / aim B come with FX-19b */
-            if (r == 6) so_pose(s, SO_RIFLE, 125);
+            int r = rnd(g) >> 11;                                /* 0..15 */
+            if (r == 2 || r == 4) so_aim(s, r == 4); else if (r == 6) so_pose(s, SO_RIFLE, 125);
         } else if (fabsf(s->pos[0]) < 1200 && fabsf(s->pos[2]) < 1200) s->state = SO_CHOOSE;
         break;
     case SO_NEAR:
         if (so_step(g, s)) {
             if (hdist(s) < 700) { s->speed = 0; s->state = SO_IDLE; s->i[1] = 1; break; }
-            int r = rnd(g) >> 11;                                /* aim A/B (1, 3) and the near throw (13) come with FX-19b / FX-20 */
-            if (r == 5) so_pose(s, SO_RIFLE, 125); else if (r == 9) so_pose(s, SO_CROUCH, 118);
+            int r = rnd(g) >> 11;                                /* the near throw (13) comes with FX-20 */
+            if (r == 1 || r == 3) so_aim(s, r == 3); else if (r == 5) so_pose(s, SO_RIFLE, 125); else if (r == 9) so_pose(s, SO_CROUCH, 118);
         } else if (hdist(s) < 700) { s->speed = 0; s->state = SO_IDLE; s->i[1] = 1; }
         break;
     case SO_IDLE:                                                /* settled: shuffle 79..92, one roll per pass (roles come with FX-20; until then the old rifle/crouch/grenade mix) */
@@ -280,6 +287,23 @@ static void ai_soldier(Game *g, GameEnt *s) {
             if (r == 13) { s->state = SO_GRENADE; s->timer = 20; }
             else so_pose(s, r < 8 ? SO_RIFLE : SO_CROUCH, r < 8 ? 125 : 118);
         }
+        break;
+    case SO_AIM:
+        if (s->anim >= (s->i[3] ? 7 : 20)) {
+            int run = rnd(g) >= 10000;                           /* 30.5 % strafe, 69.5 % run */
+            s->state = run ? SO_RUN : SO_STRAFE; s->speed = run ? 8.0f : 4.0f; s->anim = LOOP[run][s->i[3]].lo - 1;
+        }
+        break;
+    case SO_STRAFE: case SO_RUN: {
+        int run = s->state == SO_RUN, b = s->i[3];
+        float l = hdist(s) + 1e-3f, nx = s->pos[0] / l, nz = s->pos[2] / l;   /* tangent to the circle around the gun, opposite senses for A and B */
+        s->yaw = bearing(b ? nz : -nz, b ? -nx : nx);
+        so_move(g, s);
+        if (s->anim > LOOP[run][b].hi) s->anim = LOOP[run][b].lo;
+        if (s->anim == LOOP[run][b].roll && rnd(g) > 28000) { s->speed = 4.0f; s->state = SO_RECOVER; s->anim = (b ? 8 : 21) - 1; }
+        break; }
+    case SO_RECOVER:                                             /* fire and recover: 6 ticks (A 21..26, B 8..13), then choose */
+        if (s->anim >= (s->i[3] ? 13 : 26)) { so_shoot(g, s, 80); so_end(s); }
         break;
     case SO_RIFLE:
         if (s->anim >= 137) { so_shoot(g, s, 80); so_end(s); }

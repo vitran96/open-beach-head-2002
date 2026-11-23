@@ -18,7 +18,10 @@ export default {
           if (apc.state >= 8 || ++waited > 400) break;
         }
         t.assert(apc.state >= 8, `seed ${seed}: APC never unloaded`);
-        await t.call('step', { n: 72 + 200 });                           // last landing + 200
+        const rec = seed === 1;                                          // seed 1 is recorded for review (frames in out/rec)
+        if (rec) await t.call('record_start', { dir: `out/rec/${t.run}/${t.name}/1`, every: 1 });
+        if (rec) for (let i = 0; i < 68; i++) await t.call('step', { n: 4 }); else await t.call('step', { n: 72 + 200 });   // a recording grabs one frame per step call                           // last landing + 200
+        if (rec) { await t.call('record_stop', {}); t.artifacts.push(`out/rec/${t.run}/${t.name}/1`); }
         const ss = (await t.call('state', { kinds: ['soldier'] })).entities.filter((e) => e.parent === slot);
         t.assert(ss.length >= 3, `seed ${seed}: only ${ss.length} soldiers of the squad survive`);
         const l = Math.hypot(apc.pos[0], apc.pos[2]), ux = apc.pos[0] / l, uz = apc.pos[2] / l;

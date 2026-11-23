@@ -662,7 +662,7 @@ static void test_paratrooper_fall(void) {
 
 /* SPEC-GAME-083 */
 static float hdist_xz(const GameEnt *s) { return hypotf(s->pos[0], s->pos[2]); }
-static Game *so_game(void) { return mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 5); }
+static Game *so_game(void) { Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 5); g->cheat_shield = 1; return g; }
 static void test_soldier_choose(void) {
     Game *g = so_game(); GameInput in = { 0 }; float gx[20]; int distinct = 0;
     for (int k = 0; k < 20; k++) {
@@ -720,8 +720,52 @@ static void test_squad_phases(void) {
     free(g);
 }
 
+/* SPEC-GAME-084: strafe and run move along the tangent around the gun, B the other way round; run is twice the walk */
+static void test_soldier_strafe_run(void) {
+    for (int mode = 0; mode < 4; mode++) {                    /* strafe A, strafe B, run A, run B */
+        Game *g = so_game(); GameInput in = { 0 };
+        GameEnt *s = spawn_soldier(g, 0, 2000, 100, mode & 2 ? SO_RUN : SO_STRAFE, -1);
+        s->i[3] = mode & 1; s->speed = mode & 2 ? 8 : 4; s->anim = (mode & 2 ? (mode & 1 ? 39 : 27) : (mode & 1 ? 65 : 51)) - 1;
+        float r0 = hdist_xz(s); int ok = 1; float side = 0;
+        for (int t = 0; t < 20 && s->state == (mode & 2 ? SO_RUN : SO_STRAFE); t++) {
+            float x0 = s->pos[0], z0 = s->pos[2];
+            game_step(g, &in);
+            float dx = s->pos[0] - x0, dz = s->pos[2] - z0, l = hypotf(dx, dz), n = hypotf(x0, z0);
+            if (s->state != (mode & 2 ? SO_RUN : SO_STRAFE)) break;      /* the end roll succeeded */
+            ok &= fabsf(l - (mode & 2 ? 8 : 4)) < 1e-3f && fabsf((dx * x0 + dz * z0) / (l * n)) < 1e-4f && hdist_xz(s) >= r0 - 1e-3f;
+            r0 = hdist_xz(s);
+            float cross = (x0 * dz - z0 * dx) / (l * n); side += cross;     /* sign = sense of rotation */
+        }
+        CHECK(ok);
+        CHECK(mode & 1 ? side < 0 : side > 0);                    /* A and B turn in opposite senses */
+        free(g);
+    }
+}
+/* forced raises: strafe/run split and mean loop lengths (measured from loop entry to the end-roll success tick) */
+static void test_soldier_run_stats(void) {
+    Game *g = so_game(); GameInput in = { 0 }; g->rng = 12345;
+    GameEnt *s = spawn_soldier(g, 0, 2000, 100, SO_CHOOSE, -1);
+    long len[2][2] = { { 0 } }, cnt[2][2] = { { 0 } }; int N = 10000;
+    for (int i = 0; i < N; i++) {
+        int b = i & 1; s->pos[0] = 0; s->pos[2] = 2000; s->state = SO_AIM; s->i[3] = b; s->speed = 0; s->anim = b ? 0 : 13;
+        while (s->state == SO_AIM) game_step(g, &in);
+        int run = s->state == SO_RUN, n = 0;
+        while (s->state == SO_RUN || s->state == SO_STRAFE) { game_step(g, &in); n++; s->pos[0] = 0; s->pos[2] = 2000; }
+        len[run][b] += n; cnt[run][b]++;
+    }
+    float share = (float)(cnt[1][0] + cnt[1][1]) / N;
+    CHECK(fabsf(share - 0.695f) < 0.015f);
+    CHECK(fabsf((float)len[1][0] / cnt[1][0] - 74.5f) < 4 && fabsf((float)len[1][1] / cnt[1][1] - 79.5f) < 4);
+    CHECK(fabsf((float)(len[0][0] + len[0][1]) / (cnt[0][0] + cnt[0][1]) - 96) < 5);
+    printf("run stats: share %.3f run A %.1f run B %.1f strafe %.1f\n", share, (float)len[1][0] / cnt[1][0], (float)len[1][1] / cnt[1][1], (float)(len[0][0] + len[0][1]) / (cnt[0][0] + cnt[0][1]));
+    /* SoldierSpeed scales walk, strafe and run alike; run stays twice walk */
+    g->soldier_pct = 50; s->pos[0] = 0; s->pos[2] = 2000; s->state = SO_RUN; s->speed = 8; s->i[3] = 0; s->anim = 27; float x0 = s->pos[0], z0 = s->pos[2];
+    game_step(g, &in); CHECK(fabsf(hypotf(s->pos[0] - x0, s->pos[2] - z0) - 4) < 1e-3f);
+    free(g);
+}
+
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;

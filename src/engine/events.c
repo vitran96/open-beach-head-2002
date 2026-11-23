@@ -113,6 +113,7 @@ int eng_soldier_frame(const GameEnt *e) {
     case SO_FALL: return 230;                                    /* hanging under the parachute */
     case SO_LAND: { int k = 10 - e->timer; return 231 + (k < 0 ? 0 : k > 8 ? 8 : k); }                /* touch-down 231..239, one frame per tick, the last held */
     case SO_CHOOSE: case SO_FAR: case SO_WALK: case SO_NEAR: case SO_IDLE: case SO_RIFLE: case SO_CROUCH:
+    case SO_AIM: case SO_STRAFE: case SO_RUN: case SO_RECOVER:
         return e->anim;                                          /* the AI keeps the counter: walk and rest loop 79..92, stand fire 125..137, crouch 118..124..118 */
     case SO_GRENADE: return 93 + (el < 14 ? el : 14);            /* throw 93..107 */
     case SO_BLAST: return e->anim;                              /* thrown by a blast: the counter itself, 138..145, 146..153, 154..161, 222..229 or 270..274 */
