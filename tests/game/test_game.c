@@ -5,6 +5,7 @@ void apply_hit(Game *g, GameEnt *e, int part);
 int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]);
 GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent);
 GameEnt *ent_alloc(Game *g, int kind);
+void soldier_blast(Game *g, GameEnt *t, const float p[3]);
 GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, float jitter, int dmg, float radius);
 #include <math.h>
 #include <stdio.h>
@@ -96,6 +97,19 @@ static void test_kill_and_prize(void) {
 }
 
 /* comfort options (SPEC-GAME-070/071): off by default; soldier speed scales, tanks stop at the minimum distance */
+/* SPEC-ENGINE-010a: a blasted soldier is thrown away from the blast, its counter holds at the pose ceiling, and it is removed below Y = 0 */
+static void test_soldier_blast(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", NULL, 3);
+    GameEnt *s = spawn_soldier(g, 100, 2000, 300, SO_WALK, -1); int e0 = g->enemy;
+    float p[3] = { 0, 0, 2000 };
+    soldier_blast(g, s, p);
+    CHECK(g->enemy == e0 - 1 && s->state == SO_BLAST && s->vel[0] == 5 && s->vel[1] >= 20 && s->timer - s->anim >= 4 && s->timer - s->anim <= 8);
+    int ceil = s->timer, t = 0, maxanim = 0;
+    for (; s->kind && t < 300; t++) { game_step(g, &(GameInput){ 0 }); if (s->kind) maxanim = s->anim > maxanim ? s->anim : maxanim; }
+    CHECK(!s->kind && t < 300 && s->pos[0] > 100 && maxanim == ceil);
+    free(g);
+}
+
 static void test_comfort(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", NULL, 1);
     GameInput in = { 0 };
@@ -570,7 +584,7 @@ static void test_ordnance_and_states(void) {
 }
 
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;

@@ -32,6 +32,7 @@ int main(void) {
     so.state = SO_DYING; so.sub = 0; so.timer = 14; CHECK(eng_soldier_frame(&so) == 162);
     so.timer = 1; CHECK(eng_soldier_frame(&so) == 175);
     so.sub = 2; so.timer = 14; CHECK(eng_soldier_frame(&so) == 192);
+    so.state = SO_BLAST; so.anim = 150; CHECK(eng_soldier_frame(&so) == 150);
     puts("input seam ok");
     return 0;
 }

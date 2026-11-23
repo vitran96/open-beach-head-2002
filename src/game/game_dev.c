@@ -47,7 +47,7 @@ const char *dev_kind_name(int k) {
 
 static int is_target(const GameEnt *e) {   /* spawned, alive enemy: not waiting for its spawn block, not already falling or dying */
     if (!e->active || !game_is_hostile(e->kind)) return 0;
-    return e->kind == GK_SOLDIER ? e->state != SO_DYING : e->state != GU_SPAWN && e->state != GU_DEAD_FALL && e->state != GU_WRECK;
+    return e->kind == GK_SOLDIER ? (e->state != SO_DYING && e->state != SO_BLAST) : e->state != GU_SPAWN && e->state != GU_DEAD_FALL && e->state != GU_WRECK;
 }
 
 static int kill_nearest(Game *g, int all, char *out, size_t n) {

@@ -118,7 +118,7 @@ static int ent_hit(const Game *g, const GameEnt *e, const float a[3], const floa
 static int targetable(const GameEnt *e) {
     if (!e->active) return 0;
     if (e->kind >= GK_TANK && e->kind <= GK_C130) return e->state != GU_SPAWN && e->state != GU_DEAD_FALL && e->state != GU_WRECK;
-    if (e->kind == GK_SOLDIER) return e->state != SO_DYING;
+    if (e->kind == GK_SOLDIER) return e->state != SO_DYING && e->state != SO_BLAST;
     return e->kind == GK_CRATE;
 }
 
@@ -130,6 +130,18 @@ void player_hurt(Game *g, int amt) {
     else ev(g, EV_SND_HITPLAYER, NULL, amt);
 }
 static void enemy_sub(Game *g, int w) { g->enemy -= w; if (g->enemy < 0) g->enemy = 0; }
+
+/* A soldier caught by a blast (bomb, rocket, missile; states 0x46..0x4A, SPEC-ENGINE-010a) is thrown outward: horizontal speed 0.05 x
+   offset from the blast, upward 20 + 0..16, then drag 0.98 and gravity 2 per tick (ai.c); one of five poses from rand>>12.
+   anim = sprite counter, timer = the counter's ceiling. Rand draws keep the original order: lift, one spare, pose. */
+void soldier_blast(Game *g, GameEnt *t, const float p[3]) {
+    static const int POSE[8][2] = { { 138, 145 }, { 138, 145 }, { 146, 153 }, { 146, 153 }, { 154, 161 }, { 154, 161 }, { 222, 229 }, { 270, 274 } };
+    enemy_sub(g, 1);
+    t->vel[0] = (t->pos[0] - p[0]) * 0.05f; t->vel[2] = (t->pos[2] - p[2]) * 0.05f;
+    t->vel[1] = 20 + rnd(g) * 0.0005f; rnd(g);
+    int r = rnd(g) >> 12;
+    t->state = SO_BLAST; t->anim = POSE[r][0]; t->timer = POSE[r][1]; t->speed = 0;
+}
 
 static void explode_snd(Game *g, const float p[3]) {
     float z = fabsf(p[2]);
@@ -344,7 +356,7 @@ static void bomb_blast(Game *g, const float p[3]) {
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) {
         GameEnt *t = &g->ents[i];
         if (t->kind != GK_SOLDIER || !targetable(t)) continue;
-        if (hypotf(t->pos[0] - p[0], t->pos[2] - p[2]) < 500) apply_hit(g, t, 0);
+        if (hypotf(t->pos[0] - p[0], t->pos[2] - p[2]) < 500) soldier_blast(g, t, p);
     }
     if (hypotf(p[0], p[2]) < 300) player_hurt(g, 5);
 }
@@ -383,7 +395,7 @@ static int missile_hit(Game *g, GameEnt *b, const float prev[3], float ground) {
         explode_snd(g, b->pos);
         for (int j = 0; j < GAME_MAX_ENTS; j++) {
             GameEnt *t = &g->ents[j];
-            if (t->kind == GK_SOLDIER && targetable(t) && hypotf(t->pos[0] - b->pos[0], t->pos[2] - b->pos[2]) < 400) apply_hit(g, t, 0);
+            if (t->kind == GK_SOLDIER && targetable(t) && hypotf(t->pos[0] - b->pos[0], t->pos[2] - b->pos[2]) < 400) soldier_blast(g, t, b->pos);
         }
         return 1;
     }

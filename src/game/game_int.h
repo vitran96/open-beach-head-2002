@@ -31,6 +31,7 @@ int side_of(Game *g, int group);                     /* group side code 1..4 (ro
 void spawn_ring(Game *g, GameEnt *e, int side, float dist, float lateral); /* sets pos x/z + yaw */
 int kind_group(int kind);                            /* TANK0 APC1 JET2 BOMBER3 COBRA4 CH53 5 C130 6, -1 */
 int shape_of(int kind);
+void soldier_blast(Game *g, GameEnt *t, const float p[3]);
 int slot_kind(int slot);                             /* GameKind of a level slot number, GK_NONE if unused */
 void ai_unit(Game *g, GameEnt *e);                   /* one tick of one unit (what enemy_ai does per slot) */
 #endif

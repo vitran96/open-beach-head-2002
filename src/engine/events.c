@@ -129,6 +129,7 @@ int eng_soldier_frame(const GameEnt *e) {
     case SO_RIFLE: return el < 6 ? 14 + el : 51 + (el - 6) % 14; /* raise 14..19, aim loop 51..64 */
     case SO_CROUCH: return 118 + (el < 6 ? el : 6);              /* 118..124 */
     case SO_GRENADE: return 93 + (el < 14 ? el : 14);            /* throw 93..107 */
+    case SO_BLAST: return e->anim;                              /* thrown by a blast: the counter itself, 138..145, 146..153, 154..161, 222..229 or 270..274 */
     case SO_DYING: { static const int start[3] = { 162, 177, 192 };
         return start[e->sub % 3] + 14 - e->timer; }              /* 14 frames, one per tick */
     }
