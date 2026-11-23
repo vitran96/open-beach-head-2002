@@ -118,20 +118,19 @@ float eng_draw_limit(int kind) {
     return 0;
 }
 
-/* Soldier sprite frame over the two film strips as one 306-frame sheet (strip 0 = 0..206, strip 1 = 207..305).
-   Sheet layout read from the art: 0-26 ready, 27-78 walk/run, 79-137 standing aim, 138-168 and 169-206 and 207-305 deaths/crouch.
-   The original indexes the sheet with a per-soldier counter (idle 87, aim up to 137); the mapping from our coarser
-   states to frames is an approximation. */
+/* Soldier sprite frame = the original's per-soldier counter, which indexes the two Film strips as one 306-frame sheet
+   (strip 0 = 0..206, strip 1 = 207..305). Counter values per state were read from the handlers (SPEC-ENGINE-010a);
+   our coarse states map onto them, one frame per tick. */
 int eng_soldier_frame(const GameEnt *e) {
+    int el = 20 - e->timer; if (el < 0) el = 0;                  /* ticks since a pose started (all poses start at timer 20) */
     switch (e->state) {
-    case SO_FALL: return 3;
-    case SO_WALK: return 27 + (e->anim >> 1) % 26;
-    case SO_IDLE: return 87;
-    case SO_RIFLE: return 131;
-    case SO_CROUCH: return 208;
-    case SO_GRENADE: return 192 + (e->anim >> 2) % 7;
-    case SO_DYING: { static const int start[3] = { 140, 155, 177 };
-        int f = start[e->sub % 3] + (14 - e->timer) * 3 / 2; return f > 305 ? 305 : f; }
+    case SO_FALL: return 27 + e->anim % 12;                      /* parachute loop 27..38 */
+    case SO_WALK: case SO_IDLE: return 79 + e->anim % 14;        /* walk and rest shuffle share 79..92 */
+    case SO_RIFLE: return el < 6 ? 14 + el : 51 + (el - 6) % 14; /* raise 14..19, aim loop 51..64 */
+    case SO_CROUCH: return 118 + (el < 6 ? el : 6);              /* 118..124 */
+    case SO_GRENADE: return 93 + (el < 14 ? el : 14);            /* throw 93..107 */
+    case SO_DYING: { static const int start[3] = { 162, 177, 192 };
+        return start[e->sub % 3] + 14 - e->timer; }              /* 14 frames, one per tick */
     }
     return 87;
 }
