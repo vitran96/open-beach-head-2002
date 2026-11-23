@@ -81,7 +81,17 @@ static void test_kill_and_prize(void) {
     GameEnt *c = &g->ents[GAME_LEVEL_ENTS]; memset(c, 0, sizeof *c);
     c->kind = GK_CRATE; c->active = 1; c->sub = PRIZE_SHELLS; c->pos[2] = 3000; c->pos[1] = 800; c->slot = -1;
     g->shells = 1; g->pitch = 0; steps(g, &in, 12);
-    CHECK(g->shells == 5 && g->msg_timer > 0);
+    CHECK(g->shells == 5 && g->countdown > 0);
+    free(g);
+    /* one shared counter: a prize during the level-end countdown restarts it at 150 */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
+    memset(&in, 0, sizeof in);
+    g->enemy = 0; steps(g, &in, 31);
+    CHECK(g->state == GS_WON_COUNT && g->countdown == 120);
+    c = &g->ents[GAME_LEVEL_ENTS]; memset(c, 0, sizeof *c);
+    c->kind = GK_CRATE; c->active = 1; c->sub = PRIZE_SHELLS; c->pos[2] = 3000; c->pos[1] = 800; c->slot = -1;
+    apply_hit(g, c, 0);
+    CHECK(g->countdown == 150);
     free(g);
 }
 

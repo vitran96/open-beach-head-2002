@@ -6,7 +6,7 @@
 #define T_EYE_Y        820.0f
 #define T_NEAR         10.0f
 #define T_FAR          32700.0f
-#define T_TICK_HZ      34.0f
+#define T_TICK_HZ      34.5f
 
 /* input (SPEC-GAME-040..042); mouse is relative, accumulated and clamped to +-320/+-240 */
 #define T_MOUSE_PX_SCALE 1.0f

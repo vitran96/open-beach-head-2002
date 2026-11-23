@@ -175,7 +175,7 @@ void apply_hit(Game *g, GameEnt *e, int part) {
         case PRIZE_SHELLS: g->shells = g->shells + 4 > 20 ? 20 : g->shells + 4; break;
         default: g->missiles = g->missiles + 2 > 20 ? 20 : g->missiles + 2; break;
         }
-        g->msg_timer = 150; g->msg_prize = e->sub; ev(g, EV_SND_PRIZE, e->pos, e->sub);
+        g->countdown = 150; g->msg_prize = e->sub; ev(g, EV_SND_PRIZE, e->pos, e->sub);
         e->kind = GK_NONE; e->active = 0;
         break;
     case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3: case GK_BOMBER: destroy(g, e); break;
@@ -218,7 +218,7 @@ static void load_level(Game *g, const ObhLevel *lv, int n) {
     g->lv = *lv; g->level = n; g->state = GS_PLAY; g->countdown = 0;
     g->shield = 100; g->enemy = g->enemy_total = lv->threat;
     g->bullets = lv->ammo[0]; g->shells = lv->ammo[1]; g->missiles = lv->ammo[2]; g->flares = lv->ammo[3];
-    g->clip = 15; g->weapon = g->bullets > 0 ? 0 : 2; g->msg_timer = 150; g->msg_prize = -1;
+    g->clip = 15; g->weapon = g->bullets > 0 ? 0 : 2; g->countdown = 150; g->msg_prize = -1;
     g->missiles_flying = 0; g->bomber_ready = lv->bombers;
     g->yaw = 180; g->pitch = T_START_PITCH; g->shake = 0; g->gun_phase = g->cannon_cd = g->pistol_held = 0;
     for (int i = 0; i < GAME_MAX_ENTS; i++) { g->ents[i].slot = i < GAME_LEVEL_ENTS ? i : -1; g->ents[i].parent = -1; }
@@ -473,13 +473,13 @@ void game_step(Game *g, const GameInput *in) {
     if (g->state == GS_PLAY) player_input(g, in);
     if (fabsf(g->shake) >= 0.1f) g->shake *= -0.85f; else g->shake = 0;
     if (g->cheat_shield) g->shield = 100;
-    if (g->msg_timer > 0) g->msg_timer--;
 
     enemy_ai(g);
     update_projectiles(g);
 
     switch (g->state) {
     case GS_PLAY:
+        if (g->countdown > 0) g->countdown--;      /* prize message timer (shared counter) */
         if (g->shield < 1) { g->state = GS_LOST_COUNT; g->countdown = 150; }
         else if (g->enemy <= 0) { g->state = GS_WON_COUNT; g->countdown = 150; ev(g, EV_LEVEL_WON, NULL, g->level); }
         else if (!g->cheat_ammo && !g->bullets && !g->shells && !g->missiles && !g->clip) { g->state = GS_LOST_COUNT; g->countdown = 150; }
