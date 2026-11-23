@@ -34,10 +34,12 @@ static void panel(int x, int y, int w, int pct, Color c, const char *txt) {
 }
 
 void hud_draw(const EngHud *h, int crosshair, const char *banner) {
-    int W = GetScreenWidth(), H = GetScreenHeight(), dx = W - T_HUD_W, dy = H - T_HUD_H;   /* never scaled (SPEC-ENGINE-006) */
+    ViewFit vr = gfx_view_rect(); int k = vr.h / 600 > 1 ? vr.h / 600 : 1;   /* whole-number scale: 1 up to 1199 px high (SPEC-ENGINE-006/064), crisp icons */
+    int W = vr.w / k, H = vr.h / k, dx = W - T_HUD_W, dy = H - T_HUD_H;
+    rlDrawRenderBatchActive(); rlPushMatrix(); rlTranslatef((float)vr.x, (float)vr.y, 0); rlScalef((float)k, (float)k, 1);
     if (crosshair) {   /* Crosshair object (535): 1000 x 1000 quad 14000 ahead in the Mount frame, colour (255,0,32), screen blend (SPEC-GAME-047) */
         int mode; Texture2D t = gfx_tex(7, &mode);
-        float sz = W * (1000.0f / 14000.0f), ox = W * (8.0f / 14000.0f), oy = W * (20.0f / 14000.0f);   /* focal = W px; x +8; Mount is 20 below the eye */
+        float F = vr.h * (4.0f / 3) / k, sz = F * (1000.0f / 14000.0f), ox = F * (8.0f / 14000.0f), oy = F * (20.0f / 14000.0f);   /* focal = view_h * 4/3; x +8; Mount is 20 below the eye */
         if (t.id) {
             rlSetBlendFactors(RL_ONE, RL_ONE_MINUS_SRC_COLOR, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM);
             DrawTexturePro(t, (Rectangle){ 0, 0, t.width, t.height }, (Rectangle){ W / 2 + ox, H / 2 + oy, sz, sz }, (Vector2){ sz / 2, sz / 2 }, 0, (Color){ 255, 0, 32, 255 });
@@ -63,6 +65,7 @@ void hud_draw(const EngHud *h, int crosshair, const char *banner) {
     if (banner && !strcmp(banner, "LEVEL COMPLETE")) icon(0, 64, 127, 31, W / 2 - 64, H / 2 - 16, 127, 31);
     else if (banner && !strcmp(banner, "GAME OVER")) icon(0, 96, 127, 31, W / 2 - 128, H / 2 - 24, 255, 48);
     else if (banner) { int w = MeasureText(banner, 32); DrawText(banner, (W - w) / 2, H / 2 - 16, 32, WHITE); }
+    rlDrawRenderBatchActive(); rlPopMatrix();
 }
 
 void eng_hud(const Game *g, EngHud *h) {

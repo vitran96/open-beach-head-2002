@@ -526,19 +526,55 @@ void gfx_shutdown(void) {
 
 void (*gfx_overlay3d)(void);
 int gfx_widescreen = 1, gfx_render_pct = 100;
+static int OUT_W, OUT_H;
+static RenderTexture2D OUT_RT;
+void eng_set_output(int w, int h) {
+    if (OUT_RT.id) UnloadRenderTexture(OUT_RT);
+    OUT_W = w; OUT_H = h; OUT_RT = (RenderTexture2D){ 0 };
+    if (w) OUT_RT = LoadRenderTexture(w, h);
+}
+void eng_output_begin(void) { if (OUT_RT.id) BeginTextureMode(OUT_RT); }
+void eng_output_end(void) { if (OUT_RT.id) EndTextureMode(); }
+Image eng_output_image(void) {
+    Image im = OUT_RT.id ? LoadImageFromTexture(OUT_RT.texture) : LoadImageFromScreen();
+    if (OUT_RT.id) ImageFlipVertical(&im);
+    ImageFormat(&im, PIXELFORMAT_UNCOMPRESSED_R8G8B8); return im;
+}
+void eng_out_size(int *w, int *h) { *w = OUT_W ? OUT_W : GetScreenWidth(); *h = OUT_H ? OUT_H : GetScreenHeight(); }
+ViewFit gfx_view_rect(void) {
+    int w, h; eng_out_size(&w, &h);
+    if (!gfx_widescreen) return view_fit(w, h, T_HUD_W, T_HUD_H);
+    return (ViewFit){ (float)h / T_HUD_H, 0, 0, w, h };
+}
 void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const EngSprite *s, int ns) {
     float d[3]; eng_view_dir(v, d);
     float eye[3] = { 0, T_EYE_Y, 0 }, cd[3] = { d[0], d[1], d[2] };   /* camera: the gun's eye, or the dev free-fly camera */
     if (v->fly) { eye[0] = v->fx; eye[1] = v->fy; eye[2] = v->fz; eng_view_dir(&(EngView){ .yaw = v->fyaw, .pitch = v->fpitch }, cd); }
     { unsigned b = ST_PERF.builds; ST_PERF = (GfxStats){ 0 }; ST_PERF.builds = b; ST_PERF.models = nm; }
-    Camera3D cam = { { eye[0], eye[1], eye[2] }, { eye[0] + cd[0], eye[1] + cd[1], eye[2] + cd[2] }, { 0, 1, 0 }, 2 * atanf(0.5f * GetScreenHeight() / GetScreenWidth()) * RAD2DEG, CAMERA_PERSPECTIVE };   /* focal = W px (SPEC-ENGINE-004) */
-    ClearBackground(daytime ? (Color){ 150, 185, 225, 255 } : (Color){ 8, 10, 30, 255 });
+    Camera3D cam = { { eye[0], eye[1], eye[2] }, { eye[0] + cd[0], eye[1] + cd[1], eye[2] + cd[2] }, { 0, 1, 0 }, 2 * atanf(0.375f) * RAD2DEG, CAMERA_PERSPECTIVE };   /* fixed vertical FOV, focal = view_h * 4/3 (SPEC-ENGINE-062) */
+    ViewFit vr = gfx_view_rect(); int ow, oh; eng_out_size(&ow, &oh);
+    float aspect = (float)vr.w / vr.h, cull_ang = atanf(0.375f * hypotf(aspect, 1)) * RAD2DEG + (T_CULL_ANG - 32);   /* frustum corner + the old 8 degree margin */
+    Color sky = daytime ? (Color){ 150, 185, 225, 255 } : (Color){ 8, 10, 30, 255 };
+    static RenderTexture2D SC; static int scw, sch;                  /* RenderScale != 1: battlefield target, drawn bilinear into the view rect (SPEC-ENGINE-068) */
+    int scaled = gfx_render_pct != 100 && ready; ViewFit dst = vr;
+    ClearBackground(BLACK);                                          /* bars (Widescreen=0) */
+    if (scaled) {
+        int nw = vr.w * gfx_render_pct / 100, nh = vr.h * gfx_render_pct / 100;
+        if (nw != scw || nh != sch) { if (SC.id) UnloadRenderTexture(SC); SC = LoadRenderTexture(nw, nh); SetTextureFilter(SC.texture, TEXTURE_FILTER_BILINEAR); scw = nw; sch = nh; }
+        eng_output_end(); BeginTextureMode(SC);
+        vr = (ViewFit){ 0, 0, 0, nw, nh }; oh = nh;
+    }
+    BeginScissorMode(vr.x, vr.y, vr.w, vr.h);
+    ClearBackground(sky);
+    EndScissorMode();
     if (!ready) return;
     Color tint = WHITE;                                              /* night darkness comes from the lights, not a tint */
     night = !daytime;
     set_lights(v, d, daytime, s, ns);
     rlSetClipPlanes(T_NEAR, T_FAR);
     BeginMode3D(cam);
+    rlViewport(vr.x, oh - vr.y - vr.h, vr.w, vr.h);                  /* BeginMode3D takes its aspect from the whole framebuffer: use the view's */
+    rlSetMatrixProjection(MatrixPerspective(cam.fovy * DEG2RAD, aspect, T_NEAR, T_FAR));
     rlDisableBackfaceCulling();                                      /* polygon winding of the original is unknown */
     rlDisableDepthMask(); rlDisableDepthTest();                       /* sky first, behind everything */
     if (!(v->hide & HIDE_SKY)) draw_slot(daytime ? 8 : 9, MatrixTranslate(0, -1000, 0), tint);
@@ -547,7 +583,7 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
     draw_slot(daytime ? 533 : 534, MatrixIdentity(), tint);           /* foliage / ground cover */
     for (int i = 0; i < nm; i++) {
         float dx = m[i].x - eye[0], dy = m[i].y - eye[1], dz = m[i].z - eye[2], dl = sqrtf(dx * dx + dy * dy + dz * dz);
-        if (dl > T_CULL_R && (dx * cd[0] + dy * cd[1] + dz * cd[2]) / dl < cosf(T_CULL_ANG * DEG + asinf(T_CULL_R / dl))) continue;   /* outside the view cone */
+        if (dl > T_CULL_R && (dx * cd[0] + dy * cd[1] + dz * cd[2]) / dl < cosf(cull_ang * DEG + asinf(T_CULL_R / dl))) continue;   /* outside the view cone */
         Matrix t = MatrixMultiply(MatrixRotateY(m[i].yaw * DEG), MatrixTranslate(m[i].x, m[i].y, m[i].z));
         draw_tree(m[i].slot, t, night && m[i].slot == 531 ? (Color){ 64, 64, 64, 255 } : tint, m[i].yaw2, m[i].bare ? 5 : 0);   /* 0x404040 grenade colour at night */      /* hull + linked children (turret, rotor) */
     }
@@ -556,4 +592,9 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
     draw_sprites(cam, s, ns);
     if (gfx_overlay3d) gfx_overlay3d();
     EndMode3D();
+    rlViewport(0, 0, scaled ? vr.w : ow, oh);
+    if (scaled) {
+        EndTextureMode(); eng_output_begin();
+        DrawTexturePro(SC.texture, (Rectangle){ 0, 0, (float)vr.w, -(float)vr.h }, (Rectangle){ (float)dst.x, (float)dst.y, (float)dst.w, (float)dst.h }, (Vector2){ 0 }, 0, WHITE);
+    }
 }

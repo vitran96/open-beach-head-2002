@@ -2,7 +2,7 @@
    Flags: --level N, --static (render the level's units without the simulation),
           --dev (arms the Ctrl+Shift+D cheat menu, OBH_DEV builds), --seed N (level RNG seed instead of a random one),
           --control [PATH] (control socket for tools/obh-mcp, implies --dev, starts in play unless --ui), --hidden (hidden window), --ui (start in the front-end),
-          --size WxH (window size, not saved to obh.ini), --widescreen 0|1 (override obh.ini Widescreen: 1 = Hor+ full window, 0 = centred 4:3 view),
+          --size WxH (window size, not saved to obh.ini), --widescreen 0|1 (override obh.ini Widescreen: 1 = Hor+ full window, 0 = centred 4:3 view), --render-scale PERCENT (override RenderScale, 50/75/100/150/200),
           --screenshot FILE [ticks] (run N ticks, save PNG, exit),
           --ui-screen NAME [--screenshot FILE] (front-end screen: intro0..3 title main file options help save load audio video
           controls overview keys mouse interface gamescreen weapons vehicle0..8 credits scores name final), --perf [FRAMES] (level straight into play, no vsync/fps cap, prints frame-time + draw-call stats every 120 frames and a summary after FRAMES, default 600), --headless-check (= screenshot out/headless.png, hidden window). */
@@ -52,7 +52,7 @@ static void perf_report(int final) {
 }
 
 static void save_shot(const char *shot, int ticks, int nm, int ns) {
-    Image img = LoadImageFromScreen(); ExportImage(img, shot); UnloadImage(img);
+    Image img = eng_output_image(); ExportImage(img, shot); UnloadImage(img);
     printf("obh: wrote %s (level %d, %d ticks, %d models, %d sprites)\n", shot, level, ticks, nm, ns);
 }
 
@@ -106,7 +106,7 @@ static const char *banner(void) {
 }
 
 int main(int argc, char **argv) {
-    const char *shot = NULL, *ui_shot = NULL, *ctl_path = NULL; int shot_ticks = 60, hidden = 0, dev = 0, control = 0, ui_flag = 0, size_w = 0, size_h = 0, ws_flag = -1;
+    const char *shot = NULL, *ui_shot = NULL, *ctl_path = NULL; int shot_ticks = 60, hidden = 0, dev = 0, control = 0, ui_flag = 0, size_w = 0, size_h = 0, ws_flag = -1, rs_flag = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--level") && i + 1 < argc) level = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--static")) static_mode = 1;
@@ -119,6 +119,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) { shot = argv[++i]; if (i + 1 < argc && argv[i + 1][0] != '-') shot_ticks = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--perf")) { perf = 600; if (i + 1 < argc && argv[i + 1][0] != '-') perf = atoi(argv[++i]); if (perf < 1) perf = 600; }
         else if (!strcmp(argv[i], "--size") && i + 1 < argc) { if (sscanf(argv[++i], "%dx%d", &size_w, &size_h) != 2 || size_w < 640 || size_h < 480) { fprintf(stderr, "obh: --size needs WxH >= 640x480\n"); return 1; } }
+        else if (!strcmp(argv[i], "--render-scale") && i + 1 < argc) rs_flag = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--widescreen") && i + 1 < argc) ws_flag = atoi(argv[++i]) != 0;
         else if (!strcmp(argv[i], "--headless-check")) { shot = "out/headless.png"; hidden = 1; }
     }
@@ -140,7 +141,9 @@ int main(int argc, char **argv) {
     if (use_ui) { ui_init(); ui_available = 1; }
     if (size_w) { if (use_ui) ui_pin_window(); if (win_fullscreen()) win_toggle_fullscreen(); SetWindowSize(size_w, size_h); }
     else if (shot && use_ui) ui_pin_window();
-    gfx_widescreen = ws_flag >= 0 ? ws_flag : use_ui ? ui_widescreen() : 1; gfx_render_pct = use_ui ? ui_render_pct() : 100;
+    if (shot && size_w) eng_set_output(size_w, size_h);   /* screenshots are exactly WxH whatever the window got (SPEC-ENGINE-071b) */
+    gfx_widescreen = ws_flag >= 0 ? ws_flag : use_ui ? ui_widescreen() : 1; gfx_render_pct = rs_flag ? rs_flag : use_ui ? ui_render_pct() : 100;
+    if (gfx_render_pct < 25 || gfx_render_pct > 200) gfx_render_pct = 100;
     if (ui_shot && ui_debug_goto(ui_shot)) { fprintf(stderr, "obh: unknown --ui-screen %s\n", ui_shot); return 1; }
     if (have_game) game_world_load(&W);
 #ifdef OBH_DEV
@@ -242,6 +245,7 @@ int main(int argc, char **argv) {
         t2 = GetTime();
         audio_update();
         BeginDrawing();
+        eng_output_begin();
         gfx_frame(&view, day, sc.m, sc.nm, sc.s, sc.ns);
 #ifdef OBH_DEV
         if (!(dev_overlay_hidden() & HIDE_HUD))
@@ -252,6 +256,7 @@ int main(int argc, char **argv) {
 #endif
         if (perf) DrawFPS(GetScreenWidth() / 2 - 30, GetScreenHeight() - 24);   /* debug overlay hid the weapon icons */
         t3 = GetTime();
+        eng_output_end();
         EndDrawing();
 #ifdef OBH_DEV
         ctl_after_draw();

@@ -361,8 +361,9 @@ static void draw_screen(void) {
     }
 }
 
-static void present(void) {                    /* canvas -> window through the shared fit (SPEC-ENGINE-066/067) */
-    ViewFit f = window_fit(); int n = (int)f.s;
+static void present(void) {                    /* canvas -> output through the shared fit (SPEC-ENGINE-066/067) */
+    int ow, oh; eng_out_size(&ow, &oh);
+    ViewFit f = view_fit(ow, oh, UI_W, UI_H); int n = (int)f.s;
     Texture2D src = RT.texture; Rectangle sr = { 0, 0, UI_W, -UI_H };
     if (f.s != n && n >= 2) {                    /* sharp bilinear: nearest up to floor(s)x, bilinear for the rest */
         static int rn;
@@ -387,7 +388,7 @@ UiEvent ui_frame(void) {
     UiEvent e = update(); music_update();
     VT = F.screen == US_VEHDATA ? ui_vehicle_render(F.vehicle, (float)GetTime(), VEH_W, VEH_H) : NULL;
     BeginTextureMode(RT); ClearBackground(BLACK); draw_screen(); EndTextureMode();
-    BeginDrawing(); present(); pointer(); if (overlay) overlay(); EndDrawing();
+    BeginDrawing(); eng_output_begin(); present(); pointer(); if (overlay) overlay(); eng_output_end(); EndDrawing();
     return e;
 }
 

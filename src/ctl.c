@@ -321,7 +321,7 @@ void ctl_tick_done(const Game *g) {
 void ctl_after_draw(void) {
     if (pend != P_SHOT) return;
     MakeDirectory(GetDirectoryPath(shot_path));
-    Image img = LoadImageFromScreen(); int ok = ExportImage(img, shot_path), w = img.width, h = img.height; UnloadImage(img);
+    Image img = eng_output_image(); int ok = ExportImage(img, shot_path), w = img.width, h = img.height; UnloadImage(img);
     pend = P_NONE;
     if (!ok) { begin(pend_has, pend_id, 0); jw_str(&W, "error", "cannot write screenshot"); send_reply(); return; }
     begin(pend_has, pend_id, 1); jw_str(&W, "path", shot_path); jw_int(&W, "w", w); jw_int(&W, "h", h); jw_int(&W, "tick", H.g->tick); send_reply();

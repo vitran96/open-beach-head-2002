@@ -3,6 +3,8 @@
 #ifndef OBH_ENGINE_H
 #define OBH_ENGINE_H
 #include "obh/game.h"
+#include "view_fit.h"
+#include <raylib.h>
 
 typedef struct { int slot; float x, y, z, yaw, yaw2; int bare; } EngModel;  /* slot = Geometry.3D hull slot; yaw2 = turret / rotor angle for linked children; bare = draw the hull without its children (tank wreck) */
 enum { FX_TRACER, FX_EXPLODE_V, FX_EXPLODE_F, FX_EXPLODE_A, FX_FIRE, FX_DIRT, FX_BLOOD, FX_SMOKE,
@@ -19,6 +21,12 @@ int  gfx_drape(int obj, float x, float z, float yaw, float (*out)[5], int cap, i
 int  gfx_init(void);                           /* loads Geometry.3D + maps; 0 = ok */
 void gfx_shutdown(void);
 void gfx_warm(void);                           /* build all meshes/materials/strips now (call at level load; idempotent) */
+void eng_set_output(int w, int h);             /* final output size (screenshots at any size): all drawing goes to an offscreen WxH target; 0 0 = the window */
+void eng_output_begin(void);                   /* inside BeginDrawing: redirect drawing to that target (no-op for the window) */
+void eng_output_end(void);
+Image eng_output_image(void);                  /* the finished frame as RGB (offscreen target, else the screen); caller UnloadImage */
+void eng_out_size(int *w, int *h);
+ViewFit gfx_view_rect(void);                   /* battlefield view in output pixels (SPEC-ENGINE-062); .s = view_h / 480 */
 extern int gfx_widescreen, gfx_render_pct;     /* SPEC-ENGINE-062 (1 = whole window, 0 = centred 4:3), SPEC-ENGINE-068 (50/75/100/150/200) */
 void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const EngSprite *s, int ns);
 int  gfx_weapon_slots(int weapon, int altgun, int out[3]);   /* Geometry.3D slots of the in-view gun models */
