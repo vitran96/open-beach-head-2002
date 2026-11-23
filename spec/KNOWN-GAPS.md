@@ -36,7 +36,7 @@ Updated 2026-11-23 (planner, card F-E1/F-E2). Severity: **S1** breaks play or a 
 | 22 | Night, tank-heavy and later levels | not recorded yet | unverified | SPEC-ENGINE-007 | FX-16 |
 | 23 | Short effect timings | flash/hit timing below 440 ms not measurable in rec1 | REA values used | SPEC-ENGINE-040, 072 | FX-16 |
 | 24 | Control `ui` command is ignored while a run is playing | n/a (tooling) | `ui {screen}` now leaves the run first, as Esc does (`host_ui` in `src/main.c`) | `spec/debug/control-channel.md` | **DONE** (DBG-12) |
-| 25 | `kill_*` cheats ignore the level's own units | n/a (tooling) | act on spawned units only (verify-ours.md row 12) | `spec/debug/cheat-menu.md` | open, dev only |
+| 25 | `kill_*` cheats ignore the level's own units | n/a (tooling) | act on spawned units only (verify-ours.md row 12) | `spec/debug/cheat-menu.md` | DONE (`kill_level` runs the spawn path first, v0.5+) |
 
 ### Carried over without a card (kept from the pre-Phase-F list; nothing dropped)
 - After level 99: `BH2.exe` plays `Level_91 + n % 10` forever (`Level_100` would be missing at level 109); the front-end's handling is unknown; done in FX-04: we replay 91-99 and the END screen is gone (maintainer decision 2026-11-23, SPEC-UI-086).

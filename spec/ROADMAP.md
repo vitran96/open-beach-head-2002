@@ -95,6 +95,8 @@ Stack (ADR-0001), no assets in repo (0002), swarm (0003), build cap (0004), REA/
 ## Release status
 **v0.1** (2026-11-22): all phases delivered once; builds and 7/7 ctest on Linux, Windows cross build tested under Wine. Not yet verified by hand-play; open items in `spec/KNOWN-GAPS.md`. **v1.0 is tagged only after the maintainer verifies the game by playing it.**
 
+**v0.2..v0.5** (2026-11-23): F2 fidelity fixes, dev tools + control channel, resolution/upscaling, MSVC (clang-cl) and web builds, licenses. **Next**: WP8 playtest fixes are implemented (FX-18..24, 26); open: TF-08 (play tests on `node:test`), TF-07 (Windows control transport), FX-25 and FX-16 (new captures of the original, maintainer), v1.0 after hand-play.
+
 ## Future
 - **Playtest fixes**: moved into Phase F (verified against the original first, F-B9), then implemented as F2 cards.
 - **MSVC / Visual Studio**: generate a VS solution from CMake (SPEC-PLAT-010..015, `spec/platform/platform.md`). Needs a Windows machine or CI to verify.

@@ -40,5 +40,9 @@ Refs: P1-05, SPEC-AUDIO-003, ADR-0006
 Types: `feat` `fix` `spec` `re` (RE findings in spec/re) `adr` `build` `chore` `docs` `test` `refactor`. Scopes: `audio` `gfx` `terrain` `models` `levels` `ui` `engine` `platform` `scripts` `swarm` etc.
 Examples: `spec(audio): document XM music and WAV sfx loading` · `feat(gfx): load .t24 raw 24-bit images` · `re(exe): map BH2.exe level-loading subsystem`.
 
+## Builds, licenses, tests
+- Builds are all local (no CI): `scripts/build.mjs [--win|--msvc|--web|--web-static|--all-web]`, packaging `scripts/package.mjs`. Builds may bundle assets (`--with-assets`, default; `--no-assets` to skip); the source never does (`scripts/check-no-assets.mjs`, ctest `no_assets`, ADR-0017). Source license MIT (`LICENSE`); every build includes `LICENSE` + `THIRD-PARTY-LICENSES.txt` (`scripts/licenses.mjs`, ADR-0016).
+- Tests: sim/unit in ctest; real-game play tests drive the control channel from Node (`tests/play/`, `node:test`, one game per test, serial, SPEC-DEBUG-076..079); web: `node scripts/test-web.mjs` (Playwright). Dev menu: Ctrl+Shift+D in dev builds. Scripts are Node `.mjs`, built-ins only.
+
 ## Layout
 `src/` game code · `include/` headers · `cmake/` toolchains/modules · `scripts/` extract/build/tools · `spec/` specs · `adr/` decisions · `out/` ALL temp/extracted/build output (ignored).
