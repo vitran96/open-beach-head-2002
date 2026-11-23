@@ -1,5 +1,5 @@
 # 0011. Logical canvases with native-resolution output for upscaling
-- Status: proposed, PENDING (deferred 2026-11-23 by ADR-0012; do not implement until the fidelity phase F exits)
+- Status: accepted (deferred by ADR-0012 until Phase F exited; released, WP7)
 - Date: 2026-11-22
 ## Context
 Players want common sizes up to 3840x2160 and borderless fullscreen. The original assets are fixed-size: 640x480 4:3 front-end TGA art, raw `.t24` textures, fixed sprite strips; the original renders at 640x480..1024x768. The port already draws the front-end into a 640x480 canvas and letterboxes it; the battlefield draws straight to the window with a fixed hFOV. Spec: `spec/engine/resolution.md` (SPEC-ENGINE-060..071).

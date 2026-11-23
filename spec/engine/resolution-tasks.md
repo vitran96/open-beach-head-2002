@@ -1,7 +1,5 @@
 # Resolution / upscale task cards (R-01..R-08)
 
-**PENDING (ADR-0012): deferred until Phase F (fidelity) exits. Do not dispatch these cards.**
-
 Spec: `spec/engine/resolution.md` (SPEC-ENGINE-060..071). Decision: ADR-0011. Every card: ponytail full, `ponytail:ponytail-review` before commit, build via `scripts/build.mjs` (max 4 jobs), no asset files touched (SPEC-ENGINE-070). Screenshots go to `out/shots/res/` (already under ignored `out/`).
 
 Order: R-01 and R-02 in parallel -> R-03, R-04 (parallel) -> R-05 -> R-06 -> R-07 -> R-08.

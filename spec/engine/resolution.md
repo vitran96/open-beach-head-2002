@@ -1,6 +1,4 @@
-# Resolution, upscaling and fullscreen (status: PLANNED, not implemented)
-
-**PENDING (ADR-0012): deferred until Phase F (fidelity) exits. Do not dispatch these cards.**
+# Resolution, upscaling and fullscreen (status: IN PROGRESS)
 
 Decision: ADR-0011. Task cards: `spec/engine/resolution-tasks.md` (R-01..R-08).
 
