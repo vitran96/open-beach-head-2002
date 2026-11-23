@@ -132,7 +132,7 @@ int main(int argc, char **argv) {
         if (!shot && !paused) {
             input_poll(&in);
             in.in.quit = 0;                                     /* Esc opens the pause menu instead of ending the run */
-            if (use_ui && IsKeyPressed(KEY_ESCAPE)) { ui_pause(); paused = 1; }
+            if (use_ui && in_key_pressed(KEY_ESCAPE)) { ui_pause(); paused = 1; }
         }
         EngView view = { 180, 0, 0, 0, 1 };
         EngHud h = { 100, 0, 1, 0, 1, level, 0, 0, 0 };

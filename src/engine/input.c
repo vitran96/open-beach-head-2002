@@ -2,6 +2,49 @@
 #include "tune.h"
 #include <math.h>
 #include <raylib.h>
+#include <string.h>
+
+/* ---- input seam: raylib reads OR injected state ---- */
+enum { KEYS = 512, BTNS = 3, CHARQ = 16 };
+static struct {
+    unsigned char kpress[KEYS], kdown[KEYS], bpress[BTNS], bdown[BTNS];
+    float mx, my; int mouse_set;
+    int chars[CHARQ], nchars, anykey;
+} inj;
+
+static int kok(int k) { return k >= 0 && k < KEYS; }
+static int bok(int b) { return b >= 0 && b < BTNS; }
+int in_key_pressed(int k) { return IsKeyPressed(k) || (kok(k) && inj.kpress[k]); }
+int in_key_down(int k) { return IsKeyDown(k) || (kok(k) && inj.kdown[k]); }
+int in_mouse_pressed(int b) { return IsMouseButtonPressed(b) || (bok(b) && inj.bpress[b]); }
+int in_mouse_down(int b) { return IsMouseButtonDown(b) || (bok(b) && inj.bdown[b]); }
+void in_mouse_pos(float *x, float *y) {
+    Vector2 m = GetMousePosition();
+    *x = inj.mouse_set ? inj.mx : m.x; *y = inj.mouse_set ? inj.my : m.y;   /* shortcut: injected position sticks until restart, no release */
+}
+int in_char(void) {
+    int c = GetCharPressed();
+    if (c) return c;
+    if (!inj.nchars) return 0;
+    c = inj.chars[0]; memmove(inj.chars, inj.chars + 1, sizeof(int) * (size_t)--inj.nchars);
+    return c;
+}
+int in_any_key(void) { int k = GetKeyPressed(); return k ? k : inj.anykey; }
+
+void in_inject_begin_frame(void) { memset(inj.kpress, 0, sizeof inj.kpress); memset(inj.bpress, 0, sizeof inj.bpress); inj.nchars = inj.anykey = 0; }
+void in_inject_key(int k, int a) {
+    if (!kok(k)) return;
+    if (a == IN_UP) { inj.kdown[k] = 0; return; }
+    if (a == IN_PRESS || !inj.kdown[k]) { inj.kpress[k] = 1; inj.anykey = k; if (k >= 32 && k < 127 && inj.nchars < CHARQ) inj.chars[inj.nchars++] = k; }   /* raylib KEY_A.. = ASCII capitals */
+    if (a == IN_DOWN) inj.kdown[k] = 1;
+}
+void in_inject_mouse(float x, float y, int b, int a) {
+    inj.mx = x; inj.my = y; inj.mouse_set = 1;
+    if (!bok(b)) return;
+    if (a == IN_UP) { inj.bdown[b] = 0; return; }
+    if (a == IN_PRESS || !inj.bdown[b]) inj.bpress[b] = 1;
+    if (a == IN_DOWN) inj.bdown[b] = 1;
+}
 
 void input_recentre(EngInput *s) { s->ox = s->oy = s->last_oy = 0; }
 
@@ -10,13 +53,13 @@ void input_poll(EngInput *s) {
     s->ox = fminf(fmaxf(s->ox + d.x * T_MOUSE_PX_SCALE, -320), 319);
     s->oy = fminf(fmaxf(s->oy + d.y * T_MOUSE_PX_SCALE, -240), 239);
     GameInput *i = &s->in;
-    i->fire = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
-    i->next_weapon |= IsKeyPressed(KEY_SPACE); i->missile |= IsKeyPressed(KEY_M); i->flare |= IsKeyPressed(KEY_F);
-    i->bomber |= IsKeyPressed(KEY_B); i->pistol |= IsKeyPressed(KEY_G); i->loose_toggle |= IsKeyPressed(KEY_A);
-    i->invert |= IsKeyPressed(KEY_I) || IsKeyPressed(KEY_R); i->sound_toggle |= IsKeyPressed(KEY_S);
-    i->cheat_ammo |= IsKeyPressed(KEY_ONE); i->cheat_shield |= IsKeyPressed(KEY_TWO);
-    i->pause |= IsKeyPressed(KEY_P); i->clear_enemy |= IsKeyPressed(KEY_EQUAL); i->quit |= IsKeyPressed(KEY_ESCAPE);
-    if (IsKeyPressed(KEY_BACKSPACE)) input_recentre(s);       /* port addition: relative mouse needs a way back to neutral */
+    i->fire = in_mouse_down(MOUSE_BUTTON_LEFT);
+    i->next_weapon |= in_key_pressed(KEY_SPACE); i->missile |= in_key_pressed(KEY_M); i->flare |= in_key_pressed(KEY_F);
+    i->bomber |= in_key_pressed(KEY_B); i->pistol |= in_key_pressed(KEY_G); i->loose_toggle |= in_key_pressed(KEY_A);
+    i->invert |= in_key_pressed(KEY_I) || in_key_pressed(KEY_R); i->sound_toggle |= in_key_pressed(KEY_S);
+    i->cheat_ammo |= in_key_pressed(KEY_ONE); i->cheat_shield |= in_key_pressed(KEY_TWO);
+    i->pause |= in_key_pressed(KEY_P); i->clear_enemy |= in_key_pressed(KEY_EQUAL); i->quit |= in_key_pressed(KEY_ESCAPE);
+    if (in_key_pressed(KEY_BACKSPACE)) input_recentre(s);       /* port addition: relative mouse needs a way back to neutral */
 }
 
 void input_take(EngInput *s, GameInput *out) {

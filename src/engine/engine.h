@@ -37,6 +37,21 @@ void input_poll(EngInput *s);                   /* every frame: accumulates delt
 void input_take(EngInput *s, GameInput *out);   /* once per game tick: fills + clears the latched edges */
 void input_recentre(EngInput *s);
 
+/* Input seam (SPEC-DEBUG-032..034): every key/mouse read goes through these; each ORs raylib with an injection buffer that is
+   empty unless the control channel fills it. Keys are raylib KEY_* codes, buttons MOUSE_BUTTON_* (0 left, 1 right).
+   Mouse positions are window pixels (the caller converts menu canvas coordinates). */
+int  in_key_pressed(int key);
+int  in_key_down(int key);
+int  in_mouse_pressed(int btn);
+int  in_mouse_down(int btn);
+void in_mouse_pos(float *x, float *y);
+int  in_char(void);                             /* next typed character (0 = none): raylib's queue, then injected key presses */
+int  in_any_key(void);                          /* a key pressed this frame (0 = none), as raylib GetKeyPressed */
+enum { IN_PRESS, IN_DOWN, IN_UP };
+void in_inject_begin_frame(void);               /* call once per frame before injecting: ends last frame's one-frame presses */
+void in_inject_key(int key, int action);        /* PRESS = down for one frame; DOWN = held until UP */
+void in_inject_mouse(float x, float y, int btn, int action);   /* btn < 0: move only */
+
 /* events.c: game events -> sounds + effect sprites; looping emitters */
 float eng_draw_limit(int kind);                 /* per-class draw distance, 0 = unlimited (SPEC-ENGINE-008) */
 int  eng_soldier_frame(const GameEnt *e);       /* sheet frame 0..305 (strip 0 = 0..206, strip 1 = 207..) */

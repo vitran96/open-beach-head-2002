@@ -138,20 +138,20 @@ void ui_game_over(const Game *g, int level, int died, int completed) {
 /* ---- input (canvas coordinates) ---- */
 static Vector2 mouse_canvas(void) {
     float sw = GetScreenWidth(), sh = GetScreenHeight(), s = fminf(sw / UI_W, sh / UI_H);
-    Vector2 m = GetMousePosition();
+    Vector2 m; in_mouse_pos(&m.x, &m.y);
     return (Vector2){ (m.x - (sw - UI_W * s) / 2) / s, (m.y - (sh - UI_H * s) / 2) / s };
 }
 
 static UiEvent update(void) {
     UiEvent e = { 0 }, t = ui_flow_tick(&F, GetFrameTime());
     if (t.act) e = t;
-    int ch; while ((ch = GetCharPressed())) ui_flow_char(&F, ch);
-    int key = IsKeyPressed(KEY_ESCAPE) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) ? UK_ESC
-            : IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) ? UK_ENTER
-            : IsKeyPressed(KEY_LEFT) ? UK_LEFT : IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_SPACE) ? UK_RIGHT
-            : IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE) ? UK_BACKSPACE : GetKeyPressed() ? UK_OTHER : -1;
+    int ch; while ((ch = in_char())) ui_flow_char(&F, ch);
+    int key = in_key_pressed(KEY_ESCAPE) || in_mouse_pressed(MOUSE_BUTTON_RIGHT) ? UK_ESC
+            : in_key_pressed(KEY_ENTER) || in_key_pressed(KEY_KP_ENTER) ? UK_ENTER
+            : in_key_pressed(KEY_LEFT) ? UK_LEFT : in_key_pressed(KEY_RIGHT) || in_key_pressed(KEY_SPACE) ? UK_RIGHT
+            : in_key_pressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE) ? UK_BACKSPACE : in_any_key() ? UK_OTHER : -1;
     if (key >= 0) { t = ui_flow_key(&F, &C, (UiKey)key); if (t.act) e = t; if (t.snd >= 0) play(t.snd); }
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+    if (in_mouse_pressed(MOUSE_BUTTON_LEFT)) {
         Vector2 m = mouse_canvas();
         t = ui_flow_click(&F, &C, (int)m.x, (int)m.y); if (t.act) e = t; if (t.snd >= 0) play(t.snd);
     }
@@ -347,7 +347,7 @@ static void present(void) {                    /* canvas -> window, letterboxed 
     DrawTexturePro(RT.texture, (Rectangle){ 0, 0, UI_W, -UI_H }, (Rectangle){ (sw - UI_W * s) / 2, (sh - UI_H * s) / 2, UI_W * s, UI_H * s }, (Vector2){ 0 }, 0, WHITE);
 }
 static void pointer(void) {                  /* the cursor is the arrow in cuadrados.tga (u .754..1, v 0...25), 64x64 (main loop tail of 0x402050) */
-    Vector2 m = GetMousePosition(); Texture2D t = tex("TEXMENU/cuadrados");
+    Vector2 m; in_mouse_pos(&m.x, &m.y); Texture2D t = tex("TEXMENU/cuadrados");
     src_blit(t, (Rectangle){ 193, 0, 63, 64 }, (Rectangle){ m.x, m.y, 64, 64 }, WHITE);
 }
 
