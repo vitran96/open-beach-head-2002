@@ -1,0 +1,19 @@
+# Verify ours against the original values (FX-15)
+Method: `node scripts/run.mjs --control --hidden --level 1 --seed 42`, driven over the control socket (`spec/debug/control-channel.md`), screenshots in `out/verify/FX-15/` (800x600 hidden window, so HUD boxes sit at their 640x480 layout plus dX = 160, dY = 120). Bar widths are pixel counts on a row of the screenshot that avoids the label text. Date 2026-11-23.
+
+| # | Check | Original value (source) | Ours | Result |
+|---|---|---|---|---|
+| 1 | ENEMY total on level 1 | 38 (SPEC-GAME-008, rec1 `hud-bars.tsv`) | `state`: enemy 38, enemy_total 38 | pass |
+| 2 | ENEMY bar steps | 100 * ENEMY / TOTAL px; weights tank 10, APC1 6, cobra 10 (rec1: -15.8 % for an APC1) | spawn + `kill_next`: 38 -> 28 -> 22 -> 12 -> 2, bar 73 / 57 / 31 / 5 px, equal to floor(100 * ENEMY / 38) each time | pass |
+| 3 | Ammo bar, machine gun | rounds / 5 px, green (SPEC-ENGINE-006) | 400 rounds -> 80 px, 380 after a burst -> 76 px. The earlier "68 px" reading (KNOWN-GAPS 18) was a row through the label text, not a bug | pass |
+| 4 | Cannon view and AMMO = shells | cannon tube view, AMMO shows shells, 5 px per shell, red at or below 25 (rec1 f29) | Space selects the cannon; label `AMMO 5`; bar 25 px, red; one shell lost per shot | pass |
+| 5 | Space cycle | gun -> cannon -> pistol -> gun, skipping empty weapons (SPEC-GAME-046) | weapon index 0,1,2,0,1,2,0 on six presses with ammo in all three; the empty-weapon skip is covered by the sim tests, not re-run here | pass |
+| 6 | Tracers and muzzle events | player flash 5 ticks, brass for AltGun, soldier tracer flash (SPEC-ENGINE-072, SPEC-GAME-021b); not measurable in rec1 below 440 ms | `events` while firing: `fx_muzzle`, `fx_brass`, `snd_mg`; cannon adds `snd_cannon`, `fx_explosion`, `fx_smoke`; soldiers emit `snd_rifle` + tracer `fx_muzzle` | pass (events only) |
+| 7 | Hit feedback | impact dust/explosion on ground and armour, no extra hit flash seen in rec1 | `fx_dust`, `fx_explosion`, `snd_exmuffle` after the bursts | pass (events only) |
+| 8 | Esc in play -> front-end with FILE pull-down | Esc ends the run, FILE pull-down open (SPEC-GAME-061, SPEC-UI-088) | `key ESCAPE press` -> `screen` menu within 5 frames; after the doors open the FILE rows SAVE / LOAD / CONTINUE / NEW / EXIT GAME are shown (`file2.png`) | pass |
+| 9 | EXIT GAME card sequence | doors/frame close, `final.tga` for 3 s, then exit (rec1 menu f10-f13, SPEC-UI-084a) | click on EXIT GAME: doors closing at 0.6 s (`exit_607.png`), Digital Fusion card at 2.2 s (`exit_2196.png`), process gone after the card | pass |
+| 10 | HUD label font | light-grey caps about 10 px, centred (rec1 f100) | caps 10 px high, SHIELD 50 px wide vs 48 px, colour (232,228,232) (FX-12) | pass within 2 px |
+| 11 | Control `ui` command while playing | n/a (tooling) | `ui {screen:"file"}` during play is ignored (screen stays `play`); Esc is the way into the front-end | tooling gap, KNOWN-GAPS 24 |
+| 12 | `kill_*` cheats on level units | n/a (tooling) | act on spawned units only (`killed 0` for the level's own units), so ENEMY steps were checked with spawned units | tooling gap, KNOWN-GAPS 25 |
+
+No game-fidelity mismatch was found. The two tooling rows are dev-only limits.
