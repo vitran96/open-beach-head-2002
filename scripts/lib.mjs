@@ -18,3 +18,13 @@ export function wine(args, cwd, root) {
     : ['nix', 'develop', '--offline', root, '-c', 'env', 'LD_LIBRARY_PATH=/usr/lib64', `WINEPREFIX=${env.WINEPREFIX}`, `WINEDEBUG=${env.WINEDEBUG}`, 'wine', ...args];
   return spawnSync(cmd[0], cmd.slice(1), { cwd, env, stdio: 'inherit' }).status ?? 1;
 }
+
+// Runtime asset set (ADR-0017): the folders the game reads from the asset root; the rest of the ISO (installers, cabs, BH2.exe) is not needed.
+import { cpSync, existsSync } from 'node:fs';
+export const RUNTIME_ASSET_DIRS = ['BH2Game', 'Fichas'];
+export const assetRoot = (root) => process.env.BH_ASSET_DIR || `${root}/out/assets`;
+export const haveAssets = (root) => RUNTIME_ASSET_DIRS.every(d => existsSync(`${assetRoot(root)}/${d}`));
+// Copy the runtime asset set to dest (original BH2.exe excluded: the game never reads it).
+export function copyAssets(root, dest) {
+  for (const d of RUNTIME_ASSET_DIRS) cpSync(`${assetRoot(root)}/${d}`, `${dest}/${d}`, { recursive: true, filter: s => !/[\\/]BH2\.exe$/i.test(s) });
+}

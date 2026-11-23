@@ -4,8 +4,8 @@ Clean-room-style reverse-engineering and reimplementation of *Beach Head 2002* i
 
 ## Hard rules
 1. **VCS = `jj`** (not git unless jj cannot do it). 
-2. **NO game assets or extracted binaries in the repo.** Everything extracted/derived from the ISO/game goes to `out/` (gitignored). Only our own code, specs, ADRs and scripts are committed. Specs describe behaviour in our own words — no pasted decompiled code dumps, no copyrighted text/data tables beyond what is needed for interop facts.
-3. Assets are produced by `scripts/extract-assets.mjs` (ISO/game folder -> `out/assets/`). The game reads assets from a runtime path (`BH_ASSET_DIR`, default `out/assets`). Never hardcode copying assets into `src/`.
+2. **NO game assets or extracted binaries are ever committed** (guard: `scripts/check-no-assets.mjs`, ADR-0017). Everything extracted/derived from the ISO/game goes to `out/` (gitignored). Build outputs (packages, web builds) may bundle assets from `out/assets` (`--with-assets`, ADR-0017). Only our own code, specs, ADRs and scripts are committed. Specs describe behaviour in our own words — no pasted decompiled code dumps, no copyrighted text/data tables beyond what is needed for interop facts.
+3. Assets are produced by `scripts/extract-assets.mjs` (ISO/game folder -> `out/assets/`). The game reads assets from a runtime path (`BH_ASSET_DIR`, default `out/assets`). Never hardcode copying assets into `src/`; packaging copies them at build time only. Every build output carries `LICENSE` + `THIRD-PARTY-LICENSES.txt` (ADR-0016).
 4. **Build with at most 4 jobs** (`-j4` / `CMAKE_BUILD_PARALLEL_LEVEL=4`). Use `scripts/build.mjs`, never bare `ninja`/`make -j`/`cmake --build -j` without a cap.
 5. **Tooling**: ask-free to add for this project only via `mise use --pin` (in `mise.toml`) or `flake.nix`. Nothing global. Record notable choices in `adr/`.
 6. Cross-platform is a goal (Linux/Windows/macOS via CMake toolchains); for now only build/test the host OS (Fedora Linux). No platform-specific code outside `src/platform/`.

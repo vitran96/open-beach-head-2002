@@ -11,7 +11,12 @@ void obh_seterr(const char *what, const char *arg) { snprintf(g_err, sizeof g_er
 
 const char *obh_asset_root(void) {
     const char *e = getenv("BH_ASSET_DIR");
-    return e && *e ? e : "out/assets";
+    if (e && *e) return e;
+    static char b[1024];                         /* packages ship the assets next to the executable (ADR-0017) */
+    const char *x = obh_platform_exe_dir();
+    struct stat st;
+    if (x && snprintf(b, sizeof b, "%s/assets", x) < (int)sizeof b && stat(b, &st) == 0) return b;
+    return "out/assets";
 }
 
 static int find_under_root(const char *rel, char *out, size_t n) {
