@@ -114,6 +114,43 @@ static void test_damage_matrix(void) {
     }
 }
 
+/* SPEC-GAME-016: APC halts inside 2800, brakes, 60-tick ramp, six soldiers in a line, 90-tick wait; APC1 parks, APC2 drives on */
+static void test_apc_deploy(void) {
+    static const char *const OBJ[2] = { "APC1", "APC2" };
+    for (int k = 0; k < 2; k++) {
+        char lv[96]; snprintf(lv, sizeof lv, "Ammo 400 5 10 0\nDaytime\nObject %s\nEnd\n", OBJ[k]);
+        Game *g = mk(lv, NULL, 3); GameInput in = { 0 };
+        int slot = k ? 0x4d : 0x49;
+        game_step(g, &in);
+        GameEnt *e = &g->ents[slot];
+        e->pos[0] = 0; e->pos[2] = 6000; e->yaw = 0; e->speed = 20; e->state = 2; e->i[1] = 500; e->f[0] = e->f[1] = 0; e->turret_yaw = 0;
+        g->shield = 100; g->cheat_shield = 1;
+        int t = 0, stop_t = -1, ramp_t = -1; float halt = 0;
+        for (; t < 400; t++) {
+            game_step(g, &in);
+            if (stop_t < 0 && e->state == 6) { stop_t = t; halt = hypotf(e->pos[0], e->pos[2]); }
+            if (ramp_t < 0 && e->state == 7) ramp_t = t;
+            if (e->state == 8) break;
+        }
+        CHECK(stop_t > 0 && halt < 2800 && halt > 2000);             /* stops as it crosses 2800, then brakes */
+        CHECK(ramp_t > stop_t && t - ramp_t >= 59 && t - ramp_t <= 61);   /* 60-tick ramp (2 degrees per tick to 120) */
+        int n = 0, ok = 1; float fx = -sinf((e->yaw * 0.017453293f)), fz = -cosf((e->yaw * 0.017453293f)); float seen[6] = { 0 };
+        for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) {
+            const GameEnt *s = &g->ents[i]; if (s->kind != GK_SOLDIER) continue;
+            float dx = s->pos[0] - e->pos[0], dz = s->pos[2] - e->pos[2], along = dx * fx + dz * fz, side = dx * fz - dz * fx;
+            if (n < 6) seen[n] = along; n++; ok &= fabsf(side) < 10;
+        }
+        static const float want[6] = { 110, 50, -10, -70, -130, -190 };
+        CHECK(n == 6 && ok);
+        for (int i = 0; i < 6; i++) { int hit = 0; for (int j = 0; j < 6; j++) hit |= fabsf(seen[j] - want[i]) < 10; CHECK(hit); }
+        steps(g, &in, 89); CHECK(e->state == 8);                        /* 90-tick wait */
+        steps(g, &in, 2);
+        if (k == 0) { CHECK(e->state == 0); steps(g, &in, 300); CHECK(e->state == 0 && e->speed == 0); }   /* APC1 parked for good */
+        else CHECK(e->state != 0 && e->state != 8 && e->turret_yaw < 120);                              /* APC2 drives again */
+        free(g);
+    }
+}
+
 static void test_flow(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", NULL, 1);
     GameInput in = { 0 };
@@ -397,7 +434,7 @@ static void test_ordnance_and_states(void) {
 }
 
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_damage_matrix(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley();
+    test_load_and_delay(); test_aim(); test_weapons(); test_kill_and_prize(); test_damage_matrix(); test_apc_deploy(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;

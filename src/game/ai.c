@@ -82,10 +82,14 @@ static void gun_axis(const GameEnt *e, float ax[3]) {
     ax[0] = -sinf(D2R(wy)) * cp; ax[1] = sinf(D2R(e->gun_pitch)); ax[2] = -cosf(D2R(wy)) * cp;
 }
 
+/* APC unloading (SPEC-GAME-016): six soldiers in a line along the hull axis, 40 above the hull. */
 static void deploy_soldiers(Game *g, GameEnt *e) {
-    for (int i = 0; i < 6; i++) spawn_soldier(g, e->pos[0] + rr(g, 200), e->pos[2] + rr(g, 200), e->pos[1], SO_WALK, e->slot);
+    static const float OFF[6] = { 110, 50, -10, -70, -130, -190 };
+    float fx, fz; fwd(e->yaw, &fx, &fz);
+    for (int i = 0; i < 6; i++) spawn_soldier(g, e->pos[0] + fx * OFF[i], e->pos[2] + fz * OFF[i], e->pos[1] + 40, SO_WALK, e->slot);
     e->i[2] = 1;
 }
+enum { APC_PARKED = 0, APC_STOPPING = 6, APC_RAMP, APC_WAIT };   /* ground unit states after the drive/aim/fire states 2..5; APC1 ends parked (state 0) */
 
 /* Shot along the gun axis (no aim noise: the unit only fires once the axis is within dot >= 0.9996 of the player, states 0x9/0xE). */
 static GameEnt *fire_along(Game *g, int kind, const float from[3], const float ax[3], float speed, int dmg, float radius, int life) {
@@ -151,8 +155,9 @@ static void ai_ground(Game *g, GameEnt *e) {
     case 2: {
         if (dist2(e, gx, gz) < 400 && !(apc && !e->i[2])) { e->f[0] = (rnd(g) >> 3) - 2048; e->f[1] = (rnd(g) >> 3) - 2048; }
         if (fabsf(e->pos[0]) > 10000 || fabsf(e->pos[2]) > 10000) { e->f[0] = (rnd(g) >> 3) - 2048; e->f[1] = (rnd(g) >> 3) - 2048; }
-        if (apc && !e->i[2]) {
-            if (hdist(e) < 2800 || --e->i[1] <= 0) deploy_soldiers(g, e);
+        if (apc && !e->i[2]) {                              /* aboard: halt inside 2800 or when the 400..527 lifetime is spent, but only inside the +-10000 box */
+            e->i[1]--;
+            if (fabsf(e->pos[0]) <= 10000 && fabsf(e->pos[2]) <= 10000 && (hdist(e) < 2800 || e->i[1] < 0)) { e->state = APC_STOPPING; break; }
         }
         int r6 = rnd(g) >> 6;
         if (r6 == 310 || r6 == 311) { e->i[0] = 30 + (rnd(g) >> 9); e->f[3] = (rnd(g) >> 11) - 7.5f; }
@@ -162,6 +167,16 @@ static void ai_ground(Game *g, GameEnt *e) {
         /* turret returns to neutral while driving */
         e->turret_yaw -= clampf(e->turret_yaw, -1.5f, 1.5f); e->gun_pitch -= clampf(e->gun_pitch, -1.5f, 1.5f);
         break; }
+    case APC_STOPPING: if (e->speed <= 0) e->state = APC_RAMP; break;
+    case APC_RAMP:                                             /* ramp rises 2 degrees per tick to 120 (turret_yaw doubles as the ramp child angle of APC1) */
+        e->turret_yaw += 2;
+        if (e->turret_yaw >= 120) { deploy_soldiers(g, e); e->state = APC_WAIT; e->timer = 90; }
+        break;
+    case APC_WAIT:
+        if (--e->timer > 0) break;
+        if (e->kind == GK_APC1) e->state = APC_PARKED;          /* parks for good, still a target */
+        else { e->turret_yaw = 0; e->state = 2; }               /* APC2/3 drive on like tanks */
+        break;
     case 3: if (e->speed <= 0) e->state = 4; break;           /* braking */
     case 4: {                                                  /* aim turret at the origin */
         bx = -e->pos[0]; bz = -e->pos[2];
