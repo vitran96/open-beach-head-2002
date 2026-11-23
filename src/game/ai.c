@@ -82,11 +82,21 @@ static void gun_axis(const GameEnt *e, float ax[3]) {
     ax[0] = -sinf(D2R(wy)) * cp; ax[1] = sinf(D2R(e->gun_pitch)); ax[2] = -cosf(D2R(wy)) * cp;
 }
 
-/* APC unloading (SPEC-GAME-016): six soldiers in a line along the hull axis, 40 above the hull. */
+/* Exit queue (SPEC-GAME-080/081): six soldiers appear behind the carrier at the given offsets (a negative offset is ahead), `dy` from its
+   centre, heading reversed, and walk out one at a time: the private wait value (offset - base) grows by 6 while below 6, then the soldier
+   sinks `sink` per tick; each slides 6 along its heading every tick (ai_soldier, SO_EXIT). */
+static void exit_queue(Game *g, GameEnt *e, const float *off, float dy, float base, float sink) {
+    float fx, fz; fwd(e->yaw, &fx, &fz);
+    for (int i = 0; i < 6; i++) {
+        GameEnt *s = spawn_soldier(g, e->pos[0] - fx * off[i], e->pos[2] - fz * off[i], e->pos[1] + dy, SO_EXIT, e->slot);
+        if (!s) continue;
+        s->yaw = e->yaw + 180; if (s->yaw >= 360) s->yaw -= 360;
+        s->f[2] = off[i] - base; s->f[3] = sink;
+    }
+}
 static void deploy_soldiers(Game *g, GameEnt *e) {
     static const float OFF[6] = { 110, 50, -10, -70, -130, -190 };
-    float fx, fz; fwd(e->yaw, &fx, &fz);
-    for (int i = 0; i < 6; i++) spawn_soldier(g, e->pos[0] + fx * OFF[i], e->pos[2] + fz * OFF[i], e->pos[1] + 40, SO_WALK, e->slot);
+    exit_queue(g, e, OFF, 40, 130, 2.4f);
     e->i[2] = 1;
 }
 enum { APC_PARKED = 0, APC_STOPPING = 6, APC_RAMP, APC_WAIT };   /* ground unit states after the drive/aim/fire states 2..5; APC1 ends parked (state 0) */
@@ -210,6 +220,11 @@ static void ai_soldier(Game *g, GameEnt *s) {
         s->pos[1] -= 2.6f;
         if (s->pos[1] <= gh) { s->pos[1] = gh; s->state = SO_IDLE; s->timer = 30 + (rnd(g) & 31); }
         break;
+    case SO_EXIT: {
+        float fx, fz; fwd(s->yaw, &fx, &fz); s->pos[0] += fx * 6; s->pos[2] += fz * 6;
+        if (s->f[2] < 6) s->f[2] += 6; else s->pos[1] -= s->f[3];
+        if (s->pos[1] < gh) { s->pos[1] = gh; s->state = SO_WALK; s->i[0] = 0; s->f[2] = s->f[3] = 0; }   /* lands: choose */
+        break; }
     case SO_WALK: {
         if (!s->i[0]) { s->f[0] = d > 2500 ? (rnd(g) >> 3) - 2048 : 0; s->f[1] = d > 2500 ? (rnd(g) >> 3) - 2048 : 0; s->i[0] = 1; }
         float dx = s->f[0] - s->pos[0], dz = s->f[1] - s->pos[2], l = hypotf(dx, dz);
@@ -458,12 +473,8 @@ static void ai_ch53(Game *g, GameEnt *e) {
     case 3:                                                    /* ramp opens (+2 per tick to 35), then the 6 soldiers leave */
         e->gun_pitch = clampf(e->gun_pitch + 2, 0, 35);
         if (e->gun_pitch >= 35) {
-            float fx, fz; fwd(e->yaw, &fx, &fz);
-            for (int i = 0; i < 6; i++) {
-                float off = 290 - 80 * i;                      /* behind the helicopter along its axis */
-                float x = e->pos[0] - fx * off, z = e->pos[2] - fz * off;
-                spawn_soldier(g, x, z, game_ground(g, x, z), SO_WALK, e->slot);
-            }
+            static const float OFF[6] = { 290, 210, 130, 50, -30, -110 };
+            exit_queue(g, e, OFF, -270, 310, 2.6f);
             e->i[0] = 1; e->state = 4; e->timer = 90;
         }
         break;

@@ -262,9 +262,10 @@ static void test_apc_deploy(void) {
         for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) {
             const GameEnt *s = &g->ents[i]; if (s->kind != GK_SOLDIER) continue;
             float dx = s->pos[0] - e->pos[0], dz = s->pos[2] - e->pos[2], along = dx * fx + dz * fz, side = dx * fz - dz * fx;
+            ok &= s->state == SO_EXIT;
             if (n < 6) seen[n] = along; n++; ok &= fabsf(side) < 10;
         }
-        static const float want[6] = { 110, 50, -10, -70, -130, -190 };
+        static const float want[6] = { -110, -50, 10, 70, 130, 190 };   /* behind the centre, SPEC-GAME-080 */
         CHECK(n == 6 && ok);
         for (int i = 0; i < 6; i++) { int hit = 0; for (int j = 0; j < 6; j++) hit |= fabsf(seen[j] - want[i]) < 10; CHECK(hit); }
         steps(g, &in, 89); CHECK(e->state == 8);                        /* 90-tick wait */
@@ -608,8 +609,43 @@ static void test_soldier_hit_box(void) {
     free(g);
 }
 
+/* SPEC-GAME-080/081: soldiers queue out of the rear door and land one by one in the same spot */
+static void queue_check(Game *g, const GameEnt *h, int first, int gap, float behind, int cap_ticks) {
+    GameInput in = { 0 }; int land[6] = { 0 }, nl = 0; float lx[6], lz[6];
+    int seen[6]; for (int i = 0; i < 6; i++) seen[i] = -1;
+    int ids[6], n = 0;
+    for (int t = 1; t <= cap_ticks; t++) {
+        game_step(g, &in);
+        if (t == 1) for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS && n < 6; i++) if (g->ents[i].kind == GK_SOLDIER) { ids[n++] = i; CHECK(g->ents[i].state == SO_EXIT); }
+        for (int k = 0; k < n; k++) if (!land[k] && g->ents[ids[k]].state != SO_EXIT) { land[k] = t; lx[k] = g->ents[ids[k]].pos[0]; lz[k] = g->ents[ids[k]].pos[2]; nl++; }
+    }
+    CHECK(n == 6 && nl == 6);
+    for (int k = 0; k < 6; k++) {
+        CHECK(abs(land[k] - (first + gap * k)) <= 1 + (gap > 10 && k > 2));            /* CH53 spacing is 13/14 ticks */
+        float dx = lx[k] - lx[0], dz = lz[k] - lz[0]; CHECK(dx * dx + dz * dz < 16 * 16);
+        CHECK(fabsf(hypotf(lx[k] - h->pos[0], lz[k] - h->pos[2]) - behind) < 12);
+    }
+}
+static void test_apc_exit_queue(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject APC1\nEnd\n", NULL, 3); GameInput in = { 0 };
+    game_step(g, &in);
+    GameEnt *e = &g->ents[0x49];
+    e->pos[0] = 0; e->pos[2] = 3000; e->yaw = 0; e->speed = 0; e->state = 7; e->turret_yaw = 118; e->i[2] = 0; g->cheat_shield = 1;   /* next tick: ramp 120, deploy */
+    GameEnt hull = *e;
+    queue_check(g, &hull, 22, 10, 242, 90);
+    free(g);
+}
+static void test_ch53_exit_queue(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject CH53\nEnd\n", NULL, 4); GameInput in = { 0 };
+    game_step(g, &in);
+    GameEnt *h = &g->ents[0xb2]; h->state = 3; h->speed = 0; h->gun_pitch = 34; h->pos[0] = 3000; h->pos[2] = 3000; h->pos[1] = 100 + 338; h->yaw = 0; h->i[0] = 0;
+    GameEnt hull = *h;
+    queue_check(g, &hull, 32, 13, 480, 110);
+    free(g);
+}
+
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;

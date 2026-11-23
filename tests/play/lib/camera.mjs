@@ -18,3 +18,10 @@ export function boxDiff(fa, fb, x, y, h = 20) {
     return { w, h: w, bpp: im.bpp, data: d }; };
   return pngDiff(crop(a), crop(b));
 }
+// Free-fly camera 1500 to the side of a unit's travel axis (looking at a point `back` behind its centre), for review screenshots (dev build).
+export async function sideCam(t, e, { back = 120, dist = 1500 } = {}) {
+  const y = e.yaw * rad, fx = -Math.sin(y), fz = -Math.cos(y);                // heading
+  const cx = e.pos[0] - fx * back, cz = e.pos[2] - fz * back, px = Math.cos(y), pz = -Math.sin(y);
+  const x = cx + px * dist, z = cz + pz * dist, yaw = Math.atan2(px, pz) / rad;   // looking back along -perp
+  return t.call('cheat', { action: 'free_fly', on: true, x, z, value: yaw });
+}
