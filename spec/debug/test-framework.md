@@ -1,5 +1,5 @@
 # Play-test framework (SPEC-DEBUG-050..079)
-Status: FIRST SLICE IMPLEMENTED (TF-01..TF-06); TF-07 (Windows TCP transport) open. Decision: ADR-0019. Builds on the control channel (`control-channel.md`, ADR-0013); gated the same way (`OBH_DEV=ON`, `--control`).
+Status: IMPLEMENTED (TF-01..TF-06); TF-07 (Windows TCP transport) open. Decision: ADR-0019. Builds on the control channel (`control-channel.md`, ADR-0013); gated the same way (`OBH_DEV=ON`, `--control`).
 
 ## Dev menu availability
 - **SPEC-DEBUG-050** In `OBH_DEV` builds the Ctrl+Shift+D menu is armed by default; `--no-dev` disarms it (then SPEC-DEBUG-002's "inert" check applies). Release packages (`scripts/package.mjs`) and the web build compile with `OBH_DEV=OFF`, so the chord does not exist there. Acceptance: `node scripts/run.mjs` then Ctrl+Shift+D in the front-end or in play opens `DEV-MENU`.
