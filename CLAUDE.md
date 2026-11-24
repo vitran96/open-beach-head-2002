@@ -25,6 +25,11 @@ Defined in `.claude/agents/`:
 
 Rule: **always break work into small tasks**. Planner decomposes -> Elephants own packages (breakdown, distribution, validation only) -> Goldfish do all the work (commands, edits, first validation, report). Escalate to Planner when a decision is architectural, ambiguous, or a goldfish/elephant failed twice. Goldfish never decide; they execute.
 
+## REA / Ghidra: checkpoint and resume context
+- Ghidra runs in checkpoint mode: the local `rea` MCP registration sets `REA_GHIDRA_CHECKPOINT_DIR=out/rea/ghidra-checkpoint` (absolute path, private, gitignored). Names and comments you add survive `close_binary` / new sessions only in that mode; `binary_session` must report checkpoints enabled (if it says ephemeral, stop and ask the user to restart the MCP server). Never switch provider or target mid-session. Names that matter also go to `spec/re/exe-names.tsv` (our own record).
+- **Before any `mcp__rea__*` call, read `out/rea/CONTEXT.md` if it exists** (setup, targets, where knowledge lives, session log, open questions). **Every time you open or close a binary and after each batch of names/comments, update it** (one line in the session log, open questions kept current), and `export_evidence_bundle` to `out/rea/evidence-<topic>.json` when the Evidence is worth keeping. It is temporary and gitignored: it only exists so a new session does not lose the thread.
+- Use the best Ghidra practice the tools allow: name functions and globals as you learn them (`annotate_native_function`, `set_addresses_names`), set comments, prefer `analyze_function` / `procedure_pseudo_code` plus `procedure_assembly` to cross-check, and verify any address with `objdump -d -M intel` before writing it into a spec (proof-read rule).
+
 ## Limit watch & resume (PC may die)
 `scripts/statusline.mjs` (wired in `.claude/settings.json`) records rate limits to `out/session/limits.json` and, when **5h window <= 10% left** or **weekly <= 5% left**, writes `out/session/RESUME-<timestamp>.md` and `out/session/RESUME-LATEST.md`.
 Agents must also keep `out/session/STATE.md` current (current phase/task, done, next steps, open questions, commands to resume) after each completed task. On session start, read `out/session/STATE.md` and `RESUME-LATEST.md` if present. If a limit is close, stop spawning new work, finish the current task, update STATE.md.
