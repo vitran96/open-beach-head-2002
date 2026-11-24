@@ -11,6 +11,7 @@ void audio_play(int snd);                        /* one-shot, round-robin voices
 void audio_explosion(float z);
 void audio_loop(int group, float dist);          /* groups 0..6; dist < 0 = none; gapless while in range */
 void audio_silence(void);                        /* stop one-shots and loops */
+void audio_pause(int on);                        /* P pause: freeze/resume one-shots and loops */
 void audio_fx(int on);                           /* sound-effects option */
 int  audio_fx_on(void);
 void audio_bank_play(int entry);                 /* sonidos.dat entry (UI sounds), honours the fx option */

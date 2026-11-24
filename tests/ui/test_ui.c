@@ -40,7 +40,7 @@ static void test_config(void) {
 /* SPEC-ENGINE-061/062/068 keys: defaults, round trip, invalid values fall back */
 static void test_display_keys(void) {
     UiConfig c, d; ui_config_default(&c);
-    CHECK(c.width == 0 && c.height == 0 && !c.fullscreen && c.widescreen == 1 && c.render_pct == 100);
+    CHECK(c.width == 0 && c.height == 0 && !c.fullscreen && c.widescreen == 0 && c.render_pct == 100);
     c.width = 1366; c.height = 768; c.fullscreen = 1; c.widescreen = 0; c.render_pct = 50;
     char buf[2048]; CHECK(ui_config_format(&c, buf, sizeof buf) > 0); ui_config_parse(&d, buf);
     CHECK(d.width == 1366 && d.height == 768 && d.fullscreen && !d.widescreen && d.render_pct == 50);

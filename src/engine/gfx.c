@@ -539,7 +539,7 @@ void gfx_shutdown(void) {
 }
 
 void (*gfx_overlay3d)(void);
-int gfx_widescreen = 1, gfx_render_pct = 100;
+int gfx_widescreen = 0, gfx_render_pct = 100;
 static int OUT_W, OUT_H;
 static RenderTexture2D OUT_RT;
 void eng_set_output(int w, int h) {

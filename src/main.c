@@ -2,7 +2,7 @@
    Flags (web build: only --level --play --ui-screen --seed, passed from the page's query string): --level N, --play (start in the level at once, no menu), --static (render the level's units without the simulation),
           --no-dev (disarms the Ctrl+Shift+D cheat menu, armed by default in OBH_DEV builds), --seed N (level RNG seed instead of a random one),
           --control [PATH] (control socket for tools/obh-mcp, implies --dev, starts in play unless --ui), --hidden (hidden window), --ui (start in the front-end),
-          --size WxH (window size, not saved to obh.ini), --widescreen 0|1 (override obh.ini Widescreen: 1 = Hor+ full window, 0 = centred 4:3 view), --render-scale PERCENT (override RenderScale, 50/75/100/150/200),
+          --size WxH (window size, not saved to obh.ini), --widescreen 0|1 (override obh.ini Widescreen: 1 = Hor+ full window, 0 = centred 4:3 view, the default), --render-scale PERCENT (override RenderScale, 50/75/100/150/200),
           --screenshot FILE [ticks] (run N ticks, save PNG, exit),
           --ui-screen NAME [--screenshot FILE] (front-end screen: intro0..3 title main file options help save load audio video
           controls overview keys mouse interface gamescreen weapons vehicle0..8 credits scores name final), --perf [FRAMES] (level straight into play, no vsync/fps cap, prints frame-time + draw-call stats every 120 frames and a summary after FRAMES, default 600), --headless-check (= screenshot out/headless.png, hidden window). */
@@ -195,7 +195,7 @@ static int frame(void) {
             input_take(&in, &(GameInput){ 0 });
         }
         t2 = GetTime();
-        audio_update();
+        audio_pause(state == ST_PLAY && G.paused); audio_update();
         BeginDrawing();
         eng_output_begin();
         gfx_frame(&view, day, sc.m, sc.nm, sc.s, sc.ns);
@@ -274,7 +274,7 @@ int main(int argc, char **argv) {
     if (size_w) { if (use_ui) ui_pin_window(); if (win_fullscreen()) win_toggle_fullscreen(); SetWindowSize(size_w, size_h); }
     else if (shot && use_ui) ui_pin_window();
     if (shot && size_w) eng_set_output(size_w, size_h);   /* screenshots are exactly WxH whatever the window got (SPEC-ENGINE-071b) */
-    gfx_widescreen = ws_flag >= 0 ? ws_flag : use_ui ? ui_widescreen() : 1; gfx_render_pct = rs_flag ? rs_flag : use_ui ? ui_render_pct() : 100;
+    gfx_widescreen = ws_flag >= 0 ? ws_flag : use_ui ? ui_widescreen() : 0; gfx_render_pct = rs_flag ? rs_flag : use_ui ? ui_render_pct() : 100;
     if (gfx_render_pct < 25 || gfx_render_pct > 200) gfx_render_pct = 100;
     if (ui_shot && ui_debug_goto(ui_shot)) { fprintf(stderr, "obh: unknown --ui-screen %s\n", ui_shot); return 1; }
     if (have_game) game_world_load(&W);

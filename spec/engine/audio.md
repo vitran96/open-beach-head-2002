@@ -37,4 +37,5 @@ Acceptance: the port plays exactly these samples at these events; `tests/game` c
 
 ## Open questions
 - Bomber / looping engine samples use only the loop emitters; no one-shot Play of Bomber exists.
-- Whether looping buffers are paused with the `P` key.
+- ~~Whether looping buffers are paused with the `P` key.~~ Decided 2026-11-24: yes, SPEC-AUDIO-013.
+- **SPEC-AUDIO-013** `P` pause freezes every playing one-shot and loop where it is and resumes them from there on the second `P` (`audio_pause`, `src/audio/audio.c`, called each frame from `src/main.c` with `paused && playing`). Esc while paused leaves play and `sfx_silence` stops them. Acceptance: by ear (pause during a tank loop and a shot: silence, then continues); not unit-testable here (no audio device in tests).

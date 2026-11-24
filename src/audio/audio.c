@@ -100,6 +100,15 @@ void audio_silence(void) {
     for (int g = 0; g < 7; g++) loop_stop(g);
 }
 
+/* P pause (SPEC-AUDIO-013): freeze one-shots and loops in place, resume where they were. Music is not touched (none plays in a run). */
+void audio_pause(int on) {
+    static int paused;
+    if (!ok || on == paused) return;
+    paused = on;
+    for (int s = 0; s < S_COUNT; s++) for (int i = 0; i < NV[s]; i++) { if (on) PauseSound(V[s][i]); else ResumeSound(V[s][i]); }
+    for (int g = 0; g < 7; g++) if (LP[g].live) { if (on) PauseAudioStream(LP[g].st); else ResumeAudioStream(LP[g].st); }
+}
+
 void audio_fx(int on) { fx_on = on != 0; if (!fx_on) audio_silence(); }
 int  audio_fx_on(void) { return fx_on; }
 void audio_master(float v) { if (ok) SetMasterVolume(v < 0 ? 0 : v > 1 ? 1 : v); }
