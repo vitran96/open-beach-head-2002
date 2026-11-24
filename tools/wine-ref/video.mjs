@@ -74,16 +74,16 @@ log(`launched\t${mode}`);
 // 3. wait for the first non-black frame (Wine + level load takes about a minute with software GL)
 const shot = `${dir}/probe.png`;
 for (let i = 0; ; i++) {
-  if (i > 120 || stopping) { console.error('game never showed a picture'); cleanup(); process.exit(1); }
+  if (i > 450 || stopping) { console.error('game never showed a picture'); cleanup(); process.exit(1); }
   await sleep(2000); grab('-frames:v', '1', shot);
-  if (Number(sh('magick', [shot, '-format', '%[fx:mean*1000]', 'info:']).stdout) > 5) break;
+  if (Number(sh('magick', [shot, '-format', '%[fx:mean*1000]', 'info:']).stdout) > 1.5) break; // 1.5: a dark night level with only the HUD lit is about 4; the mouse cursor alone is 0.3
 }
 rmSync(shot); log('first-picture');
 
 // 4. record. mpdecimate with these thresholds drops only bit-identical frames (checked: same count as md5 run-length), pts stay wall-clock.
 rec0 = Date.now();
 writeFileSync(`${ref}/CURRENT`, `${dir}\n${rec0}\n`);
-const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'x11grab', '-framerate', String(fps), '-video_size', `${W}x${H}`, '-use_wallclock_as_timestamps', '1', '-i', D,
+const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'x11grab', '-framerate', String(fps), '-video_size', `${W}x${H}`, '-use_wallclock_as_timestamps', '1', '-copyts', '-i', D,
   '-vf', 'mpdecimate=hi=1:lo=1:frac=1', '-fps_mode', 'passthrough', '-c:v', 'ffv1', '-level', '3', `${dir}/rec.mkv`], { stdio: ['pipe', 'inherit', 'inherit'] });
 log('record-start'); console.log(`recording ${mode} ${W}x${H} @${fps} -> ${dir}  (stop: touch out/ref/STOP)`);
 while (!stopping && Date.now() - rec0 < maxS * 1000 && !existsSync(`${ref}/STOP`) && ff.exitCode === null) await sleep(100);
@@ -94,8 +94,10 @@ cleanup();
 // 5. outputs: preview mp4, all distinct frames as PNG, frame times
 const pts = sh('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'frame=pts_time', '-of', 'csv=p=0', `${dir}/rec.mkv`]).stdout.trim().split('\n').map(Number);
 const first = pts[0] ?? 0;
-writeFileSync(`${dir}/frames.tsv`, 'frame\tms\n' + pts.map((t, i) => `${i}\t${Math.round((t - first) * 1000)}`).join('\n') + '\n');
-sh('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${dir}/rec.mkv`, '-fps_mode', 'passthrough', '-c:v', 'libopenh264', '-b:v', '8M', '-pix_fmt', 'yuv420p', `${dir}/rec.mp4`]);
+// -copyts keeps the wall-clock (epoch) timestamps, so frame ms and events.log ms share one clock (ms since record-start)
+const epoch = first > 1e9;
+writeFileSync(`${dir}/frames.tsv`, 'frame\tms\n' + pts.map((t, i) => `${i}\t${Math.round(epoch ? t * 1000 - rec0 : (t - first) * 1000)}`).join('\n') + '\n');
+sh('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${dir}/rec.mkv`, '-vf', 'setpts=PTS-STARTPTS', '-fps_mode', 'passthrough', '-c:v', 'libopenh264', '-b:v', '8M', '-pix_fmt', 'yuv420p', `${dir}/rec.mp4`]);
 sh('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${dir}/rec.mkv`, '-fps_mode', 'passthrough', '-start_number', '0', `${dir}/frames/%06d.png`]);
 const secs = (pts.at(-1) - first) || 1;
 console.log(`${pts.length} distinct frames in ${secs.toFixed(1)} s = ${(pts.length / secs).toFixed(1)} fps real; ${dir}`);
