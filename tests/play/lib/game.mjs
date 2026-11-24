@@ -8,11 +8,11 @@ import { launch, root } from '../../../scripts/ctl-client.mjs';
 const R = (p) => path.resolve(root, p);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const run = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);   // one id per test process (file)
-const safe = (s) => s.replace(/[^\w.-]/g, '_');
+const safe = (s) => s.replace(/[^\w.-]/g, '_');   // socket paths stay short: sun_path holds 107 bytes, test names do not
 
 export async function startGame({ level = 1, seed = 42, size, ui = false } = {}, t) {
   const name = safe(t?.name || `game-${process.pid}`), dir = `out/play/${run}/${name}`;
-  const raw = await launch({ level, seed, ui, size, sock: `out/ctl/test-${name}.sock`, logFile: `${dir}/game.log` });
+  const raw = await launch({ level, seed, ui, size, sock: `out/ctl/t-${process.pid}-${safe(name).slice(0, 24)}.sock`, logFile: `${dir}/game.log` });
   const g = { ...raw, name, dir, level, seed, run };
   g.call = async (cmd, args = {}, timeout) => {
     const r = await raw.call(cmd, args, timeout);
