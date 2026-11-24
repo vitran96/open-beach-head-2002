@@ -88,7 +88,7 @@ The 24/25 fps numbers agree with the 30 fps set. They add 8 runs, all between 46
 ### Open
 - **One uploader or several?** The 35 maintainer files come from one source; the other uploader (Y06) has no 4.4..5.0 s run at 12.78 fps, so it adds nothing. Two machines cannot be told apart from these files.
 - **Is the banner the 150-tick countdown?** The result assumes the banner is shown for exactly the countdown. If the banner timer is wall-clock, the 32/s result says nothing about ticks. Check by the tick-counting probe (ADR-0022), not by video.
-- **Timer changes.** Not checked: whether the executable calls `timeBeginPeriod` (winmm import). If it does, GetTickCount steps change and the 31.25 ms prediction does not hold.
+- **Timer changes.** The executable does not import WINMM (its import table lists only KERNEL32, USER32, GDI32, DDRAW and DSOUND), so it does not call `timeBeginPeriod` through an import; a LoadLibrary at run time is not ruled out. The 31.25 ms prediction (two 15.625 ms steps) holds while one frame of work takes under about 31.25 ms.
 - **Frame time above 31 ms.** On a slow machine a tick could take three steps (46.9 ms, 21.3 ticks/s). The footage shows no such run, but the sample is short.
 - **Cannon or rotor period** (section 3): not measured.
 - **Outliers** 4900..6500 ms (Y04 t=631.9, t=878.267; Y12 t=766.2; Y24 t=280.433) and the 4167 ms run in Y02: not checked by frame.

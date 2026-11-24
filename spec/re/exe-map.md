@@ -6,7 +6,7 @@
 Read `exe-overview.md` first. **Key discovery for loaders: `Geometry.3D`, `ShapeData` and every `Level_NN` file are plain text, parsed with `fscanf`-style keyword + numbers reading** (not binary). `BeachheadIn`/`BeachheadOut` are text too. Only the textures (`.t24`/`.r24`), heightmaps (`.hmap`/`.mmap`) and `.wav` are binary.
 
 ## Architecture in one paragraph
-Single-threaded Win32 program. `WinMain` (0x40101D) creates a window, initialises DirectDraw 7 + Direct3D 7 + DirectSound, loads everything from the text/binary files once, then runs a message-pump loop: each iteration handles one pending keyboard message, polls the mouse, then (if the frame limiter says a tick passed, at least 29 ms, about 34 ticks per second) runs one **game tick = input -> world update -> render -> HUD -> flip**. All motion constants are per tick (no delta-time), so a reimplementation must run the simulation at a fixed tick rate of about 34-35 Hz to match. State lives in fixed-size global tables (no malloc per entity): one big entity table plus several small pools (bullets, shells, tracers, smoke, debris).
+Single-threaded Win32 program. `WinMain` (0x40101D) creates a window, initialises DirectDraw 7 + Direct3D 7 + DirectSound, loads everything from the text/binary files once, then runs a message-pump loop: each iteration handles one pending keyboard message, polls the mouse, then (if the frame limiter says a tick passed, at least 29 ms, about 34 ticks per second) runs one **game tick = input -> world update -> render -> HUD -> flip**. All motion constants are per tick (no delta-time), so a reimplementation must run the simulation at a fixed tick rate to match (34.5 Hz under Wine, 32 Hz on Windows; ours is 32, SPEC-GAME-049). State lives in fixed-size global tables (no malloc per entity): one big entity table plus several small pools (bullets, shells, tracers, smoke, debris).
 
 ## Subsystem table
 | Subsystem | Address(es) | Description (own words) | Covered by |
@@ -107,25 +107,25 @@ Probed in REA (Ghidra 12.2, sha256 0860509c...8768, x86 PE). All addresses are v
 |---|---|---|
 | 0x47B218 | IAT slot of `GetTickCount` (KERNEL32) | Import directory row gives IAT RVA 0x7B218; `read_bytes` at the slot returns 0x0007B2A8, the matching hint/name RVA. Single xref, from 0x401E2D. |
 | 0x47B288 | IAT slot of `GetCursorPos` (USER32) | Import directory IAT RVA 0x7B288; xrefs from 0x401149 (init) and 0x4018B4 (per-tick input). Both are `CALL [0x47B288]` in asm. |
-| 0x47B27C | IAT slot of `PeekMessageA` (USER32) | Import directory IAT RVA 0x7B27C; single xref, from 0x401387 (message pump top). |
+| 0x47B27C | IAT slot of `PeekMessageA` (USER32) | Import directory IAT RVA 0x7B27C; single xref, from 0x401387 (message pump top). The call is `PeekMessageA(&msg 0x476DE0, 0,0,0, PM_REMOVE)` and its return value is not tested. For `WM_KEYDOWN` (0x100) the pump calls TranslateMessage (IAT 0x47B278) at 0x4013A2 and then **GetMessageA** (IAT 0x47B274) at 0x4013B3; the key switch at 0x4013B9 reads the low byte of wParam of that second message, so the game sees the translated character (`'p'` 0x70, Esc 0x1B), not the virtual key. The mouse button is latched from `msg.message` 0x201/0x202 into 0x4478DC (0x4018BA..0x4018DB). A probe that fakes input must handle GetMessageA too (proof-read 2026-11-24). |
 | 0x401E2D | The only `GetTickCount` call site, in WinMain 0x40101D | asm: `CALL dword ptr [0x0047b218]` at 0x401E2D, result stored at 0x44AB20. Function = WinMain. |
-| 0x401E17-0x401E64 | Per-tick frame wait (the only wait in the loop) | asm. Runs only when the limiter word at 0x43B074 equals 1. Loop at 0x401E2D: read time, subtract last-accepted time 0x44AB24, if the difference is above 0x1C (28) ms, store the new time as last, set the flag 0x4630AC and exit; otherwise repeat. |
-| 0x401878 | Pause gate for the whole tick block | asm: word 0x4478F0 compared with 3; `JG 0x402070` skips the tick when it is above 3. Key 0x70 (P) toggles it with XOR 4, so values 4-7 are paused. Keys 0x1B (Esc) set 0x462230 instead, which is the run-loop variable. |
+| 0x401E17-0x401E64 | Per-tick frame wait (the only wait in the loop) | asm. Runs only when the limiter word at 0x43B074 equals 1; that word is `01 00` in the data section and nothing in the code ever writes it (its only reference is this read at 0x401E17), so the wait is always on. Loop at 0x401E2D: read time, subtract last-accepted time 0x44AB24, if the difference is above 0x1C (28) ms, store the new time as last, set the flag 0x4630AC and exit; otherwise repeat. |
+| 0x401878 | Pause gate for the whole tick block | asm: word 0x4478F0 compared with 3; `JG 0x402070` skips the tick when it is above 3. The key character `'p'` (0x70, not a virtual key) toggles it with XOR 4, so values 4-7 are paused. Keys 0x1B (Esc) set 0x462230 instead, which is the run-loop variable. |
 | 0x401E66-0x40206B | Once-per-tick call chain | asm, straight-line, no backward jumps: 0x403CA9, 0x403D26, 0x4051C8, 0x4154B7, 0x4021C4, 0x402A1C, optional 0x424AEF (flag 0x43B07C), counters, then 0x4050F1. |
 | **0x40206B** | **Best once-per-tick hook: `CALL 0x4050F1` (last call of the chain)** | asm. Reached only by fall-through from an unpaused tick. Put the hook immediately before this call. |
 | 0x402070 | Return address of the 0x4050F1 call | asm. Not exclusive to unpaused ticks: the pause gate at 0x401878 also jumps here. Do not hook here for once-per-tick. |
 | 0x430220 | Seeder (C `srand`-like): stores its argument in 0x43B924 | Pseudocode. Only xref: 0x40115C in WinMain, which passes `GetCursorPos` x + y (cursor pixel sum, from 0x401149). It is not time-based. |
 | 0x430230 | `rand` (C-runtime, returns 0..0x7FFF) | Pseudocode: `seed = seed * 0x343FD + 0x269EC3; return (seed >> 16) & 0x7FFF`, the usual MSVC LCG. Called at 0x401680 for the `B` key path. |
 | 0x43B924 | RNG state (32-bit global) | xrefs: 0x430224 (store in the seeder), 0x430230-0x43024C (read-modify-write in `rand`). Only the seeder and `rand` touch it. |
-| 0x44ABE0 | Entity table base: 650 (0x28A) entries, stride 0x84 (132) bytes | Stride from the index math in the WinMain reset loop (0x401176-0x4011A5, `IMUL ..., 0x84`). Active flag at entry +0 (set to -1 in WinMain). 38 xrefs; the level loader 0x429201 writes it (xref 0x4293EA). |
-| 0x463160 | State record table base: 650 entries, 124 bytes each (stride verified in FT-04: imul 0x7C at 0x405175 and 0x429307) | 12 xrefs, including 0x42930A inside the level loader 0x429201. The 124-byte stride was not re-derived by this probe (no index code seen), so treat it as from the spec, not checked. |
+| 0x44ABE0 | Entity table base: 650 (0x28A) entries, stride 0x84 (132) bytes | Stride from the index math in the WinMain reset loop (0x401176-0x4011A5, `IMUL ..., 0x84`). Active flag at entry +0 (WinMain sets every slot to -1; see the field table: -1 is an end-of-list marker, not just 'inactive'). 38 xrefs; the level loader 0x429201 writes it (xref 0x4293EA). |
+| 0x463160 | State record table base: 650 entries, 124 bytes each (stride verified in FT-04: imul 0x7C at 0x405175 and 0x429307) | 12 xrefs, including 0x42930A inside the level loader 0x429201. The 124-byte stride is verified (`imul ,0x7c` at 0x429307 inside a 650-slot loop, and at 0x405175). |
 | 0x429201 | Level loader: resets game state, fills entity slots | Holds the writes to both tables above (0x42930A, 0x4293EA). Already in the subsystem map. |
 
 **Answer to 2 (catch-up?):** no catch-up. The wait compares against the last accepted time and then stores the current time (not last + 29 ms), so a late tick is not made up. The loop runs one tick per outer message-pump iteration, and the next wait starts from the current time. Evidence: 0x401E2D-0x401E64 sets `0x44AB24 = now` when it passes.
 
 **Rand seeding:** the only seed is `srand(GetCursorPos.x + GetCursorPos.y)` at 0x40115C, once at start-up, before the level load. The seed is the mouse cursor position, not `time`. There is no reseed per level or per tick.
 
-Unresolved: the stride of the 124-byte state table (see row 0x463160). The meaning of the limiter word 0x43B074 is inferred only from its gate (1 = wait); it has no name yet.
+Resolved by the proof-read: the limiter word 0x43B074 has no writer, the wait is always on; the 124-byte state stride is verified. Open: the exact rule for what the CRT rand sees between the seeder (0x40115C) and tick 0 (no rand call found in the level-load code scanned; sound and DDraw init not scanned).
 
 ## Table layouts (FT-04)
 Code: `tools/trace/layout.mjs` (offsets, kinds, tags) and `tools/trace/decode.mjs` (reads a per-tick `ticks.bin`). Sources: the instructions that index both tables, read with objdump (no REA session was opened).
@@ -133,18 +133,19 @@ Code: `tools/trace/layout.mjs` (offsets, kinds, tags) and `tools/trace/decode.mj
 - **Strides verified:** entity 132 bytes (`imul ,0x84` at 0x401182 in the WinMain reset loop and 0x405163 in the activation routine). State 124 bytes (`imul ,0x7c` at 0x405175 and 0x429307 in the level loader). Both match the spec; no other value is used.
 - **Base addresses:** entity 0x44ABE0, state 0x463160, 650 records each. Reset values written by the level loader (0x429201) for every slot: state = 1, delay = 0, CMD = 0, life = 1, movement fields = 0.
 - **Activation (0x4050F1, confirmed):** visits 0x25..0x30, 0x49..0x54, 0x75..0x84, 0x8E..0x99, 0xB2..0xB9, 0xD2..0xD9. For an inactive slot it subtracts 1 from the state's delay field (+0x74); at 0 it sets the entity active flag and state = 1.
-- **Matrix is 3x3, not 4x4:** the reset writes identity at +0x14, +0x24, +0x34 (row-major, 9 floats from +0x14 to +0x34). The 4x4 reading in the task was wrong.
+- **Matrix is 3x3, not 4x4:** the reset writes identity at +0x14, +0x24, +0x34 (9 floats from +0x14 to +0x34). Row-major vs column-major is **unproven**: identity is symmetric. The rotate helpers (0x404511, 0x4045AF, 0x40464D) or the renderer (0x42FC9A) settle it (needed by FT-21 for the ramp sign).
 - **Dump check:** the decoder prints every field with its tag. Counts: entity 30 named fields (12 confirmed, 4 likely, 5 guess, 9 unresolved); state 27 named fields (2 confirmed, 4 likely, 1 guess, 20 unresolved).
 - **Slot kinds:** `kindOf(slot)` in `layout.mjs` lists the ranges from the table above, plus the activation ranges and ARamp 0x55..0x60. Later correction: 0x166..0x1C5 are infantry sprites, not debris.
 
 ### Entity record (132 bytes, base 0x44ABE0 + 0x84 x slot)
 | Off | Type | Name | Tag | Meaning (own words) |
 |---|---|---|---|---|
-| +0x00 | i32 | active | confirmed | 1 = slot in play; the level loader clears it, WinMain sets -1 at start |
-| +0x04, +0x08 | i32 | field04, field08 | unresolved | written only, no reader found |
+| +0x00 | i32 | active | confirmed (offset); meaning widened by the proof-read | above 0 = live and drawn, 0 = skipped, below 0 = end-of-list marker. WinMain sets every slot to -1; the level loader clears only slots 0..7 and 0x14..0x217 to 0, so 0x08..0x13 and 0x218..0x289 stay -1. The render walk (0x42FC87) stops at a negative value. Read it as `active > 0` |
+| +0x04 | i32 | field04 | unresolved | has readers (0x414F67, 0x4233C0, 0x4238F4, 0x423D39, 0x42721F, and the renderer at 0x42FD20 which stores it at 0x4477E0); meaning unknown |
+| +0x08 | i32 | field08 | unresolved | written only, no reader found |
 | +0x0C | i32 | parent | confirmed | parent slot index, -1 = none |
 | +0x10 | i32 | link10 | guess | link written when a child attaches (first child or sibling?) |
-| +0x14..+0x34 | f32 x9 | m00..m22 | confirmed | 3x3 orientation, row-major, identity at reset |
+| +0x14..+0x34 | f32 x9 | m00..m22 | confirmed (3x3, identity at reset); layout order unproven | 3x3 orientation; row- or column-major not decided yet |
 | +0x38, +0x3C, +0x40 | f32 x3 | aux_x/y/z | guess | second vector, copied from another slot in the AI and used as transform input |
 | +0x44 | f32 | f44 | unresolved | zeroed at load, read and written by the AI |
 | +0x48 | f32 | yaw_deg | likely | heading in degrees; AI wraps it at 180/360, targets 90/180/270 |

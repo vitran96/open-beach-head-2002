@@ -12,7 +12,7 @@ export const STATE_STRIDE = 124;       // 0x7C: imul ..,0x7c at 0x405175 and 0x4
 
 export const TRACE_MAGIC = 'BH2T';
 export const TRACE_VERSION = 1;
-export const TRACE_HEADER_SIZE = 16;   // magic, u32 version, u32 tick_count, u32 reserved
+export const TRACE_HEADER_SIZE = 28;   // as tools/bh2-probe/probe.c writes it: magic, u32 version, entity stride, entity count, state stride, state count, rand seed (cursor x+y); the tick count follows from the file size
 export const TICK_PREFIX_SIZE = 8;     // u32 tick, u32 rand_state
 export const TICK_RECORD_SIZE = TICK_PREFIX_SIZE + ENTITY_COUNT * ENTITY_STRIDE + STATE_COUNT * STATE_STRIDE;
 
@@ -62,20 +62,20 @@ export function slotsOfKind(kind) {
 // Entity record fields. off = byte offset inside the 132-byte record.
 // type: i32 | u32 | f32. Matrix is 3x3 row-major (identity at reset), not 4x4.
 export const ENTITY_FIELDS = [
-  { off: 0x00, type: 'i32', name: 'active', conf: 'confirmed', note: 'activation sets 1, level loader clears to 0, WinMain reset writes -1; AI tests != 0' },
-  { off: 0x04, type: 'i32', name: 'field04', conf: 'unresolved', note: 'only plain moves seen' },
+  { off: 0x00, type: 'i32', name: 'active', conf: 'confirmed', note: '> 0 live and drawn, 0 skipped, < 0 end-of-list marker (WinMain sets all -1; loader clears 0..7 and 0x14..0x217 only); read as active > 0' },
+  { off: 0x04, type: 'i32', name: 'field04', conf: 'unresolved', note: 'has readers (0x414F67, 0x4233C0, 0x4238F4, 0x423D39, 0x42721F, renderer 0x42FD20); meaning unknown' },
   { off: 0x08, type: 'i32', name: 'field08', conf: 'unresolved', note: 'only plain moves seen' },
   { off: 0x0c, type: 'i32', name: 'parent', conf: 'confirmed', note: 'slot index of the parent, -1 = none (reset writes -1; tested against -1)' },
   { off: 0x10, type: 'i32', name: 'link10', conf: 'guess', note: 'written beside parent when a child is attached; probably first child or sibling' },
-  { off: 0x14, type: 'f32', name: 'm00', conf: 'confirmed', note: 'orientation matrix, row 0 col 0 (identity at reset)' },
-  { off: 0x18, type: 'f32', name: 'm01', conf: 'confirmed', note: 'orientation matrix, row 0 col 1' },
-  { off: 0x1c, type: 'f32', name: 'm02', conf: 'confirmed', note: 'orientation matrix, row 0 col 2' },
-  { off: 0x20, type: 'f32', name: 'm10', conf: 'confirmed', note: 'orientation matrix, row 1 col 0' },
-  { off: 0x24, type: 'f32', name: 'm11', conf: 'confirmed', note: 'orientation matrix, row 1 col 1' },
-  { off: 0x28, type: 'f32', name: 'm12', conf: 'confirmed', note: 'orientation matrix, row 1 col 2' },
-  { off: 0x2c, type: 'f32', name: 'm20', conf: 'confirmed', note: 'orientation matrix, row 2 col 0' },
-  { off: 0x30, type: 'f32', name: 'm21', conf: 'confirmed', note: 'orientation matrix, row 2 col 1' },
-  { off: 0x34, type: 'f32', name: 'm22', conf: 'confirmed', note: 'orientation matrix, row 2 col 2' },
+  { off: 0x14, type: 'f32', name: 'm00', conf: 'likely', note: 'orientation matrix element (3x3 identity at reset; row- vs column-major order unproven)' },
+  { off: 0x18, type: 'f32', name: 'm01', conf: 'likely', note: 'orientation matrix, row 0 col 1' },
+  { off: 0x1c, type: 'f32', name: 'm02', conf: 'likely', note: 'orientation matrix, row 0 col 2' },
+  { off: 0x20, type: 'f32', name: 'm10', conf: 'likely', note: 'orientation matrix, row 1 col 0' },
+  { off: 0x24, type: 'f32', name: 'm11', conf: 'likely', note: 'orientation matrix, row 1 col 1' },
+  { off: 0x28, type: 'f32', name: 'm12', conf: 'likely', note: 'orientation matrix, row 1 col 2' },
+  { off: 0x2c, type: 'f32', name: 'm20', conf: 'likely', note: 'orientation matrix, row 2 col 0' },
+  { off: 0x30, type: 'f32', name: 'm21', conf: 'likely', note: 'orientation matrix, row 2 col 1' },
+  { off: 0x34, type: 'f32', name: 'm22', conf: 'likely', note: 'orientation matrix, row 2 col 2' },
   { off: 0x38, type: 'f32', name: 'aux_x', conf: 'guess', note: 'second vector, copied from another slot in the AI, used as input to the transform' },
   { off: 0x3c, type: 'f32', name: 'aux_y', conf: 'guess', note: 'second vector (see aux_x)' },
   { off: 0x40, type: 'f32', name: 'aux_z', conf: 'guess', note: 'second vector (see aux_x)' },

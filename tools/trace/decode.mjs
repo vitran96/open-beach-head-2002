@@ -3,31 +3,32 @@
 // Usage: node tools/trace/decode.mjs FILE --tick N (--slot S | --kind K)
 //        node tools/trace/decode.mjs --selftest
 // --tick N matches the stored u32 tick number. S accepts 37 or 0x25. K is a kind key from layout.mjs.
-// Trace format: 16-byte header 'BH2T', u32 version (1), u32 tick_count, u32 reserved; then per tick
+// Trace format (written by tools/bh2-probe/probe.c): 28-byte header 'BH2T', u32 version (1), entity stride, entity count, state stride, state count, rand seed; then per tick
 // u32 tick, u32 rand_state, 650 entity records (132 bytes), 650 state records (124 bytes).
 
 import { openSync, readSync, fstatSync, closeSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import {
-  ENTITY_COUNT, ENTITY_STRIDE, STATE_STRIDE, TRACE_MAGIC, TRACE_VERSION,
+  ENTITY_COUNT, ENTITY_STRIDE, STATE_COUNT, STATE_STRIDE, TRACE_MAGIC, TRACE_VERSION,
   TRACE_HEADER_SIZE, TICK_PREFIX_SIZE, TICK_RECORD_SIZE, ENTITY_FIELDS, STATE_FIELDS,
   SLOT_RANGES, kindOf, slotsOfKind,
 } from './layout.mjs';
 
 const hex = (n) => `0x${n.toString(16)}`;
 
-// Splits a buffer into its header and checks it has the size its tick_count implies.
-export function parseTrace(buf, size = buf.length) {   // size: the file size when buf holds only the header
-  if (buf.length < TRACE_HEADER_SIZE) throw new Error('trace shorter than its 16-byte header');
+// Checks the header against the layout and the file size (size: the whole file when buf holds only the header).
+export function parseTrace(buf, size = buf.length) {
+  if (buf.length < TRACE_HEADER_SIZE) throw new Error(`trace shorter than its ${TRACE_HEADER_SIZE}-byte header`);
   const magic = buf.toString('latin1', 0, 4);
   if (magic !== TRACE_MAGIC) throw new Error(`bad magic ${JSON.stringify(magic)}`);
   const version = buf.readUInt32LE(4);
   if (version !== TRACE_VERSION) throw new Error(`unsupported trace version ${version}`);
-  const tickCount = buf.readUInt32LE(8);
-  const want = TRACE_HEADER_SIZE + tickCount * TICK_RECORD_SIZE;
-  if (size !== want) throw new Error(`size ${size} does not match tick_count ${tickCount} (want ${want})`);
-  return { version, tickCount };
+  const got = [8, 12, 16, 20].map((o) => buf.readUInt32LE(o)), want = [ENTITY_STRIDE, ENTITY_COUNT, STATE_STRIDE, STATE_COUNT];
+  if (got.some((v, i) => v !== want[i])) throw new Error(`table layout ${got} differs from ${want}`);
+  const body = size - TRACE_HEADER_SIZE;
+  if (body < 0 || body % TICK_RECORD_SIZE) throw new Error(`size ${size} is not a header plus whole ticks of ${TICK_RECORD_SIZE} bytes`);
+  return { version, tickCount: body / TICK_RECORD_SIZE, seed: buf.readUInt32LE(24) };
 }
 
 // Returns the record index of the tick with this stored tick number, or -1.
@@ -130,7 +131,7 @@ function selftest() {
   const buf = Buffer.alloc(TRACE_HEADER_SIZE + tickCount * TICK_RECORD_SIZE);
   buf.write(TRACE_MAGIC, 0, 'latin1');
   buf.writeUInt32LE(TRACE_VERSION, 4);
-  buf.writeUInt32LE(tickCount, 8);
+  [ENTITY_STRIDE, ENTITY_COUNT, STATE_STRIDE, 650, 640].forEach((v, i) => buf.writeUInt32LE(v, 8 + i * 4));
   const slot = 0x25;
   const ent = (r) => TRACE_HEADER_SIZE + r * TICK_RECORD_SIZE + TICK_PREFIX_SIZE + slot * ENTITY_STRIDE;
   const st = (r) => TRACE_HEADER_SIZE + r * TICK_RECORD_SIZE + TICK_PREFIX_SIZE + ENTITY_COUNT * ENTITY_STRIDE + slot * STATE_STRIDE;
@@ -164,8 +165,9 @@ function selftest() {
   assert.equal(kindOf(0x31), 'tank_turret');
   assert.equal(kindOf(0x84), 'jet');
   assert.equal(kindOf(0x61), null);
-  assert.throws(() => parseTrace(buf.subarray(0, buf.length - 1)), /does not match/);
-  assert.throws(() => parseTrace(Buffer.from('NOPE' + '\0'.repeat(12))), /bad magic/);
+  assert.equal(parseTrace(buf).tickCount, 2); assert.equal(parseTrace(buf).seed, 640);
+  assert.throws(() => parseTrace(buf.subarray(0, buf.length - 1)), /whole ticks/);
+  assert.throws(() => parseTrace(Buffer.from('NOPE' + '\0'.repeat(24))), /bad magic/);
   console.log('trace decode selftest: ok');
   return 0;
 }
