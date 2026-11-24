@@ -99,3 +99,30 @@ FU-5 closed -> `spec/game/spawning.md`; FU-4 -> `spec/game/enemy-ai.md` (state n
 ## Revision log
 - 2026-11-22: v0 (WinMain, loaders, slot map).
 - 2026-11-22: v1 (BeachheadIn/Out mapping, enemy AI function 0x4051C8 identified, game-end logic in 0x4021C4, behaviour-*.md written).
+
+## Probe hook points (FT-02)
+Probed in REA (Ghidra 12.2, sha256 0860509c...8768, x86 PE). All addresses are virtual, image base 0x400000. "xref" = REA `xrefs` result; "asm" = `procedure_assembly` of WinMain 0x40101D.
+
+| Address | What | How found |
+|---|---|---|
+| 0x47B218 | IAT slot of `GetTickCount` (KERNEL32) | Import directory row gives IAT RVA 0x7B218; `read_bytes` at the slot returns 0x0007B2A8, the matching hint/name RVA. Single xref, from 0x401E2D. |
+| 0x47B288 | IAT slot of `GetCursorPos` (USER32) | Import directory IAT RVA 0x7B288; xrefs from 0x401149 (init) and 0x4018B4 (per-tick input). Both are `CALL [0x47B288]` in asm. |
+| 0x47B27C | IAT slot of `PeekMessageA` (USER32) | Import directory IAT RVA 0x7B27C; single xref, from 0x401387 (message pump top). |
+| 0x401E2D | The only `GetTickCount` call site, in WinMain 0x40101D | asm: `CALL dword ptr [0x0047b218]` at 0x401E2D, result stored at 0x44AB20. Function = WinMain. |
+| 0x401E17-0x401E64 | Per-tick frame wait (the only wait in the loop) | asm. Runs only when the limiter word at 0x43B074 equals 1. Loop at 0x401E2D: read time, subtract last-accepted time 0x44AB24, if the difference is above 0x1C (28) ms, store the new time as last, set the flag 0x4630AC and exit; otherwise repeat. |
+| 0x401878 | Pause gate for the whole tick block | asm: word 0x4478F0 compared with 3; `JG 0x402070` skips the tick when it is above 3. Key 0x70 (P) toggles it with XOR 4, so values 4-7 are paused. Keys 0x1B (Esc) set 0x462230 instead, which is the run-loop variable. |
+| 0x401E66-0x40206B | Once-per-tick call chain | asm, straight-line, no backward jumps: 0x403CA9, 0x403D26, 0x4051C8, 0x4154B7, 0x4021C4, 0x402A1C, optional 0x424AEF (flag 0x43B07C), counters, then 0x4050F1. |
+| **0x40206B** | **Best once-per-tick hook: `CALL 0x4050F1` (last call of the chain)** | asm. Reached only by fall-through from an unpaused tick. Put the hook immediately before this call. |
+| 0x402070 | Return address of the 0x4050F1 call | asm. Not exclusive to unpaused ticks: the pause gate at 0x401878 also jumps here. Do not hook here for once-per-tick. |
+| 0x430220 | Seeder (C `srand`-like): stores its argument in 0x43B924 | Pseudocode. Only xref: 0x40115C in WinMain, which passes `GetCursorPos` x + y (cursor pixel sum, from 0x401149). It is not time-based. |
+| 0x430230 | `rand` (C-runtime, returns 0..0x7FFF) | Pseudocode: `seed = seed * 0x343FD + 0x269EC3; return (seed >> 16) & 0x7FFF`, the usual MSVC LCG. Called at 0x401680 for the `B` key path. |
+| 0x43B924 | RNG state (32-bit global) | xrefs: 0x430224 (store in the seeder), 0x430230-0x43024C (read-modify-write in `rand`). Only the seeder and `rand` touch it. |
+| 0x44ABE0 | Entity table base: 650 (0x28A) entries, stride 0x84 (132) bytes | Stride from the index math in the WinMain reset loop (0x401176-0x4011A5, `IMUL ..., 0x84`). Active flag at entry +0 (set to -1 in WinMain). 38 xrefs; the level loader 0x429201 writes it (xref 0x4293EA). |
+| 0x463160 | State record table base: 650 entries, 124 bytes each (from spec) | 12 xrefs, including 0x42930A inside the level loader 0x429201. The 124-byte stride was not re-derived by this probe (no index code seen), so treat it as from the spec, not checked. |
+| 0x429201 | Level loader: resets game state, fills entity slots | Holds the writes to both tables above (0x42930A, 0x4293EA). Already in the subsystem map. |
+
+**Answer to 2 (catch-up?):** no catch-up. The wait compares against the last accepted time and then stores the current time (not last + 29 ms), so a late tick is not made up. The loop runs one tick per outer message-pump iteration, and the next wait starts from the current time. Evidence: 0x401E2D-0x401E64 sets `0x44AB24 = now` when it passes.
+
+**Rand seeding:** the only seed is `srand(GetCursorPos.x + GetCursorPos.y)` at 0x40115C, once at start-up, before the level load. The seed is the mouse cursor position, not `time`. There is no reseed per level or per tick.
+
+Unresolved: the stride of the 124-byte state table (see row 0x463160). The meaning of the limiter word 0x43B074 is inferred only from its gate (1 = wait); it has no name yet.
