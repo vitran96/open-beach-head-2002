@@ -1,5 +1,6 @@
 # Roadmap: source-level fidelity (Phase T, traces of the original)
 Planner, 2026-11-24. Decision record: ADR-0022 (proposed). Replaces the "maintainer recaptures" route of FX-16/FX-27/FX-28 (`spec/IMPLEMENTATION-PLAN.md` WP6): those cards are closed by the trace cards below, not by video.
+**2026-11-24 addendum (ADR-0023, proposed):** third-party playthrough videos of the original on real Windows (`spec/analysis/youtube-survey.md`, cards YT-01..YT-11) are the oracle for native-rate timing and level content; they show **32 ticks/s on Windows** (31.25 ms, OS timer steps), 34.5/s only under Wine. They replace FT-20 part 1, the look parts of FT-26/FT-28 and the fall part of FT-25; the rest of Phase T is unchanged.
 
 ## 1. Strategy (decision)
 | Method | Role | Why |
