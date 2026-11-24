@@ -69,7 +69,7 @@ Reclassification (likely): the 96 slots earlier called "debris" are the **infant
 - SPEC-GAME-023/024 (cobra): rocket run uses the fixed dice window 50..53; the level's fourth aggression value does nothing.
 - SPEC-GAME-027 (bomber): spawn distance 65000..196000; raid = 9 bombers at once from the B key, once per level.
 - SPEC-GAME-026 (jet): "when inside 12000 of the target the firing run starts" is replaced by the state table in states.md (dice-driven, aligned within 0.5 degree then `rand < 0x2000` is the old ordnance branch, dead); jets fire the gun only, every 2nd tick during state 0xD.
-- Tick = 28..29 ms (about 34.5 per second), see `spawning.md`.
+- Tick = 31.25 ms (32 per second, SPEC-GAME-049; the 28..29 ms in `spawning.md` is the wait loop's minimum, which Wine shows).
 
 ## 9. Playtest v0.5 findings: vehicle exits, soldier individuals, grenades, hit test (REA 2026-11-23, planner re-check same day)
 **Status 2026-11-23: SPEC-GAME-080..087 IMPLEMENTED (WP8, FX-18..FX-24).** Deviations, all in `ai.c`: our states are `SO_EXIT/SO_LAND/SO_CHOOSE/SO_FAR/SO_NEAR/SO_AIM/SO_STRAFE/SO_RUN/SO_RECOVER` (numbering is ours); the aim raise stands still; fire-and-recover fires one rifle roll at its end; no carrier entity for paratroopers (the soldier carries the hang point) and no 0.992/0.008 sideways smoothing; a hanging parachutist is still shot through the old sphere (OPEN, SPEC-GAME-082); the grenade ends on the terrain with the ExplodeV effect and no damage (OPEN); the grenade hit test is on the position (not the segment).

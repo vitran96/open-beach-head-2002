@@ -6,7 +6,7 @@
 #define T_EYE_Y        820.0f
 #define T_NEAR         10.0f
 #define T_FAR          32700.0f
-#define T_TICK_HZ      34.5f
+#define T_TICK_HZ      32.0f   /* SPEC-GAME-049: 31.25 ms per tick, what the original did on Windows (yt-tick-rate.md) */
 
 /* input (SPEC-GAME-040..042); mouse is relative, accumulated and clamped to +-320/+-240 */
 #define T_MOUSE_PX_SCALE 1.0f

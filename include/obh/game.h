@@ -9,7 +9,7 @@
 #define OBH_GAME_H
 #include "obh/assets.h"
 
-#define GAME_TICK_HZ 34
+#define GAME_TICK_HZ 32
 #define GAME_EYE_Y 820.0f
 #define GAME_PLAYER_Y 800.0f        /* point enemy fire and hit tests aim at: (0,800,0) */
 #define GAME_MAX_ENTS 768
