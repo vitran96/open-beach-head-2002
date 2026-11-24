@@ -20,7 +20,7 @@
           # Web build (ADR-0015/0017) and its browser test: emcc, plus Playwright with nix-provided browsers (no npm install)
           pkgs.emscripten pkgs.playwright-driver
           # Video/screenshot capture of the original under Wine and of our game (ADR-0020): Xvfb virtual display, xdotool (XTEST input for scripted play, tools/wine-ref/play.mjs), grim/wf-recorder for niri
-          pkgs.xvfb pkgs.xdotool pkgs.grim pkgs.wf-recorder pkgs.wayland-utils pkgs.yt-dlp ];
+          pkgs.xvfb pkgs.xdotool pkgs.grim pkgs.wf-recorder pkgs.wayland-utils ];
         GHIDRA_INSTALL_DIR = "${pkgs.ghidra}/lib/ghidra";
         JAVA_HOME = "${pkgs.jdk25}/lib/openjdk";
         PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";

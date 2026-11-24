@@ -1,5 +1,5 @@
 # 0023. Third-party playthrough videos as the native-rate oracle; tick rate follows the OS timer
-- Status: proposed (planner 2026-11-24; maintainer to decide D-YT1, D-YT2 in `spec/analysis/youtube-survey.md`)
+- Status: accepted (maintainer, 2026-11-24). Videos, frames and crops stay local under `out/` and are never committed or shared; only facts in our own words go into `spec/`. Port tick rate: 32/s accepted, to be implemented after YT-03 has confirmed the 32/s measurement.
 - Date: 2026-11-24
 ## Context
 The maintainer supplied 35 third-party playthrough videos of the original (levels 1-108 with gaps, real Windows hardware, ~30 distinct fps). Our own recordings run under Wine at 11..28 fps and the original has no catch-up (ADR-0022 H1), so they cannot time anything. The probe (ADR-0022) gives exact internals but at a fake 29 ms tick.

@@ -10,7 +10,7 @@ ADR-0020 records the original in a private Xvfb display, but a person still had 
 - `BH2.exe` starts straight from `BeachheadIn`, so no launcher or menu is clicked. `scripts/wine-play.mjs [LEVEL]` does the same for a human on the desktop.
 - `tools/wine-ref/watch.mjs LEVEL...` records a person playing on the real desktop with wf-recorder, one folder per level (the human fallback).
 - `frames.mjs stat` adds mean luma and bright fraction of a crop per frame (flash and light timing).
-- `flake.nix` also lists `yt-dlp`; the repo does not use it yet (maintainer addition).
+- `yt-dlp` was in `flake.nix` for a while and was removed again 2026-11-24 (the videos are supplied by the maintainer, nothing downloads them).
 ## Consequences
 - FX-16/27/28 no longer need a human for input; they still need an analysis pass of the recordings. Recordings stay under `out/ref/` (ADR-0002: never committed).
 - Timing is still bounded by the original's render rate under Wine (about 11 fps, ADR-0020); the game logic is wall-clock, so ms values hold.
