@@ -118,7 +118,7 @@ Probed in REA (Ghidra 12.2, sha256 0860509c...8768, x86 PE). All addresses are v
 | 0x430230 | `rand` (C-runtime, returns 0..0x7FFF) | Pseudocode: `seed = seed * 0x343FD + 0x269EC3; return (seed >> 16) & 0x7FFF`, the usual MSVC LCG. Called at 0x401680 for the `B` key path. |
 | 0x43B924 | RNG state (32-bit global) | xrefs: 0x430224 (store in the seeder), 0x430230-0x43024C (read-modify-write in `rand`). Only the seeder and `rand` touch it. |
 | 0x44ABE0 | Entity table base: 650 (0x28A) entries, stride 0x84 (132) bytes | Stride from the index math in the WinMain reset loop (0x401176-0x4011A5, `IMUL ..., 0x84`). Active flag at entry +0 (set to -1 in WinMain). 38 xrefs; the level loader 0x429201 writes it (xref 0x4293EA). |
-| 0x463160 | State record table base: 650 entries, 124 bytes each (from spec) | 12 xrefs, including 0x42930A inside the level loader 0x429201. The 124-byte stride was not re-derived by this probe (no index code seen), so treat it as from the spec, not checked. |
+| 0x463160 | State record table base: 650 entries, 124 bytes each (stride verified in FT-04: imul 0x7C at 0x405175 and 0x429307) | 12 xrefs, including 0x42930A inside the level loader 0x429201. The 124-byte stride was not re-derived by this probe (no index code seen), so treat it as from the spec, not checked. |
 | 0x429201 | Level loader: resets game state, fills entity slots | Holds the writes to both tables above (0x42930A, 0x4293EA). Already in the subsystem map. |
 
 **Answer to 2 (catch-up?):** no catch-up. The wait compares against the last accepted time and then stores the current time (not last + 29 ms), so a late tick is not made up. The loop runs one tick per outer message-pump iteration, and the next wait starts from the current time. Evidence: 0x401E2D-0x401E64 sets `0x44AB24 = now` when it passes.
@@ -126,3 +126,50 @@ Probed in REA (Ghidra 12.2, sha256 0860509c...8768, x86 PE). All addresses are v
 **Rand seeding:** the only seed is `srand(GetCursorPos.x + GetCursorPos.y)` at 0x40115C, once at start-up, before the level load. The seed is the mouse cursor position, not `time`. There is no reseed per level or per tick.
 
 Unresolved: the stride of the 124-byte state table (see row 0x463160). The meaning of the limiter word 0x43B074 is inferred only from its gate (1 = wait); it has no name yet.
+
+## Table layouts (FT-04)
+Code: `tools/trace/layout.mjs` (offsets, kinds, tags) and `tools/trace/decode.mjs` (reads a per-tick `ticks.bin`). Sources: the instructions that index both tables, read with objdump (no REA session was opened).
+
+- **Strides verified:** entity 132 bytes (`imul ,0x84` at 0x401182 in the WinMain reset loop and 0x405163 in the activation routine). State 124 bytes (`imul ,0x7c` at 0x405175 and 0x429307 in the level loader). Both match the spec; no other value is used.
+- **Base addresses:** entity 0x44ABE0, state 0x463160, 650 records each. Reset values written by the level loader (0x429201) for every slot: state = 1, delay = 0, CMD = 0, life = 1, movement fields = 0.
+- **Activation (0x4050F1, confirmed):** visits 0x25..0x30, 0x49..0x54, 0x75..0x84, 0x8E..0x99, 0xB2..0xB9, 0xD2..0xD9. For an inactive slot it subtracts 1 from the state's delay field (+0x74); at 0 it sets the entity active flag and state = 1.
+- **Matrix is 3x3, not 4x4:** the reset writes identity at +0x14, +0x24, +0x34 (row-major, 9 floats from +0x14 to +0x34). The 4x4 reading in the task was wrong.
+- **Dump check:** the decoder prints every field with its tag. Counts: entity 30 named fields (12 confirmed, 4 likely, 5 guess, 9 unresolved); state 27 named fields (2 confirmed, 4 likely, 1 guess, 20 unresolved).
+- **Slot kinds:** `kindOf(slot)` in `layout.mjs` lists the ranges from the table above, plus the activation ranges and ARamp 0x55..0x60. Later correction: 0x166..0x1C5 are infantry sprites, not debris.
+
+### Entity record (132 bytes, base 0x44ABE0 + 0x84 x slot)
+| Off | Type | Name | Tag | Meaning (own words) |
+|---|---|---|---|---|
+| +0x00 | i32 | active | confirmed | 1 = slot in play; the level loader clears it, WinMain sets -1 at start |
+| +0x04, +0x08 | i32 | field04, field08 | unresolved | written only, no reader found |
+| +0x0C | i32 | parent | confirmed | parent slot index, -1 = none |
+| +0x10 | i32 | link10 | guess | link written when a child attaches (first child or sibling?) |
+| +0x14..+0x34 | f32 x9 | m00..m22 | confirmed | 3x3 orientation, row-major, identity at reset |
+| +0x38, +0x3C, +0x40 | f32 x3 | aux_x/y/z | guess | second vector, copied from another slot in the AI and used as transform input |
+| +0x44 | f32 | f44 | unresolved | zeroed at load, read and written by the AI |
+| +0x48 | f32 | yaw_deg | likely | heading in degrees; AI wraps it at 180/360, targets 90/180/270 |
+| +0x4C | f32 | f4c | unresolved | zeroed at load, summed by the AI |
+| +0x5C, +0x60, +0x64 | f32 x3 | pos_x/y/z | likely | current world position (most used vector) |
+| +0x68, +0x6C | f32 | f68, f6c | unresolved | summed by the AI, no name |
+| +0x70 | f32 | angle70 | guess | part angle, written +-33..36 in the AI (ramp or gun?) |
+| +0x74, +0x78, +0x7C | f32 | f74, f78, f7c | unresolved | two references each |
+| +0x80 | u32 | light_mask | confirmed | bit per light that reaches the object (behaviour-enemies.md) |
+
+### State record (124 bytes, base 0x463160 + 0x7C x slot)
+| Off | Type | Name | Tag | Meaning (own words) |
+|---|---|---|---|---|
+| +0x00 | i32 | state | confirmed | AI state number (reset 1), set by each kind's switch |
+| +0x04 | i32 | countdown | likely | T04 from states.md; compared in shot code, decrement not located |
+| +0x08 | i32 | g08 | unresolved | four references |
+| +0x0C, +0x10, +0x14 | f32 | vel_or_goal_a, f10, f14 | unresolved | heavy float use; +0x0C/+0x14 are candidates for velocity, not confirmed |
+| +0x18, +0x1C | f32 | f18, f1c | unresolved | zeroed at load |
+| +0x20, +0x2C, +0x38, +0x40, +0x48, +0x4C, +0x50, +0x54, +0x58 | f32 | f20, f2c, f38, f40, f48, f4c, f50, f54, f58 | unresolved | float use, no names |
+| +0x34, +0x3C | f32 | goal_a, goal_c | unresolved | float vector candidates (goal point); not confirmed |
+| +0x44 | f32 | rate | guess | 24.0 written by the tank block; turn rate or speed |
+| +0x60 | i32 | cmd | likely | command to the shot code (1 gun, 2 ordnance, 3 done); reset 0 |
+| +0x64 | i32 | life | likely | spawn/lifetime counter; reset 1 |
+| +0x68, +0x70, +0x78 | i32 | g68, g70, g78 | unresolved | few references |
+| +0x6C | i32 | ammo | likely | per-unit counter; APC3 volley starts at 2, jets never write it |
+| +0x74 | i32 | delay | confirmed | ticks until activation; the activation routine counts it down |
+
+**Not resolved (FT-04):** hit points (jet HP 4 in states.md) and velocity: no store of 4 or of a speed was found on the state record. The HP field may sit in an entity field or be a state float; still open. Other tables seen in the same routines (0x45FBB0, 0x45FC74, 0x477xxx) are outside both record arrays and are not described here.
