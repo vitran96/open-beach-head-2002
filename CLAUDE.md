@@ -2,6 +2,9 @@
 
 Clean-room-style reverse-engineering and reimplementation of *Beach Head 2002* in **C + raylib**, built with **CMake + Ninja**. Reverse engineering uses the REA MCP (`rea`, Ghidra) — see `.claude/skills/reverse-engineer-anything`.
 
+## Start here (fresh session or new agent in this folder)
+Read in this order, then continue the first item under "In progress / next" in `out/session/STATE.md`: (1) this file, (2) `out/session/STATE.md` (current state, next steps, commands, gotchas), (3) `out/rea/CONTEXT.md` before any REA/Ghidra call, (4) `spec/ROADMAP-FIDELITY.md` (fidelity plan) and `spec/KNOWN-GAPS.md` (open gaps), (5) `jj log -n 20` and `jj st` (uncommitted work, e.g. the unfinished `tools/bh2-probe/`). `out/session/RESUME-LATEST.md` is only written by the limit watcher; if it is older than STATE.md, ignore it. Update `STATE.md` at the end of every task so the next session starts from it.
+
 ## Hard rules
 1. **VCS = `jj`** (not git unless jj cannot do it). 
 2. **NO game assets or extracted binaries are ever committed** (guard: `scripts/check-no-assets.mjs`, ADR-0017). Everything extracted/derived from the ISO/game goes to `out/` (gitignored). Build outputs (packages, web builds) may bundle assets from `out/assets` (`--with-assets`, ADR-0017). Only our own code, specs, ADRs and scripts are committed. Specs describe behaviour in our own words — no pasted decompiled code dumps, no copyrighted text/data tables beyond what is needed for interop facts.
