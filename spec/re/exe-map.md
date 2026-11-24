@@ -59,22 +59,25 @@ The game keeps one table of 650 (0x28A) entities, 132 bytes each (base 0x44ABE0:
 |---|---|---|
 | 0x00-0x07 | lights (scene lights) | 8 |
 | 0x15-0x16 | player gun barrels (left/right) | 2 |
-| 0x1D-0x22, 0x23-0x24 | soldier/trooper sprites, other small movers | 6 + 2 |
+| 0x1D-0x22, 0x23-0x24 | brass `Shell..Shell8` casings (MG `0x1D-0x22`, pistol `0x23-0x24`) | 6 + 2 |
 | 0x25-0x30 | TANK | 12 |
 | 0x31-0x3C | TANK turret (child of tank slot - 0x0C) | 12 |
 | 0x3D-0x48 | TANK gun / barrel children | 12 |
 | 0x49-0x4C / 0x4D-0x50 / 0x51-0x54 | APC1 (basic) / APC2 (gun turret) / APC3 (missile turret) | 4 each |
-| 0x69-0x6C, 0x6D-0x70 | APC turret parts | 4 + 4 |
+| 0x55-0x60 | `ARamp` (APC rear ramps) | 12 |
+| 0x61-0x68, 0x69-0x6C, 0x6D-0x70 | APC turret parts (bases, APC2 guns, APC3 pods) | 8 + 4 + 4 |
+| 0x71-0x74 | `Radar` (APC radar) | 4 |
 | 0x75-0x84 | JET (fighter) | 16 |
 | 0x85-0x8D | BOMBER | 9 |
 | 0x8E-0x99 | COBRA attack helicopter | 12 |
 | 0xB2-0xB9 | CH53 transport helicopter | 8 |
 | 0xD2-0xD9 | C130 transport plane | 8 |
-| 0x126-0x165 | enemy shots / rockets / bombs | 64 |
-| 0x166-0x1C5 | debris / wreck parts | 96 |
-| 0x1C6-0x1D5 | prizes (four kinds x four) | 16 |
-| 0x1D6-0x1DF | enemy missiles and flares | 10 |
-| 0x1E0-0x207 | smoke, fire, hit sprites | 40 |
+| 0xFA-0x125 | ground shadows | 44 |
+| 0x126-0x165 | `Parachute` / `Parachutes` carriers (C130 paratrooper & crate drop carriers) | 64 |
+| 0x166-0x1C5 | infantry sprites (96 soldier slots) | 96 |
+| 0x1C6-0x1D5 | prizes (`0x1C6-0x1D4` crates; `0x1D5` unused) | 16 |
+| 0x1D6-0x1DF | player missiles (`0x1D6-0x1D7`) and APC3 rockets (`0x1D8-0x1DF`) | 10 |
+| 0x1E0-0x207 | Cobra `ROCKETS` (`0x1E0-0x1EF`) and Jet/Bomber `BOMBS` (`0x1F0-0x207`) | 40 |
 | 0x218-0x288 | misc effect sprites | 113 |
 The slot ranges come from the level loader's `Object` handling and the 0x4154B7 loops (confidence: likely; the roles of 0x1D-0x24, 0x69-0x70, 0x1D6-0x207, 0x218+ are inferred from usage, not names).
 
@@ -89,7 +92,7 @@ The slot ranges come from the level loader's `Object` handling and the 0x4154B7 
 8. **FU-8** `bh2.ews` exit-code protocol and save format (`.sav`).
 
 ### Follow-up status (WP-F, 2026-11-22)
-FU-5 closed -> `spec/game/spawning.md`; FU-4 -> `spec/game/enemy-ai.md` (state numbering uncertain); FU-6 -> `spec/game/camera-input.md`; FU-3 -> `spec/engine/terrain.md` (partial); FU-7 -> `spec/engine/audio.md` (partial); FU-2 -> `spec/engine/renderer.md` (least complete). Correction to the slot table above: slots 0x166-0x1C5 are the 96 infantry sprites, 0xFA-0x125 are ground shadows, 0x126-0x165 carry shots/rockets and C130 drop carriers.
+FU-5 closed -> `spec/game/spawning.md`; FU-4 -> `spec/game/enemy-ai.md` (state numbering uncertain); FU-6 -> `spec/game/camera-input.md`; FU-3 -> `spec/engine/terrain.md` (partial); FU-7 -> `spec/engine/audio.md` (partial); FU-2 -> `spec/engine/renderer.md` (least complete). Slot table above updated: slots `0x166-0x1C5` are the 96 infantry sprites, `0xFA-0x125` are ground shadows, and `0x126-0x165` are `Parachute`/`Parachutes` carriers (C130 paratrooper & crate drop carriers).
 
 ## Open questions
 - `BeachheadIn`: resolved, see `menu-flow.md` (level, width, MouseInvert, MouseMode, Fx, 16). BH2.exe reads the 3rd and 4th as the `A`-key and `R`-key variables (possible swap vs the menu names).
@@ -134,22 +137,22 @@ Code: `tools/trace/layout.mjs` (offsets, kinds, tags) and `tools/trace/decode.mj
 - **Base addresses:** entity 0x44ABE0, state 0x463160, 650 records each. Reset values written by the level loader (0x429201) for every slot: state = 1, delay = 0, CMD = 0, life = 1, movement fields = 0.
 - **Activation (0x4050F1, confirmed):** visits 0x25..0x30, 0x49..0x54, 0x75..0x84, 0x8E..0x99, 0xB2..0xB9, 0xD2..0xD9. For an inactive slot it subtracts 1 from the state's delay field (+0x74); at 0 it sets the entity active flag and state = 1.
 - **Matrix is 3x3, not 4x4:** the reset writes identity at +0x14, +0x24, +0x34 (9 floats from +0x14 to +0x34). Row-major vs column-major is **unproven**: identity is symmetric. The rotate helpers (0x404511, 0x4045AF, 0x40464D) or the renderer (0x42FC9A) settle it (needed by FT-21 for the ramp sign).
-- **Dump check:** the decoder prints every field with its tag. Counts: entity 30 named fields (12 confirmed, 4 likely, 5 guess, 9 unresolved); state 27 named fields (2 confirmed, 4 likely, 1 guess, 20 unresolved).
+- **Dump check:** the `out/re/` decoder originally printed 12 confirmed, 4 likely, 5 guess, 9 unresolved for the entity table; after resolving `+0x04` (`mesh_ptr`) and `+0x44/+0x48/+0x4C` (`pitch_deg/yaw_deg/roll_deg`) to `confirmed (static-only)`, the table has 16 confirmed, 3 likely, 5 guess, 6 unresolved; state has 27 named fields (2 confirmed, 4 likely, 1 guess, 20 unresolved).
 - **Slot kinds:** `kindOf(slot)` in `layout.mjs` lists the ranges from the table above, plus the activation ranges and ARamp 0x55..0x60. Later correction: 0x166..0x1C5 are infantry sprites, not debris.
 
 ### Entity record (132 bytes, base 0x44ABE0 + 0x84 x slot)
 | Off | Type | Name | Tag | Meaning (own words) |
 |---|---|---|---|---|
 | +0x00 | i32 | active | confirmed (offset); meaning widened by the proof-read | above 0 = live and drawn, 0 = skipped, below 0 = end-of-list marker. WinMain sets every slot to -1; the level loader clears only slots 0..7 and 0x14..0x217 to 0, so 0x08..0x13 and 0x218..0x289 stay -1. The render walk (0x42FC87) stops at a negative value. Read it as `active > 0` |
-| +0x04 | i32 | field04 | unresolved | has readers (0x414F67, 0x4233C0, 0x4238F4, 0x423D39, 0x42721F, and the renderer at 0x42FD20 which stores it at 0x4477E0); meaning unknown |
+| +0x04 | i32 | mesh_ptr | confirmed (static-only: BH2.exe @ 0x423D23, 0x42FC81) | pointer to display-list opcode stream; 0x423D23 tints vertices, 0x42FC81 submits to renderer |
 | +0x08 | i32 | field08 | unresolved | written only, no reader found |
 | +0x0C | i32 | parent | confirmed | parent slot index, -1 = none |
 | +0x10 | i32 | link10 | guess | link written when a child attaches (first child or sibling?) |
 | +0x14..+0x34 | f32 x9 | m00..m22 | confirmed (3x3, identity at reset); layout order unproven | 3x3 orientation; row- or column-major not decided yet |
 | +0x38, +0x3C, +0x40 | f32 x3 | aux_x/y/z | guess | second vector, copied from another slot in the AI and used as transform input |
-| +0x44 | f32 | f44 | unresolved | zeroed at load, read and written by the AI |
-| +0x48 | f32 | yaw_deg | likely | heading in degrees; AI wraps it at 180/360, targets 90/180/270 |
-| +0x4C | f32 | f4c | unresolved | zeroed at load, summed by the AI |
+| +0x44 | f32 | pitch_deg | confirmed (static-only: BH2.exe @ 0x40347E) | X-axis rotation in degrees; applied second (`Z -> X -> Y`) |
+| +0x48 | f32 | yaw_deg | confirmed (static-only: BH2.exe @ 0x40347E) | Y-axis heading in degrees; applied third (`Z -> X -> Y`) |
+| +0x4C | f32 | roll_deg | confirmed (static-only: BH2.exe @ 0x40347E) | Z-axis roll in degrees; applied first (`Z -> X -> Y`) |
 | +0x5C, +0x60, +0x64 | f32 x3 | pos_x/y/z | likely | current world position (most used vector) |
 | +0x68, +0x6C | f32 | f68, f6c | unresolved | summed by the AI, no name |
 | +0x70 | f32 | angle70 | guess | part angle, written +-33..36 in the AI (ramp or gun?) |
@@ -174,3 +177,23 @@ Code: `tools/trace/layout.mjs` (offsets, kinds, tags) and `tools/trace/decode.mj
 | +0x74 | i32 | delay | confirmed | ticks until activation; the activation routine counts it down |
 
 **Not resolved (FT-04):** hit points (jet HP 4 in states.md) and velocity: no store of 4 or of a speed was found on the state record. The HP field may sit in an entity field or be a state float; still open. Other tables seen in the same routines (0x45FBB0, 0x45FC74, 0x477xxx) are outside both record arrays and are not described here.
+
+## Section map of mega-functions (RD-03)
+- `BH2.exe @ 0x4051C8` (`enemy_ai_update`):
+  - Tank (`0x25..0x30`, `tank_state_0..tank_state_b`): state entries starting at `0x405230`, with `tank_state_b` starting at `0x4061EE`.
+  - APC1/2/3 (`0x49..0x54`, `apc_state_0..apc_state_12`): state entries starting at `0x406605` (note `apc_state_12` at `0x407C78` precedes `apc_state_11` at `0x407CEF`), followed by Tank/APC terrain-following and collision.
+  - C130 (`0xD2..0xD9`, `c130_state_0..c130_state_6`): state entries starting at `0x409452`, last state entry at `0x40A392`.
+  - Jet (`0x75..0x84`, `jet_state_0..jet_state_10`): state entries starting at `0x40AAA5`, last state entry at `0x40BDF2`.
+  - Bomber (`0x85..0x8D`, `bomber_state_0..bomber_state_5`): state entries starting at `0x40C782`, last state entry at `0x40CA80`.
+  - Cobra (`0x8E..0x99`, `cobra_state_0..cobra_state_f`): state entries starting at `0x40CDDB`, last state entry at `0x40E15E`.
+  - CH53 (`0xB2..0xB9`, `ch53_state_0..ch53_state_e`): state entries starting at `0x40ECF8`, last state entry at `0x40FF43`.
+  - Remaining phases: paratroop carriers (`0x126..0x165`), crates (`0x1C6..0x1D5`), Soldier (`0x166..0x1C5`), and ground shadows (`0xFA..0x125`) (note CH53's loop wraps around soldiers, Tank/APC terrain-following, and ground shadows).
+- `BH2.exe @ 0x4154B7` (`projectile_and_hit_update`), phases in control-flow order:
+  - Player barrel recoil & reload timers (`0x15..0x16`).
+  - Player bullet pool (`0x462260`, 80x40B) vs terrain, CH53 (`0xB2..0xB9`), carriers/crates (`0x126..0x165`, `0x1C6..0x1D5`), soldiers (`0x166..0x1C5`), player, air units (`0x75..0x99`, `0xD2..0xD9`), Tanks (`0x25..0x30`), and APCs (`0x49..0x54`).
+  - Player missiles (`0x1D6..0x1D7`), enemy rockets/bombs/grenades, and flare physics (`0x477480`).
+  - Per-tick clamping & death cleanup across all enemy/crate slot ranges.
+  - Night `light_mask` update (bits `2..5` for flares `2..5`, bit `1` for Spotlight `Entity[1]`).
+  - Player weapon fire (`0x15..0x16`, cannon, pistol, missiles, flares) and enemy fire (`0x3D..0x48`, `0x69..0x70`, `0x75..0x99`, `0xB2..0xD9`, `0x166..0x1C5`).
+  - Sprite/particle pool updates (effects, smoke, flares, debris, blood).
+  - Cannon shell (`0x476E00`) hit loops (after the loop-limit `> 5` early return).
