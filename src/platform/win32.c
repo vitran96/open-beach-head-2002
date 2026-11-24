@@ -52,4 +52,5 @@ int obh_platform_find_ci(char *path, size_t n, const char *comp, size_t clen) {
 int obh_ctl_open(const char *path) { (void)path; return -1; }
 int obh_ctl_poll(char *line, size_t cap) { (void)line; (void)cap; return 0; }
 int obh_ctl_send(const char *buf, size_t n) { (void)buf; (void)n; return -1; }
+int obh_ctl_connected(void) { return 0; }
 void obh_ctl_close(void) {}

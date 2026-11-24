@@ -16,7 +16,7 @@ for (const [level, total] of [[1, 38], [4, 92], [11, 24]]) {
   });
 }
 
-it('the LEVEL COMPLETE banner lasts 150 ticks (4.69 s at 32 ticks/s; 4.63..4.72 s in 42 video runs)', async (t) => {
+it('the LEVEL COMPLETE banner lasts 150 ticks (the video shows 4.63..4.72 s; the rate itself is checked in debug-room.test.mjs)', async (t) => {
   g = await startGame({ level: 1, seed: 42 }, t);
   await g.step(2);
   await g.cheat('kill_level');

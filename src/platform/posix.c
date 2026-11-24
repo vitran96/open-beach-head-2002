@@ -159,6 +159,8 @@ int obh_ctl_send(const char *buf, size_t n) {
     return ctl_cfd >= 0 ? 0 : -1;
 }
 
+int obh_ctl_connected(void) { return ctl_cfd >= 0; }
+
 void obh_ctl_close(void) {
     ctl_drop();
     if (ctl_lfd >= 0) { close(ctl_lfd); unlink(ctl_path); }

@@ -28,6 +28,7 @@ int obh_ctl_open(const char *path);
 int obh_ctl_poll(char *line, size_t cap);
 /* Write n bytes to the client (waits up to 1 s if its buffer is full). 0 = ok, -1 = no client or error. */
 int obh_ctl_send(const char *buf, size_t n);
+int obh_ctl_connected(void);                     /* a client is attached (the control channel serves one at a time) */
 /* Close client and listener and unlink the socket. Safe to call when not open. */
 void obh_ctl_close(void);
 

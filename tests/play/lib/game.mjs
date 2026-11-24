@@ -12,8 +12,9 @@ const safe = (s) => s.replace(/[^\w.-]/g, '_');   // socket paths stay short: su
 
 export async function startGame({ level = 1, seed = 42, size, ui = false } = {}, t) {
   const name = safe(t?.name || `game-${process.pid}`), dir = `out/play/${run}/${name}`;
-  const raw = await launch({ level, seed, ui, size, sock: `out/ctl/t-${process.pid}-${safe(name).slice(0, 24)}.sock`, logFile: `${dir}/game.log` });
-  const g = { ...raw, name, dir, level, seed, run };
+  const sockRel = `out/ctl/t-${process.pid}-${safe(name).slice(0, 24)}.sock`;
+  const raw = await launch({ level, seed, ui, size, sock: sockRel, logFile: `${dir}/game.log` });
+  const g = { ...raw, name, dir, level, seed, run, sock: R(sockRel) };
   g.call = async (cmd, args = {}, timeout) => {
     const r = await raw.call(cmd, args, timeout);
     if (!r.ok) throw new Error(`${cmd} failed: ${r.error}`);
@@ -22,11 +23,12 @@ export async function startGame({ level = 1, seed = 42, size, ui = false } = {},
   g.step = (n = 1) => g.call('step', { n });
   g.state = (args = {}) => g.call('state', args);
   g.stats = () => g.call('stats');
-  // Entity pushes (SPEC-DEBUG-082): subscribe({kinds, every}) -> { frames, stop() }; frames fills as ticks run.
+  // Entity pushes (SPEC-DEBUG-082): subscribe({kinds, every}) -> { frames, stop(), off() }; frames fills as ticks run.
+  // stop() sends `unsubscribe` but keeps listening, so a game that went on pushing would show in frames; off() ends the listener.
   g.subscribe = async (args = {}) => {
     const frames = [], off = raw.onPush((m) => frames.push(m));
     await g.call('subscribe', args);
-    return { frames, stop: async () => { off(); await g.call('unsubscribe'); } };
+    return { frames, off, stop: () => g.call('unsubscribe') };
   };
   g.daynight = (v) => g.cheat('set_daynight', { value: v });   // 0 day, 1 night, 2 night + searchlight
   g.cheat = (action, args = {}) => g.call('cheat', { action, ...args });
@@ -70,5 +72,5 @@ export async function stopGame(g, t) {
   try { await g.call('quit', {}, 3000); } catch {}
   for (let i = 0; i < 50 && !g.exited(); i++) await sleep(100);     // 5 s to exit by itself
   g.kill(); g.close();
-  fs.rmSync(R(`out/ctl/test-${g.name}.sock`), { force: true });
+  fs.rmSync(g.sock, { force: true });
 }

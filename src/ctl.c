@@ -426,6 +426,7 @@ void ctl_frame(void) {
     }
     int n;
     while (pend == P_NONE && !quit && (n = obh_ctl_poll(LINE, sizeof LINE)) > 0) dispatch(LINE, n);
+    if (!obh_ctl_connected()) sub.on = 0;   /* a subscription belongs to its client: the next one starts without it (SPEC-DEBUG-082) */
 }
 
 int ctl_take_steps(int play) {
