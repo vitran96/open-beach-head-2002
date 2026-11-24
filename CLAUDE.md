@@ -19,6 +19,8 @@ Clean-room-style reverse-engineering and reimplementation of *Beach Head 2002* i
 Defined in `.claude/agents/`:
 - **planner** (Opus 5.5): critical thinking only — roadmap, architecture, spec design, ADRs, decomposition, reviewing hard results. Does not do bulk work.
 - **elephant** (Sonnet 5.5): coordinator for non-trivial work packages. Only breaks work down, distributes it to goldfish and validates results; it owns the memory of the package. It does NOT run commands, edit files or write reports itself: all of that is done by goldfish.
+- **verifier** (Opus 5.5): strict check of a finished card. Knows only the spec and the PROOF the working agent hands over; reports issues with P0..P3 priority, never fixes.
+- **proofreader** (Opus 5.5): reviews the planner's plans, analyses and specs against the true source (original bytes at the cited address, experiments, our `src/`); reports errors with priority, never fixes.
 - **goldfish** (Haiku 5.5): tiny, self-contained, stateless tasks (one function, one file, one lookup, one table). Give every goldfish a complete prompt; they remember nothing. Fan out many in parallel.
 
 Rule: **always break work into small tasks**. Planner decomposes -> Elephants own packages (breakdown, distribution, validation only) -> Goldfish do all the work (commands, edits, first validation, report). Escalate to Planner when a decision is architectural, ambiguous, or a goldfish/elephant failed twice. Goldfish never decide; they execute.
