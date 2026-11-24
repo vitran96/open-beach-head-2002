@@ -65,3 +65,10 @@ Ranked. Cards in `spec/IMPLEMENTATION-PLAN.md` WP8. Confidence is for "ours diff
 
 ## Closed by Phase F (for the record)
 Start pitch -12 and the original look (SPEC-ENGINE-050); FOV = focal W (SPEC-ENGINE-004, consistent with rec1 flash size); HUD layout, bar colours, shield 100 per level; level 1 content 3 APC + 2 cobras; lose countdown 150 ticks then exit; BeachheadIn/Out values; no closing video (it is `final.tga`); the "launcher" in rec1 is the cannon; jets never drop ordnance; no respawn of killed units; soldier walk speed 4.0 (ours already 4); APC stop at 2800 (ours already).
+
+## Open by maintainer decision (2026-11-24: kept open, not scheduled)
+| # | Item | Where | Why open |
+|---|---|---|---|
+| 34 | Parachutist death by gunfire: a hanging parachutist is still hit by the old sphere, not the original's test | SPEC-GAME-082, `src/game/game.c` | needs the original's hang-state hit rule (FX-27 capture or REA) |
+| 35 | Soldier aim pose: ours stands still while the aim raise frames (A/B) play; the original may shift or sway during it | SPEC-GAME-084, `ai.c` `SO_AIM` | not measured in the original (FX-25 inconclusive, FX-27) |
+| 36 | Resolution hand checks: F11 / Alt+Enter, live resize, menu clicks at 1366x768 and 3840x2160, `--perf` in a real 4K window | `spec/engine/resolution.md` | the tiling WM sizes windows itself, only a person can check |
