@@ -267,6 +267,11 @@ int game_init_level(Game *g, const GameWorld *w, const ObhLevel *lv, int n, unsi
 }
 int game_init(Game *g, const GameWorld *w, int level, unsigned seed) {
     static ObhLevel lv;   /* large; sim is single-threaded */
+    if (level == GAME_DEBUG_LEVEL) {   /* built here, no Level file: empty room, day, full ammo, bombers and the second gun on */
+        memset(&lv, 0, sizeof lv); lv.ammo[0] = 500; lv.ammo[1] = lv.ammo[2] = lv.ammo[3] = 20;
+        lv.daytime = lv.crosshair = lv.bombers = 1; lv.altgun = 1;
+        return game_init_level(g, w, &lv, level, seed);
+    }
     if (obh_level_load(level_file(level), &lv) < 0) return -1;
     return game_init_level(g, w, &lv, level, seed);
 }
@@ -512,6 +517,7 @@ void game_step(Game *g, const GameInput *in) {
     case GS_PLAY:
         if (g->countdown > 0) g->countdown--;      /* prize message timer (shared counter) */
         if (g->shield < 1) { g->state = GS_LOST_COUNT; g->countdown = 150; }
+        else if (g->level == GAME_DEBUG_LEVEL) break;   /* the debug room is neither won nor lost by ammo (SPEC-DEBUG-080) */
         else if (g->enemy <= 0) { g->state = GS_WON_COUNT; g->countdown = 150; ev(g, EV_LEVEL_WON, NULL, g->level); }
         else if (!g->cheat_ammo && !g->bullets && !g->shells && !g->missiles && !g->clip) { g->state = GS_LOST_COUNT; g->countdown = 150; }
         break;

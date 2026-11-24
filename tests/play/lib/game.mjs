@@ -22,6 +22,13 @@ export async function startGame({ level = 1, seed = 42, size, ui = false } = {},
   g.step = (n = 1) => g.call('step', { n });
   g.state = (args = {}) => g.call('state', args);
   g.stats = () => g.call('stats');
+  // Entity pushes (SPEC-DEBUG-082): subscribe({kinds, every}) -> { frames, stop() }; frames fills as ticks run.
+  g.subscribe = async (args = {}) => {
+    const frames = [], off = raw.onPush((m) => frames.push(m));
+    await g.call('subscribe', args);
+    return { frames, stop: async () => { off(); await g.call('unsubscribe'); } };
+  };
+  g.daynight = (v) => g.cheat('set_daynight', { value: v });   // 0 day, 1 night, 2 night + searchlight
   g.cheat = (action, args = {}) => g.call('cheat', { action, ...args });
   g.spawn = async (kind, args = {}) => +(/slot (\d+)/.exec((await g.cheat('spawn', { kind, ...args })).result)?.[1] ?? NaN);   // the slot; NaN when the reply names none
   // Step `every` ticks until pred() (sync or async) is true; throw after maxTicks.

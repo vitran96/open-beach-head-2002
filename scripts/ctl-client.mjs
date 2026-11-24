@@ -19,7 +19,7 @@ function connectOnce(addr) {
 export async function connect(addr, { onSend, onRecv } = {}) {
   const s = await connectOnce(addr);
   let nextId = 1, buf = '';
-  const waiting = new Map();
+  const waiting = new Map(), pushes = [];   // pushes: listeners for lines with an `event` key (subscribe, SPEC-DEBUG-082)
   const fail = (e) => { for (const w of waiting.values()) { clearTimeout(w.t); w.rej(e); } waiting.clear(); };
   s.on('data', (d) => {
     buf += d;
@@ -27,6 +27,7 @@ export async function connect(addr, { onSend, onRecv } = {}) {
       const line = buf.slice(0, i); buf = buf.slice(i + 1);
       let m; try { m = JSON.parse(line); } catch { continue; }
       onRecv?.(m);
+      if (m.event) { for (const f of pushes) f(m); continue; }
       const w = waiting.get(m.id); if (w) { waiting.delete(m.id); clearTimeout(w.t); w.res(m); }
     }
   });
@@ -40,6 +41,7 @@ export async function connect(addr, { onSend, onRecv } = {}) {
         onSend?.(req); s.write(JSON.stringify(req) + '\n');
       });
     },
+    onPush: (f) => { pushes.push(f); return () => pushes.splice(pushes.indexOf(f), 1); },
     close: () => s.destroy(),
   };
 }

@@ -253,7 +253,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--headless-check")) { shot = "out/headless.png"; hidden = 1; }
 #endif
     }
-    if (level < 1 || level > 99) level = 1;
+    if (level != GAME_DEBUG_LEVEL && (level < 1 || level > 99)) level = 1;
 #ifdef OBH_HAVE_GAME
     have_game = 1;
 #else

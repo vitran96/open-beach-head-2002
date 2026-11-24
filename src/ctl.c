@@ -13,7 +13,9 @@
 
 static CtlHost H;
 static int is_open, paused, quit, defer;
-static enum { P_NONE, P_STEP, P_SHOT } pend;
+static enum { P_NONE, P_STEP, P_SHOT, P_STATE } pend;
+static JsonObj pend_o; static int pend_all;   /* a deferred `state` with colors (SPEC-DEBUG-084) */
+static struct { int on, every; JsonObj o; } sub;   /* `subscribe` (SPEC-DEBUG-082) */
 static long long cur_id, pend_id; static int cur_has, pend_has;
 static int steps_left, step_done, hold_fire;   /* hold_fire: ticks of injected fire left */
 static char shot_path[256];
@@ -81,17 +83,9 @@ static const char *c_quit(const JsonObj *o) { (void)o; quit = 1; return NULL; }
 
 
 /* ---- state / dump / events ---- */
-static void write_state(const JsonObj *o, int all) {
+/* The entity list of `state` and of subscription pushes. img: the drawn frame, or NULL for no colours. */
+static void write_ents(const JsonObj *o, int all, const Image *img) {
     const Game *g = H.g;
-    jw_int(&W, "tick", g->tick); jw_str(&W, "screen", screen_name()); jw_int(&W, "level", g->level);
-    jw_int(&W, "game_state", g->state); jw_int(&W, "countdown", g->countdown); jw_int(&W, "seed", g->seed); jw_int(&W, "rng", g->rng);
-    jw_int(&W, "enemy", g->enemy); jw_int(&W, "enemy_total", g->enemy_total);
-    { char h[12]; snprintf(h, sizeof h, "%08x", dev_state_hash(g)); jw_str(&W, "hash", h); }
-    jw_open(&W, "player", '{');
-    jw_num(&W, "yaw", g->yaw); jw_num(&W, "pitch", g->pitch); jw_int(&W, "shield", g->shield); jw_int(&W, "weapon", g->weapon);
-    jw_int(&W, "bullets", g->bullets); jw_int(&W, "shells", g->shells); jw_int(&W, "missiles", g->missiles); jw_int(&W, "flares", g->flares); jw_int(&W, "clip", g->clip);
-    jw_bool(&W, "cheat_ammo", g->cheat_ammo); jw_bool(&W, "cheat_shield", g->cheat_shield);
-    jw_close(&W, '}');
     int nk = json_count(o, "kinds");
     jw_open(&W, "entities", '[');
     for (int i = 0; i < GAME_MAX_ENTS; i++) {
@@ -105,9 +99,31 @@ static void write_state(const JsonObj *o, int all) {
         jw_num(&W, "yaw", e->yaw);
         jw_int(&W, "anim", e->anim); jw_int(&W, "sub", e->sub); jw_int(&W, "parent", e->parent); jw_num(&W, "speed", e->speed);
         jw_num(&W, "turret_yaw", e->turret_yaw); jw_num(&W, "gun_pitch", e->gun_pitch); jw_num(&W, "ramp", e->ramp);
+        float sp[2];
+        if (img && gfx_project(e->pos, sp)) {   /* where it is on screen and the colour really drawn there (SPEC-DEBUG-084) */
+            jw_open(&W, "screen", '['); jw_int(&W, NULL, (long long)sp[0]); jw_int(&W, NULL, (long long)sp[1]); jw_close(&W, ']');
+            const unsigned char *px = (const unsigned char *)img->data + ((size_t)(int)sp[1] * img->width + (int)sp[0]) * 3;
+            jw_open(&W, "color", '['); for (int c = 0; c < 3; c++) jw_int(&W, NULL, px[c]); jw_close(&W, ']');
+        }
         jw_close(&W, '}');
     }
     jw_close(&W, ']');
+}
+
+static void write_state(const JsonObj *o, int all, const Image *img) {
+    const Game *g = H.g;
+    jw_int(&W, "tick", g->tick); jw_str(&W, "screen", screen_name()); jw_int(&W, "level", g->level);
+    jw_int(&W, "game_state", g->state); jw_int(&W, "countdown", g->countdown); jw_int(&W, "seed", g->seed); jw_int(&W, "rng", g->rng);
+    jw_int(&W, "enemy", g->enemy); jw_int(&W, "enemy_total", g->enemy_total);
+    jw_bool(&W, "daytime", g->lv.daytime); jw_bool(&W, "spotlight", g->lv.spotlight);
+    if (img) { ViewFit v = gfx_view_rect(); jw_open(&W, "view", '['); jw_int(&W, NULL, v.x); jw_int(&W, NULL, v.y); jw_int(&W, NULL, v.w); jw_int(&W, NULL, v.h); jw_close(&W, ']'); jw_int(&W, "image_w", img->width); jw_int(&W, "image_h", img->height); }
+    { char h[12]; snprintf(h, sizeof h, "%08x", dev_state_hash(g)); jw_str(&W, "hash", h); }
+    jw_open(&W, "player", '{');
+    jw_num(&W, "yaw", g->yaw); jw_num(&W, "pitch", g->pitch); jw_int(&W, "shield", g->shield); jw_int(&W, "weapon", g->weapon);
+    jw_int(&W, "bullets", g->bullets); jw_int(&W, "shells", g->shells); jw_int(&W, "missiles", g->missiles); jw_int(&W, "flares", g->flares); jw_int(&W, "clip", g->clip);
+    jw_bool(&W, "cheat_ammo", g->cheat_ammo); jw_bool(&W, "cheat_shield", g->cheat_shield);
+    jw_close(&W, '}');
+    write_ents(o, all, img);
 }
 static const char *state_args(const JsonObj *o, int *all) {
     for (int i = 0; i < json_count(o, "kinds"); i++) {
@@ -117,7 +133,15 @@ static const char *state_args(const JsonObj *o, int *all) {
     }
     return flag(o, "all", 0, all);
 }
-static const char *c_state(const JsonObj *o) { int all; const char *e = state_args(o, &all); if (e) return e; write_state(o, all); return NULL; }
+static const char *c_state(const JsonObj *o) {
+    int all, colors; const char *e = state_args(o, &all); if (!e) e = flag(o, "colors", 0, &colors);
+    if (e) return e;
+    if (colors) {   /* the colours come from the next drawn frame, so the reply waits for it (like `screenshot`) */
+        if (*H.screen != CTL_PLAY) return "colors needs a running game";
+        pend_o = *o; pend_all = all; pend = P_STATE; pend_id = cur_id; pend_has = cur_has; defer = 1; return NULL;
+    }
+    write_state(o, all, NULL); return NULL;
+}
 
 /* Output paths (SPEC-DEBUG-023): relative, under out/, no "..", a .png/.json name. shortcut: symlinks inside out/ are followed, upgrade if out/ is ever shared. */
 static const char *out_path(const JsonObj *o, const char *def, const char *ext, char *dst, size_t n) {
@@ -132,7 +156,7 @@ static const char *c_dump(const JsonObj *o) {
     char path[256]; int all; const char *e = out_path(o, "out/ctl/state.json", ".json", path, sizeof path);
     if (!e) e = state_args(o, &all);
     if (e) return e;
-    jw_begin(&W, OUT, sizeof OUT); write_state(o, all);
+    jw_begin(&W, OUT, sizeof OUT); write_state(o, all, NULL);
     if (jw_end(&W)) return "state too large";
     MakeDirectory(GetDirectoryPath(path));
     FILE *f = fopen(path, "wb"); if (!f) return "cannot write file";
@@ -168,7 +192,7 @@ static const char *c_ui(const JsonObj *o) {
     return H.ui_goto(f->str) ? "unknown screen" : NULL;
 }
 static const char *c_level(const JsonObj *o) {
-    double n, seed; const char *e = num(o, "n", 0, 1, 99, &n); if (!e) e = num(o, "seed", 0, 0, 4294967295.0, &seed);
+    double n, seed; const char *e = num(o, "n", 0, -1, 99, &n); if (!e && n == 0) e = "bad number argument"; if (!e) e = num(o, "seed", 0, 0, 4294967295.0, &seed);
     if (e) return e;
     if (!json_get(o, "n", 0)) return "missing n";
     if (H.start((int)n, json_get(o, "seed", 0) != NULL, (unsigned)seed)) return "cannot start level";
@@ -335,11 +359,35 @@ static const char *c_log_export(const JsonObj *o) {
     return ok ? NULL : "write failed";
 }
 
+/* ---- subscribe (SPEC-DEBUG-082): pushed lines carry no id and an "event" key ---- */
+static const char *c_subscribe(const JsonObj *o) {
+    double every; int all; const char *e = num(o, "every", 1, 1, 1000, &every); if (!e) e = state_args(o, &all);
+    if (e) return e;
+    sub.o = *o; sub.every = (int)every; sub.on = 1; jw_int(&W, "every", sub.every); return NULL;
+}
+static const char *c_unsubscribe(const JsonObj *o) { (void)o; sub.on = 0; return NULL; }
+static void push_entities(const Game *g) {
+    int all = 0; flag(&sub.o, "all", 0, &all);
+    jw_begin(&W, OUT, sizeof OUT); jw_str(&W, "event", "entities"); jw_int(&W, "tick", g->tick);
+    jw_open(&W, "player", '{'); jw_num(&W, "yaw", g->yaw); jw_num(&W, "pitch", g->pitch); jw_int(&W, "shield", g->shield); jw_int(&W, "weapon", g->weapon);
+    jw_int(&W, "bullets", g->bullets); jw_int(&W, "shells", g->shells); jw_int(&W, "missiles", g->missiles); jw_close(&W, '}');
+    write_ents(&sub.o, all, NULL);
+    jw_open(&W, "events", '[');
+    for (int i = 0; i < g->n_events; i++) {
+        const GameEvent *ev = &g->events[i]; if (ev->type < 0 || ev->type >= NEV) continue;
+        jw_open(&W, NULL, '{'); jw_str(&W, "type", EVNAME[ev->type]); jw_int(&W, "arg", ev->arg); if (ev->slot >= 0) jw_int(&W, "slot", ev->slot);
+        jw_open(&W, "pos", '['); for (int k = 0; k < 3; k++) jw_num(&W, NULL, ev->pos[k]); jw_close(&W, ']'); jw_close(&W, '}');
+    }
+    jw_close(&W, ']');
+    if (jw_end(&W)) return;   /* shortcut: a push that does not fit in 256 KiB is dropped, use `every` or `kinds` to shrink it */
+    if (obh_ctl_send(OUT, W.len) < 0) sub.on = 0;   /* the client is gone: stop building pushes for nobody */
+}
+
 static const Cmd CMDS[] = {
     { "hello", c_hello }, { "pause", c_pause }, { "step", c_step }, { "seed", c_seed }, { "level", c_level }, { "input", c_input }, { "key", c_key },
     { "mouse", c_mouse }, { "ui", c_ui }, { "screenshot", c_screenshot }, { "state", c_state }, { "dump", c_dump }, { "events", c_events }, { "cheat", c_cheat },
     { "stats", c_stats }, { "record_start", c_record_start }, { "record_stop", c_record_stop }, { "log_export", c_log_export },
-    { "quit", c_quit }, { NULL, NULL },
+    { "subscribe", c_subscribe }, { "unsubscribe", c_unsubscribe }, { "quit", c_quit }, { NULL, NULL },
 };
 
 static void dispatch(const char *line, int len) {
@@ -397,6 +445,7 @@ void ctl_tick_done(const Game *g) {
         if (e->type >= 0 && e->type < NEV) ev_count[e->type]++;
     }
     tring[tring_n++ % RING] = (TickRec){ g->tick, dev_state_hash(g), ev0, ring_n };
+    if (sub.on && g->tick % (unsigned)sub.every == 0) push_entities(g);
 }
 void ctl_after_draw(void) {
     if (!is_open) return;
@@ -405,6 +454,10 @@ void ctl_after_draw(void) {
         char p[256]; snprintf(p, sizeof p, "%s/f%06u.png", rec_dir, rec_n);
         Image img = eng_output_image(); ExportImage(img, p); UnloadImage(img);
         rec_last = now; rec_n++;
+    }
+    if (pend == P_STATE) {
+        Image img = eng_output_image(); pend = P_NONE;
+        begin(pend_has, pend_id, 1); write_state(&pend_o, pend_all, &img); UnloadImage(img); send_reply(); return;
     }
     if (pend != P_SHOT) return;
     MakeDirectory(GetDirectoryPath(shot_path));

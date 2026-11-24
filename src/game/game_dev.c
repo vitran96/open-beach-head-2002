@@ -14,7 +14,7 @@
     X(invulnerable, "Invulnerable", DK_TOGGLE, 0) X(infinite_ammo, "Infinite ammo", DK_TOGGLE, 0) \
     X(set_shield, "Shield: set", DK_VALUE, 0) X(set_ammo, "Ammo: set all", DK_VALUE, 0) X(refill, "Ammo: refill", DK_RUN, 0) \
     X(kill_next, "Kill next", DK_RUN, 0) X(kill_all, "Kill all", DK_RUN, 0) X(kill_level, "Kill level (incl. waiting)", DK_RUN, 0) X(spawn, "Spawn", DK_RUN, 0) \
-    X(level_set, "Level: set", DK_VALUE, 0) X(level_skip, "Level: skip", DK_RUN, 0) \
+    X(level_set, "Level: set (-1 debug room)", DK_VALUE, 0) X(set_daynight, "Day/night (0 day, 1 night, 2 night+spot)", DK_VALUE, 0) X(level_skip, "Level: skip", DK_RUN, 0) \
     X(time_pause, "Time: pause", DK_TOGGLE, 1) X(time_step, "Time: step", DK_VALUE, 1) X(time_scale, "Time: scale", DK_VALUE, 1) \
     X(hitboxes, "Show hitboxes", DK_TOGGLE, 1) X(counters, "Overlay counters", DK_TOGGLE, 1) X(free_fly, "Free-fly camera", DK_TOGGLE, 1) X(fly_to, "Fly: behind slot", DK_VALUE, 1) \
     X(force_game_over, "Force game over", DK_RUN, 0) \
@@ -127,7 +127,7 @@ int dev_action(Game *g, int id, const DevArgs *a, char *out, size_t n) {
     int r = -1;
     if (id < 0 || id >= dev_nitems()) snprintf(out, n, "unknown action");
     else if (DEV_ITEMS[id].view) { if (dev_view_hook) r = dev_view_hook(id, a, out, n); else snprintf(out, n, "needs the engine"); }
-    else if (!g || g->level < 1) snprintf(out, n, "no game running");
+    else if (!g || (g->level < 1 && g->level != GAME_DEBUG_LEVEL)) snprintf(out, n, "no game running");
     else switch (id) {
     case D_invulnerable: g->cheat_shield = a->on; snprintf(out, n, "invulnerable %s", a->on ? "on" : "off"); r = 0; break;
     case D_infinite_ammo: g->cheat_ammo = a->on; snprintf(out, n, "infinite ammo %s", a->on ? "on" : "off"); r = 0; break;
@@ -143,9 +143,14 @@ int dev_action(Game *g, int id, const DevArgs *a, char *out, size_t n) {
         g->bullets = g->lv.ammo[0]; g->shells = g->lv.ammo[1]; g->missiles = g->lv.ammo[2]; g->flares = g->lv.ammo[3];   /* the level's starting counts, as game_init */
         snprintf(out, n, "ammo %d %d %d %d", g->bullets, g->shells, g->missiles, g->flares); r = 0; break;
     case D_spawn: r = spawn(g, a, out, n); break;
-    case D_level_set: r = a->value >= 1 && a->value <= 99 ? restart(g, (int)a->value, g->seed, out, n) : (snprintf(out, n, "level must be 1..99"), -1); break;
+    case D_level_set: r = a->value == GAME_DEBUG_LEVEL || (a->value >= 1 && a->value <= 99) ? restart(g, (int)a->value, g->seed, out, n) : (snprintf(out, n, "level must be -1 or 1..99"), -1); break;
+    case D_set_daynight:
+        if (a->value < 0 || a->value > 2) { snprintf(out, n, "value must be 0 (day), 1 (night) or 2 (night + searchlight)"); break; }
+        g->lv.daytime = a->value == 0; g->lv.spotlight = a->value == 2;   /* the renderer reads both every frame */
+        snprintf(out, n, "%s", a->value == 0 ? "day" : a->value == 1 ? "night" : "night with searchlight"); r = 0; break;
     case D_level_skip:
-        if (g->state >= GS_END_LOST) snprintf(out, n, "run is over");
+        if (g->level == GAME_DEBUG_LEVEL) snprintf(out, n, "the debug room has no end");
+        else if (g->state >= GS_END_LOST) snprintf(out, n, "run is over");
         else { g->state = GS_WON_COUNT; g->countdown = 1; snprintf(out, n, "level %d won, next on the following tick", g->level); r = 0; }   /* the normal advance */
         break;
     case D_force_game_over:

@@ -27,6 +27,7 @@ void eng_output_begin(void);                   /* inside BeginDrawing: redirect 
 void eng_output_end(void);
 Image eng_output_image(void);                  /* the finished frame as RGB (offscreen target, else the screen); caller UnloadImage */
 void eng_out_size(int *w, int *h);
+int  gfx_project(const float world[3], float out[2]);   /* world point -> pixel of the last drawn frame (output image coords); 0 when behind the camera or outside the view */
 ViewFit gfx_view_rect(void);                   /* battlefield view in output pixels (SPEC-ENGINE-062); .s = view_h / 480 */
 extern int gfx_widescreen, gfx_render_pct;     /* SPEC-ENGINE-062 (1 = whole window, 0 = centred 4:3), SPEC-ENGINE-068 (50/75/100/150/200) */
 void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const EngSprite *s, int ns);

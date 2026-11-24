@@ -147,7 +147,7 @@ int dev_overlay_update(void) {
 }
 
 void dev_overlay_draw(void) {
-    if (enabled && V.counters && game->level > 0) draw_counters();
+    if (enabled && V.counters && game->level != 0) draw_counters();
     if (!open) return;
     int n = dev_nitems(), h = 24 + 18 * (n + 2);
     DrawRectangle(4, 4, 260, h, (Color){ 0, 0, 0, 200 });

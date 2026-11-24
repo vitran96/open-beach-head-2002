@@ -560,6 +560,18 @@ ViewFit gfx_view_rect(void) {
     if (!gfx_widescreen) return view_fit(w, h, T_HUD_W, T_HUD_H);
     return (ViewFit){ (float)h / T_HUD_H, 0, 0, w, h };
 }
+/* Camera of the last drawn frame, for gfx_project (SPEC-DEBUG-083). Focal = view height * 4/3 (SPEC-ENGINE-004). */
+static struct { float eye[3], f[3], r[3], u[3], focal; ViewFit vr; int ok; } LC;
+int gfx_project(const float p[3], float out[2]) {
+    if (!LC.ok) return 0;
+    float d[3] = { p[0] - LC.eye[0], p[1] - LC.eye[1], p[2] - LC.eye[2] };
+    float z = d[0] * LC.f[0] + d[1] * LC.f[1] + d[2] * LC.f[2];
+    if (z < 10) return 0;                                            /* behind the near plane */
+    float x = LC.vr.x + LC.vr.w / 2 + (d[0] * LC.r[0] + d[1] * LC.r[1] + d[2] * LC.r[2]) * LC.focal / z;
+    float y = LC.vr.y + LC.vr.h / 2 - (d[0] * LC.u[0] + d[1] * LC.u[1] + d[2] * LC.u[2]) * LC.focal / z;
+    if (x < LC.vr.x || y < LC.vr.y || x >= LC.vr.x + LC.vr.w || y >= LC.vr.y + LC.vr.h) return 0;
+    out[0] = x; out[1] = y; return 1;
+}
 void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const EngSprite *s, int ns) {
     float d[3]; eng_view_dir(v, d);
     float eye[3] = { 0, T_EYE_Y, 0 }, cd[3] = { d[0], d[1], d[2] };   /* camera: the gun's eye, or the dev free-fly camera */
@@ -567,6 +579,11 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
     { unsigned b = ST_PERF.builds; ST_PERF = (GfxStats){ 0 }; ST_PERF.builds = b; ST_PERF.models = nm; }
     Camera3D cam = { { eye[0], eye[1], eye[2] }, { eye[0] + cd[0], eye[1] + cd[1], eye[2] + cd[2] }, { 0, 1, 0 }, 2 * atanf(0.375f) * RAD2DEG, CAMERA_PERSPECTIVE };   /* fixed vertical FOV, focal = view_h * 4/3 (SPEC-ENGINE-062) */
     ViewFit vr = gfx_view_rect(); int ow, oh; eng_out_size(&ow, &oh);
+    { float l = sqrtf(cd[0] * cd[0] + cd[1] * cd[1] + cd[2] * cd[2]), f[3] = { cd[0] / l, cd[1] / l, cd[2] / l };   /* r = f x up, u = r x f */
+      float r[3] = { -f[2], 0, f[0] }, rl = sqrtf(r[0] * r[0] + r[2] * r[2]); r[0] /= rl; r[2] /= rl;
+      memcpy(LC.eye, eye, sizeof eye); memcpy(LC.f, f, sizeof f); memcpy(LC.r, r, sizeof r);
+      LC.u[0] = r[1] * f[2] - r[2] * f[1]; LC.u[1] = r[2] * f[0] - r[0] * f[2]; LC.u[2] = r[0] * f[1] - r[1] * f[0];
+      LC.focal = vr.h * 4.0f / 3; LC.vr = vr; LC.ok = 1; }
     float aspect = (float)vr.w / vr.h, cull_ang = atanf(0.375f * hypotf(aspect, 1)) * RAD2DEG + (T_CULL_ANG - 32);   /* frustum corner + the old 8 degree margin */
     Color sky = daytime ? (Color){ 150, 185, 225, 255 } : (Color){ 8, 10, 30, 255 };
     static RenderTexture2D SC; static int scw, sch;                  /* RenderScale != 1: battlefield target, drawn bilinear into the view rect (SPEC-ENGINE-068) */

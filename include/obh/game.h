@@ -132,4 +132,6 @@ float game_ground(const Game *g, float x, float z);   /* terrain height (bilinea
 int game_land(const Game *g, float x, float z);       /* 1 if material byte < 0x20 (ground units may spawn) */
 void game_view_dir(const Game *g, float out[3]);      /* camera forward unit vector incl. shake */
 int game_is_hostile(int kind);                        /* tank..c130, soldier */
+/* Level -1: the debug room, an empty level for the control channel and the dev menu (SPEC-DEBUG-080). */
+#define GAME_DEBUG_LEVEL (-1)
 #endif
