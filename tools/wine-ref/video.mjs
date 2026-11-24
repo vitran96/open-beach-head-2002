@@ -12,6 +12,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, openSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { softGpuArgs } from '../../scripts/lib.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ref = `${root}/out/ref`, game = `${root}/out/wine/game/BH2Game`, prefix = `${root}/out/wine/prefix`;
@@ -64,7 +65,7 @@ const grab = (...a) => sh('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'x11grab'
 if (mode === 'original') {
   sh('nix', nix([`WINEPREFIX=${prefix}`], 'wineserver', ['-k'])); // a server left from another display would reuse that display
   writeFileSync(`${game}/BeachheadIn`, `${level}\r\n${W}\r\n1\r\n0\r\n1\r\n16\r\n`); // level, width, MouseInvert, MouseMode, Fx, 16 (see STATE.md)
-  const p = spawn('nix', nix(['LD_LIBRARY_PATH=/usr/lib64', 'LIBGL_ALWAYS_SOFTWARE=1', `WINEPREFIX=${prefix}`, 'WINEDEBUG=-all', `DISPLAY=${D}`], 'wine', ['BH2.exe']), { cwd: game, detached: true, stdio: ['ignore', out, out] });
+  const p = spawn('nix', nix(['LD_LIBRARY_PATH=/usr/lib64', ...softGpuArgs(), `WINEPREFIX=${prefix}`, 'WINEDEBUG=-all', `DISPLAY=${D}`], 'wine', ['BH2.exe']), { cwd: game, detached: true, stdio: ['ignore', out, out] });
   kids.push(p);
 } else {
   run('node', [`${root}/scripts/run.mjs`, '--size', `${W}x${H}`, ...extra], { DISPLAY: D, WAYLAND_DISPLAY: null, LIBGL_ALWAYS_SOFTWARE: '1' });

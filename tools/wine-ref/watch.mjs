@@ -10,6 +10,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, openSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { softGpuArgs } from '../../scripts/lib.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -32,7 +33,7 @@ for (const level of levels) {
   writeFileSync(`${game}/BeachheadIn`, `${level}\r\n${width}\r\n1\r\n0\r\n1\r\n16\r\n`);
   console.log(`\n=== Level ${level}: starting the game. Play, then close it (Esc / window close) to go on.`);
   const out = openSync(`${dir}/game.log`, 'a');
-  const wine = spawn('nix', nix(['LD_LIBRARY_PATH=/usr/lib64', 'LIBGL_ALWAYS_SOFTWARE=1', 'WAYLAND_DISPLAY=', `WINEPREFIX=${prefix}`, 'WINEDEBUG=-all'], 'wine', ['BH2.exe']), { cwd: game, stdio: ['ignore', out, out] });
+  const wine = spawn('nix', nix(['LD_LIBRARY_PATH=/usr/lib64', ...softGpuArgs(), 'WAYLAND_DISPLAY=', `WINEPREFIX=${prefix}`, 'WINEDEBUG=-all'], 'wine', ['BH2.exe']), { cwd: game, stdio: ['ignore', out, out] });
   let exited = false; wine.on('exit', () => { exited = true; });
   log('launched');
   // niri opens the window floating 1024x768 and centred (user rule for BH2.exe), then the game goes fullscreen (0,0, e.g. 1920x1080) when the level starts, while the game keeps
