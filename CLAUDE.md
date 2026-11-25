@@ -55,7 +55,7 @@ Examples: `spec(audio): document XM music and WAV sfx loading` · `feat(gfx): lo
 - Tests: sim/unit in ctest; real-game play tests drive the control channel from Node (`tests/play/`, `node:test`, one game per test, serial, SPEC-DEBUG-076..079); web: `node scripts/test-web.mjs` (Playwright). Dev menu: Ctrl+Shift+D in dev builds. Scripts are Node `.mjs`, built-ins only.
 
 ## Other AI agents
-Claude format is the source of truth; Codex, Gemini CLI and Antigravity only get pointer files (`AGENTS.md`, `GEMINI.md`, `.agents/skills/`, `.codex/agents/`, `.gemini/agents/`). Never copy rules into them; run `ai-agnostic-sync` after editing `CLAUDE.md` or `.claude/`.
+Claude format is the source of truth; Codex, Gemini CLI and Antigravity only get pointer files (`AGENTS.md`, `GEMINI.md`, `.agents/skills/`, `.agents/agents/`, `.codex/agents/`, `.gemini/agents/`). Never copy rules into them; run `ai-agnostic-sync` after editing `CLAUDE.md` or `.claude/`.
 
 ## Layout
 `src/` game code · `include/` headers · `cmake/` toolchains/modules · `scripts/` extract/build/tools · `spec/` specs · `adr/` decisions · `out/` ALL temp/extracted/build output (ignored).
