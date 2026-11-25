@@ -132,3 +132,4 @@ Rule from the maintainer: **never modify the original file in place.** Allowed: 
 | `FX-41` | **Done (2026-11-25):** `C130` `3`-crate `mdrop` cap (`0x1D5` excluded) and `bare` crashed C130 (`ai.c`, `events.c`) | `SPEC-GAME-028` | 56 | `test_fx41_c130_mdrop_cap` |
 | `FX-42` | **Done (2026-11-25):** Exact bounding gate radii and full 3D inverse `Z->X->Y` `ent_hit()` (`game.c`) | `SPEC-GAME-060` | 57 | `test_fx42_ent_hit_bounds` |
 | `FX-43` | **Done (2026-11-25):** Bullet size `45`, smoke `60` ticks, rail `470/471`, cannon recoil, Pistol brass/cheat dec, flare `S_MISSILE`, per-tick clamp (`game.c`, `events.c`, `renderer.md`) | `SPEC-GAME-007/031/032/047`, `SPEC-ENGINE-040/072` | 58, 59, 60 | `test_fx43_weapons_clamps` + `fx-fixes.test.mjs` |
+| `FX-44` | **Done (2026-11-25):** Run `0x4050F1` activation countdown before `enemy_ai()` so `Delay n` spawns on tick `n` (`game.c`, `spawning.md`) | `SPEC-GAME-004` | — | `test_fx44_delay_same_tick_spawn` |

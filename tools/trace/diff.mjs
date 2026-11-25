@@ -15,7 +15,7 @@ export function diffTraces(ticksBinPath, oursResult, kind) {
     origRngs.push(buf.readUInt32LE(28 + i * (8 + 650 * 132 + 650 * 124) + 4));
   }
   const origRand = randPerTick(origRngs);
-  const slots = slotsOfKind(kind);
+  const slots = slotsOfKind(kind === 'soldier' ? 'infantry' : kind);
 
   let matchedTicks = 0;
   let firstDiv = null;

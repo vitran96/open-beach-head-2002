@@ -97,6 +97,7 @@ typedef struct { EngModel *m; int nm, mcap; EngSprite *s; int ns, scap; } EngSce
 void dev_overlay_filter(EngScene *sc);          /* OBH_DEV: drops the sprites hidden by the toggles (SPEC-DEBUG-017); after eng_scene */
 void eng_scene(const Game *g, EngScene *sc);   /* entities + live effects -> draw lists (caller provides arrays) */
 void eng_fx_reset(void);
+int  eng_armour_sound(int arg);
 
 /* sfx.c */
 enum { S_ANTIAIR, S_MACHINEGUN, S_TANK, S_TRUCK, S_JET, S_BOMBER, S_COBRA, S_CH53, S_C130, S_PRIZE,

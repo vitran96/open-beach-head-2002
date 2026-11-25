@@ -145,7 +145,7 @@ static void ai_ground(Game *g, GameEnt *e) {
         }
         e->speed = 0;
         e->f[0] = tank ? 0 : (rnd(g) >> 3) - 2048; e->f[1] = tank ? 0 : (rnd(g) >> 3) - 2048;   /* Tank approaches inward (state 1 -> 2, FX-32) */
-        e->f[2] = 0; e->i[0] = 0; e->i[1] = 400 + (rnd(g) >> 8); e->i[2] = 0; e->i[3] = 2; e->timer = 0;
+        e->f[2] = 0; e->i[0] = 0; e->i[1] = apc ? 400 + (rnd(g) >> 8) : 0; e->i[2] = 0; e->i[3] = 2; e->timer = 0;
         e->turret_yaw = e->gun_pitch = e->ramp = 0; e->state = 2; ground_align(g, e); return;
     }
     float gx = e->f[0], gz = e->f[1];
@@ -635,11 +635,14 @@ static void ai_c130(Game *g, GameEnt *e) {
         int *st = g->c130_left[idx];
         st[0] = c->hdrop; st[1] = c->adrop; st[2] = c->pdrop; st[3] = c->mdrop; st[4] = c->troops1; st[5] = c->troops2;   /* troops2 = second wave */
         e->pos[1] = 4000 + (rnd(g) >> 4); e->speed = 140; e->hp = 8;
+        static const float c130_yaws[5] = { 0, 180, 0, 90, 270 };
+        float yaw = g->lv.side[6] == 0 ? (rnd(g) >> 7) * 1.40625f : c130_yaws[g->lv.side[6] <= 4 ? g->lv.side[6] : 0];
+        float dist = 32000 + (rnd(g) >> 1);
         int lane = (rnd(g) >> 2) - 4096;
         if (c->far_flag && abs(lane) < 4096) lane += lane >= 0 ? 4096 : -4096;   /* far planes fly beside the player's axis */
-        spawn_ring(g, e, side_of(g, 6), 32000 + (rnd(g) >> 1), lane);
-        float amp = c->far_flag ? 9000 : 5000;               /* spawn heading: toward a point inside the same box */
-        e->yaw = toward(e, rr(g, amp), rr(g, amp));
+        float r = D2R(yaw), sn = sinf(r), cs = cosf(r);
+        e->pos[0] = sn * dist + cs * lane; e->pos[2] = cs * dist - sn * lane;
+        e->yaw = yaw;
         e->state = 2; e->timer = 8; e->i[0] = 0; e->i[1] = c->passes;
     }
     move_fwd(e);

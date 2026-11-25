@@ -7,6 +7,7 @@
 
 /* rand>>12 -> offset from S_METALBIG: Metalbig, Metalbig, Metalshort, Metalshort, Ricocht1..3 (0x21 also loads Ricocht3.wav) */
 static const unsigned char ARMOUR_PICK[8] = { 0, 0, 1, 1, 2, 3, 4, 4 };
+int eng_armour_sound(int arg) { return S_METALBIG + ARMOUR_PICK[arg & 7]; }
 
 #define NFX 256
 static struct { int kind, born, life, frames; float p[3], size, rise; } FX[NFX];
@@ -192,7 +193,7 @@ void eng_scene(const Game *g, EngScene *sc) {
     for (int i = 0; i < NBRASS; i++)
         if (BR[i].live && sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ 29 + i, BR[i].p[0], BR[i].p[1], BR[i].p[2], BR[i].yaw, 0, 0, 0, 0, 0, 0 };
     for (int i = 0; i < NTURRET; i++)
-        if (TU[i].live && sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ TU[i].slot, TU[i].p[0], TU[i].p[1], TU[i].p[2], TU[i].yaw, 0, 0, 0, 0, 0, 0 };
+        if (TU[i].live && sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ TU[i].slot, TU[i].p[0], TU[i].p[1], TU[i].p[2], TU[i].yaw, 0, 0, 0, 0, 0, -20 };
     for (int i = 0; i < NFX; i++) {
         if (!FX[i].life || now - FX[i].born >= FX[i].life) continue;
         int t = now - FX[i].born;

@@ -12,9 +12,9 @@
 
 ## 2. Muzzle Flash Lifetime (`0x477740[8..15]`, `KNOWN-GAPS 39`, `N3-2`)
 - Trace `n2-burst` records `pool_flash_and_spark_sprites_32x40B[8..15]` (`0x477740`):
-  - Shot 1 spawns in slot `8` at `t=51` at `(-8.0, 810.0, 81.0)` with scale `(0.15, 0.15)` (`19.2 x 19.2` world units).
+  - Shot 1 spawns in slot `8` at `t=51` at `(-8.0, 810.0, 81.0)` with scale `(0.15, 0.15)` (`30.0 x 30.0` world units).
   - Slot `8` remains `active = 1` for **4 ticks** (`t=51, 52, 53, 54`) and deactivates (`active = 0`) at `t=55`.
-  - **Disassembly explanation (`BH2.exe @ 0x4154B7`):** The muzzle flash age loop (`local_4c = 8..15`) runs at the bottom of `0x4154B7` on the **same tick** the flash spawns (`frame = 0`), assigns `effect_frame_to_texture_table[frame]`, increments `frame++`, and sets `active = 0` when `4 < frame`. Thus `frame = 0..4` spans 5 loop iterations, but on the 5th tick (`t=55`, `frame: 4 -> 5`) it deactivates `active = 0` inside `0x4154B7` before rendering, leaving **4 active post-tick frames** (`~125 ms` at 32 Hz).
+  - **Disassembly explanation (`BH2.exe @ 0x4154B7`):** The muzzle flash age loop (`local_4c = 8..15`) runs at the bottom of `0x4154B7` on the **same tick** the flash spawns (`frame = 0`), assigns `effect_frame_to_texture_table[frame]`, increments `frame++`, and sets `active = 0` when `4 < frame`. Thus `frame = 0..4` spans 5 loop iterations, but on the 5th tick (`t=55`, `frame: 4 -> 5`) it deactivates `active = 0` inside `0x4154B7` before rendering, leaving **4 active post-tick frames** (`~116 ms` at ~34.5 Hz).
   - **Conclusion (`confirmed`):** `4` active post-tick iterations (`0x4154B7`) at `0.15` scale explain why 30 fps video misses most flashes.
 
 ## 3. Night `Level_24` Jets & Smoke Trails (`KNOWN-GAPS 40`, `N3-3`)

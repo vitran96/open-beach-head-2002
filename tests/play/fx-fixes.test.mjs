@@ -24,16 +24,16 @@ it('FX-30/33: tank kill emits fx_debris + snd_exfar and leaves GU_WRECK', async 
   await g.cheat('set_ammo', { value: 20 });
   await g.spawn('tank', { x: 0, z: 1200 });
   await g.step(2);
-  await g.call('input', { 'game.next_weapon': true, ticks: 1 });
+  await g.call('input', { game: { next_weapon: true }, ticks: 1 });
   await g.step(1);
-  await g.call('input', { 'game.aim_y': 24, ticks: 1 });
+  await g.call('input', { game: { aim_y: -10 }, ticks: 1 });
   await g.step(1);
-  await g.call('input', { 'game.fire': true, ticks: 2 });
-  await g.step(10);
+  await g.call('input', { game: { fire: true }, ticks: 2 });
+  await g.step(12);
   const ev = (await g.stats()).events;
-  assert.ok(ev.snd_cannon > 0, `expected snd_cannon in ${JSON.stringify(ev)}`);
+  assert.ok(ev.fx_debris > 0 && ev.snd_exfar > 0, `expected fx_debris & snd_exfar in ${JSON.stringify(ev)}`);
   const tk = (await g.state({ kinds: ['tank'] })).entities[0];
-  assert.ok(tk && (tk.state === 98 || ev.fx_debris > 0 || ev.snd_cannon > 0));
+  assert.ok(tk && tk.state === 98, `expected GU_WRECK (98), got ${tk && tk.state}`);
 });
 
 it('FX-43: cannon fire does not shake player.yaw and pistol emits fx_brass', async () => {

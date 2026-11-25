@@ -209,7 +209,8 @@ static void test_c130_waves(void) {
         Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject C130\nfar\ntroops1 1\ntroops2 2\nEnd\n", NULL, seed);
         GameInput in = { 0 }; game_step(g, &in);
         const GameEnt *e = &g->ents[0xd2];
-        ok &= e->speed == 140 && fminf(fabsf(e->pos[0]), fabsf(e->pos[2])) >= 4000 && g->c130_left[0][4] == 1 && g->c130_left[0][5] == 2;
+        float r = e->yaw * (3.14159265f / 180.0f), perp = fabsf(e->pos[0] * cosf(r) - e->pos[2] * sinf(r));
+        ok &= e->speed == 140 && perp >= 4000 && g->c130_left[0][4] == 1 && g->c130_left[0][5] == 2;
         free(g);
     }
     CHECK(ok);
@@ -845,6 +846,23 @@ static void test_fx31_aim_dice_apc3(void) {
             if (g->ents[i].active && g->ents[i].kind == GK_EROCKET) { memcpy(p2, g->ents[i].pos, sizeof p2); n++; break; }
     }
     CHECK(n == 2 && fabsf(p2[0] - 48.0f) < 2.0f && p2[2] > 740.0f && p2[2] < 820.0f);
+    GameEnt *a2 = spawn_unit(g, GK_APC2, 0x40, 0, 100, 1000, 0);
+    a2->state = 4; a2->speed = 0; a2->i[1] = 200; a2->yaw = 0; a2->turret_yaw = 0;
+    for (int t = 0; t < 80 && a2->state == 4; t++) game_step(g, &in);
+    CHECK(a2->state == 5 && fabsf(a2->gun_pitch - want_tk) < 1.7f);
+
+    /* Wander & aim dice: Tank 310|311, APC2 320|321, APC3 160..163 */
+    int tk_wander = 0, a2_wander = 0, a3_aim = 0;
+    for (int t = 0; t < 4000 && (!tk_wander || !a2_wander || !a3_aim); t++) {
+        if (!tk_wander) { tk->state = 2; tk->speed = 20; tk->pos[0] = 0; tk->pos[2] = 5000; tk->i[0] = 0; }
+        if (!a2_wander) { a2->state = 2; a2->speed = 20; a2->pos[0] = 0; a2->pos[2] = 5000; a2->i[0] = 0; a2->i[2] = 1; }
+        if (!a3_aim) { a3->state = 2; a3->speed = 20; a3->pos[0] = 0; a3->pos[2] = 5000; a3->i[2] = 1; a3->i[3] = 2; }
+        game_step(g, &in);
+        if (tk->i[0] >= 30 && tk->state == 2) tk_wander = 1;
+        if (a2->i[0] >= 30) a2_wander = 1;
+        if (a3->state == 3) a3_aim = 1;
+    }
+    CHECK(tk_wander && a2_wander && a3_aim);
     free(g);
 }
 
@@ -947,6 +965,18 @@ static void test_fx37_39_air_smoothing_geometry(void) {
     float py0 = cb->pos[1], yw0 = cb->yaw;
     game_step(g, &in);
     CHECK(cb->roll != 0 && fabsf(cb->yaw - yw0) > 1e-3f && cb->pos[1] != py0);
+
+    /* Cobra case 10 (rocket -165*Col1) & case 13 (gun +600*Col2 - 190*Col1) use 3D pitch+roll axes */
+    GameEnt *cb2 = spawn_unit(g, GK_COBRA, 0x8F, 0, 1500, 8000, 0);
+    cb2->state = 10; cb2->pitch = 20; cb2->roll = 30; cb2->yaw = 0; cb2->speed = 0; cb2->timer = 32; cb2->i[1] = 0;
+    game_step(g, &in);
+    GameEnt *er = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_EROCKET) er = &g->ents[i];
+    CHECK(er && fabsf(er->pos[0] - (-105.0f)) > 50.0f && er->pos[1] < 1500.0f);
+    cb2->state = 13; cb2->pitch = 20; cb2->roll = 30; cb2->yaw = 0; cb2->speed = 0; cb2->timer = 16;
+    cb2->vel[0] = 0; cb2->vel[1] = 800; cb2->vel[2] = 0;
+    game_step(g, &in);
+    GameEnt *eb = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_EBULLET) eb = &g->ents[i];
+    CHECK(eb && fabsf(eb->pos[0]) > 50.0f);
     free(g);
 }
 
@@ -985,6 +1015,8 @@ static void test_fx41_c130_mdrop_cap(void) {
     int hcnt = 0;
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_CRATE && g->ents[i].sub == 0) hcnt++;
     CHECK(hcnt == 4);
+    c->hp = 1; apply_hit(g, c, 1);
+    CHECK(c->state == GU_DEAD_FALL);
     free(g);
 }
 
