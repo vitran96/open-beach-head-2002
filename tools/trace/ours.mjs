@@ -1,11 +1,20 @@
 #!/usr/bin/env node
 // Record per-tick state & rng from our port (out/build/obh) via --control (FT-08/30/31).
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { launch } from '../../scripts/ctl-client.mjs';
 import { randPerTick } from './metrics/rand.mjs';
 
-export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out/wine/game/BH2Game' }) {
+// Which level file a side loads: path + sha256 of its text (L9/VL-03). Both sides must report the same sha.
+export function levelHeader(dir, level) {
+  const file = path.resolve(dir, `Level_${level}`);
+  return { level, file, sha256: createHash('sha256').update(readFileSync(file)).digest('hex') };
+}
+
+export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out/wine/game/BH2Game', outDir }) {
+  const header = levelHeader(assetDir, level);   // read before launch: this is the text the game loads from BH_ASSET_DIR
   const prevAsset = process.env.BH_ASSET_DIR;
   process.env.BH_ASSET_DIR = path.resolve(assetDir);
   const tag = `ours-${process.pid}-${Date.now()}`;
@@ -23,6 +32,7 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
       if (t > 0) await g.call('step', { n: 1 });   /* t=0 matches BH2.exe pre-0x4050F1 snapshot */
       const st = await g.call('state');
       trace.push({ tick: st.tick, rng: st.rng >>> 0, entities: st.entities ?? [] });
+      if (t === 1) header.t1 = { daytime: st.daytime, enemy: st.enemy, enemy_total: st.enemy_total };
     }
     await g.call('quit').catch(() => {});
   } finally {
@@ -30,7 +40,11 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
     g.kill();
   }
   const rand = randPerTick(trace.map((x) => x.rng));
-  return { level, seed, ticks: trace.length, trace, rand };
+  if (outDir) {   // header beside the trace
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(path.join(outDir, 'ours.json'), JSON.stringify({ header, seed, rng: trace.map((x) => x.rng) }));
+  }
+  return { level, seed, ticks: trace.length, trace, rand, header };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

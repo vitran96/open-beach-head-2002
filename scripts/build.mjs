@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Configure + build the host platform with capped parallelism (ADR-0004).
 // Usage: node scripts/build.mjs [--win|--msvc|--web|--web-static|--all-web] [--no-assets]   (web: Emscripten build into out/build-web, packaged to out/web and/or out/web-static with assets from BH_ASSET_DIR/out/assets unless --no-assets; ADR-0018)
-// Native: (--win: MinGW cross build into out/build-win, via `nix develop` when the cross gcc is not on PATH; env: BH_JOBS default 4, capped at 5; BUILD_TYPE default Debug; OBH_DEV=OFF drops the cheat menu/control channel (default ON); SANITIZE=1 -> ASAN+UBSAN build in out/build-asan)
+// Native: (--win: MinGW cross build into out/build-win, via `nix develop` when the cross gcc is not on PATH; env: BH_JOBS default 4, capped at 4; BUILD_TYPE default Debug; OBH_DEV=OFF drops the cheat menu/control channel (default ON); SANITIZE=1 -> ASAN+UBSAN build in out/build-asan)
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -14,7 +14,7 @@ const wantWeb = process.argv.some(a => /^--(web|web-static|all-web)$/.test(a));
 ensureToolchain(fileURLToPath(import.meta.url), process.argv.slice(2), wantWeb ? 'emcc' : 'cmake');   // native cmake/ninja/cc on PATH are used as-is
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const jobs = Math.min(Number(process.env.BH_JOBS || 4), 5);
+const jobs = Math.min(Number(process.env.BH_JOBS || 4), 4);
 const run = (...args) => {
   const r = spawnSync(args[0], args.slice(1), { stdio: 'inherit' });
   if (r.status !== 0) process.exit(r.status ?? 1);

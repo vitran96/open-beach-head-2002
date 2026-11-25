@@ -66,12 +66,16 @@ async function main() {
   const log = openSync(`${runDir}/run.log`, 'a');
   const stdio = ['ignore', log, log];
   const kids = [];
+  let cleaned = false;
   const cleanup = () => {
+    if (cleaned) return; cleaned = true;
     for (const p of kids) try { process.kill(-p.pid, 'SIGTERM'); } catch {}
     const [c, a] = useNix ? ['nix', [...NIX, `WINEPREFIX=${prefix}`, 'wineserver', '-k']] : ['wineserver', ['-k']];
     spawnSync(c, a, { env, stdio: 'ignore' }); // our prefix only
   };
   process.once('SIGINT', () => { cleanup(); process.exit(130); });
+  process.once('SIGTERM', () => { cleanup(); process.exit(143); });
+  process.once('exit', cleanup);   // no leaked game/Xvfb on any exit path (VL-08)
   const spawnErr = (what) => (e) => console.error(`run.mjs: cannot start ${what}: ${e.message}`);
   let status = null;
   try {

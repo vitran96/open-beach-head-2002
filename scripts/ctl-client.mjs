@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { SOFT_GPU } from './lib.mjs';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -53,9 +54,12 @@ export async function launch({ level = 1, seed = 42, ui = false, size, sock, log
   fs.rmSync(path.resolve(root, sock), { force: true });
   const fd = fs.openSync(path.resolve(root, logFile), 'w');
   const args = [`${root}/scripts/run.mjs`, '--control', sock, '--hidden', '--level', String(level), '--seed', String(seed), ...(ui ? ['--ui'] : []), ...(size ? ['--size', size] : [])];
-  const child = spawn(process.execPath, args, { cwd: root, stdio: ['ignore', fd, fd], detached: true });
+  const child = spawn(process.execPath, args, { cwd: root, env: { ...process.env, ...SOFT_GPU }, stdio: ['ignore', fd, fd], detached: true });   // CPU renderers only (VL-07)
   let exited = false; child.once('exit', () => { exited = true; });
-  const kill = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} };
+  const killNow = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} };
+  const onSig = () => { killNow(); process.exit(130); };   // no leaked game on exit, Ctrl-C or kill (VL-08)
+  process.once('exit', killNow); process.once('SIGINT', onSig); process.once('SIGTERM', onSig);
+  const kill = () => { killNow(); process.off('exit', killNow); process.off('SIGINT', onSig); process.off('SIGTERM', onSig); };
   for (let i = 0; i < 300; i++) {
     if (exited) throw new Error(`the game exited while starting (see ${logFile})`);
     await sleep(200);
