@@ -16,7 +16,7 @@
 ## 3. Animated Sprite Strips (`Geometry.3D` `Animated 0..5` vs `Film 0..1`)
 `Geometry.3D` (`0x425391`) loads 6 `Animated` effect strips (`0x462200`, `effect_frame_to_texture_table`, `0x44AAA0`, `0x4780A0`, `0x463080`, `0x463120`) and 2 `Film` soldier pose sheets (`0x476FA0`, `0x4772DC`, 16-row stride padding; note `spec/engine/renderer.md` describes `0x476FA0` as `"unrelated to frames"`, contradicting `0x425391`/`0x4154B7`):
 - **`Animated 0` (`0x462200`)**: `ExplodeVshape128x1536.t24`, 12 frames (`0..11`), used by `0x4783E0` (`pool_ground_impact_sprites_8x40B`).
-- **`Animated 1` (`effect_frame_to_texture_table`)**: `ExplodeF128x2048.t24`, 16 frames (`0..15`), used by `0x477740` (`pool_flash_and_spark_sprites_32x40B`; sparks `0..15`, flashes `0..4`).
+- **`Animated 1` (`effect_frame_to_texture_table`)**: `ExplodeF128x2048.t24`, 16 frames (`0..15`), used by `0x477740` (`pool_flash_and_spark_sprites_32x40B`; sparks `0..15`, flashes `0..3` drawn (frame 4 is assigned on the clearing tick, before render)).
 - **`Animated 2` (`0x44AAA0`)**: `ExplodeA128x4096.t24`, 32 frames (`0..31`), explosion fireball (`0x477C60`). (`spawn_unit_shatter_40` `0x4232FA` and `spawn_unit_shatter_20` `0x4237F2` clear `0x218..0x289`, spawn debris into `0x218..`, and also spawn a fireball into `0x477C60`.)
 - **`Animated 3` (`0x4780A0`)**: `Fire64x2432.t24`, 38 frames (`0..37`), looping, used by `0x477560` (12 slots).
 - **`Animated 4` (`0x463080`)**: `DirtHit64x640.t24`, 10 frames (`0..9`), used by `0x4495A0` (impact dirt).
@@ -32,7 +32,7 @@
 | `0x449700` | 120 | Missile smoke | `y -= 2.0`, `scale += 0.015`, `alpha -= 0.016` (day) / `0.004` (night), 60 ticks |
 | `0x447D40` | 156 | Effects (smoke/fire) | `0..119`: `scale += 0.015`, `alpha -= 0.016`, 60 ticks; `120..155`: `pos_y += vel_y + 3.0`, `vel *= (0.75, 0.85, 0.75)`, `alpha -= 0.02`, 51 ticks |
 | `0x4783E0` | 8 | Ground impact | `Animated 0`, 12 frames (`0..11`), deactivates |
-| `0x477740` | 32 | Flash & spark | `0..7` sparks (`Animated 1`, 16f); `8..15` muzzle flash (`0..4`, deactivates); `16..31` looping (`0..4`, resets to `0`) |
+| `0x477740` | 32 | Flash & spark | `0..7` sparks (`Animated 1`, 16f); `8..15` muzzle flash (frames `0..3` drawn, 4 active ticks, then deactivates); `16..31` looping (`0..4`, resets to `0`) |
 | `0x477C60` | 8 | Explosion fireball (`ExplodeA`) | `Animated 2`, 32 frames (`0..31`), deactivates |
 | `0x477560` | 12 | Looping fire/effect sprites | `Animated 3`, 38 frames (`0..37`), loops |
 | `0x462EE0` | 8 | Thrown grenades | Soldier `0x23` (`40.0` speed) and `0x29` (`20.0 + (rand >> 11)` = `20..35` speed) |

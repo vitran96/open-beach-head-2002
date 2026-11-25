@@ -4,15 +4,15 @@
 - Status: proofread (Pass-4 SOUND, 2026-11-25)
 
 ## Aspects
-- **Slot ranges:** `C130` `0xD2..0xD9` (8 slots); paratrooper carriers `0x126..0x165` (64 slots); crates `0x1C6..0x1D4` (`0x1C6..0x1C9` hdrop, `0x1CA..0x1CD` adrop, `0x1CE..0x1D1` pdrop, `0x1D2..0x1D4` mdrop; `< 0x1D5` excludes `0x1D5`).
+- **Slot ranges:** `C130` `0xD2..0xD9` (8 slots); paratrooper carriers `0x126..0x165` (64 slots); crates `0x1C6..0x1D5` (`0x1C6..0x1C9` hdrop, `0x1CA..0x1CD` adrop, `0x1CE..0x1D1` pdrop, `0x1D2..0x1D5` mdrop ring; no cap on drops, each kind has a ring of 4 slots and a new drop overwrites the oldest, `BH2.exe @ 0x40A059..0x40A13A, 0x409E0D`; the pickup test `< 0x1D5` (`BH2.exe @ 0x4161AC`) means the 4th mdrop slot `0x1D5` gives no missiles; slot mapping `likely`).
 - **Spawn & Level Grammar (`0x429201`):**
   - `Object C130` configures `c130_drop_records_8x15B[slot - 0xD2]` (`0x478F00`, 15B stride): `passes`, `troops1`, `troops2`, `alternate`, `far`, and drop types:
     - `hdrop`: Health crate (`0x1C6..0x1C9`) -> **`+15` `player_shield`** (capped at 100).
     - `adrop`: Ammo crate (`0x1CA..0x1CD`) -> **`+50` `ammo_bullets`** (capped at 500).
     - `pdrop`: Cannon shells crate (`0x1CE..0x1D1`) -> **`+4` `ammo_shells`** (capped at 20).
-    - `mdrop`: Missiles crate (`0x1D2..0x1D4`) -> **`+2` `ammo_missiles`** (capped at 20).
+    - `mdrop`: Missiles crate (`0x1D2..0x1D4` pay out, `0x1D5` does not) -> **`+2` `ammo_missiles`** (capped at 20).
   - `enemy_remaining` adds `troops1 + troops2` on load.
-- **States (`c130_state_0..6`, `0x409452..`):** Flies across the drop zone, spawns paratrooper carriers (`0x126..0x165`) and/or supply crates (`0x1C6..0x1D4`) on each pass (`passes`), then exits. `state 5 -> 6` handles crash (`terrain + 100.0`, `spawn_unit_shatter_20` `0x4237F2`, `-troops`, `ExBig.wav`).
+- **States (`c130_state_0..6`, `0x409452..`):** Flies across the drop zone, spawns paratrooper carriers (`0x126..0x165`) and/or supply crates (`0x1C6..0x1D5`) on each pass (`passes`), then exits. `state 5 -> 6` handles crash (`terrain + 100.0`, `spawn_unit_shatter_20` `0x4237F2`, `-troops`, `ExBig.wav`).
 - **Health / Damage (`0x4154B7`):**
   - Tested via `ShapeData` **shape `6`** (`< 1270.0` bullet gate).
   - Bullet part `2` = `-1` HP, part `1` = `-2` HP (`<= 0` enters crash `state 5`); bullet part `0` and cannon shells clear 4 engine/propeller children (`+8/+0x10/+0x18/+0x20`) and subtract remaining `troops1 + troops2` (missiles `< 300` sphere also clear C130 `active`).

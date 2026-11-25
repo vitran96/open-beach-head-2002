@@ -4,5 +4,5 @@ The source of truth is Claude format. Read `CLAUDE.md` in full and follow it; al
 
 - Do not copy rules here: edit `CLAUDE.md` / `.claude/` only.
 - Skills: `.agents/skills/<name>/SKILL.md` are thin wrappers that point to `.claude/skills/<name>/SKILL.md`.
-- Subagents: `.codex/agents/`, `.gemini/agents/`, and `.agents/agents/` are thin wrappers that point to `.claude/agents/<name>.md`.
+- Subagents: `.codex/agents/` and `.agents/agents/` are thin wrappers that point to `.claude/agents/<name>.md`.
 - Re-sync after editing the Claude files: run the `ai-agnostic-sync` skill.

@@ -19,7 +19,7 @@ ISO (`out/BEACHHEAD2002.iso`, 440 files, 154 MiB). Game data lives in `BH2Game/`
 
 ## Phase F - Fidelity to the original (current)
 **Next (proposed 2026-11-24): Phase T, per-tick traces of the original and differential tests, `spec/ROADMAP-FIDELITY.md`, ADR-0022; replaces the video recaptures FX-16 rest/FX-25/27/28 once the maintainer approves D1..D4.**
-**Status: F1 analysis done; F2 implementation complete 2026-11-23 (FX-01..FX-15 fixed and verified, `spec/analysis/verify-ours.md`); FX-16 (new recording, needs the maintainer) and the maintainer's play check are open; **WP8 (playtest v0.5: far-unit cull, soldier hit test, exit queue, soldier AI, grenades, ramps; cards FX-18..FX-26, SPEC-GAME-080..087, SPEC-ENGINE-074..076) is next, FX-25 capture optional/non-blocking**; plan: `spec/IMPLEMENTATION-PLAN.md` (WP1 dev tools -> WP2 control channel -> WP3 S1 -> WP4 S2 -> WP5 S3 -> WP6 new capture).**
+**Status: F1 analysis done; F2 implementation complete 2026-11-23 (FX-01..FX-15 fixed and verified, `spec/analysis/verify-ours.md`); FX-16 (new recording, needs the maintainer) is open; **WP8 (playtest v0.5: far-unit cull, soldier hit test, exit queue, soldier AI, grenades, ramps; cards FX-18..FX-26, SPEC-GAME-080..087, SPEC-ENGINE-074..076) is next, FX-25 capture optional/non-blocking**; plan: `spec/IMPLEMENTATION-PLAN.md` (WP1 dev tools -> WP2 control channel -> WP3 S1 -> WP4 S2 -> WP5 S3 -> WP6 new capture).**
 **Goal**: every visible and gameplay difference between the original and ours is found, ranked and fixed, using the Wine recording `rec1` (`out/ref/rec-2026-11-22T17-36-09-144Z/`) and REA on `BH2.exe`/`bh2.ews`.
 **Deliverables**: findings `spec/analysis/*.md`; corrected `spec/re/behaviour-*.md`, `spec/game/*.md`, `spec/game/playtest-fixes.md`; ranked `spec/KNOWN-GAPS.md`; fix cards `spec/IMPLEMENTATION-PLAN.md` (FX-01..FX-26); dev tools: cheat menu (`spec/debug/cheat-menu.md`, SPEC-DEBUG-001..019) and control channel + MCP bridge (`spec/debug/control-channel.md`, SPEC-DEBUG-020..049, ADR-0013).
 **Exit criteria**: F-E2 signed off by planner; every S1 gap fixed and checked against rec1 or a new capture; S2 gaps fixed or accepted by the maintainer; control-channel selftest green.
@@ -82,10 +82,10 @@ Stack (ADR-0001), no assets in repo (0002), swarm (0003), build cap (0004), REA/
 **Tasks**: P: CI/toolchain ADR. E: toolchains + CI. G `||`: per-OS path helpers.
 
 ## Phase 8 - Polish and testing
-**Status: robustness done, fidelity open** (ASAN/UBSAN over ctest, bot on levels 1..99, every UI screen and 99 level renders, parser fuzz tests; no reference captures so no side-by-side; v1.0 not tagged). Remaining work: `spec/KNOWN-GAPS.md`.
+**Status: robustness done, fidelity open** (ASAN/UBSAN over ctest, bot on levels 1..99, every UI screen and 99 level renders, parser fuzz tests; no reference captures so no side-by-side). Remaining work: `spec/KNOWN-GAPS.md`.
 **Goal**: fidelity and robustness.
 **Deliverables**: side-by-side comparisons against reference captures (`out/ref/`), perf pass, bug list, release notes, user docs on extracting assets.
-**Exit criteria**: no known crash; planner-approved fidelity list; v1.0 tag.
+**Exit criteria**: no known crash; planner-approved fidelity list.
 **Tasks**: E: fidelity audit per area `||`. G: individual bug fixes.
 
 ## Cross-cutting
@@ -94,9 +94,9 @@ Stack (ADR-0001), no assets in repo (0002), swarm (0003), build cap (0004), REA/
 - Builds via `scripts/build.mjs` only (ADR-0004).
 
 ## Release status
-**v0.1** (2026-11-22): all phases delivered once; builds and 7/7 ctest on Linux, Windows cross build tested under Wine. Not yet verified by hand-play; open items in `spec/KNOWN-GAPS.md`. **v1.0 is tagged only after the maintainer verifies the game by playing it.**
+**v0.1** (2026-11-22): all phases delivered once; builds and 7/7 ctest on Linux, Windows cross build tested under Wine. Open items in `spec/KNOWN-GAPS.md`.
 
-**v0.2..v0.5** (2026-11-23): F2 fidelity fixes, dev tools + control channel, resolution/upscaling, MSVC (clang-cl) and web builds, licenses. **Next**: WP8 playtest fixes are implemented (FX-18..24, 26); open: TF-08 (play tests on `node:test`), TF-07 (Windows control transport), FX-25 and FX-16 (new captures of the original, maintainer), v1.0 after hand-play.
+**v0.2..v0.5** (2026-11-23): F2 fidelity fixes, dev tools + control channel, resolution/upscaling, MSVC (clang-cl) and web builds, licenses. **Next**: WP8 playtest fixes are implemented (FX-18..24, 26); open: TF-08 (play tests on `node:test`), TF-07 (Windows control transport), FX-25 and FX-16 (new captures of the original, maintainer).
 
 ## Future
 - **Playtest fixes**: moved into Phase F (verified against the original first, F-B9), then implemented as F2 cards.

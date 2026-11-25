@@ -55,3 +55,38 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** `GK_PSHELL` and `GK_ESHELL` share `BH2.exe` pool `0x476E00` (same flight/hit/terrain-audio code), so gating terrain explosion sound on `k == GK_PSHELL` alone omitted `GK_ESHELL`; also `g->tick` increments at the end of `game_step()`, and asserting only `!EV_SND_EXMUFFLE` at `Z=500` passed vacuously because `explode_snd` emits `EV_SND_EXCLOSE` at `Z=500`.
 - **Caught:** final `verifier` (`V5-01`, `V5-02`).
 - **Prevention:** match shared original pools symmetrically (`GK_PSHELL || GK_ESHELL`), set `g->tick` directly to the tested value before `game_step()`, and assert all negative sound/explosion variants across `ExClose`/`ExFar`/`ExMuffle` bins.
+
+## L12 - roadmap acceptance items silently dropped (`FT-31` caller name, `FT-32` FX cards) (2026-11-25)
+- **What:** `out/trace/FIDELITY.md` reports only tick counts: no original rand-caller address mapped to an `exe-names.tsv` name (`FT-31`) and no FX card per first divergence (`FT-32`), while `STATE.md` lists `FT-30..32` as implemented.
+- **Caught:** `verifier` lockstep review (`out/verify/review-lockstep.md`, `VL-04`, `VL-05`).
+- **Prevention:** before claiming a card, copy its acceptance column verbatim into the proof and tick each item with a file/line or output that shows it.
+
+## L13 - a reader's range check taken as the writer's spawn cap (`FX-41` mdrop) (2026-11-25)
+- **What:** the pickup test `0x1D2 <= slot < 0x1D5` (`0x4161AC`) became "3-crate mdrop cap", but the writer at `0x40A131` wraps its index at `> 3` (4 slots `0x1D2..0x1D5`, oldest overwritten); the port skips drops instead.
+- **Caught:** `verifier` (`out/verify/review-fx.md`, `VF-01`) by disassembling the slot writer next to the reader.
+- **Prevention:** for every slot/pool rule cite both the writer (index wrap) and the reader (bounds) addresses in the dossier, and test overwrite-vs-skip behaviour.
+
+## L14 - constants invented where the dossier gives no numbers (Cobra wobble, cannon recoil) (2026-11-25)
+- **What:** `FX-37` wobble uses `sinf(tick*0.1)` with `1.0/0.3/0.5/1.5`, while `0x40E81F..0x40E98E` sums 4 global phase sines x `1/(speed+1)` x `2.0/1.5` into 5 fields; `FX-43` recoil `(cd-20)*1.5` has no spec at all.
+- **Caught:** `verifier` (`VF-02`, `VF-03`) reading the cited range with `objdump`.
+- **Prevention:** a dossier line without numbers and an address is not a spec; every new literal in `src/` cites a spec ID that states it.
+
+## L15 - gap closed as DONE from a trace of the original only (2026-11-25)
+- **What:** `spec/KNOWN-GAPS.md` row 22 (night / tank-heavy levels) is DONE with "Ours: verified by `bh2-probe` traces", but `n3-lvl22` / `n3-lvl24` record only `BH2.exe`; no run of the port on those levels was compared.
+- **Caught:** proofreader looked for a port-side trace or test next to the cited traces (none under `out/trace/`, `FIDELITY.md` covers only apc1/tank/squad/c130/jet).
+- **Prevention:** a gap row reaches DONE only with an "ours" pointer (play test, ctest or lockstep report); an original-only trace closes the RE question, not the port gap.
+
+## L16 - corrected value not propagated to sibling docs (2026-11-25)
+- **What:** the muzzle flash was corrected to 4 active ticks (`n2-burst`, `0x42220F`) in SPEC-ENGINE-040/072 and `events.c`, but `spec/re/behaviour-weapons.md:10`, `spec/re/object-weapons.md:12`, `KNOWN-GAPS.md` row 5 and `IMPLEMENTATION-PLAN.md` FX-05 still say 5.
+- **Caught:** proofreader grepped every spec for the muzzle-flash duration.
+- **Prevention:** when a trace overturns a number, `grep -rn` the old value across `spec/` and fix or mark every hit in the same commit.
+
+## L17 - a new numeric state value broke tests that compare states with `<` / `>=` (2026-11-25)
+- **What:** a "silent first tick" was modelled as a new state `GU_START = 97`; play tests wait with `state < 7` / `state >= 8` and exited at once, and a sim test that forced `state = 2` by hand hit the new tick.
+- **Caught:** the full play suite and ctest after the change (lead, before commit).
+- **Prevention:** model a one-tick marker with a field (`timer == -1`) instead of a new state number; grep `tests/` for state comparisons before adding a state; tests that force a state must also reset its markers.
+
+## L18 - a new optional arg defaulted to a valid value (2026-11-25)
+- **What:** `DevArgs` zero-initialised `slot` to 0, which is a valid slot, so the dev menu (which never sets it) could have targeted slot 0.
+- **Caught:** reviewing the second caller of `DevArgs` (`dev_overlay.c`) before commit.
+- **Prevention:** optional args carry an explicit `has_*` flag; every caller of a shared args struct is checked when a field is added.

@@ -90,3 +90,12 @@ Behaviour notes (decisions made while implementing):
 - `--hidden` windows keep their 800x600 surface; a visible window uses the size from the user's config.
 
 **Maintainer decision (2026-11-23): the chord Ctrl+Shift+D and path `out/ctl/obh.sock` are approved; the socket exists only when `--control [PATH]` is passed, never by default, ini or environment (SPEC-DEBUG-021/048). Purpose: let an AI agent interact with the game to debug and test.**
+
+## Controlled play: place, hold, yaw (SPEC-DEBUG-101..104, dev builds only)
+All arguments are optional; a `cheat` call without them behaves exactly as before (same sim, same hash).
+| ID | Item | Rule | Acceptance |
+|---|---|---|---|
+| SPEC-DEBUG-101 | `cheat spawn` + `yaw`, `hold`, `aim_only` | `yaw` (degrees, same convention as `state.entities[].yaw`) sets the heading after the kind's own spawn block; missing = faces the origin as before. `hold:true` starts the unit frozen (`aim_only:true`: mode 2) | play test `controlled.test.mjs`: yaw 90 + hold keeps pos and yaw for 60 ticks; spawn without the arguments still drives |
+| SPEC-DEBUG-102 | `cheat place` {`slot`, `x`, `z`, `y`?, `yaw`?, `pitch`?} | moves an active unit without touching its state, hp or timers; ground units follow the terrain unless `y` is given; error "slot N is not active" otherwise | place keeps `state`, sets pos and yaw |
+| SPEC-DEBUG-103 | `cheat hold` {`slot` \| `kind` \| `all`, `on`, `aim_only`?} | `on:true` (default) freezes the AI of the selected hostile units (no AI run, no rand calls); hits, damage, wrecks, ENEMY accounting and drops keep running. `aim_only`: pos, yaw, pitch, roll and speed are restored after the AI step, so turret/gun/timers and fire still run. `on:false` resumes from the same state. No selector = error | held units stay put; a released unit moves; kind selector reports the count |
+| SPEC-DEBUG-104 | Safety | `GameEnt.hold` is cleared by every level (re)start (the Game is zeroed); release builds compile none of it (`OBH_DEV` only); the actions are listed in the dev menu but need a slot/kind/all from the control channel | `controlled.test.mjs`, sim ctest |

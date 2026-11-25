@@ -44,10 +44,10 @@
 
 ## 3. Continuous Vehicle Loops (`0x424AEF`, `static-only`)
 Called every tick if `sound_enabled_flag` (`0x43B07C`) == 1. For each vehicle kind, finds the minimum `d = max(|x|, |z|)` over active slots (with `state != 0` for Tank and APC):
-- **Tank (`0x25..0x30`, `state != 0`, slot `0x14`)**: looped if `d < 6501` (`0x1965`), volume = `-d` (mB).
+- **Tank (`0x25..0x30`, `state != 0`, slot `0x14`)**: looped if `d < 6501` (`0x1964`, `jle`), volume = `-d` (mB).
 - **Truck/APC (`0x49..0x54`, `state != 0`, slot `0x15`)**: looped if `d < 6501`, volume = `-d`.
-- **Jet (`0x75..0x84`, slot `0x16`)**: looped if `d < 30001` (`0x7531`), volume = `-(d >> 3)`.
-- **Bomber (`0x85..0x8D`, slot `0x17`)**: looped if `d < 18001` (`0x4651`), volume = `-(d >> 2)`.
+- **Jet (`0x75..0x84`, slot `0x16`)**: looped if `d < 30001` (`0x7530`, `jle`), volume = `-(d >> 3)`.
+- **Bomber (`0x85..0x8D`, slot `0x17`)**: looped if `d < 18001` (`0x4650`, `jle`), volume = `-(d >> 2)`.
 - **Cobra (`0x8E..0x99`, slot `0x18`)**: looped if `d < 18001`, volume = `-(d >> 2)`.
 - **CH53 (`0xB2..0xB9`, slot `0x19`)**: looped if `d < 18001`, volume = `-(d >> 2)`.
 - **C130 (`0xD2..0xD9`, slot `0x1A`)**: looped if `d < 30001`, volume = `-(d >> 3)`.
@@ -58,6 +58,6 @@ Called every tick if `sound_enabled_flag` (`0x43B07C`) == 1. For each vehicle ki
 - Enemy Tank cannon: `CannonFar` (`0x2C..0x2D`).
 - Soldier rifle: `Rifle` (`0x24..0x27`).
 - Player hit (by soldier rifle or enemy `0x462260` bullet): random 0..7 -> `Metalbig` (0,1), `Metalshort` (2,3), `Ricocht1..3` (4..6, slot `0x21` at `0x45FBA4` = `Ricocht3.wav` on 7).
-- Soldier death: direct bullet kills (`0x424897`) roll `0..7` -> even values `0,2,4,6` play `Soldead1..4`; odd values (`1,3,5,7`) are silent (50% rate). Blasts and carrier hits (`0x4154B7`) do not play `Soldead1..4`.
+- Soldier death: direct bullet kills (sound switch `BH2.exe @ 0x41661A..0x4166B0` in the `0x4154B7` routine, jump table 0x4232DE) roll `0..7` -> even values `0,2,4,6` play `Soldead1..4`; odd values (`1,3,5,7`) are silent (50% rate). Blasts and carrier hits (`0x4154B7`) do not play `Soldead1..4`.
 - Crate pickup: `Prize.wav` (`0x45FB8C`) is played on every crate pickup for both bullets and cannon shells (`0x4154B7`).
 - Explosions: `ExBig` (`0x3E`, `0x45FC18`) on the 4 aircraft crashes (`C130`, `Jet`, `Cobra`, `CH53`); ground vehicle kills (Tank/APC), Bomber kills, and aircraft instant-shatter play `ExFar` (`0x45FBE8`); `ExHit` (`0x45FC10`) plays on player hit by enemy rocket/bomb/shell/grenade; every cannon/bomb/rocket terrain impact calls `ExClose`/`ExFar`/`ExMuffle` (note conflict with `spec/engine/audio.md` `"every 8th impact"`).

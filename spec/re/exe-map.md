@@ -143,7 +143,7 @@ Code: `tools/trace/layout.mjs` (offsets, kinds, tags) and `tools/trace/decode.mj
 ### Entity record (132 bytes, base 0x44ABE0 + 0x84 x slot)
 | Off | Type | Name | Tag | Meaning (own words) |
 |---|---|---|---|---|
-| +0x00 | i32 | active | confirmed | above 0 = live and drawn, 0 = skipped, below 0 = end-of-list marker. WinMain sets every slot to -1; `0x425391` sets `0x08..0x13` (`Sky`, `Terrain`, `Mount`) `>= 0` (`0x40327F` toggles `8..9` between `1` and `0`); the level loader clears `0..7` and `0x14..0x217` to `0`, leaving `0x218..0x289` at `-1`. Both `0x40347E` and `0x42FC87` stop at the first negative value. Read it as `active > 0` |
+| +0x00 | i32 | active | confirmed | above 0 = live and drawn, 0 = skipped, below 0 = end-of-list marker. WinMain sets every slot to -1; `0x425391` sets `0x08..0x13` (`Sky`, `Terrain`, `Mount`) `>= 0` (`0x40327F` toggles `8..9` between `1` and `0`); the level loader clears `0..7` and `0x14..0x217` to `0`, leaving `0x218..0x289` at `-1`. `0x40347E` stops only on `== -1` (0x403494) and updates only `active == 1` (0x4034AA); `0x42FC87` tests the signed low byte. Only `0`, `1` and `-1` are ever stored by immediates, so reading it as `active > 0` is equivalent in practice |
 | +0x04 | i32 | mesh_ptr | confirmed (static-only: BH2.exe @ 0x423D23, 0x42FC81) | pointer to display-list opcode stream; 0x423D23 tints vertices, 0x42FC81 submits to renderer |
 | +0x08 | i32 | field08 | confirmed (load-time-only: BH2.exe @ 0x425391) | referenced only during `geometry3d_and_terrain_load` (`0x427225..0x427D2A`); never read during simulation or render |
 | +0x0C | i32 | parent | confirmed | parent slot index, -1 = none |

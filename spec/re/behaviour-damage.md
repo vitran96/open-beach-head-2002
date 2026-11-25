@@ -50,7 +50,7 @@ Hit test = segment of the projectile's last move against the target's ShapeData 
 - Bullet vs soldier (`0x424897`): not a 500 sphere. It tests each live soldier (state 2..0x29) against a narrow box around the bullet line: lateral distance < 30, 0..500 behind the bullet end along its direction, and a small vertical window. Only bullets with Y < 750 take this path.
 
 ## 6. Muzzle flash (confirmed; size conflict resolved in REA pass 2)
-Every player shot also writes one row of the flash/hit sprite ring `0x477740` (32 rows; **rows 8..15 are the muzzle ring**, the ring index wraps 8..15; rows 0..7 are impact sparks; rows 16..31 looping fire). Row fields: active, width scale, height scale, position X/Y/Z, frame counter.
+Every player shot also writes one row of the flash/hit sprite ring `0x477740` (32 rows; **rows 8..15 are the muzzle ring**, the ring index wraps 8..15; rows 0..7 are impact sparks; rows 16..31 looping fire). Row fields: active, width scale, height scale, position X/Y/Z (no frame counter in the row: the counter is a separate WORD at `BH2.exe @ 0x45FC74 + (row+0x21)*0x28`, reset at 0x415C77, read at 0x4221C8, written at 0x4221F9).
 | Source | Scale | Position | Notes |
 |---|---|---|---|
 | Machine gun, twin barrels (alternate sides, 2 shots per 7 ticks) | **0.15** | the bullet spawn point: 220 ahead of the mount, 30 left/right, same height | confirmed |

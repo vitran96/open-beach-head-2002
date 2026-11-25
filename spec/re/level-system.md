@@ -40,4 +40,4 @@ Runs once per tick at the end of the `WinMain` tick chain (`0x40206B`):
 - `player_shield < 1`: sets `player_shield = 0` and `level_over_input_freeze_flag = 1`, decrements `message_and_countdown_timer` (`0x447D24`), and sets `run_state_3run_1quit_0died = 0` + calls `write_exit_file` (`0x4291B5`) only once `message_and_countdown_timer == 0`.
 - `enemy_remaining < 0.0001`: decrements the shared `message_and_countdown_timer` (`0x447D24`, reset at level load and crate pickup), then increments `current_level_number` and reloads via `0x429201`.
 - `Esc` key (`0x4016CF`): sets `run_state_3run_1quit_0died = 1` (quit to menu).
-- On exit, `write_exit_file` (`0x4291B5`) writes `run_state` and `current_level_number` (`%d %d`) to `BeachheadOut` for `bh2.ews` (`0x409420`).
+- On exit, `write_exit_file` (`0x4291B5`) writes `run_state` and `current_level_number` (format `"%d\n%d\n"`, `BH2.exe @ 0x43B588`: run_state first, then level) to `BeachheadOut` for `bh2.ews` (`0x409420`).

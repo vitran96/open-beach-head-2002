@@ -6,7 +6,7 @@
 ## 1. Day vs Night Mode Selection (`0x429201`, `static-only`)
 - Global `daytime_flag` (`0x462240`): reset to `0` (night) at the start of `level_loader` (`0x429201`).
 - Keyword `Daytime` in `Level_NN` sets `daytime_flag = 1`.
-- Keyword `Spotlight` in `Level_NN` sets entity slot `1` (`active = 1`) **only if `daytime_flag == 0`** (order-dependent: `Daytime` must appear before `Spotlight`, else `Spotlight` is ignored).
+- Keyword `Spotlight` in `Level_NN` sets entity slot `1` (`active = 1`) **only if `daytime_flag == 0`** (`BH2.exe @ 0x429F10..0x429F1B` tests the daytime WORD at 0x462240; there is no order dependence: if `Spotlight` comes first the day branch at 0x40327F clears it again at 0x4032B1, so the spotlight only lights on night levels).
 
 ## 2. Light Entity Slots (`0x00..0x07`)
 Defined in `Geometry.3D`:

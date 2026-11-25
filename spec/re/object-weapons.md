@@ -9,7 +9,7 @@
   - `0` = **Twin** alternating left/right barrels (`0x15`/`0x16`), plays `AntiAir.wav` (`0x45FB20`, 10-slot ring).
   - `1` = **`AltGun`** (`M60` single barrel), plays `MachineGun.wav` (`0x45FB48`, 10-slot ring), ejects brass (`0x1D..0x22`).
   - `2` = **`AltGun2`** (`Mortor` single barrel), plays `MachineGun.wav` (`0x45FB48`), ejects brass (`0x1D..0x22`).
-  - All three fire bullets into `0x462260` (`pool_bullets_80x40B`, size `1.5 x 1.5`) at speed **`500.0`** units/tick, spawn 5-frame muzzle flash in `0x477740[8..15]`, and decrement `ammo_bullets` (clamped at 0, cap 500; bypassed when `0x4478F4 != 0`).
+  - All three fire bullets into `0x462260` (`pool_bullets_80x40B`, size `1.5 x 1.5`) at speed **`500.0`** units/tick, spawn a muzzle flash (4 active ticks) in `0x477740[8..15]`, and decrement `ammo_bullets` (clamped at 0, cap 500; bypassed when `0x4478F4 != 0`).
 - **`1`: Cannon**:
   - Uses `ammo_shells` (cap 20). Fires shell into `0x476E00` at speed **`400.0`** (`-0.16`/tick Y gravity), spawns muzzle flash, plays `CannonClose.wav` (`0x45FBC8`), sets barrel recoil & reload timer.
 - **`2`: Pistol**:

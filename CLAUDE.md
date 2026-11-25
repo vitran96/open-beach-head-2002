@@ -55,7 +55,7 @@ Examples: `spec(audio): document XM music and WAV sfx loading` · `feat(gfx): lo
 - Tests: sim/unit in ctest; real-game play tests drive the control channel from Node (`tests/play/`, `node:test`, one game per test, serial, SPEC-DEBUG-076..079); web: `node scripts/test-web.mjs` (Playwright). Dev menu: Ctrl+Shift+D in dev builds. Scripts are Node `.mjs`, built-ins only.
 
 ## Other AI agents
-Claude format is the source of truth; Codex, Gemini CLI and Antigravity only get pointer files (`AGENTS.md`, `GEMINI.md`, `.agents/skills/`, `.agents/agents/`, `.codex/agents/`, `.gemini/agents/`). Never copy rules into them; run `ai-agnostic-sync` after editing `CLAUDE.md` or `.claude/`.
+Claude format is the source of truth; Codex, Gemini CLI and Antigravity only get pointer files (`AGENTS.md`, `GEMINI.md`, `.agents/skills/`, `.agents/agents/`, `.codex/agents/`). Never copy rules into them; run `ai-agnostic-sync` after editing `CLAUDE.md` or `.claude/`.
 
 ## Lessons
 When a mistake is caught (by you, a verifier, a test, the maintainer), append an entry to `docs/lessons.md` (what went wrong, how it was caught, prevention) in the same commit as the fix; prefer a mechanical check (test/script) over a written rule. **Before saying a card is done, run ctest AND `node --test --test-concurrency=1 tests/play/` and report both**; ctest alone has missed regressions.
