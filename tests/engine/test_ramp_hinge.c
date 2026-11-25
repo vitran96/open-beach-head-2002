@@ -32,6 +32,8 @@ int main(void) {
     /* FX-30: gun child (0x3D) pitches about X when gun_pitch != 0 */
     float g0[3], g1[3]; gfx_gun_point(0x3D, 0, top, g0); gfx_gun_point(0x3D, 30, top, g1);
     CHECK(fabsf(g1[1] - g0[1]) > 5.0f && fabsf(g1[2] - g0[2]) > 5.0f);
+    CHECK(fabsf(g1[0] - g0[0]) < 1e-3f && fabsf(g1[1] - g0[1] - 92 * (cosf(0.5235988f) - 1)) < 1e-2f && fabsf(g1[2] - g0[2] - 92 * 0.5f) < 1e-2f);   /* VF-04: about X, +gun_pitch swings +Z */
+    float g2[3]; gfx_gun_point(0x3D, -20, top, g2); CHECK(g2[2] - g0[2] < 0);
     CHECK(eng_armour_sound(6) == S_RICOCHT3 && eng_armour_sound(7) == S_RICOCHT3);
     puts("ramp hinge ok"); return 0;
 }

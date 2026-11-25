@@ -90,3 +90,8 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** `DevArgs` zero-initialised `slot` to 0, which is a valid slot, so the dev menu (which never sets it) could have targeted slot 0.
 - **Caught:** reviewing the second caller of `DevArgs` (`dev_overlay.c`) before commit.
 - **Prevention:** optional args carry an explicit `has_*` flag; every caller of a shared args struct is checked when a field is added.
+
+## L19 - rand-roll structure copied from the port, not the original (2026-11-25)
+- **What:** the port used one dice value for wander and aim and rolled dice during a wander turn; the original rolls APC2 and APC3 aim separately (`0x406E9B`, `0x406F05`), the Tank shares one roll, APC1 makes no aim roll, and no dice run in the wander-turn state. A first guess (APC1 rolls too) was caught by the lockstep rand-count row.
+- **Caught:** lockstep `FIDELITY.md` rand calls per tick (apc1 t3, tank t30).
+- **Prevention:** count rand calls per kind and state against the original's call sites before porting a roll; rerun lockstep after every AI change.

@@ -44,7 +44,11 @@ it('FX-43: cannon fire does not shake player.yaw and pistol emits fx_brass', asy
   await g.step(1);
   await g.call('input', { 'game.fire': true, ticks: 1 });
   await g.step(1);
+  const st = await g.stats();
   const s1 = await g.state();
+  assert.equal(s1.player.weapon, 1, 'cannon selected');
+  assert.ok(st.events.snd_cannon > 0 && st.shells < 20, `cannon must actually fire (VF-14): ${JSON.stringify(st.events)} shells ${st.shells}`);
+  assert.equal(typeof s1.player.yaw, 'number');
   assert.equal(s1.player.yaw, s0.player.yaw, 'cannon fire must not apply yaw shake');
   await g.call('input', { 'game.pistol': true, ticks: 1 });
   await g.step(1);

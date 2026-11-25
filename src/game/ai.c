@@ -160,6 +160,7 @@ static void ai_ground(Game *g, GameEnt *e) {
     float gx = e->f[0], gz = e->f[1];
     if (apc && !e->i[2]) { gx = gz = 0; }                  /* APCs head for the player until deployed */
     int driving = e->state == 2;
+    int turning = e->i[0] > 0;   /* wander turn running at the start of this tick: no dice (original state 6) */
     float accel = driving ? 0.5f : -0.5f;
     if (e->state == 5 && e->timer <= 0) accel = 0.5f;
     e->speed = clampf(e->speed + accel, 0, 20);
@@ -203,12 +204,16 @@ static void ai_ground(Game *g, GameEnt *e) {
             e->i[1]--;
             if (fabsf(e->pos[0]) <= 10000 && fabsf(e->pos[2]) <= 10000 && (hdist(e) < 2800 || e->i[1] < 0)) { e->state = APC_STOPPING; break; }
         }
-        int r6 = rnd(g) >> 6, w_lo = tank ? 310 : 320;
-        if (r6 == w_lo || r6 == w_lo + 1) { e->i[0] = 30 + (rnd(g) >> 9); e->f[3] = (rnd(g) >> 11) - 7.5f; }
-        int armed = tank || e->kind == GK_APC2 || (e->kind == GK_APC3 && e->i[3] > 0);
-        int w = e->kind == GK_APC3 ? 4 : aggr + 1;
-        int aim_lo = e->kind == GK_APC3 ? 160 : 320;
-        if (armed && r6 >= aim_lo && r6 < aim_lo + w) e->state = 3;
+        /* Dice (BH2.exe @ 0x405529 / 0x406B76): none while a wander turn runs (original state 6). The Tank uses ONE roll for wander and aim;
+           APC2 rolls a second value for aim (0x406E9B, window 320..320+aggr; APC1 does not, checked by lockstep) and APC3 with ammo a third (0x406F05, window 160..163). */
+        if (!turning) {
+            int r6 = rnd(g) >> 6, w_lo = tank ? 310 : 320;
+            if (r6 == w_lo || r6 == w_lo + 1) { e->i[0] = 30 + (rnd(g) >> 9); e->f[3] = (rnd(g) >> 11) - 7.5f; }
+            int w = aggr + 1;
+            if (tank) { if (r6 >= 320 && r6 < 320 + w) e->state = 3; }
+            else if (e->kind == GK_APC2) { int ra = rnd(g) >> 6; if (ra >= 320 && ra < 320 + w) e->state = 3; }   /* APC1 makes no aim roll (lockstep t3: 1 call) */
+            else if (e->kind == GK_APC3 && e->i[3] > 0) { int ra = rnd(g) >> 6; if (ra >= 160 && ra < 164) e->state = 3; }
+        }
         /* turret returns to neutral while driving */
         e->turret_yaw -= clampf(e->turret_yaw, -1.5f, 1.5f); e->gun_pitch -= clampf(e->gun_pitch, -1.5f, 1.5f);
         if (e->kind != GK_APC1 && e->ramp > 0) e->ramp = fmaxf(e->ramp - 2, 0);   /* APC1 stays open */

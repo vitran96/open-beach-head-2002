@@ -1,0 +1,64 @@
+/* VF-04/08/13: eng_scene / eng_events data path without a window. Hull pose copy (FX-30), bullet sprite 45, smoke life 60 ticks,
+   missile model 470 + (sub & 1), flare sound = S_MISSILE (FX-43), tank turret fly-off, C130 prop flag (FX-41/33). */
+#include "engine/engine.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, #c); return 1; } } while (0)
+
+static int last_snd = -1, n_snd;
+void __wrap_sfx_play(int s) { last_snd = s; n_snd++; }   /* linked with -Wl,--wrap=sfx_play */
+
+static EngModel M[16]; static EngSprite S[16]; static EngScene sc = { M, 0, 16, S, 0, 16 };
+static Game *G;
+static void emit(int type, const float *pos, int arg, int slot, float yaw) {
+    G->n_events = 1; G->events[0] = (GameEvent){ type, { pos[0], pos[1], pos[2] }, arg, slot, yaw }; eng_events(G);
+}
+static void tick(void) { G->n_events = 0; eng_events(G); }
+static int smoke_live(void) { eng_scene(G, &sc); int n = 0; for (int i = 0; i < sc.ns; i++) n += S[i].kind == FX_SMOKE; return n; }
+
+int main(void) {
+    G = calloc(1, sizeof *G);
+    /* FX-30: add_model copies hull pitch / roll and the gun pitch */
+    G->ents[0x25] = (GameEnt){ .kind = GK_TANK, .active = 1, .slot = 0x25, .pitch = 7, .roll = 9, .gun_pitch = -20, .turret_yaw = 33 };
+    eng_scene(G, &sc);
+    CHECK(sc.nm >= 1 && M[0].slot == 0x25 && M[0].pitch == 7 && M[0].roll == 9 && M[0].gun_pitch == -20 && M[0].yaw2 == 33 && !M[0].bare);
+    G->ents[0x25].state = GU_WRECK; eng_scene(G, &sc); CHECK(M[0].bare == 1);      /* wreck: hull only */
+    G->ents[0x25].kind = GK_NONE;
+
+    /* FX-41/33: a crashing C130 (GU_DEAD_FALL, HP <= 0) is drawn with its props; instant kills remove the entity (no model) */
+    G->ents[0xD2] = (GameEnt){ .kind = GK_C130, .active = 1, .slot = 0xD2, .state = GU_DEAD_FALL, .pos = { 0, 1000, 0 } };
+    eng_scene(G, &sc); CHECK(sc.nm == 1 && M[0].slot == 0xD2 && M[0].bare == 0);
+    G->ents[0xD2].kind = GK_NONE; eng_scene(G, &sc); CHECK(sc.nm == 0);
+
+    /* FX-43: player bullet sprite 45, missile model 470 + (sub & 1) */
+    G->ents[0x2f0] = (GameEnt){ .kind = GK_PBULLET, .active = 1, .slot = -1, .pos = { 1, 2, 3 } };
+    eng_scene(G, &sc); CHECK(sc.ns == 1 && S[0].kind == FX_TRACER && S[0].size == 45);
+    G->ents[0x2f0].kind = GK_NONE;
+    for (int sub = 0; sub < 4; sub++) {
+        G->ents[0x2f1] = (GameEnt){ .kind = GK_MISSILE, .active = 1, .slot = -1, .sub = (unsigned char)sub };
+        eng_scene(G, &sc); CHECK(sc.nm == 1 && M[0].slot == 470 + (sub & 1));
+    }
+    G->ents[0x2f1].kind = GK_NONE;
+
+    /* FX-43: smoke lives exactly 60 ticks */
+    float o[3] = { 0, 500, 0 };
+    emit(EV_FX_SMOKE, o, GK_JET, 0, 0);
+    CHECK(smoke_live() == 1);
+    for (int k = 1; k < 60; k++) { tick(); CHECK(smoke_live() == 1); }
+    tick(); CHECK(smoke_live() == 0);
+
+    /* FX-43: flare sound plays the missile launch sample */
+    n_snd = 0; emit(EV_SND_FLARE, o, 0, 0, 0);
+    CHECK(n_snd == 1 && last_snd == S_MISSILE);
+
+    /* FX-33: an intact tank turret flies off: vertical speed 40 (-2 gravity per tick), horizontal within +-16, slot and gun pitch kept */
+    float tp[3] = { 100, 3000, 200 };
+    emit(EV_FX_DEBRIS, tp, GK_TANK, 55, 30);
+    eng_scene(G, &sc); CHECK(sc.nm == 1 && M[0].slot == 55 && M[0].yaw == 30 && M[0].gun_pitch == -20 && M[0].y == 3000);
+    tick(); eng_scene(G, &sc);
+    CHECK(sc.nm == 1 && fabsf(M[0].y - 3038) < 1e-3f && fabsf(M[0].x - 100) <= 16 && fabsf(M[0].z - 200) <= 16);
+    tick(); eng_scene(G, &sc); CHECK(fabsf(M[0].y - (3038 + 36)) < 1e-3f);
+    free(G); puts("scene fx ok"); return 0;
+}

@@ -249,7 +249,7 @@ static void test_apc_deploy(void) {
         int slot = k ? 0x4d : 0x49;
         game_step(g, &in);
         GameEnt *e = &g->ents[slot];
-        e->pos[0] = 0; e->pos[2] = 6000; e->yaw = 0; e->speed = 20; e->state = 2; e->i[1] = 500; e->f[0] = e->f[1] = 0; e->turret_yaw = 0;
+        e->pos[0] = 0; e->pos[2] = 6000; e->yaw = 0; e->speed = 20; e->state = 2; e->timer = 0; e->i[1] = 500; e->f[0] = e->f[1] = 0; e->turret_yaw = 0;
         g->shield = 100; g->cheat_shield = 1;
         int t = 0, stop_t = -1, ramp_t = -1; float halt = 0;
         for (; t < 400; t++) {
@@ -814,8 +814,32 @@ static GameEnt *spawn_unit(Game *g, int kind, int slot, float x, float y, float 
     return e;
 }
 
+
+/* One big triangle in the local Z = 0 plane for every unit shape (0..6), all polygons tagged `part` (VF-05/VF-12 hit tests). */
+static float BIGV[9] = { -6000, -6000, 0,  6000, -6000, 0,  0, 6000, 0 }, SMALLV[9] = { 260, 110, 0,  340, 110, 0,  300, 190, 0 };
+static ObhShapePoly BIGP[1]; static ObhShape BIGS[7]; static GameWorld BIGW;
+static GameWorld *shape_world(float *verts, int part) {
+    BIGP[0] = (ObhShapePoly){ 0, 3, part };
+    for (int i = 0; i < 7; i++) BIGS[i] = (ObhShape){ 0, 1, part + 1 };
+    BIGW = (GameWorld){ 0 }; BIGW.have_shapes = 1; BIGW.shapes.n_shapes = 7; BIGW.shapes.shapes = BIGS; BIGW.shapes.polys = BIGP; BIGW.shapes.n_polys = 1; BIGW.shapes.verts = verts;
+    return &BIGW;
+}
+/* A real projectile of kind k flying a -> b in one game_step (L5: no direct apply_hit / projectile_hit calls). */
+static void fly(Game *g, int k, const float a[3], const float b[3]) {
+    GameEnt *p = ent_alloc(g, k); p->active = 1; p->i[0] = 100;
+    for (int c = 0; c < 3; c++) { p->pos[c] = a[c]; p->vel[c] = b[c] - a[c]; }
+    GameInput in = { 0 }; game_step(g, &in);
+}
+
 static unsigned seed_for_r6(int r6) {
     for (unsigned s = 0; ; s++) if (((((s * 214013u + 2531011u) >> 16) & 0x7fff) >> 6) == r6) return s;
+}
+/* seed whose first two draws are (a, b) after >>6: APC1/2/3 roll wander and aim separately (BH2.exe @ 0x406B76, 0x406E9B, 0x406F05) */
+static unsigned seed_for_r6_r6(int a, int b) {
+    for (unsigned s = 0; ; s++) {
+        unsigned s1 = s * 214013u + 2531011u, s2 = s1 * 214013u + 2531011u;
+        if (((((s1 >> 16) & 0x7fff) >> 6) == a) && ((((s2 >> 16) & 0x7fff) >> 6) == b)) return s;
+    }
 }
 /* FX-31: Tank/APC2 aim Y=860 vs APC3 aim Y=840, APC3 pod offsets (+-48, -65*fwd) */
 static void test_fx31_aim_dice_apc3(void) {
@@ -870,11 +894,13 @@ static void test_fx31_aim_dice_apc3(void) {
     CHECK(a2->i[0] >= 30);
 
     a2->active = 0; a3->active = 1;
-    a3->state = 2; a3->speed = 20; a3->pos[0] = 0; a3->pos[2] = 5000; a3->i[2] = 1; a3->i[3] = 2;
-    g->rng = seed_for_r6(320); game_step(g, &in);
-    CHECK(a3->state == 2);
-    g->rng = seed_for_r6(163); game_step(g, &in);
-    CHECK(a3->state == 3);
+    a3->state = 2; a3->timer = 0; a3->i[0] = 0; a3->speed = 20; a3->pos[0] = 0; a3->pos[2] = 5000; a3->i[2] = 1; a3->i[3] = 2;
+    g->rng = seed_for_r6_r6(310, 321); game_step(g, &in);
+    CHECK(a3->state == 2);                                   /* second (aim) roll 321 is outside 160..163 */
+    g->rng = seed_for_r6_r6(310, 163); game_step(g, &in);
+    CHECK(a3->state == 3);                                   /* APC3 aims on its own second roll */
+    a3->state = 2; a3->i[0] = 0; g->rng = seed_for_r6_r6(163, 310); game_step(g, &in);
+    CHECK(a3->state == 2);                                   /* a first roll of 163 is not an aim roll for APC3 */
 
     /* V4-01 / V5-01 / V5-02: player & enemy tank shells bin by |Z|; enemy bullet ground hit is silent at tick=8, Z=5000 */
     a3->active = 0;
@@ -939,7 +965,9 @@ static void test_fx33_34_40_destroy_events(void) {
     CHECK(ch1->kind == GK_NONE && count_ev(g, EV_FX_EXPLOSION) && count_ev(g, EV_SND_EXFAR));
 
     GameEnt *ch2 = spawn_unit(g, GK_CH53, 0xB3, 0, 1500, 2000, 0); ch2->state = 2; ch2->hp = 1;
-    g->n_events = 0; apply_hit(g, ch2, 2);
+    g->world = shape_world(BIGV, 2); ch2->hold = 1;   /* VF-12: a stepped bullet that hits part 2 takes 1 HP */
+    { float a[3] = { 0, 1500, 1700 }, b[3] = { 0, 1500, 2300 }; fly(g, GK_PBULLET, a, b); }
+    g->world = NULL;
     CHECK(ch2->state == GU_DEAD_FALL && !count_ev(g, EV_FX_EXPLOSION) && !count_ev(g, EV_SND_EXFAR));
 
     GameEnt *ch3 = spawn_unit(g, GK_CH53, 0xB4, 0, 1500, 2000, 0); ch3->state = 2; ch3->hp = 8;
@@ -991,6 +1019,15 @@ static void test_fx37_39_air_smoothing_geometry(void) {
     j->pos[0] = 0; j->pos[1] = 4000; j->pos[2] = 16000; j->yaw = 0; j->pitch = 0; j->f[3] = 0; j->state = 12; j->i[0] = 100;
     for (int t = 0; t < 50 && j->state == 12; t++) game_step(g, &in);
     CHECK(j->state == 13);
+
+    /* VF-07: J_PULL (14) above Y 2200 -> J_CLIMB (7), below stays; J_CRUISE beyond +-25000 turns back (J_FACE 3), inside does not */
+    GameEnt *jp = spawn_unit(g, GK_JET, 0x76, 0, 2300, 16000, 0); jp->state = 14; jp->speed = 0; jp->f[2] = 2400;
+    game_step(g, &in); CHECK(jp->state == 7);
+    jp->state = 14; jp->pos[1] = 2190; game_step(g, &in); CHECK(jp->state == 14);
+    jp->state = 2; jp->pos[1] = 4000; jp->pos[0] = 25001; jp->pos[2] = 0; jp->f[2] = 4000; game_step(g, &in); CHECK(jp->state == 3);
+    jp->state = 2; jp->pos[0] = 24999; game_step(g, &in); CHECK(jp->state != 3);
+    jp->state = 2; jp->pos[0] = 0; jp->pos[2] = -25001; game_step(g, &in); CHECK(jp->state == 3);
+    jp->kind = GK_NONE; jp->active = 0;
 
     /* Cobra 0xB 0.0625*err & <30 4-axis hover wobble */
     GameEnt *cb = spawn_unit(g, GK_COBRA, 0x8E, 0, 1500, 8000, 0);
@@ -1053,8 +1090,14 @@ static void test_fx41_c130_mdrop_cap(void) {   /* BH2.exe 0x40A059: ring of 4 pe
     int hcnt = 0;
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_CRATE && g->ents[i].sub == 0) hcnt++;
     CHECK(hcnt == 4);
-    c->hp = 1; apply_hit(g, c, 1);
-    CHECK(c->state == GU_DEAD_FALL);
+    c->hp = 1; c->hold = 1; g->world = shape_world(BIGV, 1);   /* VF-12: part 1 takes 2 HP, HP <= 0 crashes instead of shattering */
+    { float a[3] = { 0, 4000, 1700 }, b[3] = { 0, 4000, 2300 }; g->n_events = 0; fly(g, GK_PBULLET, a, b); }
+    g->world = NULL;
+    CHECK(c->state == GU_DEAD_FALL && c->kind == GK_C130 && !count_ev(g, EV_FX_EXPLOSION) && !count_ev(g, EV_SND_EXFAR));
+    /* VF-13: part 0 (no shape world) shatters the C130 at once: entity gone, explosion + ExFar */
+    GameEnt *c2 = spawn_unit(g, GK_C130, 0xD3, 0, 2000, 6000, 0); c2->state = 2; c2->hp = 8; c2->hold = 1;
+    { float a[3] = { 0, 2000, 5700 }, b[3] = { 0, 2000, 6300 }; fly(g, GK_PBULLET, a, b); }
+    CHECK(c2->kind == GK_NONE && count_ev(g, EV_FX_EXPLOSION) && count_ev(g, EV_SND_EXFAR));
     free(g);
 }
 
@@ -1080,6 +1123,53 @@ static void test_fx42_ent_hit_bounds(void) {
     game_step(g, &in);
     CHECK(bm->kind == GK_NONE);
     free(g);
+}
+
+
+/* VF-05 FX-42: bullet gate radii (Tank/APC 500, Jet 670, Cobra 590, CH53 900, C130 1270, Bomber bullet 1100): a shot 5 inside hits, 5 outside misses */
+static void test_fx42_gate_radii(void) {
+    static const struct { int kind, slot; float rad; } T[] = { { GK_TANK, 0x25, 500 }, { GK_APC1, 0x3D, 500 }, { GK_APC2, 0x4D, 500 }, { GK_APC3, 0x5D, 500 },
+        { GK_JET, 0x75, 670 }, { GK_BOMBER, 0x85, 1100 }, { GK_COBRA, 0x8E, 590 }, { GK_CH53, 0xB2, 900 }, { GK_C130, 0xD2, 1270 } };
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nEnd\n", shape_world(BIGV, 0), 1);
+    for (unsigned i = 0; i < sizeof T / sizeof *T; i++) {
+        int ground = T[i].kind <= GK_APC3;
+        for (int in_side = 1; in_side >= 0; in_side--) {
+            GameEnt *e = spawn_unit(g, T[i].kind, T[i].slot, 0, ground ? 100 : 2000, 1000, 2); e->hp = 8; e->hold = 1;
+            float cy = e->pos[1] + (ground ? 100 : 0), x = T[i].rad + (in_side ? -5 : 5);
+            float a[3] = { x, cy, 700 }, b[3] = { x, cy, 1300 };
+            fly(g, ground ? GK_PSHELL : GK_PBULLET, a, b);
+            int killed = e->kind == GK_NONE || e->state == GU_WRECK;
+            CHECK(killed == in_side);
+            e->kind = GK_NONE; e->active = 0;
+        }
+    }
+    free(g);
+}
+
+/* VF-05 FX-42: the hit test inverts the hull pose as Z -> X -> Y (world = Ry Rx Rz local): a tiny plate is hit only along the correctly rotated line */
+static void rz(float v[3], float a) { float c = cosf(a * 0.0174532925f), s = sinf(a * 0.0174532925f), x = v[0] * c - v[1] * s, y = v[0] * s + v[1] * c; v[0] = x; v[1] = y; }
+static void rx(float v[3], float a) { float c = cosf(a * 0.0174532925f), s = sinf(a * 0.0174532925f), y = v[1] * c - v[2] * s, z = v[1] * s + v[2] * c; v[1] = y; v[2] = z; }
+static void ry(float v[3], float a) { float c = cosf(a * 0.0174532925f), s = sinf(a * 0.0174532925f), x = v[0] * c + v[2] * s, z = -v[0] * s + v[2] * c; v[0] = x; v[2] = z; }
+/* mode 0 = Ry Rx Rz (the original), 1 = reversed order, 2 = yaw only */
+static void pose(int mode, float yaw, float pitch, float roll, float v[3]) {
+    if (mode == 0) { rz(v, roll); rx(v, pitch); ry(v, yaw); }
+    else if (mode == 1) { ry(v, yaw); rx(v, pitch); rz(v, roll); }
+    else ry(v, yaw);
+}
+static int plate_hit(float yaw, float pitch, float roll, int mode) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nEnd\n", shape_world(SMALLV, 0), 1);
+    GameEnt *t = spawn_unit(g, GK_TANK, 0x25, 0, 1000, 1000, 2); t->hold = 1; t->yaw = yaw; t->pitch = pitch; t->roll = roll;
+    float L[3] = { 300, 140, 0 }, n[3] = { 0, 0, 1 }; pose(mode, yaw, pitch, roll, L); pose(mode, yaw, pitch, roll, n);
+    float a[3] = { L[0] - 300 * n[0], 1100 + L[1] - 300 * n[1], 1000 + L[2] - 300 * n[2] }, b[3] = { L[0] + 300 * n[0], 1100 + L[1] + 300 * n[1], 1000 + L[2] + 300 * n[2] };
+    fly(g, GK_PSHELL, a, b);
+    int hit = t->state == GU_WRECK; free(g); return hit;
+}
+static void test_fx42_ent_hit_3d(void) {
+    static const float A[][3] = { { 0, 0, 0 }, { 90, 0, 0 }, { 0, 30, 0 }, { 0, 0, 40 }, { 25, 30, 40 }, { -60, 20, -35 } };
+    for (unsigned i = 0; i < sizeof A / sizeof *A; i++) CHECK(plate_hit(A[i][0], A[i][1], A[i][2], 0));
+    CHECK(plate_hit(25, 30, 40, 0) && !plate_hit(25, 30, 40, 1));    /* swapped order would aim elsewhere */
+    CHECK(!plate_hit(25, 30, 40, 2) && !plate_hit(0, 30, 40, 2));     /* a yaw-only inverse (the old shortcut) misses */
+    CHECK(!plate_hit(-60, 20, -35, 2));
 }
 
 /* FX-43: Cannon no-shake, missile rail alternation under cheat_ammo, pistol brass arg=1 & cheat_ammo clip dec, flare sound & clamps */
@@ -1128,7 +1218,7 @@ static void test_fx44_delay_same_tick_spawn(void) {
 
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight();
-    test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
+    test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;
