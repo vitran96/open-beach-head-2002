@@ -22,6 +22,6 @@ Both files have exactly that size. 1501 = 1500 cells + 1 vertex (fence-post), so
 - Hypothesis (guess): the 16 classes index the 16 textures `TerrainClose01..16` (and `TerrainFar*` for distance), class order = class value order. P1-15 must confirm how the value turns into a texture index (likely `value >> 4`, with 0 -> index 0; note 0 and 15 would then share index 0, which contradicts 16 distinct classes, so the real mapping may be a lookup of 16 entries).
 
 ## Open questions
-- World size per cell, height scale, row direction (P1-15).
+- ~~World size per cell, height scale, row direction (P1-15).~~ Answered (`derived-2026-11-26.md` D1, confirmed): origin -15000, 20 units per cell (`*0.05`), height = byte * 8, index `x + z*1501` (rows along +Z), bilinear for vehicles, nearest cell for soldiers/projectiles/shadows, no clamping.
 - Exact mmap value -> texture mapping and the meaning of 0 and 47.
 - Whether the Level_NN files place objects in map-cell or world coordinates (P1-10).

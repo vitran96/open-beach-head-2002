@@ -16,3 +16,4 @@
   - **Ground (`state > 1 && state < 0x2A`)**: hit by `bullet_vs_soldier_ray_test` (`0x424897`) -> `state 0x3C`, `-1.0` `enemy_remaining`, spawns blood (`0x478F80`, `Animated 5`, 10 frames) + `Soldead1..4.wav` (even rolls `0,2,4,6` play, odd rolls silent = 50%).
   - **Parachutist (`state == 1`)**: `0x424897` skips `state == 1`; bullets and cannon shells test the carrier slot (`0x126..0x165`) via `segment_vs_shape_hit_test(slot, 7, ...)` (`0x4154B7`), subtracting `1.0` `enemy_remaining`.
 - **Render:** `entity_set_mesh_color` sets `0xD7D7D7` (day) or `0x282828` (night) via `0x40327F`.
+- **Derived 2026-11-26 (`derived-2026-11-26.md`):** paratroopers from the C130 get no offset rolls (local (0,-300,0) under the carrier, state 1, `0x40A164`); ground soldiers (state >= 0x11) sit at `8 * nearest cell`, no interpolation (`0x41403F`).

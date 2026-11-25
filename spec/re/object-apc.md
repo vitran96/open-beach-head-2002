@@ -15,3 +15,4 @@
   - `APC2` (`0x69..0x6C`, `cmd == 1`): spawns bullet in `0x462260` at `-200.0 * Col 2` (`+200.0` forward), speed `500.0`.
   - `APC3` (`0x6D..0x70`, `cmd == 1`): launches rocket into `0x1D8..0x1DF` (`hp = 0x82`), alternating left/right pod (`±48.0 * Col 0` lateral, `+65.0 * Col 2` = `-65.0` forward).
 - **Sound:** Continuous `Truck.wav` (`0x45FB74`) when `state != 0` and `max(|x|,|z|) < 6501`, volume `-d`.
+- **Derived 2026-11-26 (`derived-2026-11-26.md`):** D1 same corner ground align as the Tank (`0x414344`); D6 state 3 keeps target rate 0 (no homing on the player), out of `|x|,|z| > 10000` -> goal `(rand>>3)-2048`, turn +-24 until dot > 0.99 (`0x406B76..0x407171`); wander roll order rate then timer (`0x406B9B`).

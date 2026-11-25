@@ -20,3 +20,4 @@
   - Both player bullets and cannon shells collect crates by hitting the **parachute carrier (`0x126..0x165`)** via `segment_vs_shape_hit_test(carrier, 7, ...)` (`Parachute` shape `7`) and play `Prize.wav` (`0x45FB8C`) on every crate pickup.
   - Carrier hits on hanging soldiers subtract `1.0` `enemy_remaining` (bullets also spawn blood `0x478F80`).
 - **Sound:** Continuous `C130.wav` (`0x45FB88`) when `max(|x|,|z|) < 30001`, volume `-(d >> 3)`.
+- **Derived 2026-11-26 (`derived-2026-11-26.md`):** D5 box test before the move, strict `< 5000/9000`, sets timer 1; drop next tick when `timer <= 0 && d > 800`, then every 8; one rand per drop (`rand>>12`, min 4), fallback troops, h, a, p, m; soldier at carrier-local (0,-300,0), no jitter rolls (`0x409809..0x40A296`).

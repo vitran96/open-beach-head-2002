@@ -1,4 +1,5 @@
 0x40101d	winmain_loop_keys_and_tick	confirmed
+0x401f8f	hover_wobble_phase_advance	confirmed
 0x4021c4	meters_and_end_conditions	confirmed
 0x402a1c	hud_text	likely
 0x402ca5	hud_fill_rect	likely
@@ -51,6 +52,7 @@
 0x4094c2	c130_state_1	confirmed
 0x409809	c130_state_2	confirmed
 0x4099f3	c130_state_3	confirmed
+0x40a164	c130_drop_soldier	confirmed
 0x40a2a2	c130_state_4	confirmed
 0x40a36d	c130_state_5	confirmed
 0x40a392	c130_state_6	confirmed
@@ -71,6 +73,7 @@
 0x40bcfc	jet_state_e	confirmed
 0x40bd69	jet_state_f	confirmed
 0x40bdf2	jet_state_10	confirmed
+0x40c48c	jet_turnback_check	confirmed
 0x40c782	bomber_state_0	confirmed
 0x40c79a	bomber_state_1	confirmed
 0x40c94d	bomber_state_2	confirmed
@@ -93,6 +96,7 @@
 0x40e044	cobra_state_d	confirmed
 0x40e0d6	cobra_state_e	confirmed
 0x40e15e	cobra_state_f	confirmed
+0x40e81f	cobra_hover_wobble	confirmed
 0x40ecf8	ch53_state_0	confirmed
 0x40ed52	ch53_state_1	confirmed
 0x40f01d	ch53_state_2	confirmed
@@ -108,7 +112,10 @@
 0x40fe52	ch53_state_c	confirmed
 0x40febb	ch53_state_d	confirmed
 0x40ff43	ch53_state_e	confirmed
+0x4105a2	ch53_hover_wobble	confirmed
+0x414344	vehicle_ground_align_loop	confirmed
 0x4154b7	projectile_and_hit_update	confirmed
+0x4155a0	cannon_recoil_anim	confirmed
 0x4232fa	spawn_unit_shatter_40	likely
 0x4237f2	spawn_unit_shatter_20	likely
 0x423d23	entity_set_mesh_color	confirmed
@@ -149,6 +156,10 @@
 0x43b064	aggression_jet_b_plus_500	confirmed
 0x43b068	aggression_cobra_gun_c_plus_40	confirmed
 0x43b06c	aggression_cobra_rocket_d_plus_50_never_read	confirmed
+0x447830	g_wobble_phase0	confirmed
+0x447834	g_wobble_phase1	confirmed
+0x447838	g_wobble_phase2	confirmed
+0x44783c	g_wobble_phase3	confirmed
 0x447880	spark_ring_cursor_0_to_7	confirmed
 0x4478f0	weapon_mode_bit4_is_pause	confirmed
 0x447d24	message_and_countdown_timer	confirmed
@@ -167,14 +178,15 @@
 0x463050	ammo_flares	confirmed
 0x4630a8	ammo_shells	confirmed
 0x46314c	bomber_raid_heading_deg	confirmed
+0x463d04	g_cannon_recoil_ticks	confirmed
 0x476e00	pool_gun_shells_6x40B	confirmed
 0x476f84	ammo_pistol_clip	confirmed
 0x477480	pool_flares_4x40B	confirmed
 0x477740	pool_flash_and_spark_sprites_32x40B	confirmed
 0x4783e0	pool_ground_impact_sprites_8x40B	likely
 0x479024	player_shield	confirmed
-ews:0x401d70	menu_start_reads_beachheadout_selects_main_button	confirmed
 ews:0x4013a0	menu_select_main_button_0_file_to_7_scores	confirmed
+ews:0x401d70	menu_start_reads_beachheadout_selects_main_button	confirmed
 ews:0x409980	menu_level_beats_lowest_score	confirmed
 ews:0x4099a0	menu_score_rank_row	confirmed
 ews:0x42a6f0	menu_selected_main_button_global	confirmed

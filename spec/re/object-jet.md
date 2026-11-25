@@ -20,3 +20,4 @@
 - **States (`bomber_state_0..5`, `0x40C782..`):** Flies across map, releases 4-bomb cadence (`T = 32, 24, 16, 8`, `cmd = 2` -> `0x1F0..0x207` ballistic bombs).
 - **Health / Damage (`0x4154B7`):** `ShapeData` **shape `3`** (2 parts; `< 1100.0` bullet gate, `< 640.0` cannon gate); any hit sets `state = 0`, calls `0x4232FA`, plays `ExFar.wav` (`0x45FBE8`), does not change `enemy_remaining`.
 - **Sound:** Continuous `Bomber.wav` (`0x45FB7C`) when `max(|x|,|z|) < 18001`, volume `-(d >> 2)`.
+- **Derived 2026-11-26 (`derived-2026-11-26.md`):** D2 spawn order alt, speed, lateral, distance, side; position by rotation `x = sin*dist + cos*lat`, `z = cos*dist - sin*lat` (`0x40AABD`); bomber rolls lateral before distance (`0x40C79A`); D7 turn-back after the move in the tail, 3 rolls incl. turn sign `rand > 0x4000` (`0x40C48C`), state 3 zeroes only the target rate, state 4 strict `< 25000` (`0x40B29E`).

@@ -17,3 +17,4 @@
 - **Attack (`0x4154B7`):** Gun slot (`0x3D..0x48`) with `cmd == 1` spawns an enemy shell in `0x476E00` at barrel tip (`-240.0 * Col 2` = `+240.0` forward) with speed `500.0` (`-0.16`/tick Y gravity), muzzle flash in `0x477740[8..15]` (`2.0 x 2.0`), and plays `CannonFar.wav` (`0x45FBD0`).
 - **Sound:** Continuous `Tank.wav` (`0x45FB70`) when `state != 0` and `max(|x|,|z|) < 6501`, volume `-d`; `CannonFar.wav` on fire; **`ExFar.wav` (`0x45FBE8`)** on kill.
 - **Render / Effects:** `light_mask` bit `0` (`= 1`) in day (`0x40327F`), bits `2..5` under flares and bit `1` under Spotlight (`0x4154B7`).
+- **Derived 2026-11-26 (`derived-2026-11-26.md`):** D1 height = mean of 4 corner samples at local (+-100 side, +-150 ahead), pitch atan2(front-back, 300), roll atan2(right-left, 200) (`0x414344`); D6 wander roll order = rate `(rand>>11)-7.5` then timer `(rand>>9)+30` (`0x40554E`).
