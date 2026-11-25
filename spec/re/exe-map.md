@@ -136,27 +136,26 @@ Code: `tools/trace/layout.mjs` (offsets, kinds, tags) and `tools/trace/decode.mj
 - **Strides verified:** entity 132 bytes (`imul ,0x84` at 0x401182 in the WinMain reset loop and 0x405163 in the activation routine). State 124 bytes (`imul ,0x7c` at 0x405175 and 0x429307 in the level loader). Both match the spec; no other value is used.
 - **Base addresses:** entity 0x44ABE0, state 0x463160, 650 records each. Reset values written by the level loader (0x429201) for every slot: state = 1, delay = 0, CMD = 0, life = 1, movement fields = 0.
 - **Activation (0x4050F1, confirmed):** visits 0x25..0x30, 0x49..0x54, 0x75..0x84, 0x8E..0x99, 0xB2..0xB9, 0xD2..0xD9. For an inactive slot it subtracts 1 from the state's delay field (+0x74); at 0 it sets the entity active flag and state = 1.
-- **Matrix is 3x3, not 4x4:** the reset writes identity at +0x14, +0x24, +0x34 (9 floats from +0x14 to +0x34). Row-major vs column-major is **unproven**: identity is symmetric. The rotate helpers (0x404511, 0x4045AF, 0x40464D) or the renderer (0x42FC9A) settle it (needed by FT-21 for the ramp sign).
-- **Dump check:** the `out/re/` decoder originally printed 12 confirmed, 4 likely, 5 guess, 9 unresolved for the entity table; after resolving `+0x04` (`mesh_ptr`) and `+0x44/+0x48/+0x4C` (`pitch_deg/yaw_deg/roll_deg`) to `confirmed (static-only)`, the table has 16 confirmed, 3 likely, 5 guess, 6 unresolved; state has 27 named fields (2 confirmed, 4 likely, 1 guess, 20 unresolved).
+- **Matrix is 3x3 column-basis, not 4x4 (`confirmed`, `0x403F76`, `0x423D9D`, `0x404511`, `0x4045AF`, `0x40464D`, `0x40347E`):** the reset writes identity at `+0x14`, `+0x24`, `+0x34` (9 floats from `+0x14` to `+0x34`). `0x403F76` (`entity_apply_parent_transform`) and `0x423D9D` transform column vectors `M * v_local`, where `Col 0 = [+0x14, +0x20, +0x2C] = +X/right`, `Col 1 = [+0x18, +0x24, +0x30] = +Y/up`, `Col 2 = [+0x1C, +0x28, +0x34] = +Z` (so **`+forward = -Col 2`**, matching `SPEC-ENGINE-001` at `yaw = +90°`). `0x404511` (`R_x * M`), `0x4045AF` (`R_y * M`), and `0x40464D` (`R_z * M`) left-multiply `M`, and `0x40347E` left-multiplies `Cam^T * M`.
+- **Dump check (`N1-12` closed):** `tools/trace/layout.mjs` originally had 12 confirmed, 4 likely, 5 guess, 9 unresolved for the entity table. After resolving matrix order (`+0x14..+0x34`), `render_pos_x/y/z` (`+0x38..+0x40`), `pos_x/y/z` (`+0x5C..+0x64`), `pitch_rate/yaw_rate/roll_rate` (`+0x68..+0x70`), `link10` (`+0x10`), and load-time-only fields (`+0x08`, `+0x74..+0x7C`), all **30 named entity fields are `confirmed`** (zero `unresolved`, zero `guess`); state has 27 named fields (2 confirmed, 4 likely, 1 guess, 20 unresolved).
 - **Slot kinds:** `kindOf(slot)` in `layout.mjs` lists the ranges from the table above, plus the activation ranges and ARamp 0x55..0x60. Later correction: 0x166..0x1C5 are infantry sprites, not debris.
 
 ### Entity record (132 bytes, base 0x44ABE0 + 0x84 x slot)
 | Off | Type | Name | Tag | Meaning (own words) |
 |---|---|---|---|---|
-| +0x00 | i32 | active | confirmed (offset); meaning widened by the proof-read | above 0 = live and drawn, 0 = skipped, below 0 = end-of-list marker. WinMain sets every slot to -1; the level loader clears only slots 0..7 and 0x14..0x217 to 0, so 0x08..0x13 and 0x218..0x289 stay -1. The render walk (0x42FC87) stops at a negative value. Read it as `active > 0` |
+| +0x00 | i32 | active | confirmed | above 0 = live and drawn, 0 = skipped, below 0 = end-of-list marker. WinMain sets every slot to -1; `0x425391` sets `0x08..0x13` (`Sky`, `Terrain`, `Mount`) `>= 0` (`0x40327F` toggles `8..9` between `1` and `0`); the level loader clears `0..7` and `0x14..0x217` to `0`, leaving `0x218..0x289` at `-1`. Both `0x40347E` and `0x42FC87` stop at the first negative value. Read it as `active > 0` |
 | +0x04 | i32 | mesh_ptr | confirmed (static-only: BH2.exe @ 0x423D23, 0x42FC81) | pointer to display-list opcode stream; 0x423D23 tints vertices, 0x42FC81 submits to renderer |
-| +0x08 | i32 | field08 | unresolved | written only, no reader found |
+| +0x08 | i32 | field08 | confirmed (load-time-only: BH2.exe @ 0x425391) | referenced only during `geometry3d_and_terrain_load` (`0x427225..0x427D2A`); never read during simulation or render |
 | +0x0C | i32 | parent | confirmed | parent slot index, -1 = none |
-| +0x10 | i32 | link10 | guess | link written when a child attaches (first child or sibling?) |
-| +0x14..+0x34 | f32 x9 | m00..m22 | confirmed (3x3, identity at reset); layout order unproven | 3x3 orientation; row- or column-major not decided yet |
-| +0x38, +0x3C, +0x40 | f32 x3 | aux_x/y/z | guess | second vector, copied from another slot in the AI and used as transform input |
+| +0x10 | i32 | link10 | confirmed (static-only: BH2.exe @ 0x409D51..0x40A17C, 0x4154B7) | written by `c130_state_*` on C130 drop spawn and read by `0x4154B7` on `0x126..0x165` carrier hits to deactivate the linked crate/soldier |
+| +0x14..+0x34 | f32 x9 | m00..m22 | confirmed (BH2.exe @ 0x403F76, 0x423D9D, 0x404511/45AF/464D, 0x40347E) | 3x3 column-basis orientation (`Col 0 = +0x14,+0x20,+0x2C = +X/right`, `Col 1 = +0x18,+0x24,+0x30 = +Y/up`, `Col 2 = +0x1C,+0x28,+0x34 = +Z = -forward`) |
+| +0x38, +0x3C, +0x40 | f32 x3 | render_pos_x/y/z | confirmed (BH2.exe @ 0x40347E, 0x42FC81) | world/view-space render position (`0x40347E` copies `pos_x/y/z`, applies parent transform, subtracts camera pos, and left-multiplies by `Cam^T` for `0x42FC81`) |
 | +0x44 | f32 | pitch_deg | confirmed (static-only: BH2.exe @ 0x40347E) | X-axis rotation in degrees; applied second (`Z -> X -> Y`) |
 | +0x48 | f32 | yaw_deg | confirmed (static-only: BH2.exe @ 0x40347E) | Y-axis heading in degrees; applied third (`Z -> X -> Y`) |
 | +0x4C | f32 | roll_deg | confirmed (static-only: BH2.exe @ 0x40347E) | Z-axis roll in degrees; applied first (`Z -> X -> Y`) |
-| +0x5C, +0x60, +0x64 | f32 x3 | pos_x/y/z | likely | current world position (most used vector) |
-| +0x68, +0x6C | f32 | f68, f6c | unresolved | summed by the AI, no name |
-| +0x70 | f32 | angle70 | guess | part angle, written +-33..36 in the AI (ramp or gun?) |
-| +0x74, +0x78, +0x7C | f32 | f74, f78, f7c | unresolved | two references each |
+| +0x5C, +0x60, +0x64 | f32 x3 | pos_x/y/z | confirmed (BH2.exe @ 0x40347E) | current world/local position (copied to `+0x38..+0x40` every tick by `0x40347E`) |
+| +0x68, +0x6C, +0x70 | f32 x3 | pitch_rate, yaw_rate, roll_rate | confirmed (BH2.exe @ 0x40347E, 0x41E842..0x41E89C) | per-tick angular velocities (deg/tick) added to `pitch_deg`, `yaw_deg`, `roll_deg` in `0x40347E` and wrapped to `[-360, 360]` |
+| +0x74, +0x78, +0x7C | f32 x3 | f74, f78, f7c | confirmed (load-time-only: BH2.exe @ 0x427405..0x4276DD) | referenced only in `geometry3d_and_terrain_load`; never read during simulation or render |
 | +0x80 | u32 | light_mask | confirmed | bit per light that reaches the object (behaviour-enemies.md) |
 
 ### State record (124 bytes, base 0x463160 + 0x7C x slot)

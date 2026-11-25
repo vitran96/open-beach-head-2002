@@ -12,6 +12,6 @@
   - Deploys rear ramp (`ARamp` `0x55..0x60`, rotation order `Z -> X -> Y` via `0x40347E`) and releases 6 soldiers into `0x166..0x1C5` in a rear queue.
 - **Health / Damage (`0x4154B7`):** `ShapeData` **shape `1`** (1 part). Immune to player MG bullets (spark only); killed by cannon/missile (`ExFar.wav` `0x45FBE8`).
 - **Attack (`0x4154B7`):**
-  - `APC2` (`0x69..0x6C`, `cmd == 1`): spawns bullet in `0x462260` at `-200.0` forward, speed `500.0`.
-  - `APC3` (`0x6D..0x70`, `cmd == 1`): launches rocket into `0x1D8..0x1DF` (`hp = 0x82`), alternating left/right pod (`±48.0` lateral, `+65.0` forward).
+  - `APC2` (`0x69..0x6C`, `cmd == 1`): spawns bullet in `0x462260` at `-200.0 * Col 2` (`+200.0` forward), speed `500.0`.
+  - `APC3` (`0x6D..0x70`, `cmd == 1`): launches rocket into `0x1D8..0x1DF` (`hp = 0x82`), alternating left/right pod (`±48.0 * Col 0` lateral, `+65.0 * Col 2` = `-65.0` forward).
 - **Sound:** Continuous `Truck.wav` (`0x45FB74`) when `state != 0` and `max(|x|,|z|) < 6501`, volume `-d`.

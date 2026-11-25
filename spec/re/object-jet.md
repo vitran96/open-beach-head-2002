@@ -12,7 +12,7 @@
   - `0xE`: pull-up state (`pitch > 15.0` stops pitch rate; `Y > 2200.0` returns to `7`).
   - `0xF..0x10`: spiral crash; `0xF` sets random rates and enters `0x10`; `0x10` spawns `0x447D40` smoke with `(rand>>8)-64` (`-64..+63`) in X/Z and `(rand>>9)-32` (`-32..+31`) in Y, and at `Y < terrain + 100.0` calls `spawn_unit_shatter_20` (`0x4237F2`), deals `-5` `player_shield` if `|x| < 300 && |z| < 300`, `-10.0` `enemy_remaining`, increments `0x447900`, and plays `ExBig.wav` (`0x45FC18`).
 - **Health / Damage (`0x4154B7`):** `4` HP initial, `ShapeData` **shape `2`** (2 parts, `< 670.0` bullet gate). Part `2` = `-1` HP, part `1` = `-2` HP (at `HP <= 0` enters crash `0xF`); part `0`, cannon shells, and missiles = instant shatter (`0x4232FA`, `-10.0` `enemy_remaining`, `ExFar.wav`).
-- **Attack (`0x4154B7`):** `cmd == 1` fires bullet in `0x462260` (`-800` forward, `-50` up, speed `500.0`, `-32..+31` aim jitter); `cmd == 2` drops bomb into `0x1F0..0x207` (24 slots, alternating `±40.0` lateral, no flame/smoke trail); `cmd == 3` triggers soldier-fire panic.
+- **Attack (`0x4154B7`):** `cmd == 1` fires bullet in `0x462260` (`-800.0 * Col 2` = `+800.0` forward, `-50.0 * Col 1` down, speed `500.0`, `-32..+31` aim jitter); `cmd == 2` drops bomb into `0x1F0..0x207` (24 slots, alternating `±40.0` lateral, no flame/smoke trail); `cmd == 3` triggers soldier-fire panic.
 - **Sound:** Continuous `Jet.wav` (`0x45FB78`) when `max(|x|,|z|) < 30001`, volume `-(d >> 3)`.
 
 ## 2. Bomber (`0x85..0x8D`)
