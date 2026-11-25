@@ -290,20 +290,22 @@ static void build_kids(void) {
 
 /* Ramp children (ARamp 0x55..0x60, CH53 Ramp 0xBA..0xC1) pitch about X through their Translate point; every other child (turret, rotor) yaws. SPEC-ENGINE-075 */
 static int is_ramp(int s) { return (s >= 0x55 && s <= 0x60) || (s >= 0xBA && s <= 0xC1); }
-static Matrix child_pose(int s, float yaw2, float ramp) {
+static int is_gun_child(int s) { return (s >= 0x3D && s <= 0x48) || (s >= 0x69 && s <= 0x70); }
+static Matrix child_pose(int s, float yaw2, float ramp, float gun_pitch) {
     const ObhObject *o = &G.objects[s];
-    return MatrixMultiply(is_ramp(s) ? MatrixRotateX(ramp * DEG) : MatrixRotateY(yaw2 * DEG), MatrixTranslate(tr(o, 0), tr(o, 1), tr(o, 2)));
+    Matrix r = is_ramp(s) ? MatrixRotateX(ramp * DEG) : is_gun_child(s) ? MatrixRotateX(gun_pitch * DEG) : MatrixRotateY(yaw2 * DEG);
+    return MatrixMultiply(r, MatrixTranslate(tr(o, 0), tr(o, 1), tr(o, 2)));
 }
 void gfx_child_point(int child, float turret_yaw, float ramp, const float in[3], float out[3]) {
-    Vector3 p = Vector3Transform((Vector3){ in[0], in[1], in[2] }, child_pose(child, turret_yaw, ramp));
+    Vector3 p = Vector3Transform((Vector3){ in[0], in[1], in[2] }, child_pose(child, turret_yaw, ramp, 0));
     out[0] = p.x; out[1] = p.y; out[2] = p.z;
 }
 
-static void draw_tree(int slot, Matrix parent, Color tint, float yaw2, float ramp, int depth) {
+static void draw_tree(int slot, Matrix parent, Color tint, float yaw2, float ramp, float gun_pitch, int depth) {
     draw_slot(slot, parent, tint);
     if (depth > 4) return;
     for (int s = slot >= 0 && slot < NSLOT ? kid_first[slot] : -1; s >= 0; s = kid_next[s])
-        draw_tree(s, MatrixMultiply(child_pose(s, yaw2, ramp), parent), tint, 0, 0, depth + 1);
+        draw_tree(s, MatrixMultiply(child_pose(s, yaw2, ramp, gun_pitch), parent), tint, 0, 0, depth == 0 ? gun_pitch : 0, depth + 1);
 }
 
 /* In-view weapons (SPEC-GAME-047): objects 20..28 hang off the Mount (slot 19) at the eye pivot (0,800,0), which follows
@@ -619,8 +621,9 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
     for (int i = 0; i < nm; i++) {
         float dx = m[i].x - eye[0], dy = m[i].y - eye[1], dz = m[i].z - eye[2], dl = sqrtf(dx * dx + dy * dy + dz * dz);
         if (dl > T_CULL_R && (dx * cd[0] + dy * cd[1] + dz * cd[2]) / dl < cosf(cull_ang * DEG + asinf(T_CULL_R / dl))) continue;   /* outside the view cone */
-        Matrix t = MatrixMultiply(MatrixRotateY(m[i].yaw * DEG), MatrixTranslate(m[i].x, m[i].y, m[i].z));
-        draw_tree(m[i].slot, t, tint, m[i].yaw2, m[i].ramp, m[i].bare ? 5 : 0);     /* hull + linked children (turret, rotor) */
+        Matrix r = MatrixMultiply(MatrixMultiply(MatrixRotateZ(m[i].roll * DEG), MatrixRotateX(m[i].pitch * DEG)), MatrixRotateY(m[i].yaw * DEG));
+        Matrix t = MatrixMultiply(r, MatrixTranslate(m[i].x, m[i].y, m[i].z));
+        draw_tree(m[i].slot, t, tint, m[i].yaw2, m[i].ramp, m[i].gun_pitch, m[i].bare ? 5 : 0);     /* hull + linked children (turret, gun, rotor) */
     }
     draw_pieces();
     if (!(v->hide & HIDE_GUN)) draw_weapons(v, tint);

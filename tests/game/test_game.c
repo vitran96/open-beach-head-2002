@@ -336,7 +336,7 @@ static void test_muzzle_flash(void) {
         int flash = 0, brass = 0, n; const GameEvent *e;
         game_step(g, &in); e = game_events(g, &n);
         for (int i = 0; i < n; i++) { if (e[i].type == EV_FX_MUZZLE) flash = e[i].arg; brass += e[i].type == EV_FX_BRASS; }
-        CHECK(flash == want[w]); CHECK(brass == (w == 0));
+        CHECK(flash == want[w]); CHECK(brass == (w == 0 || w == 2));
         free(g);
     }
 }

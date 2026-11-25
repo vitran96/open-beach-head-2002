@@ -282,7 +282,9 @@ static void ai_soldier(Game *g, GameEnt *s) {
     s->anim++;
     float gh = game_ground(g, s->pos[0], s->pos[2]);
     switch (s->state) {
-    case SO_FALL:                                                /* the hanging soldier sits 300 below its carrier, which falls 10 per tick (SPEC-GAME-082) */
+    case SO_FALL:                                                /* the hanging soldier sits 300 below its carrier, which falls 10 per tick with 0.992 damping (SPEC-GAME-082, FX-36) */
+        s->pos[0] += s->vel[0]; s->pos[2] += s->vel[2];
+        s->vel[0] *= 0.992f; s->vel[2] *= 0.992f;
         s->pos[1] -= 10;
         if (s->pos[1] < gh) { s->pos[1] = gh; s->state = SO_LAND; s->timer = 10; }
         break;

@@ -192,6 +192,7 @@ static void destroy(Game *g, GameEnt *e, int instant) {
 void apply_hit(Game *g, GameEnt *e, int part) {
     switch (e->kind) {
     case GK_SOLDIER:
+        if (e->state == SO_FALL) { ev(g, EV_FX_BLOOD, e->pos, 0); enemy_sub(g, 1); e->kind = GK_NONE; e->active = 0; break; }
         e->state = SO_DYING; e->timer = 14; enemy_sub(g, 1);
         { int c = rnd(g) & 3; e->sub = c < 2 ? 0 : c - 1; }           /* death pose chain A 50% / B 25% / C 25% (SPEC-GAME-021) */
         ev(g, EV_FX_BLOOD, e->pos, 0);
@@ -312,8 +313,9 @@ static void fire_weapons(Game *g, const GameInput *in) {
         for (int k = 1; k <= 3; k++) { int w = (g->weapon + k) % 3; if (cur_ammo(g, w) > 0) { g->weapon = w; break; } }
     if (in->pistol) g->weapon = 2;
     if (in->missile && g->missiles > 0 && g->missiles_flying < 2) {
-        GameEnt *m = pshot(g, GK_MISSILE, MISSILE_SPEED, 120, g->missiles_flying ? 100 : -100, 0, 0, 0);
-        if (m) { m->i[0] = 130;                     /* life 130 ticks (0x4154B7) */ g->missiles_flying++; if (!g->cheat_ammo) g->missiles--; ev(g, EV_SND_MISSILE, m->pos, 0); }
+        int rail = g->missiles & 1;
+        GameEnt *m = pshot(g, GK_MISSILE, MISSILE_SPEED, 120, rail ? 100 : -100, 0, 0, 0);
+        if (m) { m->sub = rail; m->i[0] = 130; /* life 130 ticks (0x4154B7) */ g->missiles_flying++; if (!g->cheat_ammo) g->missiles--; ev(g, EV_SND_MISSILE, m->pos, 0); }
     }
     if (in->flare && g->lv.daytime == 0 && g->flares > 0) {   /* a flare is only a light (SPEC-GAME-031); at most 4 in flight, the oldest is replaced */
         GameEnt *fl = NULL; int live = 0; unsigned best = ~0u;
@@ -360,9 +362,13 @@ static void fire_weapons(Game *g, const GameInput *in) {
         }
     } else if (g->weapon == 1 && g->shells > 0 && in->fire && g->cannon_cd == 0) {
         int live = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) live += g->ents[i].kind == GK_PSHELL;
-        if (live < 6 && pshot(g, GK_PSHELL, 400, 265, 0, 0, 120, 10)) { g->shells -= dec; g->cannon_cd = 30; ev(g, EV_SND_CANNON, NULL, 0); }
+        if (live < 6 && pshot(g, GK_PSHELL, 400, 265, 0, 0, 120, 10)) { g->shells -= dec; g->cannon_cd = 30; g->shake = 2.0f; ev(g, EV_SND_CANNON, NULL, 0); }
     } else if (g->weapon == 2 && g->clip > 0 && pistol_edge) {
-        if (pshot(g, GK_PBULLET, 400, 100, 0, 0, 50, 16)) { g->clip -= dec; ev(g, EV_SND_PISTOL, NULL, 0); }
+        if (pshot(g, GK_PBULLET, 400, 100, 0, 0, 50, 16)) {
+            g->clip--; ev(g, EV_SND_PISTOL, NULL, 0);   /* clip decrements even under cheat_ammo (0x4154B7) */
+            float f[3], br[3]; game_view_dir(g, f);
+            br[0] = f[0] * 45; br[1] = 810; br[2] = f[2] * 45; ev(g, EV_FX_BRASS, br, 0); g->events[g->n_events - 1].yaw = g->yaw + g->shake;
+        }
     }
 }
 
@@ -525,6 +531,11 @@ void game_step(Game *g, const GameInput *in) {
 
     enemy_ai(g);
     update_projectiles(g);
+    /* Per-tick clamping (BH2.exe @ 0x4154B7, FX-43) */
+    if (g->shield > 100) g->shield = 100; else if (g->shield < 0) g->shield = 0;
+    if (g->bullets > 500) g->bullets = 500; else if (g->bullets < 0) g->bullets = 0;
+    if (g->shells > 20) g->shells = 20; else if (g->shells < 0) g->shells = 0;
+    if (g->missiles > 20) g->missiles = 20; else if (g->missiles < 0) g->missiles = 0;
 
     switch (g->state) {
     case GS_PLAY:

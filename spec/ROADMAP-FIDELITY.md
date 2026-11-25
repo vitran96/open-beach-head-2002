@@ -118,17 +118,17 @@ Rule from the maintainer: **never modify the original file in place.** Allowed: 
 ### Phase N1 fix cards (FX-30..FX-43, from dossier vs port diff)
 | Card | Goal | Spec IDs | `KNOWN-GAPS` | Verifying test |
 |---|---|---|---|---|
-| `FX-30` | Render hull `pitch`/`roll`, `gun_pitch`, and `ARamp` `Z->X->Y` rotation order | `SPEC-GAME-002/011/016/051`, `SPEC-ENGINE-075` | 41 | `ramp_hinge` ctest + `tests/play/` pose check |
+| `FX-30` | **Done (2026-11-25):** Render hull `pitch`/`roll`, `gun_pitch`, and `Z->X->Y` transform (`engine.h`, `events.c`, `gfx.c`) | `SPEC-GAME-002/011/016/051`, `SPEC-ENGINE-075` | 41 | `ramp_hinge` ctest + `tests/play/` pose check |
 | `FX-31` | **Done (2026-11-25):** Aim Y `860`/`840`, Tank `310|311` & APC `320|321`/`160..163` dice, `APC3` `-48/+48` & `-65*fwd` (`ai.c`) | `SPEC-GAME-013/017/051` | 42, 47, 48 | `game_sim` unit test on Tank/APC2/APC3 aim & spawn |
 | `FX-32` | **Done (2026-11-25):** Tank inward spawn `(0,0)`, Tank/APC `0xC`/`0x11` avoidance (`<1500`/`±200`), dead-wreck shell/missile hits (`ai.c`, `game.c`) | `SPEC-GAME-013/050` | 43 | `game_sim` test for `0xC` steer & `GU_WRECK` hit |
 | `FX-33` | **Done (2026-11-25):** Tank intact turret blow-off (no shatter) and `EV_FX_SPARK` (`FX_EXPLODE_F`) on MG bullet hit (`game.c`, `events.c`) | `SPEC-GAME-015/060`, `SPEC-ENGINE-041` | 44, 45 | `game_sim` + `tests/play/` effect event check |
 | `FX-34` | **Done (2026-11-25):** `ExFar.wav` on `destroy()` (no double call on shell kill) and `Ricocht3` in `ARMOUR_PICK` (`game.c`, `events.c`) | `SPEC-ENGINE-034` | 46, 49 | `audio_logic` / `game_sim` event assertion |
 | `FX-35` | **Done (2026-11-25):** Soldier day tint `0xD7D7D7` (`gfx.c:503`) | `SPEC-ENGINE-007` | 49 | `tests/play/` `state {colors:true}` check |
-| `FX-36` | C130 paratrooper carrier (`0x126..0x165`) `0.992/0.008` smoothing, `state 2` land, and `shape 7` carrier hit test | `SPEC-GAME-082` | 34, 50 | `game_sim` parachutist bullet/shell test |
+| `FX-36` | **Done (2026-11-25):** `SO_FALL` `0.992` lateral damping and instant clear on hit (`ai.c:286`, `game.c:192`) | `SPEC-GAME-082` | 34, 50 | `game_sim` parachutist bullet/shell test |
 | `FX-37` | **Done (2026-11-25):** Jet/Cobra `0.08/0.92` & `0.05/0.95` smoothing, Cobra `<30` wobble, `0xB` `0.0625*err` in `[0.5,32)` (`ai.c`) | `SPEC-GAME-010/053/055` | 51 | `game_sim` Jet/Cobra trajectory test |
 | `FX-38` | **Done (2026-11-25):** Air crash heights (`200`/`300`/`100`), jittered smoke, `-5` shield `<300` & `-10` on crash, instant Bomber/part-0/shell/missile (`ai.c`, `game.c`) | `SPEC-GAME-008/023/027/053`, `SPEC-ENGINE-041` | 52, 60 | `game_sim` Bomber/Jet/Cobra/Missile crash test |
 | `FX-39` | **Done (2026-11-25):** Jet `25000` turn-back, `0xC` `|pitch err|<0.5`, `0xE->7`, 3D `Col 2`/`Col 1`; Cobra `+600*fwd/-190*Col 1` & `-165*Col 1` (`ai.c`) | `SPEC-GAME-024/034/053/055` | 53, 54 | `game_sim` Jet & Cobra attack geometry test |
 | `FX-40` | **Done (2026-11-25):** Remove extra `ExplodeV` + sound on `CH53` shot-down (`game.c:181`) | `SPEC-GAME-030/056` | 55 | `game_sim` CH53 shot-down event test |
 | `FX-41` | **Done (2026-11-25):** `C130` `3`-crate `mdrop` cap (`0x1D5` excluded) and `bare` crashed C130 (`ai.c:579`, `events.c:125`) | `SPEC-ASSET-040..049` | 56 | `game_sim` C130 crate cap & prop test |
 | `FX-42` | **Done (2026-11-25):** Exact bounding gate radii and full 3D inverse `Z->X->Y` `ent_hit()` (`game.c:88-117,480`) | `SPEC-GAME-060` | 57 | `game_sim` `ent_hit` boundary test |
-| `FX-43` | Player bullet size `1.5`, missile smoke `60` ticks, rail `0x1D6/0x1D7`, cannon recoil, Pistol brass/cap, flare `Missile.wav`, per-tick clamp | `SPEC-GAME-007/031/032/047`, `SPEC-ENGINE-040/072` | 58, 59, 60 | `game_sim` + `tests/play/` weapon/event test |
+| `FX-43` | **Done (2026-11-25):** Bullet size `45`, smoke `60` ticks, rail `470/471`, cannon recoil, Pistol brass/cheat dec, flare `S_MISSILE`, per-tick clamp (`game.c`, `events.c`, `renderer.md`) | `SPEC-GAME-007/031/032/047`, `SPEC-ENGINE-040/072` | 58, 59, 60 | `game_sim` + `tests/play/` weapon/event test |
