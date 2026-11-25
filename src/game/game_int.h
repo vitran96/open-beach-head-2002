@@ -21,6 +21,7 @@ void ev(Game *g, int type, const float *pos, int arg);
 void ev_unit(Game *g, int type, const GameEnt *e);   /* unit destroyed: carries slot + yaw for the shatter */
 GameEnt *ent_alloc(Game *g, int kind);
 void player_hurt(Game *g, int amount);
+void enemy_sub(Game *g, int w);
 void apply_hit(Game *g, GameEnt *e, int part);       /* player weapon hit on e (part index from shape) */
 int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]);   /* 1 = projectile consumed */
 void enemy_ai(Game *g);                              /* one tick of all enemy units */

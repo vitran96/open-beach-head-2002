@@ -120,7 +120,7 @@ static int ent_hit(const Game *g, const GameEnt *e, const float a[3], const floa
 }
 static int targetable(const GameEnt *e) {
     if (!e->active) return 0;
-    if (e->kind >= GK_TANK && e->kind <= GK_C130) return e->state != GU_SPAWN && e->state != GU_DEAD_FALL && e->state != GU_WRECK;
+    if (e->kind >= GK_TANK && e->kind <= GK_C130) return e->state != GU_SPAWN && e->state != GU_DEAD_FALL;
     if (e->kind == GK_SOLDIER) return e->state != SO_DYING && e->state != SO_BLAST;
     return e->kind == GK_CRATE;
 }
@@ -144,7 +144,7 @@ void player_hurt(Game *g, int amt) {
     if (amt == 1) ev(g, EV_SND_ARMOUR, NULL, rnd(g) >> 12);   /* bullet hits sound like metal, shells like ExHit */
     else ev(g, EV_SND_HITPLAYER, NULL, amt);
 }
-static void enemy_sub(Game *g, int w) { g->enemy -= w; if (g->enemy < 0) g->enemy = 0; }
+void enemy_sub(Game *g, int w) { g->enemy -= w; if (g->enemy < 0) g->enemy = 0; }
 
 /* A soldier caught by a blast (bomb, rocket, missile; states 0x46..0x4A, SPEC-ENGINE-010a) is thrown outward: horizontal speed 0.05 x
    offset from the blast, upward 20 + 0..16, then drag 0.98 and gravity 2 per tick (ai.c); one of five poses from rand>>12.
@@ -169,10 +169,11 @@ void ev_unit(Game *g, int type, const GameEnt *e) {
     ev(g, type, e->pos, e->kind);
     if (g->n_events && g->events[g->n_events - 1].type == type) { g->events[g->n_events - 1].slot = e->slot; g->events[g->n_events - 1].yaw = e->yaw; }
 }
-static void destroy(Game *g, GameEnt *e) {
+static void destroy(Game *g, GameEnt *e, int instant) {
     int w = 0;
     switch (e->kind) {
-    case GK_TANK: case GK_JET: case GK_COBRA: w = 10; break;
+    case GK_TANK: w = 10; break;
+    case GK_JET: case GK_COBRA: w = (instant ? 10 : 0); break;   /* falling Jet/Cobra subtracts -10 on crash impact (FX-38) */
     case GK_APC1: w = e->i[2] ? 0 : 6; break;
     case GK_APC2: case GK_APC3: w = 5 + (e->i[2] ? 0 : 6); break;
     case GK_CH53: w = e->i[0] ? 0 : 6; break;
@@ -185,6 +186,7 @@ static void destroy(Game *g, GameEnt *e) {
         e->state = GU_WRECK; e->i[2] = 0;
     }
     else if (e->kind <= GK_APC3) { ev_unit(g, EV_FX_DEBRIS, e); e->kind = GK_NONE; e->active = 0; }
+    else if (e->kind == GK_BOMBER || instant) { ev_unit(g, EV_FX_EXPLOSION, e); e->kind = GK_NONE; e->active = 0; }
     else { e->state = GU_DEAD_FALL; e->vel[1] = 0; }
 }
 void apply_hit(Game *g, GameEnt *e, int part) {
@@ -205,10 +207,10 @@ void apply_hit(Game *g, GameEnt *e, int part) {
         g->countdown = 150; g->msg_prize = e->sub; ev(g, EV_SND_PRIZE, e->pos, e->sub);
         e->kind = GK_NONE; e->active = 0;
         break;
-    case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3: case GK_BOMBER: destroy(g, e); break;
-    default:   /* aircraft: part 0 kills, body parts remove hit points */
-        if (part == 0) destroy(g, e);
-        else { e->hp -= part == 1 ? 2 : 1; if (e->hp <= 0) destroy(g, e); else ev(g, EV_FX_SMOKE, e->pos, e->kind); }
+    case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3: case GK_BOMBER: destroy(g, e, 1); break;
+    default:   /* aircraft: part 0 kills (instant shatter), body parts remove hit points */
+        if (part == 0) destroy(g, e, e->kind != GK_C130);
+        else { e->hp -= part == 1 ? 2 : 1; if (e->hp <= 0) destroy(g, e, 0); else ev(g, EV_FX_SMOKE, e->pos, e->kind); }
     }
 }
 
@@ -216,6 +218,10 @@ void apply_hit(Game *g, GameEnt *e, int part) {
    bullets (pool 0x462260) never hurt tanks/APCs (spark only), need Y < 750 for ground targets and Y >= 750 for jets/cobras/C130;
    a bomber dies to anything; shells and missiles kill on any polygon. */
 int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]) {
+    if (t->kind == GK_TANK && t->state == GU_WRECK) {
+        if (pk != GK_PBULLET) { ev(g, EV_FX_SPARK, p, pk); ev(g, EV_SND_EXFAR, p, 0); }
+        return 1;
+    }
     if (pk == GK_PBULLET) {
         int k = t->kind, ground = k <= GK_APC3 || k == GK_SOLDIER;
         if ((ground && p[1] >= 750) || ((k == GK_JET || k == GK_COBRA || k == GK_C130) && p[1] < 750)) return 0;
