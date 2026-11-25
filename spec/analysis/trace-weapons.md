@@ -2,18 +2,20 @@
 
 - Card: `FT-20`, `FT-27`, `FT-28`, `N3-1..3`   - Author tier: coordinator   - Date: 2026-11-25
 - Sources: `BH2.exe` traces `out/trace/n2-burst` (Level 1, 100 ticks, seed 42, `lbutton=1` at ticks `50..79`), `out/trace/n3-lvl24` (Level 24 night, 600 ticks, seed 42); `BH2.exe @ 0x4154B7`, `0x4051C8`, `0x402A1C`
-- Status: confirmed (empirical `bh2-probe` trace)
+- Status: likely (trace `n2-burst`/`n3-lvl24` + `0x402A1C`/`0x4154B7` disassembly; missile-on-Level_24 trace pending `P1-3`)
 
 ## 1. Bullet AMMO Decrement During Burst (`KNOWN-GAPS 38`, `N3-1`)
 - Trace `n2-burst` (`Level_01`, `AltGun` mode) holds `lbutton = 1` for ticks `50..79`:
   - `ammo_bullets` (`0x46224C`) starts at `400` and decrements by **1 per shot** on every 3rd tick (`t=51`: `399`, `t=54`: `398`, ..., `t=78`: `390`), matching `bullets_active` (`0 -> 10`).
-  - **Conclusion:** `BH2.exe` decrements `ammo_bullets` by `1` per shot (`0x4154B7`) and `hud_text` (`0x402A1C`) prints the exact value; the port (`SPEC-GAME-044`) already matches. The static-looking AMMO in `yt-behaviour.md` / `weapons-esc-rec2.md` is a capture-rate / short-burst artefact.
+  - `hud_text` (`BH2.exe @ 0x402A1C`) formats `ammo_bullets` directly via `TextOutA` with no latch, counter, or timer gate.
+  - **Conclusion (`confirmed` for `BH2.exe`, `likely` for video):** `BH2.exe` decrements and prints `ammo_bullets` by `1` per shot (`0x4154B7` / `0x402A1C`); the port (`SPEC-GAME-044`) already matches. Why `yt-behaviour.md` / `weapons-esc-rec2.md` showed 10..12 steps every ~2 s (`likely` capture-rate / different build) is not reproduced in this binary.
 
 ## 2. Muzzle Flash Lifetime (`0x477740[8..15]`, `KNOWN-GAPS 39`, `N3-2`)
 - Trace `n2-burst` records `pool_flash_and_spark_sprites_32x40B[8..15]` (`0x477740`):
   - Shot 1 spawns in slot `8` at `t=51` at `(-8.0, 810.0, 81.0)` with scale `(0.15, 0.15)` (`19.2 x 19.2` world units).
   - Slot `8` remains `active = 1` for **4 ticks** (`t=51, 52, 53, 54`) and deactivates (`active = 0`) at `t=55`.
-  - **Conclusion:** `Animated 1` frames `0..4` result in **4 visible active ticks** (`~125 ms` at 32 Hz), which is brief enough (~3.75 frames at 30 fps) and small enough (`0.15` scale) to be missed in compressed 30 fps video.
+  - **Disassembly explanation (`BH2.exe @ 0x4154B7`):** The muzzle flash age loop (`local_4c = 8..15`) runs at the bottom of `0x4154B7` on the **same tick** the flash spawns (`frame = 0`), assigns `effect_frame_to_texture_table[frame]`, increments `frame++`, and sets `active = 0` when `4 < frame`. Thus `frame = 0..4` spans 5 loop iterations, but on the 5th tick (`t=55`, `frame: 4 -> 5`) it deactivates `active = 0` inside `0x4154B7` before rendering, leaving **4 active post-tick frames** (`~125 ms` at 32 Hz).
+  - **Conclusion (`confirmed`):** `4` active post-tick iterations (`0x4154B7`) at `0.15` scale explain why 30 fps video misses most flashes.
 
 ## 3. Night `Level_24` Jets & Smoke Trails (`KNOWN-GAPS 40`, `N3-3`)
 - Trace `n3-lvl24` (`Level_24`, night `daytime_flag = 0`, `Entity[1]` Spotlight active, `0x216` `FoliageNight` active) runs 600 ticks with Jets `0x75..0x7D` and C130 `0xD2`:

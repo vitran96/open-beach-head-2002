@@ -805,8 +805,219 @@ static void test_grenade_flight(void) {
     free(g);
 }
 
+#define FX_R2D(r) ((r) * 57.295779513f)
+static GameEnt *spawn_unit(Game *g, int kind, int slot, float x, float y, float z, int state) {
+    GameEnt *e = &g->ents[slot]; memset(e, 0, sizeof *e);
+    e->kind = (unsigned char)kind; e->slot = (short)slot; e->parent = -1; e->active = 1;
+    e->pos[0] = x; e->pos[1] = y; e->pos[2] = z; e->state = state;
+    return e;
+}
+
+/* FX-31: Tank/APC2 aim Y=860 vs APC3 aim Y=840, APC3 pod offsets (+-48, -65*fwd) */
+static void test_fx31_aim_dice_apc3(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    GameEnt *tk = spawn_unit(g, GK_TANK, 0x25, 0, 100, 1000, 0);
+    tk->state = 4; tk->speed = 0; tk->i[1] = 200; tk->yaw = 0; tk->turret_yaw = 0;
+    for (int t = 0; t < 80 && tk->state == 4; t++) game_step(g, &in);
+    CHECK(tk->state == 5);
+    float want_tk = FX_R2D(atan2f(860.0f - (tk->pos[1] + 170), 1000.0f));
+    CHECK(fabsf(tk->gun_pitch - want_tk) < 1.7f);
+
+    GameEnt *a3 = spawn_unit(g, GK_APC3, 0x51, 0, 100, 1000, 0);
+    a3->state = 4; a3->speed = 0; a3->i[1] = 200; a3->i[2] = 1; a3->i[3] = 2; a3->yaw = 0; a3->turret_yaw = 0;
+    for (int t = 0; t < 80 && a3->state == 4; t++) game_step(g, &in);
+    CHECK(a3->state == 5);
+    float want_a3 = FX_R2D(atan2f(840.0f - (a3->pos[1] + 170), 1000.0f));
+    CHECK(fabsf(a3->gun_pitch - want_a3) < 1.7f && tk->gun_pitch > a3->gun_pitch);
+
+    /* APC3 pod volley 1 (-48) & volley 2 (+48) with -65*fwd (rocket flies -Z after spawn) */
+    float p1[3] = { 0 }, p2[3] = { 0 }; int n = 0;
+    for (int t = 0; t < 80 && n < 1; t++) {
+        game_step(g, &in);
+        for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++)
+            if (g->ents[i].active && g->ents[i].kind == GK_EROCKET) { memcpy(p1, g->ents[i].pos, sizeof p1); g->ents[i].active = 0; g->ents[i].kind = GK_NONE; n++; break; }
+    }
+    CHECK(n == 1 && fabsf(p1[0] - (-48.0f)) < 2.0f && p1[2] < 1000.0f);
+    a3->state = 5; a3->timer = 21; a3->gun_pitch = want_a3;
+    for (int t = 0; t < 5 && n < 2; t++) {
+        game_step(g, &in);
+        for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++)
+            if (g->ents[i].active && g->ents[i].kind == GK_EROCKET) { memcpy(p2, g->ents[i].pos, sizeof p2); n++; break; }
+    }
+    CHECK(n == 2 && fabsf(p2[0] - 48.0f) < 2.0f && p2[2] < 1000.0f);
+    free(g);
+}
+
+/* FX-32: Tank inward spawn (0,0), 0xC avoidance away from obstacle, GU_WRECK missile spark + ExFar */
+static void test_fx32_avoid_wreck(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    GameEnt *tk = spawn_unit(g, GK_TANK, 0x25, 0, 100, 3000, 0);
+    tk->state = 2; tk->speed = 20; tk->yaw = 0; tk->f[0] = 0; tk->f[1] = 0;
+    /* Place an obstacle Tank slightly to the right (+X=20) at Z=2500 (500 ahead): avoidance must steer LEFT (yaw increases) */
+    GameEnt *obs = spawn_unit(g, GK_TANK, 0x26, 20, 100, 2500, 0);
+    obs->state = 3; obs->speed = 0;
+    float y0 = tk->yaw;
+    for (int t = 0; t < 5; t++) game_step(g, &in);
+    CHECK(tk->yaw > y0 + 0.1f && tk->yaw < 180.0f);
+
+    /* GU_WRECK hit by GK_MISSILE via game_step(): spark + ExFar, no debris, no second enemy decrement */
+    obs->state = GU_WRECK; obs->pos[0] = 0; obs->pos[1] = 100; obs->pos[2] = 1000;
+    int en0 = g->enemy;
+    GameEnt *m = ent_alloc(g, GK_MISSILE); m->active = 1; m->i[0] = 125; m->pos[0] = 0; m->pos[1] = 150; m->pos[2] = 750; m->vel[2] = 280;
+    game_step(g, &in);
+    CHECK(g->enemy == en0 && count_ev(g, EV_FX_SPARK) && count_ev(g, EV_SND_EXFAR) && !count_ev(g, EV_FX_DEBRIS));
+    free(g);
+}
+
+/* FX-33/34/40: EV_FX_SPARK on MG bullet, Tank gun_pitch=-20, ExFar once on shell kill, CH53 instant vs crash, Bomber targetable */
+static void test_fx33_34_40_destroy_events(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    GameEnt *tk = spawn_unit(g, GK_TANK, 0x25, 0, 100, 1000, 0); tk->state = 2;
+    GameEnt *b = ent_alloc(g, GK_PBULLET); b->active = 1; b->pos[0] = 0; b->pos[1] = 150; b->pos[2] = 600; b->vel[2] = 500;
+    game_step(g, &in);
+    CHECK(count_ev(g, EV_FX_SPARK) && !count_ev(g, EV_FX_DUST) && tk->state == 2);
+
+    GameEnt *sh = ent_alloc(g, GK_PSHELL); sh->active = 1; sh->pos[0] = 0; sh->pos[1] = 150; sh->pos[2] = 600; sh->vel[2] = 400;
+    game_step(g, &in);
+    CHECK(tk->state == GU_WRECK && tk->gun_pitch == -20 && count_ev(g, EV_SND_EXFAR) == 1 && count_ev(g, EV_FX_DEBRIS));
+
+    /* CH53 instant kill (shell) emits EV_FX_EXPLOSION + EV_SND_EXFAR; HP<=0 crash emits neither in mid-air */
+    GameEnt *ch1 = spawn_unit(g, GK_CH53, 0xB2, 0, 1500, 2000, 0); ch1->state = 2; ch1->hp = 8;
+    GameEnt *sh2 = ent_alloc(g, GK_PSHELL); sh2->active = 1; sh2->pos[0] = 0; sh2->pos[1] = 1500; sh2->pos[2] = 1800; sh2->vel[2] = 400;
+    game_step(g, &in);
+    CHECK(ch1->kind == GK_NONE && count_ev(g, EV_FX_EXPLOSION) && count_ev(g, EV_SND_EXFAR));
+
+    GameEnt *ch2 = spawn_unit(g, GK_CH53, 0xB3, 0, 1500, 2000, 0); ch2->state = 2; ch2->hp = 1;
+    g->n_events = 0; apply_hit(g, ch2, 2);
+    CHECK(ch2->state == GU_DEAD_FALL && !count_ev(g, EV_FX_EXPLOSION) && !count_ev(g, EV_SND_EXFAR));
+
+    /* GK_BOMBER is targetable in game_step() */
+    GameEnt *bm = spawn_unit(g, GK_BOMBER, 0x85, 0, 2000, 2000, 0); bm->state = 2;
+    GameEnt *bb = ent_alloc(g, GK_PBULLET); bb->active = 1; bb->pos[0] = 0; bb->pos[1] = 2000; bb->pos[2] = 1600; bb->vel[2] = 500;
+    game_step(g, &in);
+    CHECK(bm->kind == GK_NONE);
+    free(g);
+}
+
+/* FX-36: SO_FALL lateral velocity initialized & damped 0.992, bullet hits at Y>=750 */
+static void test_fx36_paratrooper_fall(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    GameEnt *c = spawn_unit(g, GK_C130, 0xD2, 0, 4000, 2000, 0);
+    c->state = 3; c->speed = 140; c->yaw = 90; c->timer = 1;
+    g->c130_left[0][4] = 1; g->enemy = 1;
+    game_step(g, &in);
+    GameEnt *s = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_SOLDIER) s = &g->ents[i];
+    CHECK(s && s->state == SO_FALL && fabsf(s->vel[0]) > 100.0f);
+    float v0 = s->vel[0];
+    game_step(g, &in);
+    CHECK(fabsf(s->vel[0] - v0 * 0.992f) < 0.1f);
+
+    /* Bullet at Y >= 750 hits parachute carrier (+300 above hanging soldier, accounting for 1 tick of lateral drift) */
+    c->active = 0;
+    GameEnt *pb = ent_alloc(g, GK_PBULLET); pb->active = 1;
+    pb->pos[0] = s->pos[0] + s->vel[0]; pb->pos[1] = s->pos[1] + 290; pb->pos[2] = s->pos[2] + s->vel[2] - 200; pb->vel[2] = 500;
+    game_step(g, &in);
+    CHECK(s->kind == GK_NONE && g->enemy == 0 && count_ev(g, EV_FX_BLOOD));
+    free(g);
+}
+
+/* FX-37/39: Jet/Cobra 0.08/0.92 & 0.05/0.95 smoothing, Cobra <30 4-axis wobble, Jet J_AIM->J_FIRE, 3D Col0/Col1/Col2 */
+static void test_fx37_39_air_smoothing_geometry(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    GameEnt *j = spawn_unit(g, GK_JET, 0x75, 0, 4000, 16000, 0);
+    j->state = 5; j->f[0] = 2.0f; j->i[0] = 30; j->speed = 180;
+    game_step(g, &in);
+    float r1 = j->f[3];
+    game_step(g, &in);
+    CHECK(j->f[3] > r1 * 1.5f);   /* 0.08/0.92 accumulates toward 2.0 rather than freezing at 0.16 */
+
+    /* Steep Jet in J_AIM converges pitch and transitions to J_FIRE */
+    j->pos[0] = 0; j->pos[1] = 4000; j->pos[2] = 16000; j->yaw = 0; j->pitch = 0; j->f[3] = 0; j->state = 12; j->i[0] = 100;
+    for (int t = 0; t < 50 && j->state == 12; t++) game_step(g, &in);
+    CHECK(j->state == 13);
+
+    /* Cobra 0xB 0.0625*err & <30 4-axis hover wobble */
+    GameEnt *cb = spawn_unit(g, GK_COBRA, 0x8E, 0, 1500, 8000, 0);
+    cb->state = 11; cb->yaw = 10; cb->f[3] = 0; cb->speed = 140;
+    game_step(g, &in);
+    CHECK(fabsf(cb->f[3] - 0.05f * (0.0625f * -10.0f)) < 1e-3f);
+    cb->state = 13; cb->speed = 10; cb->timer = 10; cb->pitch = 20; cb->roll = 0; cb->yaw = 0; g->tick = 5;
+    float py0 = cb->pos[1], yw0 = cb->yaw;
+    game_step(g, &in);
+    CHECK(cb->roll != 0 && fabsf(cb->yaw - yw0) > 1e-3f && cb->pos[1] != py0);
+    free(g);
+}
+
+/* FX-38: Air crash heights (200/300/100), -5 shield <300, -10 enemy on crash, C130 <300 missile instant shatter */
+static void test_fx38_air_crash(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    g->cheat_shield = 0; g->shield = 100; g->enemy = 10;
+    GameEnt *j = spawn_unit(g, GK_JET, 0x75, 0, 199, 0, 0);
+    j->state = GU_DEAD_FALL; j->vel[1] = 0; j->speed = 0;
+    game_step(g, &in);
+    CHECK(j->kind == GK_NONE && g->shield == 95 && g->enemy == 0 && count_ev(g, EV_SND_CRASH));
+
+    GameEnt *c = spawn_unit(g, GK_C130, 0xD2, 0, 2000, 2000, 0); c->state = 2; c->hp = 8;
+    GameEnt *m = ent_alloc(g, GK_MISSILE); m->active = 1; m->i[0] = 125; m->pos[0] = 0; m->pos[1] = 2000; m->pos[2] = 1800; m->vel[2] = 280;
+    game_step(g, &in);
+    CHECK(c->kind == GK_NONE && count_ev(g, EV_FX_EXPLOSION) && count_ev(g, EV_SND_EXFAR));
+    free(g);
+}
+
+/* FX-41: C130 3-crate mdrop cap vs 4 for hdrop */
+static void test_fx41_c130_mdrop_cap(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    GameEnt *c = spawn_unit(g, GK_C130, 0xD2, 0, 4000, 2000, 0); c->state = 3; c->speed = 0;
+    g->c130_left[0][3] = 5;
+    for (int t = 0; t < 5; t++) { c->timer = 1; game_step(g, &in); }
+    int mcnt = 0;
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_CRATE && g->ents[i].sub == 3) mcnt++;
+    CHECK(mcnt == 3);
+    free(g);
+}
+
+/* FX-42: Bomber 1100 bullet vs 640 shell gate and 3D inverse Z->X->Y ent_hit */
+static void test_fx42_ent_hit_bounds(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    /* Bomber at (0,2000,2000): shell at X=800 (>640 gate) misses; bullet at X=800 (<1100 gate) hits */
+    GameEnt *bm = spawn_unit(g, GK_BOMBER, 0x85, 0, 2000, 2000, 0); bm->state = 2;
+    GameEnt *sh = ent_alloc(g, GK_PSHELL); sh->active = 1; sh->pos[0] = 800; sh->pos[1] = 2000; sh->pos[2] = 1700; sh->vel[2] = 400;
+    game_step(g, &in);
+    CHECK(bm->kind == GK_BOMBER);
+    GameEnt *pb = ent_alloc(g, GK_PBULLET); pb->active = 1; pb->pos[0] = 800; pb->pos[1] = 2000; pb->pos[2] = 1700; pb->vel[2] = 500;
+    game_step(g, &in);
+    CHECK(bm->kind == GK_NONE);
+    free(g);
+}
+
+/* FX-43: Cannon no-shake, missile rail alternation under cheat_ammo, pistol brass arg=1 & cheat_ammo clip dec, clamps */
+static void test_fx43_weapons_clamps(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    g->weapon = 1; g->shells = 5; in.fire = 1; g->shake = 0;
+    game_step(g, &in);
+    CHECK(g->cannon_cd == 30 && g->shake == 0.0f && count_ev(g, EV_SND_CANNON));
+
+    in.fire = 0; g->cheat_ammo = 1; g->missiles = 10; in.missile = 1;
+    game_step(g, &in);
+    game_step(g, &in);
+    int r[2] = { -1, -1 }, rn = 0;
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_MISSILE && rn < 2) r[rn++] = g->ents[i].sub;
+    CHECK(rn == 2 && r[0] != r[1]);
+
+    in.missile = 0; g->weapon = 2; g->clip = 5; in.fire = 1;
+    game_step(g, &in);
+    int pb_arg = -1; for (int i = 0; i < g->n_events; i++) if (g->events[i].type == EV_FX_BRASS) pb_arg = g->events[i].arg;
+    CHECK(g->clip == 4 && pb_arg == 1);
+
+    in.fire = 0; g->shield = 150; g->bullets = 999; g->shells = 50; g->missiles = 50;
+    game_step(g, &in);
+    CHECK(g->shield == 100 && g->bullets == 500 && g->shells == 20 && g->missiles == 20);
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight();
+    test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx43_weapons_clamps();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;
