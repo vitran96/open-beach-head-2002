@@ -1,7 +1,7 @@
 # Level System, Grammar, Activation & Win/Lose Flow (`BH2.exe`)
 - Card: RD-11, RD-12, RD-18   - Author tier: coordinator   - Date: 2026-11-25
 - Sources: `BH2.exe @ 0x429201`, `0x4050F1`, `0x4021C4`, `0x429058`, `0x4291B5`, `0x4154B7`; `spec/game/spawning.md`, `spec/re/behaviour-damage.md`
-- Status: draft
+- Status: proofread (Pass-4 SOUND, 2026-11-25)
 
 ## 1. Level File Loading & Loop (`0x429201`, `static-only`)
 - Formats filename `Level_0%d` (if `current_level_number < 10`) or `Level_%d` (`>= 10`) into `0x476C60`.

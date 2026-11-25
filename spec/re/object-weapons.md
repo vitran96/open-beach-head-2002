@@ -1,7 +1,7 @@
 # Object Dossier: Player Weapons (`BH2.exe`)
 - Card: RD-27, RD-28   - Author tier: coordinator   - Date: 2026-11-25
 - Sources: `BH2.exe @ 0x40101D`, `0x4154B7`, `0x402A1C`, `0x423D9D`
-- Status: draft
+- Status: proofread (Pass-4 SOUND, 2026-11-25)
 
 ## 1. Weapon Modes (`weapon_mode_bit4_is_pause`, `0x4478F0`)
 `WinMain` (`0x40101D`) tests `< 4` for unpaused and dispatches on exact values `0, 1, 2, 3` (no `& 3` mask; `3` is a dead/Space-unreachable flare branch setting `0x463F50 = 1`):

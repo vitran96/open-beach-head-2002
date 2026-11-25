@@ -1,7 +1,7 @@
 # Audio System & Sound Triggers (`BH2.exe`)
 - Card: RD-17   - Author tier: coordinator   - Date: 2026-11-25
 - Sources: `BH2.exe @ 0x42AC3C`, `0x424AEF`, `0x4051C8`, `0x4154B7`; `spec/re/fmt-audio.md`, `spec/engine/audio.md`
-- Status: draft (RE notes; normative requirements remain in `spec/engine/audio.md`)
+- Status: proofread (Pass-4 SOUND, 2026-11-25; normative requirements remain in `spec/engine/audio.md`)
 
 ## 1. DirectSound7 Architecture (`0x42AC3C`, `static-only`)
 - Creates `IDirectSound` (`0x45FC44`), sets cooperative level (`DSSCL_NORMAL` = 1), allocates 68 (`0x44`) secondary buffer pointers in `sound_dsbuffer_array` (`0x45FB20..0x45FC2C`).

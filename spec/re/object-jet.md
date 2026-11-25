@@ -1,7 +1,7 @@
 # Object Dossier: Jet & Bomber (`BH2.exe`)
 - Card: RD-23   - Author tier: coordinator   - Date: 2026-11-25
 - Sources: `BH2.exe @ 0x4051C8` (`0x40AAA5..` last entry `0x40BDF2`; `0x40C782..` last entry `0x40CA80`), `0x4050F1`, `0x4154B7`, `0x423D9D`, `0x424AEF`
-- Status: draft
+- Status: proofread (Pass-4 SOUND, 2026-11-25)
 
 ## 1. Jet (`0x75..0x84`)
 - **Spawn & Threat:** `Object JET` in `Level_NN`, activated by `0x4050F1`; adds `+10.0` to `enemy_remaining`.

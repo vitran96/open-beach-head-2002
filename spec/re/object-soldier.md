@@ -1,7 +1,7 @@
 # Object Dossier: Soldier (`BH2.exe`)
 - Card: RD-22   - Author tier: coordinator   - Date: 2026-11-25
 - Sources: `BH2.exe @ 0x4051C8`, `0x4154B7`, `0x424897`, `0x423D9D`, `0x40327F`
-- Status: draft
+- Status: proofread (Pass-4 SOUND, 2026-11-25)
 
 ## Aspects
 - **Slot ranges:** Soldiers `0x166..0x1C5` (96 slots); paratrooper carriers `0x126..0x165` (64 slots).

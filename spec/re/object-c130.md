@@ -1,7 +1,7 @@
 # Object Dossier: C130, Drops, Crates & Paratroopers (`BH2.exe`)
 - Card: RD-26   - Author tier: coordinator   - Date: 2026-11-25
 - Sources: `BH2.exe @ 0x4051C8` (`0x409452..` last entry `0x40A392`), `0x429201`, `0x4154B7`, `0x423D9D`, `0x424AEF`
-- Status: draft
+- Status: proofread (Pass-4 SOUND, 2026-11-25)
 
 ## Aspects
 - **Slot ranges:** `C130` `0xD2..0xD9` (8 slots); paratrooper carriers `0x126..0x165` (64 slots); crates `0x1C6..0x1D4` (`0x1C6..0x1C9` hdrop, `0x1CA..0x1CD` adrop, `0x1CE..0x1D1` pdrop, `0x1D2..0x1D4` mdrop; `< 0x1D5` excludes `0x1D5`).

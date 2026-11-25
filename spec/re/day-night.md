@@ -1,7 +1,7 @@
 # Day / Night System & Lighting (`BH2.exe`)
 - Card: RD-15   - Author tier: coordinator   - Date: 2026-11-25
 - Sources: `BH2.exe @ 0x40327F`, `0x429201`, `0x4154B7`, `0x4021C4`, `0x402A1C`, `0x425391`; `out/re/P1-08/entries.tsv`, `out/re/F/fn_4154b7.f.c`
-- Status: draft
+- Status: proofread (Pass-4 SOUND, 2026-11-25)
 
 ## 1. Day vs Night Mode Selection (`0x429201`, `static-only`)
 - Global `daytime_flag` (`0x462240`): reset to `0` (night) at the start of `level_loader` (`0x429201`).

@@ -1,7 +1,7 @@
 # Object Dossier: CH53 (`BH2.exe`)
 - Card: RD-25   - Author tier: coordinator   - Date: 2026-11-25
 - Sources: `BH2.exe @ 0x4051C8` (`0x40ECF8..` last entry `0x40FF43`), `0x4050F1`, `0x4154B7`, `0x423D9D`, `0x424AEF`
-- Status: draft
+- Status: proofread (Pass-4 SOUND, 2026-11-25)
 
 ## Aspects
 - **Slot range:** Body `0xB2..0xB9` (8 slots); children: `+0x08` (`Ramp` `0xBA..0xC1`), `+0x10` (`Rotor`), `+0x18` (`Prop`).

@@ -1,7 +1,7 @@
 # Object Dossier: APC1 / APC2 / APC3 (`BH2.exe`)
 - Card: RD-21   - Author tier: coordinator   - Date: 2026-11-25
 - Sources: `BH2.exe @ 0x4051C8` (`0x406605..` `apc_state_12` at `0x407C78`, `apc_state_11` at `0x407CEF`), `0x4050F1`, `0x4154B7`, `0x423D9D`, `0x424AEF`
-- Status: draft
+- Status: proofread (Pass-4 SOUND, 2026-11-25)
 
 ## Aspects
 - **Slot ranges:** `APC1` `0x49..0x4C` (4 slots), `APC2` `0x4D..0x50` (4 slots), `APC3` `0x51..0x54` (4 slots). Children: `ARamp` (`0x55..0x60`), Turret `+0x14` (`0x61..0x68`: `AGunTurret`/`AMissileTurret`/`ATurret`), Gun/Launcher `+0x1C` (`0x69..0x70`: `APCGun`/`Launcher`), `Radar` `+0x20` (`0x71..0x74`).

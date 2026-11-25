@@ -1,7 +1,7 @@
 # Object Dossier: Tank (`BH2.exe`)
 - Card: RD-20   - Author tier: coordinator   - Date: 2026-11-25
 - Sources: `BH2.exe @ 0x4051C8` (`0x405230..` last state entry `0x4061EE`), `0x4050F1`, `0x4154B7`, `0x423D9D`, `0x424AEF`
-- Status: draft
+- Status: proofread (Pass-4 SOUND, 2026-11-25)
 
 ## Aspects
 - **Spawn:** `Object TANK` in `Level_NN` (`0x429201`), slots `0x25..0x30` (12 slots), turret `+0x0C` (`0x31..0x3C`), gun `+0x18` (`0x3D..0x48`). Activated by `0x4050F1` when `State.delay (+0x74)` reaches `0`; `state 1` activates children. Adds `+10.0` to `enemy_remaining`.

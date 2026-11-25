@@ -1,7 +1,7 @@
 # Object Dossier: Cobra (`BH2.exe`)
 - Card: RD-24   - Author tier: coordinator   - Date: 2026-11-25
 - Sources: `BH2.exe @ 0x4051C8` (`0x40CDDB..` last entry `0x40E15E`), `0x4050F1`, `0x4154B7`, `0x423D9D`, `0x424AEF`
-- Status: draft
+- Status: proofread (Pass-4 SOUND, 2026-11-25)
 
 ## Aspects
 - **Spawn & Threat:** `Object COBRA` in `Level_NN` (`0x8E..0x99`, 12 slots; rotor/turret children `+0x0C`/`+0x18`), activated by `0x4050F1`; adds `+10.0` to `enemy_remaining`.

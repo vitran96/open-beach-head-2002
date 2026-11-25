@@ -1,7 +1,7 @@
 # Renderer, Display Lists & Particle Pools (`BH2.exe`)
 - Card: RD-16, RD-29   - Author tier: coordinator   - Date: 2026-11-25
 - Sources: `BH2.exe @ 0x42A62D`, `0x42D3BD`, `0x42D5E8`, `0x42FC81`, `0x4046EB`, `0x4154B7`, `0x4232FA`; `out/re/P1-08/texmaps.tsv`, `out/re/P1-08/entries.tsv`, `spec/re/fmt-geometry3d.md`
-- Status: draft (RE notes; normative requirements remain in `spec/engine/renderer.md`)
+- Status: proofread (Pass-4 SOUND, 2026-11-25; normative requirements remain in `spec/engine/renderer.md`)
 
 ## 1. DirectDraw 7 / Direct3D 7 Initialization (`0x42A62D`, `static-only`)
 - Allocates 6 work buffers (two 128 KB, one 2 MB, one 1 MB, two 576 KB).
