@@ -60,22 +60,22 @@ export function slotsOfKind(kind) {
 }
 
 // Entity record fields. off = byte offset inside the 132-byte record.
-// type: i32 | u32 | f32. Matrix is 3x3 row-major (identity at reset), not 4x4.
+// type: i32 | u32 | f32. Matrix is 3x3 column-basis (Col 0 = +X, Col 1 = +Y, Col 2 = +Z = -forward), not 4x4.
 export const ENTITY_FIELDS = [
-  { off: 0x00, type: 'i32', name: 'active', conf: 'confirmed', note: '> 0 live and drawn, 0 skipped, < 0 end-of-list marker (WinMain sets all -1; loader clears 0..7 and 0x14..0x217 only); read as active > 0' },
+  { off: 0x00, type: 'i32', name: 'active', conf: 'confirmed', note: '> 0 live and drawn, 0 skipped, < 0 end-of-list marker (WinMain sets all -1; 0x425391 sets 0x08..0x13 >= 0; loader clears 0..7 and 0x14..0x217); read as active > 0' },
   { off: 0x04, type: 'i32', name: 'mesh_ptr', conf: 'confirmed', note: 'display-list opcode stream pointer (0x423D23 tints, 0x42FC81 submits to renderer)' },
   { off: 0x08, type: 'i32', name: 'field08', conf: 'confirmed', note: 'load-time-only in geometry3d_and_terrain_load (0x427225..0x427D2A)' },
   { off: 0x0c, type: 'i32', name: 'parent', conf: 'confirmed', note: 'slot index of the parent, -1 = none (reset writes -1; tested against -1)' },
-  { off: 0x10, type: 'i32', name: 'link10', conf: 'confirmed', note: 'C130 drop link written in c130_state_* (0x409D51..0x40A17C)' },
-  { off: 0x14, type: 'f32', name: 'm00', conf: 'confirmed', note: 'row-major 3x3 basis: row 0 (X/right) col 0 (0x404511/45AF/464D, 0x40347E)' },
-  { off: 0x18, type: 'f32', name: 'm01', conf: 'confirmed', note: 'row-major 3x3 basis: row 0 col 1' },
-  { off: 0x1c, type: 'f32', name: 'm02', conf: 'confirmed', note: 'row-major 3x3 basis: row 0 col 2' },
-  { off: 0x20, type: 'f32', name: 'm10', conf: 'confirmed', note: 'row-major 3x3 basis: row 1 (Y/up) col 0' },
-  { off: 0x24, type: 'f32', name: 'm11', conf: 'confirmed', note: 'row-major 3x3 basis: row 1 col 1' },
-  { off: 0x28, type: 'f32', name: 'm12', conf: 'confirmed', note: 'row-major 3x3 basis: row 1 col 2' },
-  { off: 0x2c, type: 'f32', name: 'm20', conf: 'confirmed', note: 'row-major 3x3 basis: row 2 (Z/forward) col 0' },
-  { off: 0x30, type: 'f32', name: 'm21', conf: 'confirmed', note: 'row-major 3x3 basis: row 2 col 1' },
-  { off: 0x34, type: 'f32', name: 'm22', conf: 'confirmed', note: 'row-major 3x3 basis: row 2 col 2' },
+  { off: 0x10, type: 'i32', name: 'link10', conf: 'confirmed', note: 'C130 drop link written in c130_state_* (0x409D51..0x40A17C) and read in 0x4154B7 on carrier hits' },
+  { off: 0x14, type: 'f32', name: 'm00', conf: 'confirmed', note: '3x3 column-basis M: row 0, Col 0 (+X/right X) (0x403F76, 0x423D9D, 0x404511/45AF/464D)' },
+  { off: 0x18, type: 'f32', name: 'm01', conf: 'confirmed', note: '3x3 column-basis M: row 0, Col 1 (+Y/up X)' },
+  { off: 0x1c, type: 'f32', name: 'm02', conf: 'confirmed', note: '3x3 column-basis M: row 0, Col 2 (+Z/-forward X)' },
+  { off: 0x20, type: 'f32', name: 'm10', conf: 'confirmed', note: '3x3 column-basis M: row 1, Col 0 (+X/right Y)' },
+  { off: 0x24, type: 'f32', name: 'm11', conf: 'confirmed', note: '3x3 column-basis M: row 1, Col 1 (+Y/up Y)' },
+  { off: 0x28, type: 'f32', name: 'm12', conf: 'confirmed', note: '3x3 column-basis M: row 1, Col 2 (+Z/-forward Y)' },
+  { off: 0x2c, type: 'f32', name: 'm20', conf: 'confirmed', note: '3x3 column-basis M: row 2, Col 0 (+X/right Z)' },
+  { off: 0x30, type: 'f32', name: 'm21', conf: 'confirmed', note: '3x3 column-basis M: row 2, Col 1 (+Y/up Z)' },
+  { off: 0x34, type: 'f32', name: 'm22', conf: 'confirmed', note: '3x3 column-basis M: row 2, Col 2 (+Z/-forward Z)' },
   { off: 0x38, type: 'f32', name: 'render_pos_x', conf: 'confirmed', note: 'view/render X (0x40347E copies pos_x, applies parent/camera transform for 0x42FC81)' },
   { off: 0x3c, type: 'f32', name: 'render_pos_y', conf: 'confirmed', note: 'view/render Y (see render_pos_x)' },
   { off: 0x40, type: 'f32', name: 'render_pos_z', conf: 'confirmed', note: 'view/render Z (see render_pos_x)' },
