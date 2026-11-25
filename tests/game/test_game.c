@@ -117,7 +117,7 @@ static void test_comfort(void) {
     CHECK(g->soldier_pct == 100 && g->ground_min == 0 && g->flash_pct == 100);
     game_step(g, &in);
     GameEnt *t = &g->ents[0x25];
-    g->ground_min = 3000; t->pos[0] = 0; t->pos[2] = 2000; t->state = 2; t->speed = 10;
+    g->ground_min = 3000; t->pos[0] = 0; t->pos[2] = 2000; t->state = 2; t->timer = 0; t->speed = 10;   /* timer 0: past the silent first state-2 tick */
     game_step(g, &in);
     CHECK(t->state == 3 || t->state == 4);              /* braking into the aim cycle instead of driving closer */
     GameEnt *s = spawn_soldier(g, 0, 5000, 0, SO_WALK, -1);
@@ -1038,16 +1038,18 @@ static void test_fx38_air_crash(void) {
 }
 
 /* FX-41: C130 3-crate mdrop cap vs 4 for hdrop */
-static void test_fx41_c130_mdrop_cap(void) {
+static void test_fx41_c130_mdrop_cap(void) {   /* BH2.exe 0x40A059: ring of 4 per prize kind, oldest overwritten, no cap; the 4th mdrop gives no missiles */
     Game *g = so_game(); GameInput in = { 0 };
     GameEnt *c = spawn_unit(g, GK_C130, 0xD2, 0, 4000, 2000, 0); c->state = 3; c->speed = 0;
-    g->c130_left[0][3] = 5;
-    for (int t = 0; t < 5; t++) { c->timer = 1; game_step(g, &in); }
-    int mcnt = 0;
-    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_CRATE && g->ents[i].sub == 3) mcnt++;
-    CHECK(mcnt == 3);
-    g->c130_left[0][0] = 5;
-    for (int t = 0; t < 5; t++) { c->timer = 1; game_step(g, &in); }
+    g->c130_left[0][3] = 9;
+    for (int t = 0; t < 9; t++) { c->timer = 1; game_step(g, &in); }
+    int mcnt = 0, norew = 0;
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_CRATE && g->ents[i].sub == 3) { mcnt++; norew += g->ents[i].i[1]; }
+    CHECK(g->crate_ring[3] >= 5);   /* more drops than slots: the ring wrapped */
+    CHECK(mcnt == 4);               /* 4 slots alive, none refused */
+    CHECK(norew <= 1);              /* at most the 4th ring slot is reward-free */
+    g->c130_left[0][0] = 9;
+    for (int t = 0; t < 9; t++) { c->timer = 1; game_step(g, &in); }
     int hcnt = 0;
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_CRATE && g->ents[i].sub == 0) hcnt++;
     CHECK(hcnt == 4);
@@ -1109,12 +1111,18 @@ static void test_fx43_weapons_clamps(void) {
     free(g);
 }
 
-/* FT-32 (FX-44): Delay 1 activates and runs GU_SPAWN on the same 1st tick */
+/* FT-32 (FX-44): Delay 1 activates and runs GU_SPAWN on the same 1st tick; tick 2 is the silent state-2 tick (BH2.exe @ 0x405504 / 0x406B38):
+   the Tank rolls nothing, the APC rolls only its 400..527 lifetime, and neither rolls a goal at spawn. */
 static void test_fx44_delay_same_tick_spawn(void) {
-    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 1\nEnd\n", NULL, 1); GameInput in = { 0 };
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 1\nObject APC2\nDelay 1\nEnd\n", NULL, 1); GameInput in = { 0 };
     CHECK(!g->ents[0x25].active);
     game_step(g, &in);
-    CHECK(g->ents[0x25].active && g->ents[0x25].state == 2);
+    CHECK(g->ents[0x25].active && g->ents[0x25].state == 2 && g->ents[0x4D].state == 2 && g->ents[0x25].timer == -1 && g->ents[0x4D].timer == -1);
+    CHECK(g->ents[0x25].f[0] == 0 && g->ents[0x25].f[1] == 0 && g->ents[0x4D].f[0] == 0 && g->ents[0x4D].f[1] == 0 && g->ents[0x4D].i[1] == 0);
+    unsigned r0 = g->rng; game_step(g, &in);
+    CHECK(g->ents[0x25].state == 2 && g->ents[0x4D].state == 2 && g->ents[0x25].timer == 0);   /* the silent tick is over */
+    CHECK(g->ents[0x4D].i[1] >= 400 - 1 && g->ents[0x4D].i[1] < 528);   /* lifetime rolled once, then counting down inside the box */
+    CHECK(g->rng != r0);
     free(g);
 }
 

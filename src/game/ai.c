@@ -1,5 +1,6 @@
 /* Enemy AI (spec/game/enemy-ai.md, spawning.md). Behaviour shape and numbers follow the spec;
    state numbering is our own. All randomness through rnd(g). */
+#include <string.h>
 #include "game_int.h"
 #include <stdlib.h>
 
@@ -133,6 +134,13 @@ static void tank_fire(Game *g, GameEnt *e, int mount) {
     ev(g, EV_FX_MUZZLE, s->pos, 400); ev(g, EV_SND_CANNONFAR, s->pos, 0);
 }
 
+/* Spawn ring with the rolls in the original's order: lateral first, then distance (BH2.exe @ 0x40660A; C leaves argument order unspecified). */
+static void spawn_ring_rolled(Game *g, GameEnt *e, int side, float base, int dshift) {
+    float lat = (float)(rnd(g) >> 1) - 8192;
+    float dist = base + (float)(rnd(g) >> dshift);
+    spawn_ring(g, e, side, dist, lat);
+}
+
 static void ai_ground(Game *g, GameEnt *e) {
     int tank = e->kind == GK_TANK, apc = !tank;
     int aggr = g->lv.aggression[0];
@@ -140,14 +148,15 @@ static void ai_ground(Game *g, GameEnt *e) {
     if (e->state == GU_SPAWN) {
         int side = side_of(g, kind_group(e->kind));
         for (int t = 0; t < 64; t++) {                      /* cap retries (original loops forever) */
-            spawn_ring(g, e, side, 7500 + (rnd(g) >> 4), (rnd(g) >> 1) - 8192);
+            spawn_ring_rolled(g, e, side, 7500, 4);
             if (game_land(g, e->pos[0], e->pos[2])) break;
         }
         e->speed = 0;
-        e->f[0] = tank ? 0 : (rnd(g) >> 3) - 2048; e->f[1] = tank ? 0 : (rnd(g) >> 3) - 2048;   /* Tank approaches inward (state 1 -> 2, FX-32) */
-        e->f[2] = 0; e->i[0] = 0; e->i[1] = apc ? 400 + (rnd(g) >> 8) : 0; e->i[2] = 0; e->i[3] = 2; e->timer = 0;
-        e->turret_yaw = e->gun_pitch = e->ramp = 0; e->state = 2; ground_align(g, e); return;
+        e->f[0] = e->f[1] = e->f[2] = 0; e->i[0] = 0; e->i[1] = 0; e->i[2] = 0; e->i[3] = 2;   /* no goal or lifetime roll here (0x40660A, 0x405235) */
+        e->turret_yaw = e->gun_pitch = e->ramp = 0; e->state = 2; e->timer = -1; ground_align(g, e); return;   /* timer -1 marks the one silent state-2 tick below */
     }
+    int first = e->state == 2 && e->timer == -1;   /* original state 2: one silent tick that starts driving; the APC rolls its lifetime here (0x406B38), the Tank rolls nothing (0x405504) */
+    if (first) { if (apc) e->i[1] = 400 + (rnd(g) >> 8); e->timer = 0; }
     float gx = e->f[0], gz = e->f[1];
     if (apc && !e->i[2]) { gx = gz = 0; }                  /* APCs head for the player until deployed */
     int driving = e->state == 2;
@@ -183,6 +192,7 @@ static void ai_ground(Game *g, GameEnt *e) {
     if (e->yaw < 0) e->yaw += 360; else if (e->yaw >= 360) e->yaw -= 360;
     move_fwd(e); ground_align(g, e);
 
+    if (first) return;
     float bx, bz;
     switch (e->state) {
     case 2: {
@@ -382,13 +392,14 @@ static void ai_soldier(Game *g, GameEnt *s) {
 static void air_dead(Game *g, GameEnt *e) {
     e->vel[1] -= 1; e->pos[1] += e->vel[1]; e->speed *= 0.99f; move_fwd(e);
     e->roll += rr(g, 6); e->pitch = clampf(e->pitch - 0.5f, -60, 0);
-    { float sp[3] = { e->pos[0] + rr(g, 64), e->pos[1] + rr(g, 32), e->pos[2] + rr(g, 64) }; ev(g, EV_FX_SMOKE, sp, e->kind); }
+    { float sx = jit(g, 64), sy = jit(g, 32), sz = jit(g, 64);   /* integer jitter (rand>>8)-64 / (rand>>9)-32 as the original; X, Y, Z rolled in this order */
+      float sp[3] = { e->pos[0] + sx, e->pos[1] + sy, e->pos[2] + sz }; ev(g, EV_FX_SMOKE, sp, e->kind); }
     float h_off = e->kind == GK_COBRA ? 200 : e->kind == GK_CH53 ? 300 : 100;
     if (e->pos[1] < game_ground(g, e->pos[0], e->pos[2]) + h_off) {
         ev_unit(g, EV_FX_EXPLOSION, e); ev(g, EV_SND_CRASH, e->pos, e->kind);
         if (e->kind == GK_JET || e->kind == GK_COBRA) {
             enemy_sub(g, 10);
-            if (fabsf(e->pos[0]) < 300 && fabsf(e->pos[2]) < 300) player_hurt(g, 5);
+            if (fabsf(e->pos[0]) < 300 && fabsf(e->pos[2]) < 300) { g->shield = g->shield > 5 ? g->shield - 5 : 0; g->shake = 2.0f; }   /* view shake and -5 only, no ExHit (BH2.exe @ 0x40C0B6) */
         }
         drop_unit(g, e);
     }
@@ -413,7 +424,7 @@ static void ai_jet(Game *g, GameEnt *e) {
     if (e->state == GU_DEAD_FALL) { air_dead(g, e); return; }
     if (e->state == GU_SPAWN) {
         e->pos[1] = 2000 + (rnd(g) >> 3); e->speed = 160 + (rnd(g) >> 10);
-        spawn_ring(g, e, side_of(g, 2), 32000 + (rnd(g) >> 1), (rnd(g) >> 1) - 8192);   /* heads straight along the side axis, no destination */
+        spawn_ring_rolled(g, e, side_of(g, 2), 32000, 1);   /* heads straight along the side axis, no destination */
         e->f[2] = e->pos[1]; e->f[3] = 0; e->i[0] = 0; e->state = J_CRUISE; e->hp = 4;
     }
     int out20 = fabsf(e->pos[0]) > 20000 || fabsf(e->pos[2]) > 20000, out16 = fabsf(e->pos[0]) > 16000 || fabsf(e->pos[2]) > 16000;
@@ -440,7 +451,8 @@ static void ai_jet(Game *g, GameEnt *e) {
         if (fabsf(e->pos[0]) <= 25000 && fabsf(e->pos[2]) <= 25000) { e->state = J_CRUISE; }
         break;
     case J_TURN: if (--e->i[0] <= 0) { turn = e->f[0] = 0; e->state = J_LEVEL; } break;
-    case J_CLIMB: if (--e->i[0] <= 0 || fabsf(e->pos[1] - tgt) < 50) { turn = e->f[0] = 0; e->state = J_LEVEL; } break;
+    case J_CLIMB: if (e->pos[1] < 2500) e->i[0] = 1;   /* original state 7 ends next tick below Y 2500 (BH2.exe @ 0x40B460) */
+        if (--e->i[0] <= 0 || fabsf(e->pos[1] - tgt) < 50) { turn = e->f[0] = 0; e->state = J_LEVEL; } break;
     case J_ALT: if (fabsf(e->pos[1] - tgt) < 50) e->state = J_LEVEL; break;
     case J_LEVEL: turn = 0; e->state = J_CRUISE; break;
     case J_RETURN: {                                           /* turn up to 2 deg/tick toward the player, 180 ticks at most */
@@ -487,7 +499,7 @@ static void ai_cobra(Game *g, GameEnt *e) {
     if (e->state == GU_DEAD_FALL) { air_dead(g, e); return; }
     if (e->state == GU_SPAWN) {
         e->pos[1] = 1500 + (rnd(g) >> 5); e->speed = 140;
-        spawn_ring(g, e, side_of(g, 4), 32000 + (rnd(g) >> 1), (rnd(g) >> 1) - 8192);
+        spawn_ring_rolled(g, e, side_of(g, 4), 32000, 1);
         e->f[2] = e->pos[1]; e->f[3] = 0; e->i[0] = 0; e->state = 2; e->hp = 8; e->i[1] = 0; e->pitch = 0;
     }
     float turn = e->state == 5 ? e->f[0] : 0, tgt = e->f[2], accel = 0, pitch_t = 0;
@@ -564,7 +576,7 @@ static void ai_ch53(Game *g, GameEnt *e) {
     if (e->state == GU_DEAD_FALL) { air_dead(g, e); return; }
     if (e->state == GU_SPAWN) {
         e->pos[1] = 2500 + (rnd(g) >> 6) % 500; e->speed = 168; e->hp = 8;
-        spawn_ring(g, e, side_of(g, 5), 32000 + (rnd(g) >> 1), (rnd(g) >> 1) - 8192);
+        spawn_ring_rolled(g, e, side_of(g, 5), 32000, 1);
         float gx = 0, gz = 0;
         for (int t = 0; t < 32; t++) {
             gx = ((rnd(g) & 1) ? -1 : 1) * (2500 + 20 * (rnd(g) >> 6)); gz = ((rnd(g) & 1) ? -1 : 1) * (2500 + 20 * (rnd(g) >> 6));
@@ -617,12 +629,17 @@ static void c130_drop(Game *g, GameEnt *e, int idx) {
         if (s) { float fx, fz; fwd(e->yaw, &fx, &fz); s->vel[0] = fx * e->speed; s->vel[2] = fz * e->speed; }
     }
     else {
-        int cap = k == 3 ? 3 : 4, cnt = 0;   /* 0x1C6..0x1D4: 4 per h/a/pdrop, 3 per mdrop (0x1D5 unused) */
-        for (int j = 0; j < GAME_MAX_ENTS; j++)
-            if (g->ents[j].active && g->ents[j].kind == GK_CRATE && g->ents[j].sub == k) cnt++;
-        if (cnt < cap) {
-            GameEnt *c = ent_alloc(g, GK_CRATE);
-            if (c) { c->pos[0] = e->pos[0]; c->pos[1] = e->pos[1] - 250; c->pos[2] = e->pos[2]; c->sub = k; c->active = 1; c->parent = e->slot; }
+        /* BH2.exe 0x40A059..0x40A13A / 0x409E0D: each prize kind has a ring of 4 slots; a new drop overwrites the oldest, there is no cap.
+           Only the 4th mdrop slot (0x1D5) gives no missiles (0x4161AC) -> i[1] = 1. */
+        GameEnt *c = NULL; int cnt = 0;
+        for (int j = 0; j < GAME_MAX_ENTS; j++) if (g->ents[j].active && g->ents[j].kind == GK_CRATE && g->ents[j].sub == k) {
+            cnt++; if (!c || g->ents[j].i[0] < c->i[0]) c = &g->ents[j];
+        }
+        if (cnt < 4) c = ent_alloc(g, GK_CRATE);
+        if (c) {
+            int ring = g->crate_ring[k]++ & 3;
+            c->pos[0] = e->pos[0]; c->pos[1] = e->pos[1] - 250; c->pos[2] = e->pos[2]; c->sub = k; c->active = 1; c->parent = e->slot;
+            c->i[0] = (int)g->crate_ring[k]; c->i[1] = k == 3 && ring == 3;
         }
     }
 }
@@ -714,5 +731,16 @@ void ai_unit(Game *g, GameEnt *e) {
 }
 
 void enemy_ai(Game *g) {
-    for (int i = 0; i < GAME_MAX_ENTS; i++) if (g->ents[i].active) ai_unit(g, &g->ents[i]);
+    for (int i = 0; i < GAME_MAX_ENTS; i++) {
+        GameEnt *e = &g->ents[i];
+        if (!e->active) continue;
+        if (e->hold == 1) continue;                    /* dev hold (SPEC-DEBUG-103): the AI does not run, no rand calls */
+        if (e->hold == 2) {                            /* body frozen, turret/gun/timers still run */
+            float p[3] = { e->pos[0], e->pos[1], e->pos[2] }, yaw = e->yaw, pitch = e->pitch, roll = e->roll;
+            ai_unit(g, e);
+            memcpy(e->pos, p, sizeof p); e->yaw = yaw; e->pitch = pitch; e->roll = roll; e->speed = 0;
+            continue;
+        }
+        ai_unit(g, e);
+    }
 }

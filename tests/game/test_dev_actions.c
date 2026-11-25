@@ -77,6 +77,23 @@ int main(void) {
     CHECK(act(&g, "kill_level", (DevArgs){ 0 }) == 0 && g.enemy == 0);
     for (int t = 0; t < 400 && g.level == 1; t++) run(&g, 1, 0);
     CHECK(g.level == 2);
+    /* 101..104 controlled play: yaw/hold on spawn, place, hold; held units consume no rand; restart clears the flag */
+    game_init(&g, &w, 1, 1);
+    CHECK(act(&g, "spawn", (DevArgs){ .value = 0, .has_pos = 1, .x = 3000, .z = 0, .has_yaw = 1, .yaw = 90, .hold = 1 }) == 0);
+    int ts = -1; for (int s2 = 0; s2 < GAME_LEVEL_ENTS; s2++) if (g.ents[s2].kind == GK_TANK && g.ents[s2].active && g.ents[s2].pos[0] == 3000) ts = s2;
+    CHECK(ts >= 0 && g.ents[ts].yaw == 90 && g.ents[ts].hold == 1);
+    { float p0 = g.ents[ts].pos[0], p2 = g.ents[ts].pos[2]; run(&g, 40, 0);
+      CHECK(g.ents[ts].pos[0] == p0 && g.ents[ts].pos[2] == p2 && g.ents[ts].yaw == 90); }
+    { int st = g.ents[ts].state; CHECK(act(&g, "place", (DevArgs){ .has_slot = 1, .slot = ts, .has_pos = 1, .x = 1200, .z = -800, .has_yaw = 1, .yaw = 45 }) == 0);
+      CHECK(g.ents[ts].pos[0] == 1200 && g.ents[ts].pos[2] == -800 && g.ents[ts].yaw == 45 && g.ents[ts].state == st); }
+    CHECK(act(&g, "place", (DevArgs){ .has_slot = 1, .slot = 0x30 + 100 }) < 0);   /* inactive or free slot: clean error */
+    CHECK(act(&g, "hold", (DevArgs){ .on = 1 }) < 0 && strstr(out, "needs slot"));
+    CHECK(act(&g, "hold", (DevArgs){ .on = 0, .has_slot = 1, .slot = ts }) == 0 && g.ents[ts].hold == 0);
+    { float p0 = g.ents[ts].pos[0]; run(&g, 20, 0); CHECK(g.ents[ts].pos[0] != p0); }   /* released: drives */
+    CHECK(act(&g, "hold", (DevArgs){ .on = 1, .all = 1 }) == 0);
+    { int held = 0; for (int s2 = 0; s2 < GAME_MAX_ENTS; s2++) held += g.ents[s2].hold == 1; CHECK(held >= 1); }   /* `all` froze every hostile unit */
+    game_init(&g, &w, 1, 1);
+    { int any = 0; for (int s2 = 0; s2 < GAME_MAX_ENTS; s2++) any |= g.ents[s2].hold; CHECK(!any); }
     game_world_free(&w);
     puts("dev actions ok");
     return 0;

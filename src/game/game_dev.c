@@ -20,7 +20,8 @@
     X(force_game_over, "Force game over", DK_RUN, 0) \
     X(hide_flash, "Hide muzzle flash", DK_TOGGLE, 1) X(hide_shadows, "Hide shadows", DK_TOGGLE, 1) X(hide_particles, "Hide particles", DK_TOGGLE, 1) \
     X(hide_hud, "Hide HUD", DK_TOGGLE, 1) X(hide_gun, "Hide gun model", DK_TOGGLE, 1) X(hide_sky, "Hide sky", DK_TOGGLE, 1) \
-    X(seed_restart, "Seed + restart", DK_VALUE, 0)
+    X(seed_restart, "Seed + restart", DK_VALUE, 0) \
+    X(place, "Place unit (slot, x, z, yaw)", DK_RUN, 0) X(hold, "Hold unit AI (slot|kind|all)", DK_TOGGLE, 0)
 
 #define ROW(n, l, k, v) { #n, l, k, v },
 const DevItem DEV_ITEMS[] = { ITEMS(ROW) };
@@ -44,6 +45,8 @@ int dev_spawn_kind(const char *name) {
     for (size_t i = 0; i < sizeof SPAWN / sizeof *SPAWN; i++) if (!strcasecmp(SPAWN[i].name, name)) return (int)i;
     return -1;
 }
+
+int dev_spawn_kind_gk(int i) { return i >= 0 && i < (int)(sizeof SPAWN / sizeof *SPAWN) ? SPAWN[i].kind : 0; }
 
 const char *dev_kind_name(int k) {
     static const char *N[GK_COUNT] = { "none", "tank", "apc1", "apc2", "apc3", "jet", "cobra", "ch53", "c130", "bomber", "soldier", "crate",
@@ -106,12 +109,40 @@ static int spawn(Game *g, const DevArgs *a, char *out, size_t n) {
         { short slot = e->slot; memset(e, 0, sizeof *e); e->slot = slot; e->parent = -1; }
         e->kind = (unsigned char)SPAWN[k].kind; e->active = 1; e->state = GU_SPAWN;
         ai_unit(g, e);   /* the kind's own spawn block (side ring, speed, hp, timers), then moved to the requested place */
-        e->pos[0] = x; e->pos[2] = z; e->yaw = bearing(-x, -z);
+        e->pos[0] = x; e->pos[2] = z; e->yaw = a->has_yaw ? (float)a->yaw : bearing(-x, -z);   /* yaw optional, default faces the origin */
         if (e->kind <= GK_APC3) e->pos[1] = game_ground(g, x, z);
+        e->hold = a->hold;
     }
     if (!e) { snprintf(out, n, "no free slot for %s", SPAWN[k].name); return -1; }
     snprintf(out, n, "spawned %s slot %d at %.0f,%.0f", SPAWN[k].name, e->slot, x, z);
     return 0;
+}
+
+/* SPEC-DEBUG-102: move an existing unit without touching its state, hp or timers. y = absolute altitude, default: ground units follow the terrain. */
+static int place(Game *g, const DevArgs *a, char *out, size_t n) {
+    if (!a->has_slot || a->slot < 0 || a->slot >= GAME_MAX_ENTS) { snprintf(out, n, "slot must be 0..%d", GAME_MAX_ENTS - 1); return -1; }
+    GameEnt *e = &g->ents[a->slot];
+    if (!e->kind || !e->active) { snprintf(out, n, "slot %d is not active", a->slot); return -1; }
+    if (a->has_pos) { e->pos[0] = (float)a->x; e->pos[2] = (float)a->z; if (!a->has_y && e->kind <= GK_APC3) e->pos[1] = game_ground(g, e->pos[0], e->pos[2]); }
+    if (a->has_y) e->pos[1] = (float)a->y;
+    if (a->has_yaw) e->yaw = (float)a->yaw;
+    if (a->has_pitch) e->pitch = (float)a->pitch;
+    snprintf(out, n, "placed slot %d at %.0f,%.0f,%.0f yaw %.1f", e->slot, e->pos[0], e->pos[1], e->pos[2], e->yaw);
+    return 0;
+}
+
+/* SPEC-DEBUG-103: freeze (on, a->hold 1 or 2) or release the AI of one slot, every unit of a kind, or all units. Hits, damage, wrecks and ENEMY accounting keep running. */
+static int hold(Game *g, const DevArgs *a, char *out, size_t n) {
+    int mode = a->on ? (a->hold == 2 ? 2 : 1) : 0, cnt = 0;
+    if (!a->has_slot && !a->kind_filter && !a->all) { snprintf(out, n, "hold needs slot, kind or all"); return -1; }
+    for (int i = 0; i < GAME_MAX_ENTS; i++) {
+        GameEnt *e = &g->ents[i];
+        if (!e->kind || !game_is_hostile(e->kind)) continue;
+        if (a->has_slot ? i != a->slot : (!a->all && e->kind != a->kind_filter)) continue;
+        e->hold = mode; cnt++;
+    }
+    snprintf(out, n, "hold %d on %d unit(s)", mode, cnt);
+    return cnt ? 0 : -1;
 }
 
 static int restart(Game *g, int level, unsigned seed, char *out, size_t n) {
@@ -143,6 +174,8 @@ int dev_action(Game *g, int id, const DevArgs *a, char *out, size_t n) {
         g->bullets = g->lv.ammo[0]; g->shells = g->lv.ammo[1]; g->missiles = g->lv.ammo[2]; g->flares = g->lv.ammo[3];   /* the level's starting counts, as game_init */
         snprintf(out, n, "ammo %d %d %d %d", g->bullets, g->shells, g->missiles, g->flares); r = 0; break;
     case D_spawn: r = spawn(g, a, out, n); break;
+    case D_place: r = place(g, a, out, n); break;
+    case D_hold: r = hold(g, a, out, n); break;
     case D_level_set: r = a->value == GAME_DEBUG_LEVEL || (a->value >= 1 && a->value <= 99) ? restart(g, (int)a->value, g->seed, out, n) : (snprintf(out, n, "level must be -1 or 1..99"), -1); break;
     case D_set_daynight:
         if (a->value < 0 || a->value > 2) { snprintf(out, n, "value must be 0 (day), 1 (night) or 2 (night + searchlight)"); break; }

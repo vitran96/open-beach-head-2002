@@ -293,6 +293,14 @@ static const char *c_cheat(const JsonObj *o) {
     if (!e) e = num(o, "dist", 0, 0, 15000, &d);
     if (e) return e;
     a.on = on; a.x = x; a.z = z; a.dist = d; a.has_pos = json_get(o, "x", 0) || json_get(o, "z", 0);
+    /* optional controlled-play arguments (SPEC-DEBUG-101..104); absent = the action behaves exactly as before */
+    double sl, yw, pt, yy; int hd, aim, all;
+    e = num(o, "slot", -1, -1, 4095, &sl); if (!e) e = num(o, "yaw", 0, -3600, 3600, &yw); if (!e) e = num(o, "pitch", 0, -90, 90, &pt);
+    if (!e) e = num(o, "y", 0, -100000, 100000, &yy); if (!e) e = flag(o, "hold", 0, &hd); if (!e) e = flag(o, "aim_only", 0, &aim); if (!e) e = flag(o, "all", 0, &all);
+    if (e) return e;
+    a.slot = (int)sl; a.has_slot = json_get(o, "slot", 0) != NULL; a.yaw = yw; a.pitch = pt; a.y = yy; a.has_yaw = json_get(o, "yaw", 0) != NULL; a.has_pitch = json_get(o, "pitch", 0) != NULL; a.has_y = json_get(o, "y", 0) != NULL;
+    a.hold = hd ? (aim ? 2 : 1) : 0; a.all = all;
+    if (!strcmp(f->str, "hold")) a.hold = aim ? 2 : 1;   /* the hold action: `on` switches it, aim_only picks the mode */
     const JsonField *wp = json_get(o, "weapon", 0);
     if (wp) {
         static const char *WN[] = { "bullets", "shells", "missiles", "flares" };
@@ -301,6 +309,7 @@ static const char *c_cheat(const JsonObj *o) {
     }
     const JsonField *kd = json_get(o, "kind", 0);
     if (kd) { if (kd->type != J_STR || (a.value = dev_spawn_kind(kd->str)) < 0) return "unknown kind"; }
+    if (kd && !strcmp(f->str, "hold")) a.kind_filter = dev_spawn_kind_gk((int)a.value);
     if (dev_action(H.g, id, &a, RES, sizeof RES) < 0) return RES;
     jw_str(&W, "result", RES); return NULL;
 }

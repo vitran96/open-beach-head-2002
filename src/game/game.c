@@ -206,7 +206,7 @@ void apply_hit(Game *g, GameEnt *e, int part) {
         case PRIZE_SHIELD: g->shield = g->shield + 15 > 100 ? 100 : g->shield + 15; break;
         case PRIZE_BULLETS: g->bullets = g->bullets + 50 > 500 ? 500 : g->bullets + 50; break;
         case PRIZE_SHELLS: g->shells = g->shells + 4 > 20 ? 20 : g->shells + 4; break;
-        default: g->missiles = g->missiles + 2 > 20 ? 20 : g->missiles + 2; break;
+        default: if (!e->i[1]) g->missiles = g->missiles + 2 > 20 ? 20 : g->missiles + 2; break;   /* 4th ring slot 0x1D5: no missiles (0x4161AC) */
         }
         g->countdown = 150; g->msg_prize = e->sub; ev(g, EV_SND_PRIZE, e->pos, e->sub);
         e->kind = GK_NONE; e->active = 0;
