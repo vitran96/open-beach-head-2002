@@ -296,6 +296,15 @@ static Matrix child_pose(int s, float yaw2, float ramp, float gun_pitch) {
     Matrix r = is_ramp(s) ? MatrixRotateX(ramp * DEG) : is_gun_child(s) ? MatrixRotateX(gun_pitch * DEG) : MatrixRotateY(yaw2 * DEG);
     return MatrixMultiply(r, MatrixTranslate(tr(o, 0), tr(o, 1), tr(o, 2)));
 }
+/* Hull pose: roll (Z) first, then pitch (X), then yaw (Y), then translate (VF-04). */
+static Matrix hull_matrix(float roll, float pitch, float yaw, float x, float y, float z) {
+    Matrix r = MatrixMultiply(MatrixMultiply(MatrixRotateZ(roll * DEG), MatrixRotateX(pitch * DEG)), MatrixRotateY(yaw * DEG));
+    return MatrixMultiply(r, MatrixTranslate(x, y, z));
+}
+void gfx_hull_point(float roll, float pitch, float yaw, const float pos[3], const float in[3], float out[3]) {
+    Vector3 v = Vector3Transform((Vector3){ in[0], in[1], in[2] }, hull_matrix(roll, pitch, yaw, pos[0], pos[1], pos[2]));
+    out[0] = v.x; out[1] = v.y; out[2] = v.z;
+}
 void gfx_child_point(int child, float turret_yaw, float ramp, const float in[3], float out[3]) {
     Vector3 p = Vector3Transform((Vector3){ in[0], in[1], in[2] }, child_pose(child, turret_yaw, ramp, 0));
     out[0] = p.x; out[1] = p.y; out[2] = p.z;
@@ -626,8 +635,7 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
     for (int i = 0; i < nm; i++) {
         float dx = m[i].x - eye[0], dy = m[i].y - eye[1], dz = m[i].z - eye[2], dl = sqrtf(dx * dx + dy * dy + dz * dz);
         if (dl > T_CULL_R && (dx * cd[0] + dy * cd[1] + dz * cd[2]) / dl < cosf(cull_ang * DEG + asinf(T_CULL_R / dl))) continue;   /* outside the view cone */
-        Matrix r = MatrixMultiply(MatrixMultiply(MatrixRotateZ(m[i].roll * DEG), MatrixRotateX(m[i].pitch * DEG)), MatrixRotateY(m[i].yaw * DEG));
-        Matrix t = MatrixMultiply(r, MatrixTranslate(m[i].x, m[i].y, m[i].z));
+        Matrix t = hull_matrix(m[i].roll, m[i].pitch, m[i].yaw, m[i].x, m[i].y, m[i].z);
         draw_tree(m[i].slot, t, tint, m[i].yaw2, m[i].ramp, m[i].gun_pitch, m[i].bare ? 5 : 0);     /* hull + linked children (turret, gun, rotor) */
     }
     draw_pieces();

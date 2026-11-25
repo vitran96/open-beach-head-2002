@@ -35,3 +35,6 @@ if(NOT MSVC)   # --wrap spies on sfx_play so the sound mapping is observable wit
   target_link_options(test_scene_fx PRIVATE -Wl,--wrap=sfx_play)
   add_test(NAME scene_fx COMMAND test_scene_fx)
 endif()
+add_executable(test_hull_order test_hull_order.c)
+target_link_libraries(test_hull_order obh_engine raylib)
+add_test(NAME hull_order COMMAND test_hull_order)

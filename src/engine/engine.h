@@ -18,6 +18,7 @@ typedef struct { int shield, ammo, ammo_max, enemy, enemy_total, level, flares, 
 /* gfx.c */
 int  gfx_load_data(void);
 void gfx_child_point(int child, float turret_yaw, float ramp, const float in[3], float out[3]);   /* child-local point -> parent model space with the pose draw_tree uses (tests) */
+void gfx_hull_point(float roll, float pitch, float yaw, const float pos[3], const float in[3], float out[3]);   /* model-local point -> world with the hull pose gfx_frame draws (tests) */
 void gfx_gun_point(int child, float gun_pitch, const float in[3], float out[3]);
 int  gfx_drape(int obj, float x, float z, float yaw, float (*out)[5], int cap, int *tex);   /* SPEC-ENGINE-073 shadow triangles (x,y,z,u,v) */
 int  gfx_init(void);                           /* loads Geometry.3D + maps; 0 = ok */

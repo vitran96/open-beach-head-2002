@@ -100,3 +100,13 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** the lead's throwaway debug test (`dbg`) started a game via `startGame` and timed out in an unfinished await without `stopGame`, leaving `obh` (pid 664767, 105 % CPU) and its `scripts/run.mjs` parent running; a reviewer later saw it and it blocked a clean "one game at a time" determinism run.
 - **Caught:** lockstep reviewer (`VL-08`, `ps`), then re-checked by parent pids and the socket name `t-<pid>-dbg.sock`.
 - **Prevention:** always pair `startGame` with `stopGame` in `afterEach`/`finally`, even in scratch tests; launchers now kill their child on exit/SIGINT/SIGTERM (`scripts/ctl-client.mjs`, `tools/bh2-probe/run.mjs`); check `ps -eo pid,args | grep out/build/obh` before and after test runs.
+
+## L21 - a revert-proof test asserted a field that cannot show the bug (`FX-43` cannon shake) (2026-11-26)
+- **What:** the `FX-43` play test asserted `player.yaw` unchanged after cannon fire, but the port keeps the camera shake in `g->shake` apart from `yaw`, so re-adding `g->shake = 2.0f` on cannon fire left the test green (it passed on a scratch copy with the old bug). The `aim_only` test had the same shape: it compared `timer|state` against a snapshot taken at spawn, which changes on the first tick (state 1 to 2) whatever the AI does.
+- **Caught:** infra wave 1, VF-14 proof on a scratch copy of the repo with the fix reverted.
+- **Prevention:** a revert proof is part of writing the test: reintroduce the bug in a scratch copy and see red before calling it done; assert the field the bug writes (`state {shake:true}` now exposes `player.shake`), and compare dynamic snapshots only after the first tick (rng movement is a better "the AI ran" signal).
+
+## L22 - scratch build/run copies need short paths, git, and an explicit compiler (2026-11-26)
+- **What:** a scratch copy of the repo under the long scratchpad path broke three ways: control sockets exceed the 107-byte `sun_path` limit (game starts, client never connects: "no control socket after 60 s"), `nix develop` refuses a path flake that contains a socket (needs `git init` + ignored `out/`), and a fresh configure inside `nix develop` picks the mingw cross `CC` (build fails on `posix.c`).
+- **Caught:** infra wave 1 while proving VF-14.
+- **Prevention:** put scratch repo copies at a short path (e.g. `/tmp/claude-1000/s`), `git init && git add -A` there, symlink `out/assets`, and configure with `-DCMAKE_C_COMPILER=<the gcc in the existing out/build cache>`; never `pkill -f <path>` from the same shell (it kills the shell).

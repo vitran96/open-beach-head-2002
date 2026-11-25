@@ -122,6 +122,7 @@ static void write_state(const JsonObj *o, int all, const Image *img) {
     jw_num(&W, "yaw", g->yaw); jw_num(&W, "pitch", g->pitch); jw_int(&W, "shield", g->shield); jw_int(&W, "weapon", g->weapon);
     jw_int(&W, "bullets", g->bullets); jw_int(&W, "shells", g->shells); jw_int(&W, "missiles", g->missiles); jw_int(&W, "flares", g->flares); jw_int(&W, "clip", g->clip);
     jw_bool(&W, "cheat_ammo", g->cheat_ammo); jw_bool(&W, "cheat_shield", g->cheat_shield);
+    { int sh = 0; flag(o, "shake", 0, &sh); if (sh) jw_num(&W, "shake", g->shake); }   /* optional (VF-14): the camera shake the port keeps apart from yaw */
     jw_close(&W, '}');
     write_ents(o, all, img);
 }

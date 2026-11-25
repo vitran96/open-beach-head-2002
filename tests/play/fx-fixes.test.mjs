@@ -38,15 +38,17 @@ it('FX-30/33: tank kill emits fx_debris + snd_exfar and leaves GU_WRECK', async 
 
 it('FX-43: cannon fire does not shake player.yaw and pistol emits fx_brass', async () => {
   await g.cheat('set_ammo', { value: 20 });
-  const s0 = await g.state();
+  const s0 = await g.state({ shake: true });
   assert.equal(typeof s0.player.yaw, 'number');
+  assert.equal(typeof s0.player.shake, 'number');
   await g.call('input', { 'game.next_weapon': true, ticks: 1 });
   await g.step(1);
   await g.call('input', { 'game.fire': true, ticks: 1 });
   await g.step(1);
   const st = await g.stats();
-  const s1 = await g.state();
+  const s1 = await g.state({ shake: true });
   assert.equal(s1.player.weapon, 1, 'cannon selected');
+  assert.equal(s1.player.shake, 0, 'cannon fire must not set the view shake (L8)');
   assert.ok(st.events.snd_cannon > 0 && st.shells < 20, `cannon must actually fire (VF-14): ${JSON.stringify(st.events)} shells ${st.shells}`);
   assert.equal(typeof s1.player.yaw, 'number');
   assert.equal(s1.player.yaw, s0.player.yaw, 'cannon fire must not apply yaw shake');

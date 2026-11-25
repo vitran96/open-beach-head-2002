@@ -68,6 +68,72 @@ describe('spawn yaw / hold / place / hold', () => {
     assert.notEqual(e1.timer + '|' + e1.state, e0.timer + '|' + e0.state, 'the AI ran (state or timer moved)');
   });
 
+  it('a full hold makes no dice rolls, aim_only does (rng moves only for the latter)', async () => {
+    const r0 = (await g.state()).rng;
+    assert.equal(typeof r0, 'number');
+    await g.spawn('tank', { x: 1800, z: 0, hold: true });
+    const r1 = (await g.state()).rng; await g.step(40);
+    assert.equal((await g.state()).rng, r1, 'held AI rolls nothing');
+    await g.spawn('tank', { x: -1800, z: 0, hold: true, aim_only: true });
+    const r2 = (await g.state()).rng; await g.step(40);
+    assert.notEqual((await g.state()).rng, r2, 'aim_only AI keeps rolling dice');
+  });
+});
+
+const wrap = (a) => ((a % 360) + 540) % 360 - 180;
+const R2D = 180 / Math.PI;
+
+describe('ground AI rules in the debug room', () => {
+  it('tank stop-and-aim: turret converges on the gun within 0.25 deg, then fires 60 ticks later', { timeout: 120000 }, async () => {
+    const slot = await g.spawn('tank', { x: 3000, z: 0, yaw: 90 });
+    let e;
+    for (let i = 0; i < 700; i++) {                                  // the brake roll is a rare dice value: up to 14000 ticks
+      await g.step(20); e = await ent(slot);
+      assert.equal(typeof e.state, 'number');
+      if (e.state === 4 || e.state === 5) break;
+    }
+    assert.ok(e.state === 4 || e.state === 5, `tank never stopped to aim (state ${e.state})`);
+    while (e.state !== 5) { await g.step(1); e = await ent(slot); assert.ok(e.state === 4 || e.state === 5, `left aiming (state ${e.state})`); }
+    assert.equal(typeof e.turret_yaw, 'number'); assert.equal(typeof e.gun_pitch, 'number');
+    const err = wrap(Math.atan2(e.pos[0], e.pos[2]) * R2D - e.yaw - e.turret_yaw);
+    assert.ok(Math.abs(err) <= 0.25 + 1e-3, `turret error ${err} deg when aimed`);
+    const el = Math.atan2(860 - (e.pos[1] + 170), Math.hypot(e.pos[0], e.pos[2])) * R2D;
+    assert.ok(Math.abs(e.gun_pitch - el) <= 1.7, `gun pitch ${e.gun_pitch} vs elevation ${el}`);
+    assert.equal(e.timer, 75, 'fire window starts at 75 ticks');
+    const shots = async () => (await g.stats()).events.snd_cannonfar ?? 0, n0 = await shots();
+    await g.step(59); assert.equal(await shots(), n0, 'no shell before timer 15');
+    await g.step(1); assert.equal(await shots(), n0 + 1, 'one shell when the timer reaches 15 (60 ticks after the aim)');
+  });
+
+  it('driving tank steers away from a held vehicle ahead: sign follows the side of the blocker', async () => {
+    const turn = async (dz) => {
+      await g.call('level', { n: -1, seed: 7 });
+      await g.spawn('tank', { x: 2000, z: 600 + dz, yaw: 90, hold: true });
+      const b = await g.spawn('tank', { x: 3000, z: 600, yaw: 90 });
+      const y0 = (await ent(b)).yaw; assert.equal(typeof y0, 'number');
+      await g.step(30);
+      return wrap((await ent(b)).yaw - y0);
+    };
+    const left = await turn(100), right = await turn(-100);          // blocker at +z: cross < 0 -> target -24; at -z: +24
+    assert.ok(left < -5, `blocker at +z must turn the driver negative, got ${left}`);
+    assert.ok(right > 5, `blocker at -z must turn the driver positive, got ${right}`);
+  });
+
+  it('APC1 from 2700: halts, opens the ramp to 120, lands 6 soldiers and parks open for good', async () => {
+    const slot = await g.spawn('apc1', { x: 2700, z: 0 });
+    const soldiers = async () => (await g.state({ kinds: ['soldier'] })).entities.length;
+    assert.equal(await soldiers(), 0);
+    let e = await ent(slot); assert.equal(typeof e.ramp, 'number');
+    await g.step(70); e = await ent(slot);
+    assert.equal(e.ramp, 120, 'ramp fully open'); assert.equal(e.speed, 0);
+    assert.equal(await soldiers(), 6, 'six soldiers deployed');
+    const p = e.pos, st = (await g.state({ all: true })).entities.find((x) => x.slot === slot).state;
+    await g.step(250); e = await ent(slot);
+    assert.deepEqual(e.pos, p, 'parked APC1 never drives on'); assert.equal(e.ramp, 120, 'APC1 stays open');
+    assert.notEqual(e.state, st, 'it left the deploy wait for the parked state');
+    assert.equal(e.active, true, 'a parked APC1 stays a target');
+  });
+
   it('events carry their own names (level_won and level_start, lesson L1)', async () => {
     await g.call('level', { n: 1, seed: 42 });
     await g.step(2); await g.cheat('kill_level');
