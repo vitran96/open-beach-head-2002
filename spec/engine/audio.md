@@ -28,8 +28,8 @@ Sample table indices (loader order): AntiAir 0-9, MachineGun 10-19, Tank..C130 2
 | Soldier rifle shot (all four rifle poses) | Rifle on **every** shot, 4-voice rotation (not once per ring wrap: the ring counter only recycles tracer slots) |
 | Any **bullet-class hit on the player** (soldier rifle roll, jet / cobra / APC2 gun bullets, shield -1) | armour sample chosen by `rand>>12` (0..7): 0,1 Metalbig; 2,3 Metalshort; 4 Ricocht1; 5 Ricocht2; 6,7 Ricocht3 |
 | Shell / rocket / grenade hit on the player (shield -5) | ExHit, 2-voice rotation (screen shake 2.0) |
-| Player shell / missile hits the ground | ExMuffle (enemy bullets/grenades on ground are silent; enemy rockets/bombs bin by Z) |
-| Explosions | ExClose / ExFar / ExMuffle by the explosion's absolute Z: < 1001, < 4000, else (ground/aircraft instant unit kills except CH53 part-0 bullet, and Tank wreck shell/missile hits play ExFar regardless of Z) |
+| Player shell / missile / enemy rocket / bomb hits the ground | ExClose / ExFar / ExMuffle by `|Z|` (enemy bullets and grenades on ground are silent) |
+| Explosions | ExClose / ExFar / ExMuffle by the explosion's absolute Z: < 1001, < 4000, else (ground/aircraft instant unit kills and Tank wreck shell/missile hits play ExFar regardless of Z) |
 | Aircraft crash (jet, cobra, CH53, C130) | ExBig |
 | Soldier hit by the player | `rand>>12` (0..7): 0 Soldead1, 2 Soldead2, 4 Soldead3, 6 Soldead4; **odd values play nothing (half of the deaths are silent)** |
 | Prize pickup (all four kinds) | Prize |

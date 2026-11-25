@@ -494,7 +494,7 @@ static void update_projectiles(Game *g) {
             if (k == GK_BOMB) bomb_blast(g, b->pos);
             else if (k == GK_EROCKET) bomb_blast(g, b->pos);   /* rocket: same impact rule as a bomb */
             else if (k == GK_GRENADE) ev(g, EV_FX_EXPLOSION, b->pos, 0);
-            else { ev(g, EV_FX_DUST, b->pos, k); if (k >= GK_EBULLET && k <= GK_EROCKET && !(g->tick & 7)) ev(g, EV_SND_EXMUFFLE, b->pos, 0); }
+            else { ev(g, EV_FX_DUST, b->pos, k); if (k == GK_PSHELL) explode_snd(g, b->pos); }
         } else if (k == GK_PBULLET || k == GK_PSHELL) {
             for (int j = 0; j < GAME_MAX_ENTS && !dead; j++) {
                 GameEnt *t = &g->ents[j];
@@ -505,11 +505,7 @@ static void update_projectiles(Game *g) {
                     part = ent_hit_shape(g, t, 7, pc, 700, a, b->pos);   /* carrier Parachute shape 7 at +300 (SPEC-GAME-082) */
                 } else if (t->kind == GK_SOLDIER) part = k == GK_PBULLET && soldier_hit(t, b->pos, b->vel) ? 0 : -1;
                 else part = (k == GK_PSHELL && t->kind == GK_BOMBER && seg_point_dist(a, b->pos, t->pos) > 640) ? -1 : ent_hit(g, t, a, b->pos);
-                if (part >= 0 && projectile_hit(g, t, part, k, b->pos)) {
-                    dead = 1;
-                    if (k == GK_PSHELL && t->kind != GK_NONE && t->state != GU_WRECK && t->state != GU_DEAD_FALL)
-                        explode_snd(g, b->pos);
-                }
+                if (part >= 0 && projectile_hit(g, t, part, k, b->pos)) dead = 1;
             }
         } else if (k >= GK_EBULLET && k <= GK_GRENADE && k != GK_EROCKET) {      /* grenade: hits when it passes within 200 of the player (0x418950) */
             float dd = k == GK_GRENADE ? sqrtf((b->pos[0] - P[0]) * (b->pos[0] - P[0]) + (b->pos[1] - P[1]) * (b->pos[1] - P[1]) + (b->pos[2] - P[2]) * (b->pos[2] - P[2])) : seg_point_dist(a, b->pos, P);   /* grenade: the point, not the segment */

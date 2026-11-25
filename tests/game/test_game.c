@@ -814,6 +814,9 @@ static GameEnt *spawn_unit(Game *g, int kind, int slot, float x, float y, float 
     return e;
 }
 
+static unsigned seed_for_r6(int r6) {
+    for (unsigned s = 0; ; s++) if (((((s * 214013u + 2531011u) >> 16) & 0x7fff) >> 6) == r6) return s;
+}
 /* FX-31: Tank/APC2 aim Y=860 vs APC3 aim Y=840, APC3 pod offsets (+-48, -65*fwd) */
 static void test_fx31_aim_dice_apc3(void) {
     Game *g = so_game(); GameInput in = { 0 };
@@ -846,23 +849,42 @@ static void test_fx31_aim_dice_apc3(void) {
             if (g->ents[i].active && g->ents[i].kind == GK_EROCKET) { memcpy(p2, g->ents[i].pos, sizeof p2); n++; break; }
     }
     CHECK(n == 2 && fabsf(p2[0] - 48.0f) < 2.0f && p2[2] > 740.0f && p2[2] < 820.0f);
-    GameEnt *a2 = spawn_unit(g, GK_APC2, 0x40, 0, 100, 1000, 0);
+    GameEnt *a2 = spawn_unit(g, GK_APC2, 0x5F, 0, 100, 1000, 0);
     a2->state = 4; a2->speed = 0; a2->i[1] = 200; a2->yaw = 0; a2->turret_yaw = 0;
     for (int t = 0; t < 80 && a2->state == 4; t++) game_step(g, &in);
     CHECK(a2->state == 5 && fabsf(a2->gun_pitch - want_tk) < 1.7f);
 
-    /* Wander & aim dice: Tank 310|311, APC2 320|321, APC3 160..163 */
-    int tk_wander = 0, a2_wander = 0, a3_aim = 0;
-    for (int t = 0; t < 4000 && (!tk_wander || !a2_wander || !a3_aim); t++) {
-        if (!tk_wander) { tk->state = 2; tk->speed = 20; tk->pos[0] = 0; tk->pos[2] = 5000; tk->i[0] = 0; }
-        if (!a2_wander) { a2->state = 2; a2->speed = 20; a2->pos[0] = 0; a2->pos[2] = 5000; a2->i[0] = 0; a2->i[2] = 1; }
-        if (!a3_aim) { a3->state = 2; a3->speed = 20; a3->pos[0] = 0; a3->pos[2] = 5000; a3->i[2] = 1; a3->i[3] = 2; }
-        game_step(g, &in);
-        if (tk->i[0] >= 30 && tk->state == 2) tk_wander = 1;
-        if (a2->i[0] >= 30) a2_wander = 1;
-        if (a3->state == 3) a3_aim = 1;
-    }
-    CHECK(tk_wander && a2_wander && a3_aim);
+    /* Discriminating wander & aim dice: Tank 310|311, APC2 320|321, APC3 160..163 */
+    tk->active = 1; a2->active = 0; a3->active = 0;
+    tk->state = 2; tk->speed = 20; tk->pos[0] = 0; tk->pos[2] = 5000; tk->i[0] = 0;
+    g->rng = seed_for_r6(310); game_step(g, &in);
+    CHECK(tk->i[0] >= 30 && tk->state == 2);
+    tk->i[0] = 0; g->rng = seed_for_r6(321); game_step(g, &in);
+    CHECK(tk->i[0] == 0);
+
+    tk->active = 0; a2->active = 1;
+    a2->state = 2; a2->speed = 20; a2->pos[0] = 0; a2->pos[2] = 5000; a2->i[0] = 0; a2->i[2] = 1;
+    g->rng = seed_for_r6(310); game_step(g, &in);
+    CHECK(a2->i[0] == 0);
+    g->rng = seed_for_r6(321); game_step(g, &in);
+    CHECK(a2->i[0] >= 30);
+
+    a2->active = 0; a3->active = 1;
+    a3->state = 2; a3->speed = 20; a3->pos[0] = 0; a3->pos[2] = 5000; a3->i[2] = 1; a3->i[3] = 2;
+    g->rng = seed_for_r6(320); game_step(g, &in);
+    CHECK(a3->state == 2);
+    g->rng = seed_for_r6(163); game_step(g, &in);
+    CHECK(a3->state == 3);
+
+    /* V4-01: player shell ground hit bins by |Z| (ExClose at Z=500); enemy bullet ground hit is silent */
+    a3->active = 0;
+    GameEnt *gs = ent_alloc(g, GK_PSHELL); gs->active = 1; gs->pos[0] = 0; gs->pos[1] = 105; gs->pos[2] = 500; gs->vel[1] = -20;
+    game_step(g, &in);
+    CHECK(count_ev(g, EV_FX_DUST) && count_ev(g, EV_SND_EXCLOSE));
+    GameEnt *gb = ent_alloc(g, GK_EBULLET); gb->active = 1; gb->pos[0] = 0; gb->pos[1] = 105; gb->pos[2] = 500; gb->vel[1] = -20;
+    g->tick = 7; /* next tick is 8 (g->tick & 7 == 0) */
+    game_step(g, &in);
+    CHECK(count_ev(g, EV_FX_DUST) && !count_ev(g, EV_SND_EXMUFFLE));
     free(g);
 }
 
