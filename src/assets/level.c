@@ -38,7 +38,12 @@ int obh_level_parse(const char *buf, size_t len, ObhLevel *l) {
     while (tok_word(&t, w, sizeof w)) {
         if (!strcmp(w, "End")) break;
         else if (!strcmp(w, "Ammo")) { for (int i = 0; i < 4; i++) { int v = l->ammo[i]; if (tok_int(&t, &v)) l->ammo[i] = clampi(v, 0, amax[i]); } }
-        else if (!strcmp(w, "Aggression")) { for (int i = 0; i < 4; i++) tok_int(&t, &l->aggression[i]); }
+        else if (!strcmp(w, "Aggression")) {   /* only a parsed line adds the window offsets (0x429E97); without it the raw defaults keep the dice windows shut */
+            static const int off[4] = { 320, 500, 40, 50 };
+            for (int i = 0; i < 4; i++) tok_int(&t, &l->aggression[i]);
+            for (int i = 0; i < 4; i++) l->aggression[i] += off[i];
+            l->has_aggression = 1;
+        }
         else if (!strcmp(w, "Daytime")) l->daytime = 1;
         else if (!strcmp(w, "Spotlight")) { if (!l->daytime) l->spotlight = 1; }
         else if (!strcmp(w, "Crosshair")) l->crosshair = 1;

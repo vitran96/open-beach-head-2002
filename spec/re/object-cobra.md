@@ -19,3 +19,4 @@
   - `cmd == 2`: spawns rocket into **12-slot ring `0x1E0..0x1EB`** (`hp = 100`, speed `280.0`), alternating left/right pod (`±105.0 * Col 0` lateral, `-165.0 * Col 1` local down).
 - **Sound:** Continuous `Cobra.wav` (`0x45FB80`) when `max(|x|,|z|) < 18001`, volume `-(d >> 2)`.
 - **Derived 2026-11-26 (`derived-2026-11-26.md`):** D2 spawn order alt `1500+(rand>>5)`, lateral, distance, side (word `0x476C38`), rotation formula (`0x40CE1F`); D3 hover wobble below speed 30 from 4 global phases (+4.1/6.0/9.5/12.2 deg per tick), `k = 1/(speed+1)`: roll (s2+s3)2k, pitch (s0+s1+s2)1.5k, y (s0+s1)2k, x (s0+s2)2k, z (s1+s2)2k (`0x40E81F`).
+- **Ported 2026-11-26 (wave 2a):** D2 spawn order and D3 wobble (SPEC-GAME-088/089); the invented `sin(tick*0.1)` is removed.

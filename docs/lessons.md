@@ -110,3 +110,33 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** a scratch copy of the repo under the long scratchpad path broke three ways: control sockets exceed the 107-byte `sun_path` limit (game starts, client never connects: "no control socket after 60 s"), `nix develop` refuses a path flake that contains a socket (needs `git init` + ignored `out/`), and a fresh configure inside `nix develop` picks the mingw cross `CC` (build fails on `posix.c`).
 - **Caught:** infra wave 1 while proving VF-14.
 - **Prevention:** put scratch repo copies at a short path (e.g. `/tmp/claude-1000/s`), `git init && git add -A` there, symlink `out/assets`, and configure with `-DCMAKE_C_COMPILER=<the gcc in the existing out/build cache>`; never `pkill -f <path>` from the same shell (it kills the shell).
+
+## L23 - a dice-window default hid a loader difference behind a matching port (2026-11-26)
+- **What:** after the jet spawn fix the lockstep jet seed 2 still diverged at t93: the scenario level has no `Aggression` line, the original keeps raw defaults (jet window `>= 500` never true), our loader keeps `3` and the AI adds 500, so the return state fires. Also `float fx, fz, dist = roll(), lat = roll()` rolls `dist` first (initializers are sequenced), which is how the bomber got the wrong order.
+- **Caught:** lockstep per-tick state dump (ours state 9 vs orig state 2) and the rand-call column.
+- **Prevention:** when a roll window uses a level value, test the missing-line default against the original's static value; never put two `rnd()` calls in one declaration list, use one statement per roll.
+
+## L24 - a spec sentence covered three units, the port and its test only one (2026-11-26)
+- **What:** SPEC-GAME-088 (wave 2a) says the air spawn tick runs only the shared tail, in a paragraph about jet, cobra and CH53; the original does that for all three (cobra 0x40D0B8 -> 0x40E60F, CH53 0x40F018 -> 0x41039A), but only `ai_jet` skips the state body, so the cobra still rolls its `rand>>7` cruise dice on the spawn tick. The test covered the jet only.
+- **Caught:** verifier of wave 2a, reading the end of each state-1 block with objdump.
+- **Prevention:** when a spec line names several kinds, grep every kind's function for the change and give each kind one assertion (or scope the sentence to the kind actually ported).
+
+## L25 - the scratch mutation copy was stale (`rm` is aliased to a missing `safe-rm`) (2026-11-26)
+- **What:** refreshing `/tmp/claude-1000/v2a` with `rm -rf src && cp -r src ...` failed ("safe-rm: command not found"), so `cp -r` nested the new tree inside the old one (`src/src`) and the first mutation pass would have run against the old sources and old tests.
+- **Caught:** the error lines in the same command output; confirmed by grepping the new test symbol in the scratch tests.
+- **Prevention:** refresh scratch copies with `/usr/bin/rm -rf` plus `cp -rT`, and grep a new symbol in the scratch tree before running mutations.
+
+## L26 - invented model parts stood in for a flight model that was never read (2026-11-26)
+- **What:** the port held the jet's altitude with `climb_to` and a `ground + 500` clamp, and rolled an extra `rnd & 1` for the mid-band climb target; the original has no altitude hold at all: pitch rate and target rate drive Y (states 6, 7, 8, 14, tail 0x40C1F8), the dice 300 and 400 only set the target rate. The first lockstep symptom was a small Y difference (2030 vs 2005) that looked like a terrain detail.
+- **Caught:** lockstep jet seeds (Y 2005 vs 2030), then the per-tick dump of pitch and state in seed 3 (y += speed*sin(pitch) matched to 0.001).
+- **Prevention:** when a lockstep diff shows a smooth quantity (Y, pitch) differing, dump the original's rates and state for those ticks before adding a patch; read every branch of a state, including the fields it does not write.
+
+## L27 - a second mutation run started while the first still ran, then `pkill -f` killed the shell (2026-11-26)
+- **What:** `( node mut3.mjs > mut3.out ) &` failed on `noclobber` but the foreground retry had already been queued, leaving two runs that rewrote the same scratch `ai.c`; the cleanup `pkill -f v2a/run.sh` matched the shell's own command line (L22) and killed it.
+- **Caught:** `ps` showed two `mut3.mjs`; the shell exited 144.
+- **Prevention:** one mutation run per scratch tree (start it with `run_in_background`, never both `&` and a retry); stop processes by pid from `ps`, and re-copy the sources into the scratch tree afterwards because a killed run leaves a mutated file.
+
+## L28 - a loader default change broke a second level builder (the debug room) (2026-11-26)
+- **What:** making a missing `Aggression` line mean "windows shut" changed `game_init(GAME_DEBUG_LEVEL)`, which zeroes its `ObhLevel` by hand (it has no file) and relied on the old "add the offset anyway" in the AI; the tank stop-and-aim play test never saw a brake roll.
+- **Caught:** the full play suite (`ground AI rules in the debug room`); ctest and the trace were green.
+- **Prevention:** when a default moves from the AI into the loader, grep for every other place that builds an `ObhLevel` (`memset(&lv`, `game_init`) and give it the value explicitly; run the play suite, not only ctest.

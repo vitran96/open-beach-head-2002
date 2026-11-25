@@ -19,3 +19,4 @@
   - Once `state >= 8` (soldiers released): killing the CH53 subtracts **0.0**; each released soldier subtracts **1.0** on death.
 - **Sound:** Continuous `CH53.wav` (`0x45FB84`) when `max(|x|,|z|) < 18001`, volume `-(d >> 2)`.
 - **Derived 2026-11-26 (`derived-2026-11-26.md`):** D2 spawn: speed/max 140, alt `2500+(rand>>6)`, lateral, distance, side (word `0x45FC36`), rotation formula (`0x40ED52`); goal rolled in state 2 (`0x40F01D`); D3 same hover wobble as the Cobra with pitch factor 1.0, skipped in states 7..9 (`0x4105A2`).
+- **Ported 2026-11-26 (wave 2a):** D2 spawn order, speed/max 140 (nothing raises the max, 0x40EE15 is its only write), D3 wobble with pitch factor 1.0, skipped while the ramp works. Decel -4 / accel +3 per tick of our states are still ours (original +-2, states 3..6 and 10 not yet traced).

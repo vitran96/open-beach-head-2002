@@ -122,6 +122,7 @@ typedef struct {
     /* data */
     GameEnt ents[GAME_MAX_ENTS];
     GameEvent events[GAME_MAX_EVENTS]; int n_events;   /* valid after game_step; cleared at next step */
+    float wob[4];                   /* internal: hover wobble phases in degrees, +4.1/6.0/9.5/12.2 per tick, wrap above 360, never reset by a level change (0x401F8F) */
     int crate_ring[4];              /* internal: drops so far per prize kind (ring of 4 slots, 0x40A059) */
     int c130_left[8][6];            /* internal: remaining stock per C130 (4 crate kinds, troops wave 1, troops wave 2) */
     int ch53_goal[8][2];
@@ -132,6 +133,7 @@ int game_init_level(Game *g, const GameWorld *w, const ObhLevel *lv, int level_n
 void game_step(Game *g, const GameInput *in);
 static inline const GameEvent *game_events(const Game *g, int *n) { *n = g->n_events; return g->events; }
 float game_ground(const Game *g, float x, float z);   /* terrain height (bilinear), 0 outside map */
+float game_ground_cell(const Game *g, float x, float z);   /* 8 * nearest hmap cell (no interpolation); caller keeps |x|,|z| < 15000 */
 int game_land(const Game *g, float x, float z);       /* 1 if material byte < 0x20 (ground units may spawn) */
 void game_view_dir(const Game *g, float out[3]);      /* camera forward unit vector incl. shake */
 int game_is_hostile(int kind);                        /* tank..c130, soldier */

@@ -88,9 +88,11 @@ static void test_level(void) {
         "End Object TANK Delay 7";
     ObhLevel l;
     CHECK(PARSE(obh_level_parse, s, &l) == 0);
-    CHECK(l.ammo[0] == 500 && l.ammo[1] == 5 && l.aggression[3] == 6 && l.altgun == 2);
+    CHECK(l.ammo[0] == 500 && l.ammo[1] == 5 && l.aggression[3] == 56 && l.altgun == 2);
+    CHECK(l.has_aggression && l.aggression[0] == 323 && l.aggression[1] == 504 && l.aggression[2] == 45);   /* raw + 320/500/40/50 */
     CHECK(l.daytime && l.spotlight);                                   /* first Spotlight came before Daytime */
     ObhLevel l2; CHECK(PARSE(obh_level_parse, "Daytime Spotlight End", &l2) == 0 && !l2.spotlight);
+    CHECK(!l2.has_aggression && l2.aggression[0] == 1 && l2.aggression[1] == 3 && l2.aggression[2] == 3 && l2.aggression[3] == 3);   /* no line: raw defaults, windows shut */
     CHECK(obh_unit_exists(&l, 0x25) && l.units[0x25].delay == 100 && !obh_unit_exists(&l, 0x26) && obh_unit_exists(&l, 0x27));
     CHECK(l.side[0] == 2 && l.side[2] == 3 && l.side[1] == 0);       /* last side wins; side of an orphaned overrun slot is dropped */
     CHECK(l.units[0x75].class_code == 4 && l.units[0xd2].class_code == 8 && l.units[0x25].class_code == 0);

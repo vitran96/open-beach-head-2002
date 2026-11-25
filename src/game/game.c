@@ -33,6 +33,10 @@ float game_ground(const Game *g, float x, float z) {
     float a = h[j * MAPN + i], b = h[j * MAPN + i1], c = h[j1 * MAPN + i], d = h[j1 * MAPN + i1];
     return 8 * ((a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz);
 }
+float game_ground_cell(const Game *g, float x, float z) {   /* nearest cell, no interpolation (0x40C655, 0x4158C3); callers keep |x|,|z| < 15000 */
+    if (!g->world || !g->world->have_maps) return 100;
+    return 8.0f * g->world->hmap.v[(int)((z + 15000) * 0.05) * MAPN + (int)((x + 15000) * 0.05)];
+}
 int game_land(const Game *g, float x, float z) {
     if (!g->world || !g->world->have_maps) return 1;
     if (fabsf(x) >= 15000 || fabsf(z) >= 15000) return 0;
@@ -283,6 +287,7 @@ int game_init(Game *g, const GameWorld *w, int level, unsigned seed) {
     if (level == GAME_DEBUG_LEVEL) {   /* built here, no Level file: empty room, day, full ammo, bombers and the second gun on */
         memset(&lv, 0, sizeof lv); lv.ammo[0] = 500; lv.ammo[1] = lv.ammo[2] = lv.ammo[3] = 20;
         lv.daytime = lv.crosshair = lv.bombers = 1; lv.altgun = 1;
+        lv.has_aggression = 1; lv.aggression[0] = 320; lv.aggression[1] = 500; lv.aggression[2] = 40; lv.aggression[3] = 50;   /* as an `Aggression 0 0 0 0` line: the narrowest windows, not shut */
         return game_init_level(g, w, &lv, level, seed);
     }
     if (obh_level_load(level_file(level), &lv) < 0) return -1;
@@ -544,6 +549,9 @@ void game_step(Game *g, const GameInput *in) {
         if (e->kind == GK_NONE || e->kind == GK_BOMBER || e->active || e->delay <= 0) continue;
         if (--e->delay == 0) { e->active = 1; e->state = GU_SPAWN; }
     }
+    { static const double WD[4] = { 4.1, 6.0, 9.5, 12.2 };          /* hover wobble phases, advanced right before the AI (0x401F8F) */
+      for (int i = 0; i < 4; i++) g->wob[i] = (float)(g->wob[i] + WD[i]);
+      for (int i = 0; i < 4; i++) if (g->wob[i] > 360) g->wob[i] -= 360; }
     enemy_ai(g);
     update_projectiles(g);
     /* Per-tick clamping (BH2.exe @ 0x4154B7, FX-43) */

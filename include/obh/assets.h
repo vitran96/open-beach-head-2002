@@ -81,7 +81,8 @@ typedef struct { int active, delay, class_code; } ObhUnit;
 typedef struct { int passes, troops1, troops2, hdrop, adrop, pdrop, mdrop, alternate, far_flag; } ObhC130;
 typedef struct {
     int ammo[4];          /* bullets, projectiles, missiles, flares; clamped 500,20,20,20 */
-    int aggression[4];    /* tank, jet, heli gun, heli rocket; raw */
+    int aggression[4];    /* tank, jet, heli gun, heli rocket: the original's globals, raw + 320/500/40/50 when an Aggression line exists, else 1,3,3,3 */
+    int has_aggression;
     int daytime, spotlight, crosshair, bombers, altgun;   /* altgun 0/1/2 */
     ObhUnit units[OBH_LEVEL_SLOTS];
     int side[7];          /* tank, apc, jet, bomber, cobra, ch53, c130: 0 none, 1 N 2 S 3 E 4 W */
