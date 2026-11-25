@@ -2,6 +2,7 @@ LIBRARY kernel32.dll
 EXPORTS
 CreateFileA@28
 WriteFile@20
+ReadFile@20
 CloseHandle@4
 ExitProcess@4
 GetEnvironmentVariableA@12
@@ -9,6 +10,7 @@ GetCommandLineA@0
 GetStdHandle@4
 GetModuleHandleA@4
 GetProcAddress@8
+VirtualAlloc@16
 VirtualAllocEx@20
 WriteProcessMemory@20
 CreateRemoteThread@28

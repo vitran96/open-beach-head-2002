@@ -5,7 +5,9 @@ typedef unsigned short WORD; typedef unsigned char BYTE; typedef unsigned int SI
 #define WINAPI __stdcall
 #define DLL_PROCESS_ATTACH 1
 #define GENERIC_WRITE 0x40000000
+#define GENERIC_READ  0x80000000u
 #define CREATE_ALWAYS 2
+#define OPEN_EXISTING 3
 #define FILE_ATTRIBUTE_NORMAL 0x80
 #define CREATE_SUSPENDED 0x4
 #define MEM_COMMIT 0x1000
@@ -23,9 +25,11 @@ typedef struct {
 } STARTUPINFOA;
 typedef struct { HANDLE hProcess, hThread; DWORD dwProcessId, dwThreadId; } PROCESS_INFORMATION;
 typedef struct { long x, y; } POINT;
+typedef struct { void *hwnd; DWORD message; DWORD wParam; long lParam; DWORD time; POINT pt; } MSG;
 
 __declspec(dllimport) HANDLE WINAPI CreateFileA(LPCSTR, DWORD, DWORD, void *, DWORD, DWORD, HANDLE);
 __declspec(dllimport) BOOL WINAPI WriteFile(HANDLE, LPCVOID, DWORD, DWORD *, void *);
+__declspec(dllimport) BOOL WINAPI ReadFile(HANDLE, LPVOID, DWORD, DWORD *, void *);
 __declspec(dllimport) BOOL WINAPI CloseHandle(HANDLE);
 __declspec(dllimport) void WINAPI ExitProcess(unsigned int);
 __declspec(dllimport) DWORD WINAPI GetEnvironmentVariableA(LPCSTR, LPSTR, DWORD);
@@ -33,6 +37,7 @@ __declspec(dllimport) LPSTR WINAPI GetCommandLineA(void);
 __declspec(dllimport) HANDLE WINAPI GetStdHandle(DWORD);
 __declspec(dllimport) HANDLE WINAPI GetModuleHandleA(LPCSTR);
 __declspec(dllimport) void *WINAPI GetProcAddress(HANDLE, LPCSTR);
+__declspec(dllimport) void *WINAPI VirtualAlloc(LPVOID, SIZE_T, DWORD, DWORD);
 __declspec(dllimport) void *WINAPI VirtualAllocEx(HANDLE, LPVOID, SIZE_T, DWORD, DWORD);
 __declspec(dllimport) BOOL WINAPI WriteProcessMemory(HANDLE, LPVOID, LPCVOID, SIZE_T, SIZE_T *);
 __declspec(dllimport) HANDLE WINAPI CreateRemoteThread(HANDLE, void *, SIZE_T, void *, LPVOID, DWORD, DWORD *);

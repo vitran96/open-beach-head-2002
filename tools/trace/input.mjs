@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+// Convert a JSON input script to a binary BH2I file for bh2-probe (FT-06).
+// JSON format: { ticks: N, events?: [{ tick, dx?, dy?, lbutton?, key? }], pokes?: [{ tick, addr, val }] }
+// Binary format: u32 magic 'BH2I', u32 n_ticks, u32 n_pokes,
+//   n_ticks * { i16 dx, i16 dy, u8 lbutton, u8 key, u16 pad } (8 bytes each),
+//   n_pokes * { u32 tick, u32 addr, u32 val } (12 bytes each).
+import { readFileSync, writeFileSync } from 'node:fs';
+
+export function buildInputBin(spec) {
+  const nTicks = spec.ticks | 0;
+  const pokes = spec.pokes ?? [];
+  const ticks = Array.from({ length: nTicks }, () => ({ dx: 0, dy: 0, lbutton: 0, key: 0 }));
+  for (const ev of spec.events ?? []) {
+    const start = ev.tick | 0;
+    const dur = ev.duration ?? 1;
+    for (let t = start; t < start + dur && t < nTicks; t++) {
+      if (ev.dx !== undefined) ticks[t].dx = ev.dx | 0;
+      if (ev.dy !== undefined) ticks[t].dy = ev.dy | 0;
+      if (ev.lbutton !== undefined) ticks[t].lbutton = ev.lbutton ? 1 : 0;
+      if (ev.key !== undefined && t === start) ticks[t].key = typeof ev.key === 'string' ? ev.key.charCodeAt(0) : (ev.key & 0xff);
+    }
+  }
+  const buf = Buffer.alloc(12 + nTicks * 8 + pokes.length * 12);
+  buf.write('BH2I', 0, 4, 'ascii');
+  buf.writeUInt32LE(nTicks, 4);
+  buf.writeUInt32LE(pokes.length, 8);
+  let off = 12;
+  for (const t of ticks) {
+    buf.writeInt16LE(t.dx, off);
+    buf.writeInt16LE(t.dy, off + 2);
+    buf.writeUInt8(t.lbutton, off + 4);
+    buf.writeUInt8(t.key, off + 5);
+    buf.writeUInt16LE(0, off + 6);
+    off += 8;
+  }
+  for (const p of pokes) {
+    const addr = typeof p.addr === 'string' ? Number(p.addr) : p.addr;
+    const val = typeof p.val === 'string' ? Number(p.val) : p.val;
+    buf.writeUInt32LE(p.tick >>> 0, off);
+    buf.writeUInt32LE(addr >>> 0, off + 4);
+    buf.writeUInt32LE(val >>> 0, off + 8);
+    off += 12;
+  }
+  return buf;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const [inPath, outPath] = process.argv.slice(2);
+  if (!inPath || !outPath) {
+    console.error('usage: node tools/trace/input.mjs <in.json> <out.bin>');
+    process.exit(2);
+  }
+  const spec = JSON.parse(readFileSync(inPath, 'utf8'));
+  const bin = buildInputBin(spec);
+  writeFileSync(outPath, bin);
+  console.log(`wrote ${outPath} (${bin.length} bytes, ${spec.ticks} ticks, ${(spec.pokes ?? []).length} pokes)`);
+}

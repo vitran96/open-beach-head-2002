@@ -21,10 +21,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const argv = process.argv.slice(2);
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i < 0 ? undefined : argv[i + 1]; };
 const flag = (n) => argv.includes(`--${n}`);
-const level = opt('level'), ticks = opt('ticks'), seed = opt('seed') ?? '0', name = opt('run');
+const level = opt('level'), ticks = opt('ticks'), seed = opt('seed') ?? '0', name = opt('run'), inputFile = opt('input');
 const timeoutS = Number(opt('timeout') ?? 120);
 if (!/^\d+$/.test(level ?? '') || !/^\d+$/.test(ticks ?? '') || !/^\d+$/.test(seed) || !(timeoutS > 0)) {
-  console.error('usage: node tools/bh2-probe/run.mjs --level N --ticks T [--seed S] [--run NAME] [--shot] [--recopy] [--timeout SECONDS]');
+  console.error('usage: node tools/bh2-probe/run.mjs --level N --ticks T [--seed S] [--input FILE] [--run NAME] [--shot] [--recopy] [--timeout SECONDS]');
   process.exit(2);
 }
 if (name !== undefined && !/^[\w.-]+$/.test(name)) { console.error('--run must match [A-Za-z0-9_.-]+'); process.exit(2); }
@@ -56,6 +56,7 @@ async function main() {
   const NIX = ['develop', '--offline', root, '-c', 'env'];
   const ours = { WINEPREFIX: prefix, WINEDEBUG: process.env.WINEDEBUG ?? '-all', ...SOFT_GPU,
     BH_PROBE_OUT: winPath(runDir), BH_PROBE_TICKS: ticks, BH_PROBE_SEED: seed, BH_PROBE_LEVEL: level };
+  if (inputFile) ours.BH_PROBE_INPUT = winPath(path.resolve(inputFile));
   let n = 90; while (existsSync(`/tmp/.X11-unix/X${n}`)) n++;
   const D = `:${n}`;
   ours.DISPLAY = D;
