@@ -116,9 +116,9 @@ static void tank_fire(Game *g, GameEnt *e, int mount) {
         float p[3] = { org[0] + ax[0] * 200, org[1] + ax[1] * 200, org[2] + ax[2] * 200 };
         fire_along(g, GK_EBULLET, p, ax, 500, 1, 300, 0); return;
     }
-    if (e->kind == GK_APC3) {                               /* one rocket per volley, pod X = -+48, 65 ahead; 280/tick, life 130 */
+    if (e->kind == GK_APC3) {                               /* one rocket per volley, pod X = -+48, +65*Col2 (-65 fwd); 280/tick, life 130 */
         float y = D2R(e->yaw + e->turret_yaw), rx = cosf(y), rz = -sinf(y);
-        float p[3] = { org[0] + ax[0] * 65 + rx * 48 * mount, org[1] + ax[1] * 65, org[2] + ax[2] * 65 + rz * 48 * mount };
+        float p[3] = { org[0] - ax[0] * 65 + rx * 48 * mount, org[1] - ax[1] * 65, org[2] - ax[2] * 65 + rz * 48 * mount };
         fire_along(g, GK_EROCKET, p, ax, 280, 5, 300, 130); return;
     }
     GameEnt *s = ent_alloc(g, GK_ESHELL); if (!s) return;
@@ -171,8 +171,8 @@ static void ai_ground(Game *g, GameEnt *e) {
             e->i[1]--;
             if (fabsf(e->pos[0]) <= 10000 && fabsf(e->pos[2]) <= 10000 && (hdist(e) < 2800 || e->i[1] < 0)) { e->state = APC_STOPPING; break; }
         }
-        int r6 = rnd(g) >> 6;
-        if (r6 == 320 || r6 == 321) { e->i[0] = 30 + (rnd(g) >> 9); e->f[3] = (rnd(g) >> 11) - 7.5f; }
+        int r6 = rnd(g) >> 6, w_lo = tank ? 310 : 320;
+        if (r6 == w_lo || r6 == w_lo + 1) { e->i[0] = 30 + (rnd(g) >> 9); e->f[3] = (rnd(g) >> 11) - 7.5f; }
         int armed = tank || e->kind == GK_APC2 || (e->kind == GK_APC3 && e->i[3] > 0);
         int w = e->kind == GK_APC3 ? 4 : aggr + 1;
         int aim_lo = e->kind == GK_APC3 ? 160 : 320;
