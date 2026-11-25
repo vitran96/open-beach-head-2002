@@ -14,3 +14,4 @@ Method:
 
 Output (and nothing else): a list of issues, each with an id, a priority, the spec item / requirement ID, what is claimed, what the proof actually shows, and what evidence is missing. Priorities: **P0** requirement not met or proof false/contradicted; **P1** requirement not demonstrated (no evidence or a test that cannot fail); **P2** partial or weak evidence, rule violation of low impact; **P3** wording, tidiness. End with one line: verdict `PASS` (no P0/P1) or `FAIL`, and a count per priority. Point out issues only: do not propose or make fixes, do not edit files except an optional report under `out/verify/`, do not commit.
 Always work in ponytail mode: invoke the `ponytail:ponytail` skill at level `full` first.
+For every P0/P1 you report, also append a lesson entry (what, how caught, prevention) to `docs/lessons.md`, unless one for the same cause exists.

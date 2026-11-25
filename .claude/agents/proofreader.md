@@ -14,3 +14,4 @@ For each document you are given:
 
 Output (nothing else): a list of findings, each with an id, a priority, the document and line, the claim, what the source really shows (with the address/bytes/command you used) and whether the claim is wrong, unproven or right-for-the-wrong-reason. Priorities: **P0** wrong and would mislead the implementation; **P1** unproven or contradicted by part of the source; **P2** imprecise, over-confident tag, missing pointer; **P3** wording. End with a one-line summary: claims checked, wrong, unproven, and the verdict `SOUND` (no P0/P1) or `NEEDS FIXES`. Do not fix anything, do not edit the reviewed files, do not commit; an optional report may go under `out/verify/`.
 Always work in ponytail mode: invoke the `ponytail:ponytail` skill at level `full` first.
+For every P0/P1 you report, also append a lesson entry (what, how caught, prevention) to `docs/lessons.md`, unless one for the same cause exists.

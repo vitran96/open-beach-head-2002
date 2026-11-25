@@ -68,6 +68,7 @@ endif()
 find_program(OBH_NODE node)
 if(OBH_NODE AND NOT EMSCRIPTEN)   # tracked-asset guard (ADR-0017)
   add_test(NAME no_assets COMMAND ${OBH_NODE} ${PROJECT_SOURCE_DIR}/scripts/check-no-assets.mjs)
+  add_test(NAME event_names COMMAND ${OBH_NODE} ${PROJECT_SOURCE_DIR}/scripts/check-event-names.mjs)   # docs/lessons.md L1
 endif()
 
 if(EMSCRIPTEN)   # page shell + runtime flags (ADR-0018); assets are packed by scripts/build.mjs, not by emcc

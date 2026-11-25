@@ -3,7 +3,7 @@
 Clean-room-style reverse-engineering and reimplementation of *Beach Head 2002* in **C + raylib**, built with **CMake + Ninja**. Reverse engineering uses the REA MCP (`rea`, Ghidra) — see `.claude/skills/reverse-engineer-anything`.
 
 ## Start here (fresh session or new agent in this folder)
-Read in this order, then continue the first item under "In progress / next" in `out/session/STATE.md`: (1) this file, (2) `out/session/STATE.md` (current state, next steps, commands, gotchas), (3) `out/rea/CONTEXT.md` before any REA/Ghidra call, (4) `spec/ROADMAP-FIDELITY.md` (fidelity plan) and `spec/KNOWN-GAPS.md` (open gaps), (5) `jj log -n 20` and `jj st` (uncommitted work, e.g. the unfinished `tools/bh2-probe/`). `out/session/RESUME-LATEST.md` is only written by the limit watcher; if it is older than STATE.md, ignore it. Update `STATE.md` at the end of every task so the next session starts from it.
+Read in this order, then continue the first item under "In progress / next" in `out/session/STATE.md`: (1) this file, (2) `out/session/STATE.md` (current state, next steps, commands, gotchas), (3) `out/rea/CONTEXT.md` before any REA/Ghidra call, (4) `spec/ROADMAP-FIDELITY.md` (fidelity plan) and `spec/KNOWN-GAPS.md` (open gaps), (5) `jj log -n 20` and `jj st` (uncommitted work), (6) `docs/lessons.md` (mistakes made before and the rule that prevents each; read it, do not repeat them). `out/session/RESUME-LATEST.md` is only written by the limit watcher; if it is older than STATE.md, ignore it. Update `STATE.md` at the end of every task so the next session starts from it.
 
 ## Hard rules
 1. **VCS = `jj`** (not git unless jj cannot do it). 
@@ -57,5 +57,8 @@ Examples: `spec(audio): document XM music and WAV sfx loading` · `feat(gfx): lo
 ## Other AI agents
 Claude format is the source of truth; Codex, Gemini CLI and Antigravity only get pointer files (`AGENTS.md`, `GEMINI.md`, `.agents/skills/`, `.agents/agents/`, `.codex/agents/`, `.gemini/agents/`). Never copy rules into them; run `ai-agnostic-sync` after editing `CLAUDE.md` or `.claude/`.
 
+## Lessons
+When a mistake is caught (by you, a verifier, a test, the maintainer), append an entry to `docs/lessons.md` (what went wrong, how it was caught, prevention) in the same commit as the fix; prefer a mechanical check (test/script) over a written rule. **Before saying a card is done, run ctest AND `node --test --test-concurrency=1 tests/play/` and report both**; ctest alone has missed regressions.
+
 ## Layout
-`src/` game code · `include/` headers · `cmake/` toolchains/modules · `scripts/` extract/build/tools · `spec/` specs · `adr/` decisions · `out/` ALL temp/extracted/build output (ignored).
+`src/` game code · `include/` headers · `cmake/` toolchains/modules · `scripts/` extract/build/tools · `spec/` specs · `adr/` decisions · `docs/` process notes (`lessons.md`) · `out/` ALL temp/extracted/build output (ignored).
