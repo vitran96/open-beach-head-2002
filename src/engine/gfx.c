@@ -498,8 +498,12 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
         if (!t.id) continue;
         ST_PERF.sprites++; if (t.id != last_tex) { ST_PERF.sprite_tex++; last_tex = t.id; }
         BLEND(mode == TM_ADD ? 1 : mode == TM_MULT ? 3 : 2);
-        DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, s->size * src.height / src.width },
-                         night && (s->kind == FX_SOLDIER || s->kind == FX_SOLDIER2) ? (Color){ 40, 40, 40, 255 } : night && s->kind == FX_GRENADE ? (Color){ 64, 64, 64, 255 } : WHITE);   /* 0x282828 soldiers, 0x404040 grenades at night */
+        Color tint = WHITE;
+        if (s->kind == FX_SOLDIER || s->kind == FX_SOLDIER2)
+            tint = night ? (Color){ 40, 40, 40, 255 } : (Color){ 215, 215, 215, 255 };
+        else if (night && s->kind == FX_GRENADE)
+            tint = (Color){ 64, 64, 64, 255 };
+        DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, s->size * src.height / src.width }, tint);
     }
     if (cur) EndBlendMode();
     rlEnableDepthMask();
