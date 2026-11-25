@@ -40,3 +40,13 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** `FX-43` set `g->shake = 2.0f` on cannon fire (yaw camera shake) instead of barrel recoil, used `g->missiles & 1` (broken under `cheat_ammo`), and reused MG brass slots `0x1D..0x22` for Pistol.
 - **Caught:** `verifier` on `FX-43`.
 - **Prevention:** verify state isolation (`shake == 0` after cannon fire, `cheat_ammo` rail alternation, `0x23..0x24` pistol slots) in tests.
+
+## L9 - lockstep probe modified `out/wine/game` without `--recopy` (2026-11-25)
+- **What:** `tools/trace/report.mjs` overwrote `out/wine/game/BH2Game/Level_95..99` in place while `run.mjs` skipped recopying `out/trace/game-copy/`, so `BH2.exe` ran shipped levels while `ours` ran synthetic scenarios.
+- **Caught:** final `verifier` (`V2-01`).
+- **Prevention:** never write scenarios to `out/wine/game/`; write only to `out/trace/game-copy/` (or pass `--recopy`) and verify both sides' level headers match.
+
+## L10 - vacuous play-test assertions (`s0.yaw === s1.yaw` on `undefined`) (2026-11-25)
+- **What:** `tests/play/fx-fixes.test.mjs` checked `s1.yaw === s0.yaw` when `state` nests `yaw` under `player.yaw`, and asserted `ev.snd_cannon > 0` instead of `fx_debris`/`snd_exfar`.
+- **Caught:** final `verifier` (`V2-03`).
+- **Prevention:** always check `assert.equal(typeof s0.player.yaw, 'number')` before comparing fields, and verify every test fails when its fix is reverted.

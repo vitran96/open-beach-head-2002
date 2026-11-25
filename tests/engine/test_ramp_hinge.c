@@ -29,5 +29,8 @@ int main(void) {
     if (check_ramp(0x55, apc, 120) || check_ramp(0xBA, ch53, 35)) return 1;
     float top[3] = { 0, 92, 0 }, p[3]; gfx_child_point(0x55, 0, 120, top, p);
     CHECK(p[1] < 59);                                                    /* at 120 degrees the plate top is below the hinge */
+    /* FX-30: gun child (0x3D) pitches about X when gun_pitch != 0 */
+    float g0[3], g1[3]; gfx_gun_point(0x3D, 0, top, g0); gfx_gun_point(0x3D, 30, top, g1);
+    CHECK(fabsf(g1[1] - g0[1]) > 5.0f && fabsf(g1[2] - g0[2]) > 5.0f);
     puts("ramp hinge ok"); return 0;
 }

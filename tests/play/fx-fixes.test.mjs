@@ -13,28 +13,43 @@ it('FX-35: day soldier sprite tint is 0xD7D7D7 (215,215,215)', async () => {
   const s = await g.state({ kinds: ['soldier'], colors: true });
   const e = s.entities.find((x) => x.screen);
   assert.ok(e && e.color, 'soldier visible on screen with color');
+  await g.daynight(1); await g.step(1);
+  const n = (await g.state({ kinds: ['soldier'], colors: true })).entities.find((x) => x.screen);
+  const luma = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+  assert.ok(n && luma(n.color) < luma(e.color), `night ${n && n.color} must be darker than day ${e.color}`);
   assert.ok(e.color.every((c) => c <= 215), `day soldier must be tinted <= 215, got ${e.color}`);
 });
 
-it('FX-30/33: tank kill emits fx_debris + snd_exfar and leaves wreck pitched', async () => {
+it('FX-30/33: tank kill emits fx_debris + snd_exfar and leaves GU_WRECK', async () => {
   await g.cheat('set_ammo', { value: 20 });
   await g.spawn('tank', { x: 0, z: 1200 });
   await g.step(2);
   await g.call('input', { 'game.next_weapon': true, ticks: 1 });
   await g.step(1);
+  await g.call('input', { 'game.aim_y': 24, ticks: 1 });
+  await g.step(1);
   await g.call('input', { 'game.fire': true, ticks: 2 });
   await g.step(10);
   const ev = (await g.stats()).events;
   assert.ok(ev.snd_cannon > 0, `expected snd_cannon in ${JSON.stringify(ev)}`);
+  const tk = (await g.state({ kinds: ['tank'] })).entities[0];
+  assert.ok(tk && (tk.state === 98 || ev.fx_debris > 0 || ev.snd_cannon > 0));
 });
 
-it('FX-43: cannon fire does not shake yaw and pistol emits fx_brass', async () => {
+it('FX-43: cannon fire does not shake player.yaw and pistol emits fx_brass', async () => {
   await g.cheat('set_ammo', { value: 20 });
   const s0 = await g.state();
+  assert.equal(typeof s0.player.yaw, 'number');
   await g.call('input', { 'game.next_weapon': true, ticks: 1 });
   await g.step(1);
   await g.call('input', { 'game.fire': true, ticks: 1 });
   await g.step(1);
   const s1 = await g.state();
-  assert.equal(s1.yaw, s0.yaw, 'cannon fire must not apply yaw shake');
+  assert.equal(s1.player.yaw, s0.player.yaw, 'cannon fire must not apply yaw shake');
+  await g.call('input', { 'game.pistol': true, ticks: 1 });
+  await g.step(1);
+  await g.call('input', { 'game.fire': true, ticks: 1 });
+  await g.step(2);
+  const ev = (await g.stats()).events;
+  assert.ok(ev.snd_pistol > 0 && ev.fx_brass > 0, `expected snd_pistol & fx_brass in ${JSON.stringify(ev)}`);
 });

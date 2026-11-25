@@ -300,6 +300,10 @@ void gfx_child_point(int child, float turret_yaw, float ramp, const float in[3],
     Vector3 p = Vector3Transform((Vector3){ in[0], in[1], in[2] }, child_pose(child, turret_yaw, ramp, 0));
     out[0] = p.x; out[1] = p.y; out[2] = p.z;
 }
+void gfx_gun_point(int child, float gun_pitch, const float in[3], float out[3]) {
+    Vector3 p = Vector3Transform((Vector3){ in[0], in[1], in[2] }, child_pose(child, 0, 0, gun_pitch));
+    out[0] = p.x; out[1] = p.y; out[2] = p.z;
+}
 
 static void draw_tree(int slot, Matrix parent, Color tint, float yaw2, float ramp, float gun_pitch, int depth) {
     draw_slot(slot, parent, tint);

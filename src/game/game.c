@@ -337,7 +337,8 @@ static void fire_weapons(Game *g, const GameInput *in) {
             memset(fl, 0, sizeof *fl); fl->kind = GK_FLARE; fl->slot = -1; fl->parent = -1; fl->active = 1;
             fl->pos[1] = 800; fl->i[2] = (int)++g->flare_serial;
             for (int i = 0; i < 3; i++) fl->vel[i] = f[i] * sp;
-            g->flares--; ev(g, EV_SND_FLARE, NULL, 0);
+            if (!g->cheat_ammo) g->flares--;
+            ev(g, EV_SND_FLARE, NULL, 0);
         }
     }
     if (in->bomber && g->bomber_ready) {                     /* the raid: all 9 bombers at once on one random heading (SPEC-GAME-027) */
@@ -542,6 +543,11 @@ void game_step(Game *g, const GameInput *in) {
     if (fabsf(g->shake) >= 0.1f) g->shake *= -0.85f; else g->shake = 0;
     if (g->cheat_shield) g->shield = 100;
 
+    for (int s = 0; s < GAME_LEVEL_ENTS; s++) {                     /* activation countdown before enemy_ai (0x4050F1, SPEC-GAME-004 / FT-32) */
+        GameEnt *e = &g->ents[s];
+        if (e->kind == GK_NONE || e->kind == GK_BOMBER || e->active || e->delay <= 0) continue;
+        if (--e->delay == 0) { e->active = 1; e->state = GU_SPAWN; }
+    }
     enemy_ai(g);
     update_projectiles(g);
     /* Per-tick clamping (BH2.exe @ 0x4154B7, FX-43) */
@@ -549,6 +555,7 @@ void game_step(Game *g, const GameInput *in) {
     if (g->bullets > 500) g->bullets = 500; else if (g->bullets < 0) g->bullets = 0;
     if (g->shells > 20) g->shells = 20; else if (g->shells < 0) g->shells = 0;
     if (g->missiles > 20) g->missiles = 20; else if (g->missiles < 0) g->missiles = 0;
+    if (g->flares > 20) g->flares = 20; else if (g->flares < 0) g->flares = 0;
 
     switch (g->state) {
     case GS_PLAY:
@@ -569,10 +576,5 @@ void game_step(Game *g, const GameInput *in) {
 
     static const float rot[4] = { 4.1f, 6.0f, 9.5f, 12.2f };
     for (int i = 0; i < 4; i++) g->rotor[i] = fmodf(g->rotor[i] + rot[i], 360);
-    for (int s = 0; s < GAME_LEVEL_ENTS; s++) {                     /* activation countdown (SPEC-GAME-004) */
-        GameEnt *e = &g->ents[s];
-        if (e->kind == GK_NONE || e->kind == GK_BOMBER || e->active || e->delay <= 0) continue;
-        if (--e->delay == 0) { e->active = 1; e->state = GU_SPAWN; }
-    }
     g->tick++;
 }

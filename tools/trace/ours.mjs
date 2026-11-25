@@ -16,8 +16,11 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
   const trace = [];
   try {
     await g.call('hello');
+    await g.call('pause', { on: true });
+    await g.call('seed', { seed });
+    await g.call('level', { n: level });
     for (let t = 0; t < ticks; t++) {
-      if (t > 0) await g.call('step', { n: 1 });
+      if (t > 0) await g.call('step', { n: 1 });   /* t=0 matches BH2.exe pre-0x4050F1 snapshot */
       const st = await g.call('state');
       trace.push({ tick: st.tick, rng: st.rng >>> 0, entities: st.entities ?? [] });
     }

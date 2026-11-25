@@ -85,8 +85,8 @@ void eng_events(const Game *g) {
         case EV_FX_SMOKE: spawn(FX_SMOKE, e->pos, e->arg == GK_MISSILE ? 100 : 260, 1, T_TICK_HZ / 60.0f, 40); break;   /* SMOKEWHITE 200 x 0.2 growing, 60 ticks (FX-43) */
         case EV_FX_DUST: { float p[3] = { e->pos[0], e->pos[1] + 100, e->pos[2] };   /* DirtHit 80 x 2.0, 10 frames, bottom-anchored */
                            spawn(FX_DIRT, p, 160, 10, T_FX_FPS, 0); break; }
-        case EV_FX_MUZZLE:                                                   /* ExplodeF quad, size = arg (30 gun, 120 cannon, 50 pistol, 400 tank), first 5 frames */
-            if (e->arg) spawn(FX_EXPLODE_F, e->pos, e->arg < 400 ? e->arg * g->flash_pct / 100 : e->arg, 5, T_FX_FPS, 0);   /* comfort scale on the player's flashes only (SPEC-GAME-072) */
+        case EV_FX_MUZZLE:                                                   /* ExplodeF quad, size = arg (30 gun, 120 cannon, 50 pistol, 400 tank), 4 active post-tick frames */
+            if (e->arg) spawn(FX_EXPLODE_F, e->pos, e->arg < 400 ? e->arg * g->flash_pct / 100 : e->arg, 4, T_FX_FPS, 0);   /* comfort scale on the player's flashes only (SPEC-GAME-072) */
             else spawn(FX_TRACER, e->pos, 45, 1, 6.9f, 0);                  /* soldier rifle: tracer flash for 5 ticks */
             break;
         case EV_FX_SPARK: spawn(FX_EXPLODE_F, e->pos, 60, 16, T_FX_FPS, 0); break;   /* ExplodeF spark 0x477740[0..7], 16 frames (FX-33) */
