@@ -176,7 +176,8 @@ static void destroy(Game *g, GameEnt *e) {
     case GK_C130: { int *st = g->c130_left[e->slot - 0xd2]; w = st[4] + st[5]; st[4] = st[5] = 0; break; }
     }
     enemy_sub(g, w);
-    explode_snd(g, e->pos);
+    ev(g, EV_FX_EXPLOSION, e->pos, 0);
+    ev(g, EV_SND_EXFAR, e->pos, 0);
     if (e->kind == GK_TANK) {                       /* the turret is blown off, the hull stays as an inert wreck (SPEC-GAME-015) */
         ev_unit(g, EV_FX_DEBRIS, e); g->events[g->n_events - 1].slot = e->slot + 0xC;   /* debris = the turret object */
         e->state = GU_WRECK; e->i[2] = 0;
@@ -476,7 +477,11 @@ static void update_projectiles(Game *g) {
                 int part;
                 if (t->kind == GK_SOLDIER && t->state != SO_FALL) part = k == GK_PBULLET && soldier_hit(t, b->pos, b->vel) ? 0 : -1;   /* shells reach soldiers by their blast only; SO_FALL keeps the sphere until FX-24 */
                 else part = ent_hit(g, t, a, b->pos);
-                if (part >= 0 && projectile_hit(g, t, part, k, b->pos)) { dead = 1; if (k == GK_PSHELL) explode_snd(g, b->pos); }
+                if (part >= 0 && projectile_hit(g, t, part, k, b->pos)) {
+                    dead = 1;
+                    if (k == GK_PSHELL && t->kind != GK_NONE && t->state != GU_WRECK && t->state != GU_DEAD_FALL)
+                        explode_snd(g, b->pos);
+                }
             }
         } else if (k >= GK_EBULLET && k <= GK_GRENADE && k != GK_EROCKET) {      /* grenade: hits when it passes within 200 of the player (0x418950) */
             float dd = k == GK_GRENADE ? sqrtf((b->pos[0] - P[0]) * (b->pos[0] - P[0]) + (b->pos[1] - P[1]) * (b->pos[1] - P[1]) + (b->pos[2] - P[2]) * (b->pos[2] - P[2])) : seg_point_dist(a, b->pos, P);   /* grenade: the point, not the segment */

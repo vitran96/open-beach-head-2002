@@ -5,8 +5,8 @@
 #include <string.h>
 #include <raylib.h>
 
-/* rand>>12 -> offset from S_METALBIG: Metalbig, Metalbig, Metalshort, Metalshort, Ricocht1..4 (jump table 0x4232be) */
-static const unsigned char ARMOUR_PICK[8] = { 0, 0, 1, 1, 2, 3, 4, 5 };
+/* rand>>12 -> offset from S_METALBIG: Metalbig, Metalbig, Metalshort, Metalshort, Ricocht1..3 (0x21 also loads Ricocht3.wav) */
+static const unsigned char ARMOUR_PICK[8] = { 0, 0, 1, 1, 2, 3, 4, 4 };
 
 #define NFX 256
 static struct { int kind, born, life, frames; float p[3], size, rise; } FX[NFX];
