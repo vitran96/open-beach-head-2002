@@ -50,3 +50,8 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** `tests/play/fx-fixes.test.mjs` checked `s1.yaw === s0.yaw` when `state` nests `yaw` under `player.yaw`, and asserted `ev.snd_cannon > 0` instead of `fx_debris`/`snd_exfar`.
 - **Caught:** final `verifier` (`V2-03`).
 - **Prevention:** always check `assert.equal(typeof s0.player.yaw, 'number')` before comparing fields, and verify every test fails when its fix is reverted.
+
+## L11 - shared gun-shell pool (`0x476E00`) & non-vacuous bin/tick assertions (2026-11-25)
+- **What:** `GK_PSHELL` and `GK_ESHELL` share `BH2.exe` pool `0x476E00` (same flight/hit/terrain-audio code), so gating terrain explosion sound on `k == GK_PSHELL` alone omitted `GK_ESHELL`; also `g->tick` increments at the end of `game_step()`, and asserting only `!EV_SND_EXMUFFLE` at `Z=500` passed vacuously because `explode_snd` emits `EV_SND_EXCLOSE` at `Z=500`.
+- **Caught:** final `verifier` (`V5-01`, `V5-02`).
+- **Prevention:** match shared original pools symmetrically (`GK_PSHELL || GK_ESHELL`), set `g->tick` directly to the tested value before `game_step()`, and assert all negative sound/explosion variants across `ExClose`/`ExFar`/`ExMuffle` bins.

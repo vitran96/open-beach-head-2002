@@ -876,15 +876,24 @@ static void test_fx31_aim_dice_apc3(void) {
     g->rng = seed_for_r6(163); game_step(g, &in);
     CHECK(a3->state == 3);
 
-    /* V4-01: player shell ground hit bins by |Z| (ExClose at Z=500); enemy bullet ground hit is silent */
+    /* V4-01 / V5-01 / V5-02: player & enemy tank shells bin by |Z|; enemy bullet ground hit is silent at tick=8, Z=5000 */
     a3->active = 0;
     GameEnt *gs = ent_alloc(g, GK_PSHELL); gs->active = 1; gs->pos[0] = 0; gs->pos[1] = 105; gs->pos[2] = 500; gs->vel[1] = -20;
     game_step(g, &in);
     CHECK(count_ev(g, EV_FX_DUST) && count_ev(g, EV_SND_EXCLOSE));
-    GameEnt *gb = ent_alloc(g, GK_EBULLET); gb->active = 1; gb->pos[0] = 0; gb->pos[1] = 105; gb->pos[2] = 500; gb->vel[1] = -20;
-    g->tick = 7; /* next tick is 8 (g->tick & 7 == 0) */
+    GameEnt *gs2 = ent_alloc(g, GK_PSHELL); gs2->active = 1; gs2->pos[0] = 0; gs2->pos[1] = 105; gs2->pos[2] = 2000; gs2->vel[1] = -20;
     game_step(g, &in);
-    CHECK(count_ev(g, EV_FX_DUST) && !count_ev(g, EV_SND_EXMUFFLE));
+    CHECK(count_ev(g, EV_FX_DUST) && count_ev(g, EV_SND_EXFAR));
+    GameEnt *gs3 = ent_alloc(g, GK_PSHELL); gs3->active = 1; gs3->pos[0] = 0; gs3->pos[1] = 105; gs3->pos[2] = 5000; gs3->vel[1] = -20;
+    game_step(g, &in);
+    CHECK(count_ev(g, EV_FX_DUST) && count_ev(g, EV_SND_EXMUFFLE));
+    GameEnt *es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 105; es->pos[2] = 2000; es->vel[1] = -20;
+    game_step(g, &in);
+    CHECK(count_ev(g, EV_FX_DUST) && count_ev(g, EV_SND_EXFAR));
+    GameEnt *gb = ent_alloc(g, GK_EBULLET); gb->active = 1; gb->pos[0] = 0; gb->pos[1] = 105; gb->pos[2] = 5000; gb->vel[1] = -20;
+    g->tick = 8; /* update_projectiles runs before g->tick++ -> (g->tick & 7) == 0 */
+    game_step(g, &in);
+    CHECK(count_ev(g, EV_FX_DUST) && !count_ev(g, EV_SND_EXCLOSE) && !count_ev(g, EV_SND_EXFAR) && !count_ev(g, EV_SND_EXMUFFLE) && !count_ev(g, EV_FX_EXPLOSION));
     free(g);
 }
 
@@ -932,6 +941,11 @@ static void test_fx33_34_40_destroy_events(void) {
     GameEnt *ch2 = spawn_unit(g, GK_CH53, 0xB3, 0, 1500, 2000, 0); ch2->state = 2; ch2->hp = 1;
     g->n_events = 0; apply_hit(g, ch2, 2);
     CHECK(ch2->state == GU_DEAD_FALL && !count_ev(g, EV_FX_EXPLOSION) && !count_ev(g, EV_SND_EXFAR));
+
+    GameEnt *ch3 = spawn_unit(g, GK_CH53, 0xB4, 0, 1500, 2000, 0); ch3->state = 2; ch3->hp = 8;
+    GameEnt *pb_ch = ent_alloc(g, GK_PBULLET); pb_ch->active = 1; pb_ch->pos[0] = 0; pb_ch->pos[1] = 1500; pb_ch->pos[2] = 1800; pb_ch->vel[2] = 500;
+    game_step(g, &in);
+    CHECK(ch3->kind == GK_NONE && count_ev(g, EV_FX_EXPLOSION) && count_ev(g, EV_SND_EXFAR));
 
     /* GK_BOMBER is targetable in game_step() */
     GameEnt *bm = spawn_unit(g, GK_BOMBER, 0x85, 0, 2000, 2000, 0); bm->state = 2;

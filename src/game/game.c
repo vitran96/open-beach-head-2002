@@ -494,7 +494,7 @@ static void update_projectiles(Game *g) {
             if (k == GK_BOMB) bomb_blast(g, b->pos);
             else if (k == GK_EROCKET) bomb_blast(g, b->pos);   /* rocket: same impact rule as a bomb */
             else if (k == GK_GRENADE) ev(g, EV_FX_EXPLOSION, b->pos, 0);
-            else { ev(g, EV_FX_DUST, b->pos, k); if (k == GK_PSHELL) explode_snd(g, b->pos); }
+            else { ev(g, EV_FX_DUST, b->pos, k); if (k == GK_PSHELL || k == GK_ESHELL) explode_snd(g, b->pos); }
         } else if (k == GK_PBULLET || k == GK_PSHELL) {
             for (int j = 0; j < GAME_MAX_ENTS && !dead; j++) {
                 GameEnt *t = &g->ents[j];
