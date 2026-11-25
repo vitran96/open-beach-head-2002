@@ -145,6 +145,12 @@ static BOOL WINAPI fake_peek_msg(MSG *m, void *w, DWORD mn, DWORD mx, DWORD rm) 
         m->wParam = it->lbutton ? 1u : 0u;
         return 1;
     }
+    if (pending_key) {
+        m->hwnd = w; m->message = 0x0102u; /* WM_CHAR */
+        m->wParam = pending_key; m->lParam = 0;
+        pending_key = 0;
+        return 1;
+    }
     if (it->key && last_key_tick != tick_n) {
         last_key_tick = tick_n;
         pending_key = it->key;

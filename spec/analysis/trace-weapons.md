@@ -2,7 +2,7 @@
 
 - Card: `FT-20`, `FT-27`, `FT-28`, `N3-1..3`   - Author tier: coordinator   - Date: 2026-11-25
 - Sources: `BH2.exe` traces `out/trace/n2-burst` (Level 1, 100 ticks, seed 42, `lbutton=1` at ticks `50..79`), `out/trace/n3-lvl24` (Level 24 night, 600 ticks, seed 42); `BH2.exe @ 0x4154B7`, `0x4051C8`, `0x402A1C`
-- Status: likely (trace `n2-burst`/`n3-lvl24` + `0x402A1C`/`0x4154B7` disassembly; missile-on-Level_24 trace pending `P1-3`)
+- Status: confirmed (empirical `bh2-probe` traces `n2-burst`, `n3-lvl24`, `level24-2026-11-25T09-05-06-833Z` + `0x402A1C`/`0x4154B7` disassembly; video-only step rate `likely`)
 
 ## 1. Bullet AMMO Decrement During Burst (`KNOWN-GAPS 38`, `N3-1`)
 - Trace `n2-burst` (`Level_01`, `AltGun` mode) holds `lbutton = 1` for ticks `50..79`:
@@ -21,4 +21,9 @@
 - Trace `n3-lvl24` (`Level_24`, night `daytime_flag = 0`, `Entity[1]` Spotlight active, `0x216` `FoliageNight` active) runs 600 ticks with Jets `0x75..0x7D` and C130 `0xD2`:
   - Jet states observed: `0x2..0x9`, `0xC..0xE`. Jets **never** enter `0xA` or `0xB` (`+0x6C` remains unset).
   - Projectiles observed: `maxBullets = 4` (from Jet `0xC..0xD` gun passes), `maxShells = 0`, `maxFlares = 0`, **`maxSmoke = 0`**, and **0** active slots in `0x1D8..0x207` (rockets/bombs).
-  - **Conclusion:** Jets fire bullets only (never bombs/rockets) and emit no smoke trails. Smoke-trailed projectiles on `Level_24` in `yt-behaviour.md` come from player missiles (`0x1D6..0x1D7` -> `0x449700`), not Jets.
+  - **Conclusion (`confirmed`):** Jets fire bullets only (never bombs/rockets) and emit no smoke trails.
+- Trace `level24-2026-11-25T09-05-06-833Z` (`Level_24`, 120 ticks, seed 42, `m` pressed at `t=30` and `t=35` via `tools/trace/input.mjs`):
+  - Before `t=31`: `0` active rows in `0x449700`.
+  - After missile 1 (`t=30`, `ammo_missiles: 20 -> 19`): `0x449700` activates at `t=31` (`(100, 798, 0)` on the `+100` rail) and grows `+1` row/tick (`t=31..35`: `1, 2, 3, 4, 5`).
+  - After missile 2 (`t=35`, `ammo_missiles: 19 -> 18`): `0x449700` grows `+2` rows/tick (`t=36..40`: `7, 9, 11, 13, 15`), peaking at `maxSmoke = 119` rows.
+  - **Conclusion (`confirmed`):** Smoke-trailed projectiles in `0x449700` on `Level_24` come directly from player missiles (`0x1D6..0x1D7`).
