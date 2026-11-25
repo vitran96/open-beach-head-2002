@@ -1,0 +1,23 @@
+LIBRARY kernel32.dll
+EXPORTS
+CreateFileA@28
+WriteFile@20
+CloseHandle@4
+ExitProcess@4
+GetEnvironmentVariableA@12
+GetCommandLineA@0
+GetStdHandle@4
+GetModuleHandleA@4
+GetProcAddress@8
+VirtualAllocEx@20
+WriteProcessMemory@20
+CreateRemoteThread@28
+GetExitCodeThread@8
+GetExitCodeProcess@8
+TerminateProcess@8
+ResumeThread@4
+WaitForSingleObject@8
+CreateProcessA@40
+GetTickCount@0
+Sleep@4
+VirtualProtect@16

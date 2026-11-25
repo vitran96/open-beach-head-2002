@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+// Run a COPY of the original BH2.exe under Wine with probe.dll injected: per-tick trace in out/trace/<run>/ticks.bin.
+//   node tools/bh2-probe/run.mjs --level N --ticks T [--seed S] [--run NAME] [--shot] [--recopy] [--timeout SECONDS]
+// out/wine/game is hashed before and after and never run. The game runs from out/trace/game-copy (Xvfb on a private display, as video.mjs).
+// --shot writes shot.png at half the timeout (only if the game is still running then).
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { has, SOFT_GPU } from '../../scripts/lib.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const orig = `${root}/out/wine/game/BH2Game/BH2.exe`;
+const copy = `${root}/out/trace/game-copy`, copyExe = `${copy}/BH2Game/BH2.exe`;
+const prefix = `${root}/out/wine/prefix`, probeDir = `${root}/out/bh2-probe`;
+const winPath = (p) => `Z:${p.replaceAll('/', '\\')}`;
+const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const argv = process.argv.slice(2);
+const opt = (n) => { const i = argv.indexOf(`--${n}`); return i < 0 ? undefined : argv[i + 1]; };
+const flag = (n) => argv.includes(`--${n}`);
+const level = opt('level'), ticks = opt('ticks'), seed = opt('seed') ?? '0', name = opt('run');
+const timeoutS = Number(opt('timeout') ?? 120);
+if (!/^\d+$/.test(level ?? '') || !/^\d+$/.test(ticks ?? '') || !/^\d+$/.test(seed) || !(timeoutS > 0)) {
+  console.error('usage: node tools/bh2-probe/run.mjs --level N --ticks T [--seed S] [--run NAME] [--shot] [--recopy] [--timeout SECONDS]');
+  process.exit(2);
+}
+if (name !== undefined && !/^[\w.-]+$/.test(name)) { console.error('--run must match [A-Za-z0-9_.-]+'); process.exit(2); }
+if (name === 'game-copy') { console.error('--run game-copy is the game copy, not a run dir'); process.exit(2); }
+
+async function main() {
+  // 1. fresh copy of the game for running; the original must not change
+  const hash0 = sha(orig);
+  if (flag('recopy') || !existsSync(copyExe)) {
+    rmSync(copy, { recursive: true, force: true });
+    mkdirSync(path.dirname(copy), { recursive: true });
+    cpSync(`${root}/out/wine/game`, copy, { recursive: true });
+  }
+  if (sha(orig) !== hash0) throw new Error('original BH2.exe changed');
+
+  // 2. probe build (launch.exe, probe.dll)
+  const b = spawnSync(process.execPath, [`${root}/tools/bh2-probe/build.mjs`], { cwd: root, stdio: 'inherit' });
+  if (b.status !== 0) throw new Error('tools/bh2-probe/build.mjs failed');
+  for (const f of ['launch.exe', 'probe.dll']) if (!existsSync(`${probeDir}/${f}`)) throw new Error(`missing ${f} after build`);
+
+  // 3. run dir (overwritten when it exists)
+  const run = name ?? `level${level}-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+  const runDir = `${root}/out/trace/${run}`;
+  rmSync(runDir, { recursive: true, force: true });
+  mkdirSync(runDir, { recursive: true });
+
+  // 4. private Xvfb + Wine with the project prefix; without a wine on PATH, go through the nix dev shell (as lib.mjs wine() does)
+  const useNix = !has('wine');
+  const NIX = ['develop', '--offline', root, '-c', 'env'];
+  const ours = { WINEPREFIX: prefix, WINEDEBUG: process.env.WINEDEBUG ?? '-all', ...SOFT_GPU,
+    BH_PROBE_OUT: winPath(runDir), BH_PROBE_TICKS: ticks, BH_PROBE_SEED: seed, BH_PROBE_LEVEL: level };
+  let n = 90; while (existsSync(`/tmp/.X11-unix/X${n}`)) n++;
+  const D = `:${n}`;
+  ours.DISPLAY = D;
+  const env = { ...process.env, ...ours };
+  delete env.WAYLAND_DISPLAY;
+  const kv = Object.entries(ours).map(([k, v]) => `${k}=${v}`);
+  const log = openSync(`${runDir}/run.log`, 'a');
+  const stdio = ['ignore', log, log];
+  const kids = [];
+  const cleanup = () => {
+    for (const p of kids) try { process.kill(-p.pid, 'SIGTERM'); } catch {}
+    const [c, a] = useNix ? ['nix', [...NIX, `WINEPREFIX=${prefix}`, 'wineserver', '-k']] : ['wineserver', ['-k']];
+    spawnSync(c, a, { env, stdio: 'ignore' }); // our prefix only
+  };
+  process.once('SIGINT', () => { cleanup(); process.exit(130); });
+  const spawnErr = (what) => (e) => console.error(`run.mjs: cannot start ${what}: ${e.message}`);
+  let status = null;
+  try {
+    const xvfb = spawn('nix', [...NIX, 'LD_LIBRARY_PATH=/usr/lib64', 'LIBGL_DRIVERS_PATH=/usr/lib64/dri', 'LIBGL_ALWAYS_SOFTWARE=1',
+      'Xvfb', D, '-screen', '0', '1024x768x24', '-nolisten', 'tcp', '+extension', 'GLX', '+iglx'], { detached: true, stdio });
+    xvfb.on('error', spawnErr('Xvfb'));
+    kids.push(xvfb);
+    for (let i = 0; i < 100 && !existsSync(`/tmp/.X11-unix/X${n}`); i++) await sleep(100);
+    if (!existsSync(`/tmp/.X11-unix/X${n}`)) throw new Error('Xvfb did not start');
+
+    const args = [winPath(`${probeDir}/launch.exe`), winPath(copyExe), winPath(`${probeDir}/probe.dll`)];
+    const [c, a] = useNix ? ['nix', [...NIX, 'LD_LIBRARY_PATH=/usr/lib64', ...kv, 'wine', ...args]] : ['wine', args];
+    const game = spawn(c, a, { cwd: path.dirname(copyExe), env, detached: true, stdio });
+    kids.push(game);
+    const exited = new Promise((r) => { game.on('exit', (code) => r(code)); game.on('error', (e) => { spawnErr(c)(e); r(1); }); });
+    let timer;
+    const timedOut = new Promise((r) => { timer = setTimeout(() => r('timeout'), timeoutS * 1000); });
+    if (flag('shot')) setTimeout(() => {
+      if (game.exitCode === null && game.signalCode === null)
+        spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'x11grab', '-video_size', '1024x768', '-i', D, '-frames:v', '1', `${runDir}/shot.png`], { stdio: 'inherit' });
+    }, timeoutS * 500).unref();
+    const res = await Promise.race([exited, timedOut]);
+    clearTimeout(timer);
+    status = res === 'timeout' ? 'timeout' : res;
+  } finally {
+    cleanup(); // Xvfb and the game are killed on every path
+  }
+
+  // 5. outputs and checks
+  if (sha(orig) !== hash0) throw new Error('original BH2.exe changed while running');
+  const tf = `${runDir}/ticks.bin`;
+  if (!existsSync(tf)) throw new Error(`missing ${tf} (see ${runDir}/run.log)`);
+  console.log(`${tf} ${statSync(tf).size} bytes`);
+  if (status !== 0) throw new Error(`game ${status === 'timeout' ? `timed out after ${timeoutS} s` : `exited with ${status}`} (see ${runDir}/run.log)`);
+}
+
+main().catch((e) => { console.error(`run.mjs: ${e.message}`); process.exitCode = 1; });
