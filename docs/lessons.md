@@ -95,3 +95,8 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** the port used one dice value for wander and aim and rolled dice during a wander turn; the original rolls APC2 and APC3 aim separately (`0x406E9B`, `0x406F05`), the Tank shares one roll, APC1 makes no aim roll, and no dice run in the wander-turn state. A first guess (APC1 rolls too) was caught by the lockstep rand-count row.
 - **Caught:** lockstep `FIDELITY.md` rand calls per tick (apc1 t3, tank t30).
 - **Prevention:** count rand calls per kind and state against the original's call sites before porting a roll; rerun lockstep after every AI change.
+
+## L20 - a scratch game started without cleanup leaked for 9 hours (2026-11-26)
+- **What:** the lead's throwaway debug test (`dbg`) started a game via `startGame` and timed out in an unfinished await without `stopGame`, leaving `obh` (pid 664767, 105 % CPU) and its `scripts/run.mjs` parent running; a reviewer later saw it and it blocked a clean "one game at a time" determinism run.
+- **Caught:** lockstep reviewer (`VL-08`, `ps`), then re-checked by parent pids and the socket name `t-<pid>-dbg.sock`.
+- **Prevention:** always pair `startGame` with `stopGame` in `afterEach`/`finally`, even in scratch tests; launchers now kill their child on exit/SIGINT/SIGTERM (`scripts/ctl-client.mjs`, `tools/bh2-probe/run.mjs`); check `ps -eo pid,args | grep out/build/obh` before and after test runs.
