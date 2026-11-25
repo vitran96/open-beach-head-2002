@@ -76,10 +76,12 @@ void eng_events(const Game *g) {
             if (e->arg) spawn(FX_EXPLODE_F, e->pos, e->arg < 400 ? e->arg * g->flash_pct / 100 : e->arg, 5, T_FX_FPS, 0);   /* comfort scale on the player's flashes only (SPEC-GAME-072) */
             else spawn(FX_TRACER, e->pos, 45, 1, 6.9f, 0);                  /* soldier rifle: tracer flash for 5 ticks */
             break;
+        case EV_FX_SPARK: spawn(FX_EXPLODE_F, e->pos, 60, 16, T_FX_FPS, 0); break;   /* ExplodeF spark 0x477740[0..7], 16 frames (FX-33) */
         case EV_FX_BRASS: brass(e->pos, e->yaw); break;
         case EV_FX_BLOOD: spawn(FX_BLOOD, e->pos, 100, 10, T_FX_FPS, 0); break;      /* Blood 200 x 0.5 */
-        case EV_FX_DEBRIS: spawn(FX_EXPLODE_V, e->pos, 260, 12, T_FX_FPS, 0);        /* ground unit: dust + 40 pieces (20 for APCs) */
-                           gfx_shatter(e->slot, e->pos, e->yaw, e->arg == GK_TANK ? 40 : 20); break;
+        case EV_FX_DEBRIS: spawn(FX_EXPLODE_V, e->pos, 260, 12, T_FX_FPS, 0);        /* ground unit: dust + 20 pieces for APCs; Tank turret blows off without shatter (FX-33) */
+                           if (e->arg != GK_TANK) gfx_shatter(e->slot, e->pos, e->yaw, 20);
+                           break;
         default: break;
         }
     }
@@ -122,7 +124,8 @@ int eng_soldier_frame(const GameEnt *e) {
 }
 
 static void add_model(EngScene *sc, int slot, const GameEnt *e, float yaw, float yaw2) {
-    if (sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ slot, e->pos[0], e->pos[1], e->pos[2], yaw, yaw2, e->kind == GK_TANK && e->state == GU_WRECK, e->ramp };
+    int bare = (e->kind == GK_TANK && e->state == GU_WRECK) || (e->kind == GK_C130 && e->state == GU_DEAD_FALL);
+    if (sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ slot, e->pos[0], e->pos[1], e->pos[2], yaw, yaw2, bare, e->ramp };
 }
 static void add_sprite(EngScene *sc, int kind, const float *p, float size, int frame) {
     if (sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ kind, p[0], p[1], p[2], size, frame };

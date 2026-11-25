@@ -577,8 +577,13 @@ static void c130_drop(Game *g, GameEnt *e, int idx) {
     if (k == 4 && !st[4] && st[5]) { st[4] = st[5]; st[5] = 0; }      /* troops1 spent: troops2 becomes the wave */
     if (k == 4) spawn_soldier(g, e->pos[0] + rr(g, 30), e->pos[2] + rr(g, 30), e->pos[1] - 300, SO_FALL, e->slot);   /* shortcut: no carrier entity, the soldier carries its hang point; sideways smoothing (0.992/0.008) not modelled, FX-25 */
     else {
-        GameEnt *c = ent_alloc(g, GK_CRATE);
-        if (c) { c->pos[0] = e->pos[0]; c->pos[1] = e->pos[1] - 250; c->pos[2] = e->pos[2]; c->sub = k; c->active = 1; c->parent = e->slot; }
+        int cap = k == 3 ? 3 : 4, cnt = 0;   /* 0x1C6..0x1D4: 4 per h/a/pdrop, 3 per mdrop (0x1D5 unused) */
+        for (int j = 0; j < GAME_MAX_ENTS; j++)
+            if (g->ents[j].active && g->ents[j].kind == GK_CRATE && g->ents[j].sub == k) cnt++;
+        if (cnt < cap) {
+            GameEnt *c = ent_alloc(g, GK_CRATE);
+            if (c) { c->pos[0] = e->pos[0]; c->pos[1] = e->pos[1] - 250; c->pos[2] = e->pos[2]; c->sub = k; c->active = 1; c->parent = e->slot; }
+        }
     }
 }
 

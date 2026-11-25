@@ -86,25 +86,28 @@ int shape_of(int k) {
     return -1;
 }
 static float bound_radius(int k) {
-    switch (k) { case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3: return 450; case GK_JET: return 800;
-    case GK_BOMBER: return 1300; case GK_COBRA: return 750; case GK_CH53: return 1100; case GK_C130: return 1400; case GK_SOLDIER: return 500; }
+    switch (k) { case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3: return 500; case GK_JET: return 670;
+    case GK_BOMBER: return 1100; case GK_COBRA: return 590; case GK_CH53: return 900; case GK_C130: return 1270; case GK_SOLDIER: return 500; }
     return 300;   /* crate, others */
 }
 
 /* Part index hit by segment a->b on entity e, or -1. Units are tested against their ShapeData
-   polygons in the model frame (yaw only); without shapes any hit inside the bound sphere is part 0.
-   shortcut: pitch/roll of the unit are ignored in the model transform. */
+   polygons in the 3D model frame (inverse Z -> X -> Y, BH2.exe @ 0x40347E / 0x423D9D). */
 static int ent_hit(const Game *g, const GameEnt *e, const float a[3], const float b[3]) {
     float c[3] = { e->pos[0], e->pos[1] + (e->kind <= GK_APC3 ? 100 : 0), e->pos[2] };
     if (seg_point_dist(a, b, c) > bound_radius(e->kind)) return -1;
     int si = shape_of(e->kind);
     if (si < 0 || !g->world || !g->world->have_shapes || si >= g->world->shapes.n_shapes) return 0;
     const ObhShapeData *sd = &g->world->shapes;
-    float cy = cosf(D2R(e->yaw)), sy = sinf(D2R(e->yaw)), la[3], lb[3];
+    float cy = cosf(D2R(e->yaw)), sy = sinf(D2R(e->yaw)),
+          cp = cosf(D2R(e->pitch)), sp = sinf(D2R(e->pitch)),
+          cr = cosf(D2R(e->roll)), sr = sinf(D2R(e->roll)), la[3], lb[3];
     const float *in[2] = { a, b }; float *out[2] = { la, lb };
     for (int k = 0; k < 2; k++) {
-        float X = in[k][0] - e->pos[0], Z = in[k][2] - e->pos[2];
-        out[k][0] = X * cy - Z * sy; out[k][1] = in[k][1] - e->pos[1]; out[k][2] = X * sy + Z * cy;
+        float X = in[k][0] - e->pos[0], Y = in[k][1] - e->pos[1], Z = in[k][2] - e->pos[2];
+        float x1 = X * cy - Z * sy, z1 = X * sy + Z * cy;           /* inverse Ry */
+        float y2 = Y * cp + z1 * sp, z2 = -Y * sp + z1 * cp;         /* inverse Rx */
+        out[k][0] = x1 * cr + y2 * sr; out[k][1] = -x1 * sr + y2 * cr; out[k][2] = z2; /* inverse Rz */
     }
     const ObhShape *s = &sd->shapes[si];
     for (int p = s->first_poly; p < s->first_poly + s->n_poly; p++) {
@@ -176,8 +179,7 @@ static void destroy(Game *g, GameEnt *e) {
     case GK_C130: { int *st = g->c130_left[e->slot - 0xd2]; w = st[4] + st[5]; st[4] = st[5] = 0; break; }
     }
     enemy_sub(g, w);
-    ev(g, EV_FX_EXPLOSION, e->pos, 0);
-    ev(g, EV_SND_EXFAR, e->pos, 0);
+    if (e->kind != GK_CH53) { ev(g, EV_FX_EXPLOSION, e->pos, 0); ev(g, EV_SND_EXFAR, e->pos, 0); }
     if (e->kind == GK_TANK) {                       /* the turret is blown off, the hull stays as an inert wreck (SPEC-GAME-015) */
         ev_unit(g, EV_FX_DEBRIS, e); g->events[g->n_events - 1].slot = e->slot + 0xC;   /* debris = the turret object */
         e->state = GU_WRECK; e->i[2] = 0;
@@ -217,7 +219,7 @@ int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]) {
     if (pk == GK_PBULLET) {
         int k = t->kind, ground = k <= GK_APC3 || k == GK_SOLDIER;
         if ((ground && p[1] >= 750) || ((k == GK_JET || k == GK_COBRA || k == GK_C130) && p[1] < 750)) return 0;
-        if (k <= GK_APC3) { ev(g, EV_FX_DUST, p, pk); return 1; }
+        if (k <= GK_APC3) { ev(g, EV_FX_SPARK, p, pk); return 1; }
     } else part = 0;
     apply_hit(g, t, part);
     return 1;
@@ -476,7 +478,7 @@ static void update_projectiles(Game *g) {
                 if (j == i || !targetable(t)) continue;
                 int part;
                 if (t->kind == GK_SOLDIER && t->state != SO_FALL) part = k == GK_PBULLET && soldier_hit(t, b->pos, b->vel) ? 0 : -1;   /* shells reach soldiers by their blast only; SO_FALL keeps the sphere until FX-24 */
-                else part = ent_hit(g, t, a, b->pos);
+                else part = (k == GK_PSHELL && t->kind == GK_BOMBER && seg_point_dist(a, b->pos, t->pos) > 640) ? -1 : ent_hit(g, t, a, b->pos);
                 if (part >= 0 && projectile_hit(g, t, part, k, b->pos)) {
                     dead = 1;
                     if (k == GK_PSHELL && t->kind != GK_NONE && t->state != GU_WRECK && t->state != GU_DEAD_FALL)
