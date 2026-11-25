@@ -288,7 +288,7 @@ static void build_kids(void) {
     }
 }
 
-/* Ramp children (ARamp 0x55..0x60, CH53 Ramp 0xBA..0xC1) pitch about X through their Translate point; every other child (turret, rotor) yaws. SPEC-ENGINE-075 */
+/* Ramp children (ARamp 0x55..0x60, CH53 Ramp 0xBA..0xC1) and gun children (0x3D..0x48, 0x69..0x70) pitch about X; every other child (turret, rotor) yaws. SPEC-ENGINE-075 */
 static int is_ramp(int s) { return (s >= 0x55 && s <= 0x60) || (s >= 0xBA && s <= 0xC1); }
 static int is_gun_child(int s) { return (s >= 0x3D && s <= 0x48) || (s >= 0x69 && s <= 0x70); }
 static Matrix child_pose(int s, float yaw2, float ramp, float gun_pitch) {
@@ -326,6 +326,7 @@ static void draw_weapons(const EngView *v, Color tint) {
         Matrix m = mount;
         for (int k = s[i], g = 0; k >= 0 && k != 19 && g < 4; k = G.objects[k].link, g++)    /* link chain up to the Mount */
             m = MatrixMultiply(MatrixTranslate(tr(&G.objects[k], 0), tr(&G.objects[k], 1), tr(&G.objects[k], 2)), m);
+        if (s[i] == 24 && v->cannon_recoil > 0) m = MatrixMultiply(MatrixTranslate(0, 0, v->cannon_recoil), m);
         draw_slot(s[i], m, tint);
     }
 }

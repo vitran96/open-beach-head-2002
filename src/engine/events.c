@@ -12,16 +12,22 @@ static const unsigned char ARMOUR_PICK[8] = { 0, 0, 1, 1, 2, 3, 4, 4 };
 static struct { int kind, born, life, frames; float p[3], size, rise; } FX[NFX];
 static int now, nextfx;
 
-/* Brass casings (SPEC-ENGINE-072): 6 pooled models, Geometry objects 29..34; cosmetic, so the engine owns them (random spin and drift). */
-#define NBRASS 6
+/* Brass casings (SPEC-ENGINE-072): 6 MG models (29..34 / 0x1D..0x22) + 2 pistol models (35..36 / 0x23..0x24). */
+#define NBRASS 8
 static struct { int live; float p[3], v[3], yaw, spin; } BR[NBRASS];
-static int nextbr;
+static int nextbr, nextpbr;
 
-void eng_fx_reset(void) { memset(FX, 0, sizeof FX); memset(BR, 0, sizeof BR); now = 0; }
+/* Intact blown-off tank turrets (0x31..0x3C, SPEC-GAME-015): vertical speed 40, horizontal +-16. */
+#define NTURRET 8
+static struct { int live, slot; float p[3], v[3], yaw; } TU[NTURRET];
+static int nexttu;
+
+void eng_fx_reset(void) { memset(FX, 0, sizeof FX); memset(BR, 0, sizeof BR); memset(TU, 0, sizeof TU); now = 0; }
 
 static float rnd1(void) { return (float)GetRandomValue(-1000, 1000) / 1000; }
-static void brass(const float *p, float yaw) {
-    int i = nextbr++ % NBRASS; float a = yaw * 3.14159265f / 180;
+static void brass(const float *p, float yaw, int pistol) {
+    int i = pistol ? 6 + (nextpbr++ & 1) : (nextbr++ % 6);
+    float a = yaw * 3.14159265f / 180;
     BR[i].live = 1; memcpy(BR[i].p, p, sizeof BR[i].p);
     BR[i].v[0] = 6 * cosf(a); BR[i].v[2] = -6 * sinf(a);      /* sideways, to the right of the view; speed 6 */
     BR[i].v[1] = 0; BR[i].yaw = 0; BR[i].spin = 16 * rnd1();
@@ -33,6 +39,12 @@ static void brass_step(void) {
         for (int a = 0; a < 3; a++) BR[i].p[a] += BR[i].v[a];
         BR[i].yaw += BR[i].spin;
         if (BR[i].p[1] < 720) BR[i].live = 0;
+    }
+    for (int i = 0; i < NTURRET; i++) {
+        if (!TU[i].live) continue;
+        TU[i].v[1] -= 2;
+        for (int a = 0; a < 3; a++) TU[i].p[a] += TU[i].v[a];
+        if (TU[i].p[1] < gfx_ground(TU[i].p[0], TU[i].p[2])) TU[i].live = 0;
     }
 }
 
@@ -78,10 +90,15 @@ void eng_events(const Game *g) {
             else spawn(FX_TRACER, e->pos, 45, 1, 6.9f, 0);                  /* soldier rifle: tracer flash for 5 ticks */
             break;
         case EV_FX_SPARK: spawn(FX_EXPLODE_F, e->pos, 60, 16, T_FX_FPS, 0); break;   /* ExplodeF spark 0x477740[0..7], 16 frames (FX-33) */
-        case EV_FX_BRASS: brass(e->pos, e->yaw); break;
+        case EV_FX_BRASS: brass(e->pos, e->yaw, e->arg != 0); break;
         case EV_FX_BLOOD: spawn(FX_BLOOD, e->pos, 100, 10, T_FX_FPS, 0); break;      /* Blood 200 x 0.5 */
-        case EV_FX_DEBRIS: spawn(FX_EXPLODE_V, e->pos, 260, 12, T_FX_FPS, 0);        /* ground unit: dust + 20 pieces for APCs; Tank turret blows off without shatter (FX-33) */
-                           if (e->arg != GK_TANK) gfx_shatter(e->slot, e->pos, e->yaw, 20);
+        case EV_FX_DEBRIS: spawn(FX_EXPLODE_V, e->pos, 260, 12, T_FX_FPS, 0);        /* ground unit: dust + 20 pieces for APCs; Tank turret blows off intact */
+                           if (e->arg == GK_TANK) {
+                               int ti = nexttu++ % NTURRET;
+                               TU[ti].live = 1; TU[ti].slot = e->slot; TU[ti].yaw = e->yaw;
+                               memcpy(TU[ti].p, e->pos, sizeof TU[ti].p);
+                               TU[ti].v[0] = 16 * rnd1(); TU[ti].v[1] = 40; TU[ti].v[2] = 16 * rnd1();
+                           } else gfx_shatter(e->slot, e->pos, e->yaw, 20);
                            break;
         default: break;
         }
@@ -125,7 +142,7 @@ int eng_soldier_frame(const GameEnt *e) {
 }
 
 static void add_model(EngScene *sc, int slot, const GameEnt *e, float yaw, float yaw2) {
-    int bare = (e->kind == GK_TANK && e->state == GU_WRECK) || (e->kind == GK_C130 && e->state == GU_DEAD_FALL);
+    int bare = (e->kind == GK_TANK && e->state == GU_WRECK);
     if (sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ slot, e->pos[0], e->pos[1], e->pos[2], yaw, yaw2, bare, e->ramp, e->pitch, e->roll, e->gun_pitch };
 }
 static void add_sprite(EngScene *sc, int kind, const float *p, float size, int frame) {
@@ -174,6 +191,8 @@ void eng_scene(const Game *g, EngScene *sc) {
     }
     for (int i = 0; i < NBRASS; i++)
         if (BR[i].live && sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ 29 + i, BR[i].p[0], BR[i].p[1], BR[i].p[2], BR[i].yaw, 0, 0, 0, 0, 0, 0 };
+    for (int i = 0; i < NTURRET; i++)
+        if (TU[i].live && sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ TU[i].slot, TU[i].p[0], TU[i].p[1], TU[i].p[2], TU[i].yaw, 0, 0, 0, 0, 0, 0 };
     for (int i = 0; i < NFX; i++) {
         if (!FX[i].life || now - FX[i].born >= FX[i].life) continue;
         int t = now - FX[i].born;

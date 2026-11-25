@@ -174,7 +174,7 @@ static int frame(void) {
             }
             t1 = GetTime();
             if (G.level != level) { if (use_ui) ui_level_won(&G, level); level = G.level; }   /* the sim moved on to the next level itself */
-            view.yaw = G.yaw + G.shake; view.pitch = G.pitch; view.weapon = G.weapon; view.altgun = G.lv.altgun;
+            view.yaw = G.yaw + G.shake; view.pitch = G.pitch; view.cannon_recoil = G.cannon_cd > 20 ? (G.cannon_cd - 20) * 1.5f : 0; view.weapon = G.weapon; view.altgun = G.lv.altgun;
             view.spot = G.lv.spotlight && G.shield >= 26;
 #ifdef OBH_DEV
             dev_overlay_view(&view);

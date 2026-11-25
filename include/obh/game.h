@@ -67,9 +67,9 @@ typedef enum {
     EV_SND_MG, EV_SND_PISTOL, EV_SND_CANNON, EV_SND_MISSILE, EV_SND_RIFLE,
     EV_SND_EXCLOSE, EV_SND_EXFAR, EV_SND_EXMUFFLE, EV_SND_HITPLAYER, EV_SND_CRASH, EV_SND_PRIZE,
     EV_SND_SOLDEAD, EV_SND_FLARE,
-    EV_SND_ARMOUR,                  /* arg 0..7 = rand>>12 pick: Metalbig x2, Metalshort x2, Ricocht1..4 (SPEC-ENGINE-034) */
+    EV_SND_ARMOUR,                  /* arg 0..7 = rand>>12 pick: Metalbig x2, Metalshort x2, Ricocht1..3 (SPEC-ENGINE-034) */
     EV_SND_CANNONFAR,               /* tank shot */
-    EV_FX_EXPLOSION, EV_FX_SMOKE, EV_FX_DUST, EV_FX_MUZZLE, EV_FX_SPARK, EV_FX_BLOOD, EV_FX_DEBRIS, EV_FX_BRASS,   /* MUZZLE arg = flash quad size; BRASS yaw = view yaw */
+    EV_FX_EXPLOSION, EV_FX_SMOKE, EV_FX_DUST, EV_FX_MUZZLE, EV_FX_SPARK, EV_FX_BLOOD, EV_FX_DEBRIS, EV_FX_BRASS,   /* MUZZLE arg = flash quad size; BRASS arg = 0 MG (0x1D..0x22) / 1 Pistol (0x23..0x24), yaw = view yaw */
     EV_LEVEL_START, EV_LEVEL_WON, EV_GAME_OVER
 } GameEventType;
 typedef struct { int type; float pos[3]; int arg; /* e.g. kind of the thing that blew up */
@@ -109,6 +109,7 @@ typedef struct {
     int soldier_pct, ground_min, flash_pct;   /* [COMFORT] options, defaults 100 / 0 / 100 (SPEC-GAME-070..072) */
     int msg_prize;                  /* last prize message; its 150-tick timer is the shared countdown */
     int missiles_flying;            /* launcher slots busy (max 2) */
+    int missile_rail;               /* next missile rail parity (0/1) when both rails are free */
     int bomber_ready;               /* level has Bombers and not used yet */
     int cheat_ammo, cheat_shield, sound_on, loose, invert;
     /* view */

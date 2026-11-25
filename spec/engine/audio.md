@@ -17,7 +17,7 @@
 | C130 0xD2-0xD9 | C130 | d >> 3 | 30001 |
 Acceptance: a tank 3000 units away is audible at -30 dB, at 6500 about -65 dB, beyond silent; a jet fades over about 30000 units. (Chebyshev, not Euclidean, is deliberate.)
 **SPEC-ENGINE-034 - One-shot events (observed-static, WP-I: every Play call site was enumerated in `BH2.exe` and its sample read off the sound-array slot; slot k of the pointer array at 0x45FB20 is the k-th loader entry).**
-Sample table indices (loader order): AntiAir 0-9, MachineGun 10-19, Tank..C130 20-26, Prize 27, Metalbig 28, Metalshort 29, Ricocht1..4 30-33 (**Ricocht4.wav exists and is used**; SPEC-ENGINE-030 omitted it), Pistol 34-35, Rifle 36-39, Missile 40-41, CannonClose 42-43, CannonFar 44-45, ExClose 46-49, ExFar 50-53, ExMuffle 54-59, ExHit 60-61, ExBig 62, Soldead1..4 63-66 (HeliAttack.wav is never loaded).
+Sample table indices (loader order): AntiAir 0-9, MachineGun 10-19, Tank..C130 20-26, Prize 27, Metalbig 28, Metalshort 29, Ricocht1..4 30-33 (**`Ricocht4.wav` is loaded at index 33 but never opened; slot `0x21` opens `Ricocht3.wav`**), Pistol 34-35, Rifle 36-39, Missile 40-41, CannonClose 42-43, CannonFar 44-45, ExClose 46-49, ExFar 50-53, ExMuffle 54-59, ExHit 60-61, ExBig 62, Soldead1..4 63-66 (HeliAttack.wav is never loaded).
 | Event | Sample (every site plays only while sound is on) |
 |---|---|
 | Player **twin gun** (default) shot | **AntiAir**, one play per shot, 10-voice rotation |
@@ -26,10 +26,10 @@ Sample table indices (loader order): AntiAir 0-9, MachineGun 10-19, Tank..C130 2
 | Tank gun shot (slots 0x3D-0x48 only; APC guns are silent) | CannonFar, 2-voice rotation |
 | Pistol / Missile launch | Pistol (2 voices) / Missile (2 voices) |
 | Soldier rifle shot (all four rifle poses) | Rifle on **every** shot, 4-voice rotation (not once per ring wrap: the ring counter only recycles tracer slots) |
-| Any **bullet-class hit on the player** (soldier rifle roll, jet / cobra / APC2 gun bullets, shield -1) | armour sample chosen by `rand>>12` (0..7): 0,1 Metalbig; 2,3 Metalshort; 4 Ricocht1; 5 Ricocht2; 6 Ricocht3; 7 Ricocht4 |
+| Any **bullet-class hit on the player** (soldier rifle roll, jet / cobra / APC2 gun bullets, shield -1) | armour sample chosen by `rand>>12` (0..7): 0,1 Metalbig; 2,3 Metalshort; 4 Ricocht1; 5 Ricocht2; 6,7 Ricocht3 |
 | Shell / rocket / grenade hit on the player (shield -5) | ExHit, 2-voice rotation (screen shake 2.0) |
 | Enemy projectile hits the ground (every 8th impact) | ExMuffle |
-| Explosions | ExClose / ExFar / ExMuffle by the explosion's absolute Z: < 1001, < 4000, else |
+| Explosions | ExClose / ExFar / ExMuffle by the explosion's absolute Z: < 1001, < 4000, else (ground/aircraft instant unit kills and Tank wreck hits play ExFar regardless of Z) |
 | Aircraft crash (jet, cobra, CH53, C130) | ExBig |
 | Soldier hit by the player | `rand>>12` (0..7): 0 Soldead1, 2 Soldead2, 4 Soldead3, 6 Soldead4; **odd values play nothing (half of the deaths are silent)** |
 | Prize pickup (all four kinds) | Prize |

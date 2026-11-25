@@ -20,3 +20,23 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** 14 FX cards (~970 changed lines) landed with one 2-line test edit, so regressions depend on luck.
 - **Caught:** reviewer diffstat.
 - **Prevention:** each FX card names its verifying test in the roadmap row and the commit adds it (ctest or `tests/play/`); the verifier checks it.
+
+## L5 - test bypassed the outer filter (`targetable()`) (2026-11-25)
+- **What:** `FX-38` / `FX-32` shipped with `GK_BOMBER` excluded from `targetable()` and `GU_WRECK` exposed to `missile_hit()`, while `test_damage_matrix()` called `projectile_hit()` directly and hid both bugs.
+- **Caught:** `verifier` on `FX-32` and `FX-38`.
+- **Prevention:** simulation tests must step `game_step()` / `update_projectiles()` end-to-end instead of calling internal hit helpers directly.
+
+## L6 - wrong sign / dead initialization in steering & smoothing (2026-11-25)
+- **What:** `FX-32` inverted `(fx*dz - fz*dx)` avoidance sign, `FX-36` damped uninitialized `s->vel = 0`, and `FX-37` initialized `float turn = e->f[3]` before `0.08/0.92` smoothing so timed turns froze at `0.08 * target`.
+- **Caught:** `verifier` on `FX-32`, `FX-36`, `FX-37`.
+- **Prevention:** every steering/smoothing/damping change needs a multi-tick trajectory test asserting sign, non-zero initial state, and convergence.
+
+## L7 - shared `destroy()` / `bare` flag conflated instant-kill vs crash-dive (2026-11-25)
+- **What:** `destroy()` emitted `ExplodeV` + `ExFar` unconditionally (except `GK_CH53`), suppressing `CH53` instant-shatter audio while firing ground-impact FX in mid-air on `GU_DEAD_FALL`; `bare` hid `C130` props on `HP <= 0` crash and skipped Tank turret blow-off.
+- **Caught:** `verifier` on `FX-33`, `FX-34`, `FX-38`, `FX-40`, `FX-41`.
+- **Prevention:** gate `destroy()` effects by `instant` vs `GU_DEAD_FALL` and assert event types (`EV_FX_EXPLOSION`, `EV_SND_EXFAR`, `EV_FX_DEBRIS`) in `game_sim`.
+
+## L8 - hijacked existing global (`shake`) or parity (`missiles & 1`) instead of real state (2026-11-25)
+- **What:** `FX-43` set `g->shake = 2.0f` on cannon fire (yaw camera shake) instead of barrel recoil, used `g->missiles & 1` (broken under `cheat_ammo`), and reused MG brass slots `0x1D..0x22` for Pistol.
+- **Caught:** `verifier` on `FX-43`.
+- **Prevention:** verify state isolation (`shake == 0` after cannon fire, `cheat_ammo` rail alternation, `0x23..0x24` pistol slots) in tests.
