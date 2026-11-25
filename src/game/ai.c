@@ -117,7 +117,7 @@ static void tank_fire(Game *g, GameEnt *e, int mount) {
         fire_along(g, GK_EBULLET, p, ax, 500, 1, 300, 0); return;
     }
     if (e->kind == GK_APC3) {                               /* one rocket per volley, pod X = -+48, 65 ahead; 280/tick, life 130 */
-        float rx = ax[2], rz = -ax[0];
+        float y = D2R(e->yaw + e->turret_yaw), rx = cosf(y), rz = -sinf(y);
         float p[3] = { org[0] + ax[0] * 65 + rx * 48 * mount, org[1] + ax[1] * 65, org[2] + ax[2] * 65 + rz * 48 * mount };
         fire_along(g, GK_EROCKET, p, ax, 280, 5, 300, 130); return;
     }
@@ -172,10 +172,11 @@ static void ai_ground(Game *g, GameEnt *e) {
             if (fabsf(e->pos[0]) <= 10000 && fabsf(e->pos[2]) <= 10000 && (hdist(e) < 2800 || e->i[1] < 0)) { e->state = APC_STOPPING; break; }
         }
         int r6 = rnd(g) >> 6;
-        if (r6 == 310 || r6 == 311) { e->i[0] = 30 + (rnd(g) >> 9); e->f[3] = (rnd(g) >> 11) - 7.5f; }
+        if (r6 == 320 || r6 == 321) { e->i[0] = 30 + (rnd(g) >> 9); e->f[3] = (rnd(g) >> 11) - 7.5f; }
         int armed = tank || e->kind == GK_APC2 || (e->kind == GK_APC3 && e->i[3] > 0);
         int w = e->kind == GK_APC3 ? 4 : aggr + 1;
-        if (armed && r6 >= 320 && r6 < 320 + w) e->state = 3;
+        int aim_lo = e->kind == GK_APC3 ? 160 : 320;
+        if (armed && r6 >= aim_lo && r6 < aim_lo + w) e->state = 3;
         /* turret returns to neutral while driving */
         e->turret_yaw -= clampf(e->turret_yaw, -1.5f, 1.5f); e->gun_pitch -= clampf(e->gun_pitch, -1.5f, 1.5f);
         if (e->kind != GK_APC1 && e->ramp > 0) e->ramp = fmaxf(e->ramp - 2, 0);   /* APC1 stays open */
@@ -195,8 +196,9 @@ static void ai_ground(Game *g, GameEnt *e) {
         bx = -e->pos[0]; bz = -e->pos[2];
         float berr = wrap180(bearing(bx, bz) - e->yaw - e->turret_yaw);
         if (fabsf(berr) > 0.25f) { e->turret_yaw += clampf(berr, -1.5f, 1.5f); break; }
-        float el = R2D(atan2f(GAME_PLAYER_Y - (e->pos[1] + 170), hypotf(bx, bz)));
-        float perr = el - e->gun_pitch, ax[3], to[3] = { bx, GAME_PLAYER_Y - (e->pos[1] + 170), bz };
+        float aim_y = e->kind == GK_APC3 ? 840.0f : 860.0f;
+        float el = R2D(atan2f(aim_y - (e->pos[1] + 170), hypotf(bx, bz)));
+        float perr = el - e->gun_pitch, ax[3], to[3] = { bx, aim_y - (e->pos[1] + 170), bz };
         float tl = sqrtf(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]) + 1e-3f; gun_axis(e, ax);
         if ((ax[0] * to[0] + ax[1] * to[1] + ax[2] * to[2]) / tl < 0.9996f) e->gun_pitch += (perr > 0 ? 0.5f : -0.5f);   /* pitch hunts +-0.5 until dot >= 0.9996 */
         else { e->state = 5; e->timer = tank ? 75 : 60; }
