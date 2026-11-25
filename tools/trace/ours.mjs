@@ -1,0 +1,37 @@
+#!/usr/bin/env node
+// Record per-tick state & rng from our port (out/build/obh) via --control (FT-08/30/31).
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { launch } from '../../scripts/ctl-client.mjs';
+import { randPerTick } from './metrics/rand.mjs';
+
+export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out/wine/game/BH2Game' }) {
+  const prevAsset = process.env.BH_ASSET_DIR;
+  process.env.BH_ASSET_DIR = path.resolve(assetDir);
+  const tag = `ours-${process.pid}-${Date.now()}`;
+  const g = await launch({ level, seed, sock: `out/ctl/${tag}.sock`, logFile: `out/trace/${tag}.log` });
+  if (prevAsset === undefined) delete process.env.BH_ASSET_DIR;
+  else process.env.BH_ASSET_DIR = prevAsset;
+
+  const trace = [];
+  try {
+    await g.call('hello');
+    for (let t = 0; t < ticks; t++) {
+      if (t > 0) await g.call('step', { n: 1 });
+      const st = await g.call('state');
+      trace.push({ tick: st.tick, rng: st.rng >>> 0, entities: st.entities ?? [] });
+    }
+    await g.call('quit').catch(() => {});
+  } finally {
+    g.close();
+    g.kill();
+  }
+  const rand = randPerTick(trace.map((x) => x.rng));
+  return { level, seed, ticks: trace.length, trace, rand };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const level = Number(process.argv[2] ?? 1), seed = Number(process.argv[3] ?? 1), ticks = Number(process.argv[4] ?? 60);
+  const out = await recordOurs({ level, seed, ticks });
+  console.log(JSON.stringify({ level: out.level, seed: out.seed, ticks: out.ticks, sample: out.rand.slice(0, 10) }, null, 2));
+}

@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+// Run FT-30/31 lockstep comparison across scenarios and seeds 1..5 -> out/trace/FIDELITY.md
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { SCENARIOS } from '../../scripts/trace/scenarios.mjs';
+import { recordOurs } from './ours.mjs';
+import { diffTraces } from './diff.mjs';
+
+const seeds = (process.env.SEEDS ? process.env.SEEDS.split(',').map(Number) : [1, 2, 3, 4, 5]);
+const only = process.env.SCENARIO ? [process.env.SCENARIO] : Object.keys(SCENARIOS);
+const gameDir = path.resolve('out/wine/game/BH2Game');
+const backups = new Map();
+
+for (const sc of Object.values(SCENARIOS)) {
+  const p = path.join(gameDir, `Level_${sc.levelNo}`);
+  if (fs.existsSync(p)) backups.set(p, fs.readFileSync(p));
+  fs.writeFileSync(p, sc.text);
+}
+
+const rows = [];
+try {
+  for (const name of only) {
+    const sc = SCENARIOS[name];
+    for (const seed of seeds) {
+      const runOut = execFileSync('node', [
+        'tools/bh2-probe/run.mjs',
+        '--level', String(sc.levelNo),
+        '--ticks', String(sc.ticks),
+        '--seed', String(seed),
+        '--run', `lock-${name}-s${seed}`,
+      ], { encoding: 'utf8' });
+      const ticksBin = runOut.trim().split(/\s+/)[0];
+      const ours = await recordOurs({ level: sc.levelNo, seed, ticks: sc.ticks });
+      const d = diffTraces(ticksBin, ours, sc.kind);
+      rows.push({ name, seed, ...d });
+      console.log(`${name} seed ${seed}: matched ${d.matchedTicks}/${d.n}` + (d.firstDiv ? ` (t=${d.firstDiv.tick}: ${d.firstDiv.reason})` : ''));
+    }
+  }
+} finally {
+  for (const [p, buf] of backups) fs.writeFileSync(p, buf);
+}
+
+const md = [
+  '# Lockstep Fidelity Report (`FT-30`, `FT-31`, `FT-32`)',
+  '',
+  '| Scenario | Seed | Matched / Total | First Divergence |',
+  '|---|---|---|---|',
+  ...rows.map((r) => `| ${r.name} | ${r.seed} | ${r.matchedTicks} / ${r.n} | ${r.firstDiv ? `t=${r.firstDiv.tick}: ${r.firstDiv.reason}` : 'exact match'} |`),
+  '',
+].join('\n');
+fs.mkdirSync('out/trace', { recursive: true });
+fs.writeFileSync('out/trace/FIDELITY.md', md);
+console.log('wrote out/trace/FIDELITY.md');
