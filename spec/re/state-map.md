@@ -10,10 +10,10 @@ Reading rule for the diff: a tick on which the original's state is in the right 
 | 2 with `timer == -1` | the silent start tick | orig 2 | accel +0.5, no roll for the tank |
 | 2 (drive) | steering, dice, box test | orig 3 | ours adds proportional steering, the 400 re-roll and the yaw snap, which orig 3 does not have (KNOWN-GAPS 67); the wander is the flag `i[0] > 0` = **orig 6** (a counter in ours, a state in the original) |
 | 2 (after a box exit) | goal re-roll, keeps driving | **none: orig 4** (turn at held +-24 until heading . goal > 0.99) **and orig 5** (drive straight until `|x| < 10000 && z < 10000`) | S2-a adds both |
-| 2 with `avoiding` | collision-avoidance override | **orig 0xC** (tail only, +-12, own pass D16) | ours is +-24, no roll, no state |
-| 3 | brake (accel -0.5, wait speed 0) | orig 7 | |
-| 4 | turret aim then gun pitch (one state) | orig 8 (turret) + orig 9 (gun) | the overshoot exit of orig 9 is missing in ours |
-| 5 | fire wait (timer 75, shot at 15, then drive) | orig 10 + orig 11 | orig 11 sets accel +0.5 and state 3; ours sets accel by `state == 5 && timer <= 0` and goes to ours 2 |
+| (not readable) | collision avoidance | **orig 0xC** (tail only, +-12, own pass D16) | ours is +-24, no roll, no state. `avoiding` is a local of `ai_ground` (`ai.c:209`), not stored in `GameEnt`: **a trace cannot read it**; T1-d must not use it as a key (diff the avoidance by target rate / yaw instead, or expose a field first) |
+| 3 | brake (accel -0.5, wait speed 0) | orig 7 | **not tick-equal**: ours brakes one tick late (state set after the tail) and tests the speed after the update; see D14.4 must-change list (derived-2026-11-28) |
+| 4 | turret aim then gun pitch (one state) | orig 8 (turret) + orig 9 (gun) | the overshoot exit of orig 9 is missing in ours; also gun step rule, turret re-wrap, return rule (D14.4 list) |
+| 5 | fire wait (timer 75, shot at 15, then drive) | orig 10 + orig 11 | orig 11 is its own tick (accel +0.5, state 3, no roll); ours goes 5 -> 2 on the timer-0 tick and rolls the dice next tick (one extra rand per cycle, D14.4 list) |
 | `GU_WRECK` (98) | killed hull, inert, brakes by 1 per tick | orig 0 (the kill sets accel -1.0 and state 0, 0x41AC72, 0x41AE48) | |
 | `GU_DEAD_FALL` (99) | not used by tanks | n/a | |
 | comfort stop-and-aim at `ground_min` (ours 2 -> 3) | `SPEC-GAME-071` | **port only** | not in the original, default off |
@@ -28,15 +28,15 @@ Ours has no state for orig 4, 5, 6, 0xC. Orig states seen on the level-22 traces
 | 2 with `timer == 1` | turning to the out-of-box goal at +-24 | orig 4 | |
 | 2 with `timer == 2` | driving home to the box | orig 5 | |
 | 2 with `i[0] > 0` | wander turn | orig 6 | flag, not a state |
-| 2 with `avoiding` | override | **orig 0x11** (no body, tail only; D16) | ours +-24 and no roll |
+| (not readable) | override | **orig 0x11** (no body, tail only; D16) | ours +-24 and no roll; `avoiding` is a local (`ai.c:209`), not in `GameEnt`, not readable from a trace |
 | `APC_STOPPING` (6) | halt: brake until speed 0 | orig 7 (one tick: out-of-box check, accel -0.5) + orig 8 (wait for speed 0) | `ours NAME` 6 is **not** orig 6: orig 6 is the wander (L30) |
 | `APC_RAMP` (7) | ramp opens +2 per tick, six soldiers at 120 | orig 9 | |
 | `APC_WAIT` (8) | 90-tick wait | orig 0xA | |
 | `APC_PARKED` (0) | APC1 after the deploy | orig 0 | tail only |
 | (APC2/3 after the wait: ours goes to ours 2 and closes the ramp while driving) | | **orig 0xB** (ramp closes while standing, 60 ticks, then accel +0.5, state 3) | KNOWN-GAPS 71: ours 60 ticks early |
-| 3 (APC2/3 brake after an aim roll) | | orig 0xC | accel -0.5 is set by the roll tick; goal (0, 860 or 840, 0) at speed 0 |
-| 4 (aim) | turret then gun | orig 0xD (turret) + orig 0xE (gun) | |
-| 5 (fire wait, timer 60) | APC2 shots at 20/18/16/14, APC3 volley at 20 | orig 0xF (APC2) / orig 0x12 (APC3) + orig 0x10 (resume: accel +0.5, state 3) | |
+| 3 (APC2/3 brake after an aim roll) | | orig 0xC | orig sets accel -0.5 on the roll tick (before the tail); ours sets state 3 after the tail, one tick late (`ai.c:255` / `256`); goal (0, 860 or 840, 0) at speed 0 |
+| 4 (aim) | turret then gun | orig 0xD (turret) + orig 0xE (gun) | same gaps as the tank: turret re-wrap, gun step by `perr` vs `dir.y > fwd.y`, return rule (D14.4 must-change list) |
+| 5 (fire wait, timer 60) | APC2 shots at 20/18/16/14, APC3 volley at 20 | orig 0xF (APC2) / orig 0x12 (APC3) + orig 0x10 (resume: accel +0.5, state 3) | orig 0x10 is its own tick; ours 5 -> 2 and rolls the dice next tick (one extra rand per cycle); ours APC_STOPPING tests speed after the update (ramp one tick early) |
 | `GU_DEAD_FALL` (99) | shot down | none read (the APC kill code was not read in R2) | |
 Reminder: APC1 slots 0x49..0x4C (no turret), APC2 0x4D..0x50, APC3 0x51..0x54. The wander target rate persists through orig 7, 8, 9, 0xA, 0xB (KNOWN-GAPS 69, D15.4).
 
@@ -111,4 +111,4 @@ Orig numbers below are from `object-soldier.md`, `behaviour-enemies.md` A..D and
 So S3's rule for ours: use `game_ground_cell` for every soldier state except `SO_FALL`, `SO_LAND`, `SO_EXIT` and the thrown phase of `SO_BLAST` (orig 0x46..0x4A); the height is written after the move in the same tick, from the **new** x, z.
 
 ## 10. For T1-d
-The diff prints `state ours NAME (orig N)`; a state mismatch counts only through this map. Kinds that need a derived key rather than `state`: tank and APC (`state` plus `timer` for the APC sub-states 0/1/2 and the flag `i[0] > 0` for orig 6), C130 (`i[0]`), cobra (`i[3]`). The original's number is always read from the trace's state record (`decodeSlot(...).state`), never inferred from positions (L30). The original's own table gives the candidate set per kind: a state outside it (tank above 0xB, APC above 0x12) runs the tail only.
+`avoiding` (ours) is not a trace key: it is a local variable, not in `GameEnt` (P2-4). The diff prints `state ours NAME (orig N)`; a state mismatch counts only through this map. Kinds that need a derived key rather than `state`: tank and APC (`state` plus `timer` for the APC sub-states 0/1/2 and the flag `i[0] > 0` for orig 6), C130 (`i[0]`), cobra (`i[3]`). The original's number is always read from the trace's state record (`decodeSlot(...).state`), never inferred from positions (L30). The original's own table gives the candidate set per kind: a state outside it (tank above 0xB, APC above 0x12) runs the tail only.
