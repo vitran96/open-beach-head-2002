@@ -215,3 +215,18 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** R2 rewrote KNOWN-GAPS 67 and dropped the old clause "the tank's states 3..5 (brake, aim, fire) keep the port's order (body after the tail)" without saying it was settled; D14.4 then said ours 3/4/5 "already" follow orig 7..11. In `src/game/ai.c` they still run after `ground_tail`: the aim-roll brake takes effect one tick late (accel +0.5 applied on the roll tick, orig -0.5), the resume tick after the fire wait makes a dice roll that orig 11 / APC orig 0x10 do not make (rand stream shift), and ours 6 -> 7 starts the ramp one tick before orig 8 -> 9.
 - **Caught:** proofreader walked each orig state body (0x4055B4, 0x4061EE, 0x407C56, 0x4071FC) next to `ai_ground` (speed update at line 199, tail at 226, switch after it) and counted `rnd(g)` per tick on both sides.
 - **Prevention:** when a gaps row is rewritten, diff the old text clause by clause and keep or explicitly close every open clause; an "ours already matches" claim needs the per-tick order (body before or after the tail) and rand count checked on both sides, not only the state numbers.
+
+## L42 - the original's enemy shots start moving the tick after the unit decides (S1) (2026-11-27)
+- **What:** jets fired in the AI body and the new bullet already flew that tick, from the pre-move pose; the original (0x4154B7) runs the flight pass first and makes the shots later in the same function, from the post-move pose, so a hit on the player came one tick late (jet-long seeds 2 and 3: one extra armour-sound roll at one tick).
+- **Caught:** a single rand call in ours with none in the original, at the tick a bullet passed the player; the call order inside 0x4154B7 (flight at 0x4156F4, `cmd` consumers from 0x41E7F2) explained it.
+- **Prevention:** AI bodies only set `cmd`; `enemy_fire` makes the shot after `update_projectiles`; when a rand count differs by exactly one at a hit tick, check creation versus flight order before touching ranges.
+
+## L43 - a divide by an uninitialised frame temp is a behaviour, not an error to port (CH53 orig 4) (2026-11-27)
+- **What:** CH53 orig 4 chose its turn direction from a bearing computed with `dz / [ebp-0x48]` where that temp is never written on the path; every CH53-only trace shows -2 whatever the true error sign, so the bearing is NaN and the unordered x87 compare lands in the negative branch. Porting the "obvious" sign test turned 600/600 into 112/600.
+- **Caught:** all five orig seeds had `tturn -2` at the state 5 entry with errors of both signs; reading 0x40F313 found the division by a value no code on the path computes.
+- **Prevention:** when a derived rule disagrees with every seed, re-read the exact operands of the compare (which temp, who writes it); keep the quirk as a named shortcut and say what the condition for it was (other units on the level can write the temp).
+
+## L44 - yaw range and a knife-edge error test (jet-long seed 2) (2026-11-27)
+- **What:** the original keeps yaw in [-180, 180]; ours kept [0, 360), which changes where `wrap(bearing - yaw)` falls when a jet flies exactly away from the origin (error 180.0001 versus -179.9999) and so the sign of the held turn target. After the range change seed 2 still differs: the error is within 1e-4 of 180 and float rounding of the long cruise differs by 0.02 units (x87 versus float math).
+- **Caught:** per-tick dump of yaw and the error at t1148; ours had the turn target +2, the original -2, with the same yaw bit pattern modulo 360.
+- **Prevention:** use the original's angle range when a body tests a wrapped error; record a remaining knife-edge as a rounding gap (KNOWN-GAPS 63) instead of adding a bias.

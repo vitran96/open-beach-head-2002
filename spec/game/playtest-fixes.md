@@ -30,5 +30,6 @@ Keys in play (original, `behaviour-damage.md` section 8): mouse aim, left button
 Read from `[COMFORT]` in `obh.ini` (SPEC-UI-020 file); no menu row, no effect at the defaults; a missing or out-of-range value means the default.
 - **SPEC-GAME-070** `SoldierSpeed` percent, 25..100, default 100: scales the soldier walking, strafe and run speeds (4.0 / 4.0 / 8.0 per tick at 100, SPEC-GAME-083/084); not the vehicle-exit slide (6) or the parachute fall.
 - **SPEC-GAME-071** `GroundMinDist` units, 0..5000, default 0 (off): tanks and APCs that would come closer than this horizontal distance to the player brake and run their stop-and-aim cycle there instead.
+  - Comfort stop and APC sub-states: an APC in its out-of-box goal turn or box wait (`timer` 1 or 2) is not sent to the aim cycle by `GroundMinDist`; it finishes that sub-state first (the aim code would overwrite the timer). Test `test_s1_air`.
 - **SPEC-GAME-072** `FlashScale` percent, 25..100, default 100: scales the player muzzle-flash quad (SPEC-ENGINE-072).
 - Acceptance: unit test: defaults reproduce the original numbers exactly; each key changes only its value; garbage values fall back to the default.
