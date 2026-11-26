@@ -196,3 +196,11 @@ ews:0x42a6f0	menu_selected_main_button_global	confirmed
 0x40eb99	cobra_turnback_check	confirmed
 0x41039a	ch53_shared_tail	confirmed
 0x410569	ch53_wobble_gate	confirmed
+0x40620e	tank_shared_tail	confirmed
+0x406467	tank_turret_return_in_tail	confirmed
+0x407f48	apc_turret_return_in_tail	confirmed
+0x408092	tank_avoid_pass	confirmed
+0x408a3e	apc_avoid_pass	confirmed
+0x413f7c	soldier_common_move_and_height	confirmed
+0x41d834	flare_light_mask_pass	confirmed
+0x42fd15	renderer_load_light_mask	confirmed

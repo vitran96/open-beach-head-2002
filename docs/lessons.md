@@ -190,3 +190,23 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** R1 added "the cobra tail makes three rolls on the spawn tick" to SPEC-GAME-088 but kept "so the cobra's cruise dice ... start on the next tick" (wrong: the cobra is in state 3 after that tick) and "up to 32 tries of 4 rolls" for the CH53 goal, which R1's own D9.1 contradicts.
 - **Caught:** proofreader re-read the whole corrected item against `derived-2026-11-27.md` D9.1/D10.
 - **Prevention:** when superseding part of a spec item, re-read the entire item (and the tests it names) against the new derivation and mark or fix every clause that depends on the changed fact.
+
+## L36 - a gap was written down as "a frame difference" before the frame was applied (2026-11-26)
+- **What:** KNOWN-GAPS 68 and PLAN-WAVE3 T1-a said the squad position difference at the first drop tick (208/273/225/299/239) was only the original storing a hanging paratrooper carrier-local; a frame-aware compare would then give "a real next divergence". With the carrier matrix applied (orig world = carrier slot 0x126 position + M * (0,-300,0)) the first drop tick still differs: the original's carrier is a separate falling slot that stays at the plane's pre-move XZ and swings in pitch, ours hangs the trooper under the post-move plane and drifts with it (seed 1: about 42 units per tick in X, 2600 units after 62 ticks).
+- **Caught:** T1-a built the compare and dumped orig world, orig render position (step lengths 12.9 = 12.9) and ours side by side before accepting the premise.
+- **Prevention:** a gap explained by a coordinate frame is only a frame difference after the transform is implemented and the remaining error is printed; check a frame model with an invariant (step length of the render position) before using it.
+
+## L37 - a zero-filled synthetic trace slot is a valid parent (2026-11-26)
+- **What:** the first test fixture for the frame-aware diff left `parent` at 0, which is slot 0, so every tank in the fixture looked parented and all old diff tests went red (the real trace uses -1).
+- **Caught:** `node --test tools/trace/` right after the change (11 of 22 red).
+- **Prevention:** fixtures write the "none" value (-1) explicitly for every index-like field (same shape as L18); decoding helpers treat only `>= 0` as a link.
+
+## L37 - a planned colour test sat on a mask whose radius equals the model extent, so both sides of the line look the same (2026-11-28)
+- **What:** PLAN-WAVE3 S4-a (after the L35 fix) asked for "lit at 5000 + R - 10, not lit at + 10, colours differ, per class". R2-d read the mask and the meshes: R (288 tank ... 1270 C130) is about the model's horizontal half extent, so at 5000 + R +- 10 the nearest vertex is already 5000 or more from the flare and the per-vertex term (`1 - d/5000`) is zero on both sides. Only the C130 (wing tips up to 483 inside the cutoff) and objects outside the mask tables differ visibly.
+- **Caught:** R2-d compared the radius constants with the farthest vertex of each exported Geometry.3D mesh instead of accepting "the mask is a lit/unlit switch".
+- **Prevention:** before planning a visual test for a gate, compute whether the gated quantity is already zero at the gate (here: vertex term at the object-origin distance); put that number in the spec (`derived-2026-11-28.md` D13.4) and test the pure function plus the one case where the two models differ.
+
+## L38 - a state table does not list every state: tail-only states and a second pass hid the avoidance logic (2026-11-28)
+- **What:** the tank table has 12 entries and the APC table 19, so "tank orig 0xC" and "APC orig 0x11" are not in any body; they are written by two separate passes after the unit loops (`tank_avoid_pass` 0x408092, `apc_avoid_pass` 0x408A3E) and run the tail only. Reading the jump tables and the bodies (as the earlier ground work did) leaves the port's `avoiding` block looking like a fix that has no original; it is a different mechanism (+-12 with one roll, a state, returns on the first clear tick, square 1500 test) from the port's +-24 cross-product override.
+- **Caught:** counting every write of the state field (`+0x463160`) and of the target rate (`+0x4631A4`) between the first loop and the end of the function, which showed stores outside the table range.
+- **Prevention:** to map a state machine list every store to the state field in the whole function (and callers), not only the jump-table entries; grep with `mov` only (a `cmp` also matches the address, 0x406E8C is a compare); note out-of-table values as tail-only states.
