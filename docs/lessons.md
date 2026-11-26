@@ -165,3 +165,13 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** fixing V1..V8 I mutated the APC1 aim-roll guard and it survived: APC1 fell through the else-if chain into the APC3 branch, which rolls too, so the mutant changed nothing. Separately, the arming refill (V3) zeroed the stock of `test_fx41_c130_mdrop_cap`, which armed the plane implicitly by leaving `i[0] = 0`.
 - **Caught:** the mutation run (survivor), ctest (`game_sim`).
 - **Prevention:** when a mutant survives, read the surrounding chain before declaring the test weak and mutate every link; when a state transition gains a side effect, grep the tests that sit in the state before the transition and set them to the state they mean.
+
+## L34 - a plan asked new lockstep scenarios to reach states behind a dice window the scenario keeps shut (2026-11-26)
+- **What:** PLAN-WAVE3 T1-c asked `jet-long`, `tank-long` and `apc2` to reach jet 12/13, stop-and-aim and APC aim rolls, with "lengthen or reseed" as the fallback. The scenario template has no `Aggression` line, so the original keeps the .data defaults 1,3,3,3 (0x43b060..0x43b06c). The offsets are added only by the parse branch (0x429e97), so the jet's state-9 window `[500, 3]` and the tank and APC windows `[320, 1]` never open. Plan 4 A9 had already asked for the line and was dropped.
+- **Caught:** a proofreader pass on the plan, which read the window compare (0x43b064 / 0x43b060) and the .data bytes.
+- **Prevention:** before a scenario card names a target state, trace the entry path to that state and list every level value it compares with; check that the scenario text sets each one (an `Aggression` line), and carry open items of the previous plan into the new one.
+
+## L35 - a play-test card assumed behaviour the port does not have (flare light mask) (2026-11-26)
+- **What:** PLAN-WAVE3 S4-a planned a test-only card: lit vs unlit at the class ranges 5288/5670/6270. But ours lights each pixel with a `1 - d/5000` falloff (`src/engine/gfx.c:216`) and has no per-class mask (SPEC-ENGINE-074 still calls it open). The test would be red, or would measure the shader instead.
+- **Caught:** a proofreader pass that grepped `src/` for the mask before accepting "no new code needed".
+- **Prevention:** before planning a test for a rule, grep `src/` for the code that does the rule and cite file:line in the card; if there is none, the card needs a spec item and a code step.
