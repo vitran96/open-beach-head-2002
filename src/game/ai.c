@@ -187,7 +187,7 @@ static void gun_fwd(const GameEnt *e, float ax[3], float org[3]) {
     GameEnt t = { 0 }, q = { 0 }; t.yaw = e->turret_yaw; q.pitch = e->gun_pitch;
     ent_axes(e, h0, h1, h2); ent_axes(&t, t0, t1, t2); ent_axes(&q, q0, q1, q2);
     for (int i = 0; i < 3; i++) v[i] = t0[i] * q2[0] + t1[i] * q2[1] + t2[i] * q2[2];
-    /* gun child offset in the turret frame (original slot records: tank slot + 24 (0, 119, -110), APC2 slot + 0x1C (0, 175.5, -47), APC3 (0, 192, 0)), turned by the turret yaw */
+    /* shortcut: the gun child offsets are Translate lines of Geometry.3D (tank gun (0, 119, -110), APC2 gun (0, 175.5, -47), APC3 pod base (0, 192, 0)), model data, hard-coded here and duplicating what src/engine/gfx.c child_pose loads; upgrade when the sim loads the models (then read them from the shapes). Turned by the turret yaw. */
     float ly = e->kind == GK_TANK ? 119 : e->kind == GK_APC2 ? 175.5f : 192, lz = e->kind == GK_TANK ? -110 : e->kind == GK_APC2 ? -47 : 0, lo[3];
     for (int i = 0; i < 3; i++) lo[i] = ly * t1[i] + lz * t2[i];
     for (int i = 0; i < 3; i++) {

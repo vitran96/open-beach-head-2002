@@ -501,6 +501,7 @@ static void update_projectiles(Game *g) {
         if (fabsf(b->pos[0]) > 25000 || fabsf(b->pos[2]) > 25000 || b->pos[1] > 10000) dead = 1;
         else if (k == GK_MISSILE) { dead = missile_hit(g, b, a, gh); }
         else if (k == GK_EROCKET && --b->i[0] <= 0) dead = 1;      /* rockets burn out after 100 ticks without exploding */
+        else if ((k == GK_PSHELL || k == GK_ESHELL) && (fabsf(b->pos[0]) >= 15000 || fabsf(b->pos[2]) >= 15000) && b->pos[1] < 0) dead = 1;   /* gun shells beyond 15000: only y < 0 frees them, silently (0x417BF8..0x417C57; game_ground is 0 out there, so a shell with y >= 0 never reaches the ground block and the unit and player tests still run for it) */
         else if (b->pos[1] < gh) {
             dead = 1;
             if (k == GK_BOMB) bomb_blast(g, b->pos);

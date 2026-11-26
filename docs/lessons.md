@@ -250,3 +250,8 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** `cmd > file &` printed an error to the terminal only (zsh `noclobber`), the old results stayed in the file and I analysed the same first divergences again after a code change.
 - **Caught:** identical numbers after a fix that must have moved them.
 - **Prevention:** write result files with `>|` (or a fresh name), and check that a file is newer than the change before reading it.
+
+## L49 - only the inner branch of a bounds test was ported (gun shell pool beyond 15000, S2 verify) (2026-11-28)
+- **What:** S2 gave the shell pool the nearest-cell ground and the 30 debris rolls, but the original's ground test has two branches (0x417BF8..0x417C57): inside `|x| < 15000 && |z| < 15000` the cell height with dust, debris and the soldier loop; outside, only `y < 0`, and then the shell is freed with nothing else (jump to 0x4181DD). Ours uses `game_ground` (0 outside) and runs dust, 30 rolls, explosion and the soldier loop on that outer hit too, so every shell that comes down between 15000 and 25000 consumes 30 extra rolls.
+- **Caught:** verifier read the bytes before 0x417C94 (the `fcomp 15000.0` at 0x417C0C / 0x417C2A and the `y < 0.0` free at 0x417C37) and a mutant moving the 15000 band survived the unit tests; no lockstep scenario fires the player's cannon.
+- **Prevention:** when porting a block at an address, read back to the branch that guards it and port every exit of that branch (including the "do nothing" one), and give each exit a unit test.

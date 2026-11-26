@@ -458,7 +458,7 @@ static void test_bot_level1(void) {
     GameWorld w; game_world_load(&w);
     Game *g = malloc(sizeof *g);
     if (game_init(g, &w, 1, 12345) != 0) { printf("level 1 not available: skipping real-asset bot\n"); free(g); game_world_free(&w); return; }
-    int wins = 0, N = 5;   /* APCs no longer home on the player (wave 2b D6) and, since S2, the tank and APC keep the original's held turn rates, brake on the roll tick and shoot from the gun child (shells at 60 ticks, point hit test): the crude bot wins 4 of 20 seeds (measured in a scratch copy with N = 20; 17/20 before wave 2b) and seed 2 of the first 5. Losses are faithful behaviour; the sim must still be winnable */
+    int wins = 0, N = 5;   /* APCs no longer home on the player (wave 2b D6, bisected in L31: 17/20 -> 5/20). Over 20 seeds (out/verify/bot20.md) the crude bot wins 7 before S2 and 4 after (seeds 2, 13, 16, 19); the 7 -> 4 is not attributed (shell hit test, avoidance pass and gun origin ablated: still 4) and is within the noise of 20 seeds. This test rests on seed 2; if it drops to 0, widen to 20 seeds first. The sim must stay winnable */
     for (unsigned s = 0; s < (unsigned)N; s++) {
         game_init(g, &w, 1, 12345 + s);
         int t = run_bot(g, 60000);
@@ -2030,6 +2030,9 @@ static void test_s2_avoid(void) {
         CHECK(n == 2 && u->state == (KK[k][0] == GK_TANK ? 12 : 17) && u->f[3] == (q ? 12.0f : -12.0f));
         free(g);
     }
+    /* a wreck stays a candidate (D16 reads only the active flag; untraced): a tank 500 ahead in GU_WRECK still sends the unit into orig 0xC */
+    { Game *g3 = s2_game(); GameInput in = { 0 }; GameEnt *a = wave2b_unit(g3, GK_TANK, 0x25, 0, 5000, 0), *w = wave2b_unit(g3, GK_TANK, 0x26, 0, 4500, 0);
+      a->speed = a->accel = 0; w->state = GU_WRECK; w->speed = 0; w->accel = 0; g3->rng = quiet[0]; game_step(g3, &in); CHECK(a->state == 12); free(g3); }
     /* nothing ahead: no roll, still orig 3 */
     CHECK(s2_avoid_tick(GK_TANK, GK_TANK, 0, 5000, 0, 0, 500, quiet[0], 3, &u, &g) == 1 && u->state == 3 && u->f[3] == 0); free(g);
     /* the match test is a square (strict 1500), the direction dot 0.95 for units: (dx, dz) with the unit facing -Z */
@@ -2079,17 +2082,18 @@ static void test_s2_fire(void) {
     GameEnt *t = wave2b_unit(g, GK_TANK, 0x25, 0, 3000, 0); s2_put(t, 10, 0, 3000, 0, 0); t->timer = 16;
     game_step(g, &in);
     int n = 0; float z = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_ESHELL) { n++; z = g->ents[i].pos[2]; }
-    CHECK(n == 1 && t->cmd == 0 && fabsf(z - (3000 - 110 - 241)) < 1e-3f);       /* at the muzzle: 241 ahead of the gun origin (110 in front of the hull centre), not yet flown 500 */
+    float ty = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_ESHELL) ty = g->ents[i].pos[1];
+    CHECK(n == 1 && t->cmd == 0 && fabsf(z - (3000 - 110 - 241)) < 1e-3f && fabsf(ty - (100 + 119)) < 1e-2f);   /* gun child height 119 (a flat unit stands at y = 100) */       /* at the muzzle: 241 ahead of the gun origin (110 in front of the hull centre), not yet flown 500 */
     game_step(g, &in); for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_ESHELL) z = g->ents[i].pos[2];
     CHECK(fabsf(z - (3000 - 110 - 241 - 500)) < 1.0f);                                 /* flies from the next tick on */
     free(g); g = s2_game();
     GameEnt *a = wave2b_unit(g, GK_APC2, 0x4D, 0, 3000, 0); s2_put(a, 15, 0, 3000, 0, 0); a->timer = 21;
-    game_step(g, &in); n = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_EBULLET) { n++; z = g->ents[i].pos[2]; }
-    CHECK(n == 1 && fabsf(z - (3000 - 47 - 201)) < 1e-3f);
+    game_step(g, &in); n = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_EBULLET) { n++; z = g->ents[i].pos[2]; ty = g->ents[i].pos[1]; }
+    CHECK(n == 1 && fabsf(z - (3000 - 47 - 201)) < 1e-3f && fabsf(ty - (100 + 175.5f)) < 1e-2f);   /* APC2 gun child height 175.5 */
     free(g); g = s2_game();
     GameEnt *r = wave2b_unit(g, GK_APC3, 0x51, 0, 3000, 0); s2_put(r, 18, 0, 3000, 0, 0); r->timer = 21; r->i[3] = 2;
-    game_step(g, &in); n = 0; float px = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_EROCKET) { n++; px = g->ents[i].pos[0]; z = g->ents[i].pos[2]; }
-    CHECK(n == 1 && fabsf(px + 48) < 1e-3f && fabsf(z - 3065) < 1e-3f && r->cmd == 0);   /* left pod first, 65 behind the pod origin (not flown) */
+    game_step(g, &in); n = 0; float px = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_EROCKET) { n++; px = g->ents[i].pos[0]; z = g->ents[i].pos[2]; ty = g->ents[i].pos[1]; }
+    CHECK(n == 1 && fabsf(px + 48) < 1e-3f && fabsf(z - 3065) < 1e-3f && fabsf(ty - (100 + 192)) < 1e-2f && r->cmd == 0);   /* APC3 pod height 192 */   /* left pod first, 65 behind the pod origin (not flown) */
     free(g);
 }
 
@@ -2126,6 +2130,16 @@ static void test_s2_shell(void) {
         Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", band_world(7), 3);
         GameEnt *sh = ent_alloc(g, k == 1 ? GK_EBULLET : k ? GK_PSHELL : GK_ESHELL); sh->active = 1; sh->pos[0] = 8999; sh->pos[1] = 30; sh->pos[2] = 0; sh->i[0] = 100; sh->hp = 1; sh->f[0] = 10;
         game_step(g, &in); CHECK((sh->kind == GK_NONE) == (k == 1));   /* the shell (either owner) flies on over the nearest cell 0, the bullet is below the interpolated 54 */
+        free(g);
+    }
+    /* beyond |x| or |z| 15000 (0x417BF8..0x417C57) a shell is only tested for y < 0 and freed silently (no dust, no rolls, no soldier loop); y >= 0 it flies on; 14999 is the inside branch (impact, 30 rolls) */
+    static const struct { float x, z, y; int dead, rolls, dust; } BAND[] = {
+        { 14999, 0, 50, 1, 30, 1 }, { 15000, 0, 50, 0, 0, 0 }, { 15000, 0, -5, 1, 0, 0 }, { 0, 15000, 50, 0, 0, 0 }, { 0, -15000, -5, 1, 0, 0 }, { -15001, 0, 50, 0, 0, 0 }, { 0, 14999, 50, 1, 30, 1 } };
+    for (int i = 0; i < 7; i++) for (int k = 0; k < 2; k++) {
+        Game *g = so_game(); GameEnt *sh = ent_alloc(g, k ? GK_PSHELL : GK_ESHELL); sh->active = 1; sh->pos[0] = BAND[i].x; sh->pos[1] = BAND[i].y; sh->pos[2] = BAND[i].z; sh->i[0] = 100; sh->hp = 5; sh->f[0] = 250;
+        GameEnt *sd = spawn_soldier(g, BAND[i].x + 100, BAND[i].z, 0, SO_IDLE, -1); sd->hold = 1;
+        unsigned before = g->rng; game_step(g, &in);
+        CHECK((sh->kind == GK_NONE) == BAND[i].dead && rolls_between(before, g->rng) == BAND[i].rolls + (BAND[i].dust ? 3 : 0) && (count_ev(g, EV_FX_DUST) > 0) == BAND[i].dust && (sd->state == SO_IDLE) == !BAND[i].dust);
         free(g);
     }
 }
