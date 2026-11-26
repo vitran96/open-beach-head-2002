@@ -133,6 +133,7 @@ int game_init_level(Game *g, const GameWorld *w, const ObhLevel *lv, int level_n
 void game_step(Game *g, const GameInput *in);
 static inline const GameEvent *game_events(const Game *g, int *n) { *n = g->n_events; return g->events; }
 float game_ground(const Game *g, float x, float z);   /* terrain height (bilinear), 0 outside map */
+float game_cannon_recoil(const Game *g);   /* barrel offset along the cannon model's local +Z for this tick (SPEC-ENGINE-077; wired in src/main.c view.cannon_recoil, not unit-testable): 36,72,60,48,36,24,12,0 after the firing tick */
 float game_ground_cell(const Game *g, float x, float z);   /* 8 * nearest hmap cell (no interpolation); caller keeps |x|,|z| < 15000 */
 int game_land(const Game *g, float x, float z);       /* 1 if material byte < 0x20 (ground units may spawn) */
 void game_view_dir(const Game *g, float out[3]);      /* camera forward unit vector incl. shake */

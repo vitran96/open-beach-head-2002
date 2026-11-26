@@ -74,14 +74,23 @@ static float toward(const GameEnt *e, float x, float z) { return bearing(x - e->
 static float dist2(const GameEnt *e, float x, float z) { return hypotf(x - e->pos[0], z - e->pos[2]); }
 
 /* ---- ground units (tank, APC1-3) ---- */
+/* Vehicle placement (spec SPEC-GAME-091, BH2.exe 0x414344): four CORNER samples at (+-100 side, +-150 ahead); y = their mean. */
 static void ground_align(Game *g, GameEnt *e) {
     float fx, fz; fwd(e->yaw, &fx, &fz); float rx = -fz, rz = fx;   /* right-hand side vector */
-    float hf = game_ground(g, e->pos[0] + fx * 150, e->pos[2] + fz * 150);
-    float hb = game_ground(g, e->pos[0] - fx * 150, e->pos[2] - fz * 150);
-    float hr = game_ground(g, e->pos[0] + rx * 100, e->pos[2] + rz * 100);
-    float hl = game_ground(g, e->pos[0] - rx * 100, e->pos[2] - rz * 100);
-    e->pos[1] = (hf + hb + hr + hl) / 4;
-    e->pitch = R2D(atan2f(hf - hb, 300)); e->roll = R2D(atan2f(hr - hl, 200));
+    float h[4];   /* front right, front left, back left, back right */
+    static const float SIDE[4] = { 100, -100, -100, 100 }, AHEAD[4] = { 150, 150, -150, -150 };
+    for (int i = 0; i < 4; i++) h[i] = game_ground(g, e->pos[0] + SIDE[i] * rx + AHEAD[i] * fx, e->pos[2] + SIDE[i] * rz + AHEAD[i] * fz);
+    float front = (h[0] + h[1]) / 2, back = (h[2] + h[3]) / 2, right = (h[0] + h[3]) / 2, left = (h[1] + h[2]) / 2;
+    e->pos[1] = (right + left) / 2;
+    e->pitch = R2D(atan2f(front - back, 300)); e->roll = R2D(atan2f(right - left, 200));
+}
+
+/* Shared tail of tank and APC (0x40620E): rate smoothing, yaw, one move step, placement. */
+static void ground_tail(Game *g, GameEnt *e, float tgt, float speed0) {
+    e->f[2] = 0.1f * tgt + 0.9f * e->f[2];
+    e->yaw += e->f[2] * speed0 * 0.0035f;                 /* yaw uses the speed from before this tick's acceleration, the move uses the new one */
+    if (e->yaw < 0) e->yaw += 360; else if (e->yaw >= 360) e->yaw -= 360;
+    move_fwd(e); ground_align(g, e);
 }
 
 static void gun_axis(const GameEnt *e, float ax[3]) {
@@ -182,9 +191,9 @@ static void ai_ground(Game *g, GameEnt *e) {
     int first = e->state == 2 && e->timer == -1;   /* original state 2: one silent tick that starts driving; the APC rolls its lifetime here (0x406B38), the Tank rolls nothing (0x405504) */
     if (first) { if (apc) e->i[1] = 400 + (rnd(g) >> 8); e->timer = 0; }
     float gx = e->f[0], gz = e->f[1];
-    if (apc && !e->i[2]) { gx = gz = 0; }                  /* APCs head for the player until deployed */
     int driving = e->state == 2;
     int turning = e->i[0] > 0;   /* wander turn running at the start of this tick: no dice (original state 6) */
+    const float speed0 = e->speed;
     float accel = driving ? 0.5f : -0.5f;
     if (e->state == 5 && e->timer <= 0) accel = 0.5f;
     e->speed = clampf(e->speed + accel, 0, 20);
@@ -192,10 +201,11 @@ static void ai_ground(Game *g, GameEnt *e) {
     /* steering */
     float tgt = 0;
     if (driving || e->state == 3) {
-        int has_goal = !(tank && gx == 0 && gz == 0);
+        int has_goal = !(gx == 0 && gz == 0);
         float err = has_goal ? wrap180(toward(e, gx, gz) - e->yaw) : 0;
         tgt = !has_goal || fabsf(err) < 0.5f ? 0 : clampf(err * 2, -24, 24);
-        if (e->i[0] > 0) { e->i[0]--; tgt = e->f[3]; }       /* wander turn */
+        if (apc) tgt = e->timer == 1 ? e->f[3] : 0;   /* APCs never steer toward the player or a goal on their own (0x406B76); only the out-of-box turn (timer 1 = original state 4) holds +-24 */
+        if (e->i[0] > 0) { tgt = e->i[0] > 1 ? e->f[3] : 0; e->i[0]--; }   /* wander turn: the tick whose timer reaches 0 sets the target back to 0 (0x407122) */
         int avoiding = 0;
         if (driving) {                                       /* Tank 0xC / APC 0x11 collision avoidance (<1500 units, +-200 origin, FX-32) */
             float fx, fz; fwd(e->yaw, &fx, &fz);
@@ -210,32 +220,53 @@ static void ai_ground(Game *g, GameEnt *e) {
                 if (d > 1 && d < 1500 && (fx * ox + fz * oz) / d > 0.9f) { tgt = (fx * oz - fz * ox) > 0 ? 24 : -24; avoiding = 1; }
             }
         }
-        if (has_goal && !avoiding && e->i[0] <= 0 && fabsf(err) < 0.5f) e->yaw = toward(e, gx, gz);
+        if (has_goal && !apc && !avoiding && e->i[0] <= 0 && fabsf(err) < 0.5f) e->yaw = toward(e, gx, gz);
     }
-    e->f[2] = 0.1f * tgt + 0.9f * e->f[2];
-    e->yaw += e->f[2] * e->speed * 0.0035f;
-    if (e->yaw < 0) e->yaw += 360; else if (e->yaw >= 360) e->yaw -= 360;
-    move_fwd(e); ground_align(g, e);
+    const float s_rate = e->f[2], s_yaw = e->yaw, s_x = e->pos[0], s_z = e->pos[2];   /* a wander roll below re-runs the tail with its new target (the original's state body runs before the tail) */
+    ground_tail(g, e, tgt, speed0);
 
     if (first) return;
     float bx, bz;
     switch (e->state) {
-    case 2: {
+    case 2: {   /* the original's state body runs before the move: position tests use the position at the start of the tick (s_x, s_z) */
         if (g->ground_min && hdist(e) < g->ground_min) { e->state = apc && !e->i[2] ? APC_STOPPING : 3; break; }   /* comfort: stop-and-aim cycle at the minimum distance (SPEC-GAME-071) */
-        if (dist2(e, gx, gz) < 400 && !(apc && !e->i[2])) { e->f[0] = (rnd(g) >> 3) - 2048; e->f[1] = (rnd(g) >> 3) - 2048; }
-        if (fabsf(e->pos[0]) > 10000 || fabsf(e->pos[2]) > 10000) { e->f[0] = (rnd(g) >> 3) - 2048; e->f[1] = (rnd(g) >> 3) - 2048; }
-        if (apc && !e->i[2]) {                              /* aboard: halt inside 2800 or when the 400..527 lifetime is spent, but only inside the +-10000 box */
-            e->i[1]--;
-            if (fabsf(e->pos[0]) <= 10000 && fabsf(e->pos[2]) <= 10000 && (hdist(e) < 2800 || e->i[1] < 0)) { e->state = APC_STOPPING; break; }
-        }
-        /* Dice (BH2.exe @ 0x405529 / 0x406B76): none while a wander turn runs (original state 6). The Tank uses ONE roll for wander and aim;
-           APC2 rolls a second value for aim (0x406E9B, window 320..320+aggr; APC1 does not, checked by lockstep) and APC3 with ammo a third (0x406F05, window 160..163). */
-        if (!turning) {
-            int r6 = rnd(g) >> 6, w_lo = tank ? 310 : 320;
-            if (r6 == w_lo || r6 == w_lo + 1) { e->i[0] = 30 + (rnd(g) >> 9); e->f[3] = (rnd(g) >> 11) - 7.5f; }
-            if (tank) { if (r6 >= 320 && r6 <= aggr) e->state = 3; }
-            else if (e->kind == GK_APC2) { int ra = rnd(g) >> 6; if (ra >= 320 && ra <= aggr) e->state = 3; }   /* APC1 makes no aim roll (lockstep t3: 1 call) */
-            else if (e->kind == GK_APC3 && e->i[3] > 0) { int ra = rnd(g) >> 6; if (ra >= 160 && ra < 164) e->state = 3; }
+        if (apc) {
+            /* APC state machine (BH2.exe 0x406B76 state 3, 0x406F4F state 4, 0x407090 state 5); timer: 0 = state 3, 1 = state 4 (goal turn), 2 = state 5 (wait for the box).
+               State 3 order: wander dice, then the box test (outside: new goal, +-24, nothing else this tick), then halt (carrying) or aim rolls. The new target
+               already drives this tick's tail. */
+            float retarget = 0; int retail = 0;
+            if (e->timer == 1) {
+                if (cosf(D2R(wrap180(bearing(gx - s_x, gz - s_z) - s_yaw))) > 0.99f) { e->timer = 2; retail = 1; }   /* heading . goal > 0.99: target 0 */
+            } else if (e->timer == 2) {
+                if (fabsf(s_x) < 10000 && s_z < 10000) e->timer = 0;   /* the original tests z without fabs here (0x4070C3) */
+            } else if (!turning) {
+                int r6 = rnd(g) >> 6, wrolled = 0;
+                if (r6 == 320 || r6 == 321) {   /* rate first, then the timer (0x406B9B) */
+                    e->f[3] = (rnd(g) >> 11) - 7.5f; e->i[0] = 30 + (rnd(g) >> 9); retarget = e->f[3]; retail = 1; wrolled = 1;
+                }
+                if (fabsf(s_x) > 10000 || fabsf(s_z) > 10000) {
+                    e->f[0] = (rnd(g) >> 3) - 2048; e->f[1] = (rnd(g) >> 3) - 2048;
+                    e->f[3] = wrap180(bearing(e->f[0] - s_x, e->f[1] - s_z) - s_yaw) < 0 ? -24 : 24;
+                    e->timer = 1; e->i[0] = 0; retarget = e->f[3]; retail = 1;
+                } else if (!e->i[2]) {                         /* carrying: halt inside 2800 or when the 400..527 lifetime is spent (0x406E3D) */
+                    e->i[1]--;
+                    if (e->i[1] < 0 || hypotf(s_x, s_z) < 2800) e->state = APC_STOPPING;
+                } else if (wrolled) {   /* the wander roll made this tick state 6: no aim roll (0x406E86, 0x406EE1) */
+                } else if (e->kind != GK_APC3) { int ra = rnd(g) >> 6; if (ra >= 320 && ra <= aggr) e->state = 3; }   /* slots below 0x51: APC1 and APC2 (0x406E8F); APC1 never drives deployed, it parks */
+                else if (e->i[3] > 0) { int ra = rnd(g) >> 6; if (ra >= 160 && ra < 164) e->state = 3; }
+            }
+            if (retail) { e->f[2] = s_rate; e->yaw = s_yaw; e->pos[0] = s_x; e->pos[2] = s_z; ground_tail(g, e, retarget, speed0); }
+            if (e->state == APC_STOPPING) break;
+        } else if (!turning) {   /* tank: a wander turn is the original's state 6 and only counts its timer, none of the state-3 body runs */
+            /* Dice first (BH2.exe @ 0x405529): ONE roll for wander and aim; the box test follows (0x4055D4, SPEC-GAME-092) */
+            int r6 = rnd(g) >> 6;
+            if (r6 == 310 || r6 == 311) {   /* rate first, then the timer (0x40554E) */
+                e->f[3] = (rnd(g) >> 11) - 7.5f; e->i[0] = 30 + (rnd(g) >> 9);
+                e->f[2] = s_rate; e->yaw = s_yaw; e->pos[0] = s_x; e->pos[2] = s_z; ground_tail(g, e, e->f[3], speed0);   /* the new target already drives this tick's tail */
+            }
+            if (r6 >= 320 && r6 <= aggr) e->state = 3;
+            if (hypotf(gx - s_x, gz - s_z) < 400) { e->f[0] = (rnd(g) >> 3) - 2048; e->f[1] = (rnd(g) >> 3) - 2048; }   /* shortcut: not found in the original state-3 bytes (KNOWN-GAPS 67), kept from the earlier port */
+            if (fabsf(s_x) > 10000 || fabsf(s_z) > 10000) { e->f[0] = (rnd(g) >> 3) - 2048; e->f[1] = (rnd(g) >> 3) - 2048; }
         }
         /* turret returns to neutral while driving */
         e->turret_yaw -= clampf(e->turret_yaw, -1.5f, 1.5f); e->gun_pitch -= clampf(e->gun_pitch, -1.5f, 1.5f);
@@ -685,14 +716,16 @@ static void ai_ch53(Game *g, GameEnt *e) {
     move_fwd(e);
 }
 
-static void c130_drop(Game *g, GameEnt *e, int idx) {
+/* One drop (BH2.exe 0x409A9F..0x40A263): ONE roll, k = min(r>>12, 4); an empty stock falls back troops, h, a, p, m (0x409B78..0x409C27).
+   Returns 0 when everything is empty: troops2 becomes the first wave and no drop happens (0x40A26E). */
+static int c130_drop(Game *g, GameEnt *e, int idx) {
     int *st = g->c130_left[idx];
     int k = rnd(g) >> 12; if (k > 4) k = 4;
-    if (st[k] <= 0) { for (k = 0; k < 5 && st[k] <= 0; k++); if (k == 5) return; }
+    if (st[k] <= 0) k = st[4] > 0 ? 4 : st[0] > 0 ? 0 : st[1] > 0 ? 1 : st[2] > 0 ? 2 : st[3] > 0 ? 3 : -1;
+    if (k < 0) { st[4] = st[5]; st[5] = 0; return 0; }
     st[k]--;
-    if (k == 4 && !st[4] && st[5]) { st[4] = st[5]; st[5] = 0; }      /* troops1 spent: troops2 becomes the wave */
     if (k == 4) {
-        GameEnt *s = spawn_soldier(g, e->pos[0] + rr(g, 30), e->pos[2] + rr(g, 30), e->pos[1] - 300, SO_FALL, e->slot);
+        GameEnt *s = spawn_soldier(g, e->pos[0], e->pos[2], e->pos[1] - 300, SO_FALL, e->slot);   /* local offset (0, -300, 0) under the carrier, no rolls (0x40A164) */
         if (s) { float fx, fz; fwd(e->yaw, &fx, &fz); s->vel[0] = fx * e->speed; s->vel[2] = fz * e->speed; }
     }
     else {
@@ -709,6 +742,7 @@ static void c130_drop(Game *g, GameEnt *e, int idx) {
             c->i[0] = (int)g->crate_ring[k]; c->i[1] = k == 3 && ring == 3;
         }
     }
+    return 1;
 }
 
 static void ai_c130(Game *g, GameEnt *e) {
@@ -729,18 +763,23 @@ static void ai_c130(Game *g, GameEnt *e) {
         e->yaw = yaw;
         e->state = 2; e->timer = 8; e->i[0] = 0; e->i[1] = c->passes;
     }
+    else {
+        /* Original states 2/3 (0x409809, 0x4099F3), both on the position BEFORE this tick's move: the box test (strict) arms the drops with timer 1,
+           the next tick counts it down and drops when d > 800 (the timer is not clamped), then every 8 ticks. i[0]: 0 = state 2, 1 = state 3, 2 = state 4 (all spent, flying out). */
+        float box = g->lv.c130[idx].far_flag ? 9000 : 5000, d = hdist(e);
+        if (!e->i[0]) {
+            if (fabsf(e->pos[0]) < box && fabsf(e->pos[2]) < box) {
+                const ObhC130 *c = &g->lv.c130[idx]; int *st = g->c130_left[idx];
+                e->i[0] = 1; e->timer = 1;
+                st[0] = c->hdrop; st[1] = c->adrop; st[2] = c->pdrop; st[3] = c->mdrop;   /* every arming refills the crate stock from the level (0x4098A7, 0x40999A); troops are not refilled */
+            }
+        }
+        else if (e->i[0] == 1 && --e->timer <= 0 && d > 800) { if (c130_drop(g, e, idx)) e->timer = 8; else e->i[0] = 2; }
+    }
     move_fwd(e);
     int *st = g->c130_left[idx];
-    if (e->timer > 0) e->timer--;
-    float d = hdist(e);
-    /* state 2 -> 3 once |X|,|Z| are inside the acceptance box (5000, or 9000 when the level's far flag is set, 0x4093F1);
-       state 3 then drops whenever the 8-tick timer is 0 and the player is more than 800 away: no outer radius. */
-    float box = g->lv.c130[idx].far_flag ? 9000 : 5000;
-    if (fabsf(e->pos[0]) <= box && fabsf(e->pos[2]) <= box) e->i[0] = 1;
-    if (e->i[0] && d > 800 && e->timer == 0) { c130_drop(g, e, idx); e->timer = 8; }
     if (e->i[0] && (fabsf(e->pos[0]) > 48000 || fabsf(e->pos[2]) > 48000)) {
-        int left = st[0] + st[1] + st[2] + st[3] + st[4] + st[5];
-        if (--e->i[1] <= 0 || !left) {
+        if (--e->i[1] <= 0) {   /* passes only (0x40A2F6); an empty plane still flies its passes */
             g->enemy -= st[4] + st[5]; if (g->enemy < 0) g->enemy = 0;   /* undelivered troops never land */
             st[4] = st[5] = 0; drop_unit(g, e); return;
         }

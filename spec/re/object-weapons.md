@@ -23,3 +23,4 @@
   - Available when `Bombers` keyword was set in `Level_NN`.
 - **Per-tick clamping (`0x4154B7`)**: `player_shield` <= 100, `ammo_bullets` <= 500, `ammo_shells` <= 20, `ammo_missiles` <= 20.
 - **Derived 2026-11-26 (`derived-2026-11-26.md`):** D4 cannon recoil: fire sets `0x463D04 = 8`; per tick cannon model z +36 (ticks 8,7) then -12 (6..1): offsets 36,72,60,48,36,24,12,0 (`0x4155A0`). MG barrel roll -30/tick while its counter (2) runs; missile pod pitch 2/3/2/0 and z 8/12/8/0.
+- **Ported wave 2b (2026-11-26, `SPEC-ENGINE-077`):** the cannon offset table is `game_cannon_recoil()`; numbers confirmed, the direction (+Z toward the player) likely (one screenshot pair). MG barrel spin and missile pod animation are not ported.

@@ -37,6 +37,11 @@ float game_ground_cell(const Game *g, float x, float z) {   /* nearest cell, no 
     if (!g->world || !g->world->have_maps) return 100;
     return 8.0f * g->world->hmap.v[(int)((z + 15000) * 0.05) * MAPN + (int)((x + 15000) * 0.05)];
 }
+float game_cannon_recoil(const Game *g) {   /* original counter set to 8 on firing, +36 on the first tick then -12 per tick (0x4155A0); cannon_cd is 30 after the firing tick */
+    static const float RC[8] = { 36, 72, 60, 48, 36, 24, 12, 0 };
+    int k = 30 - g->cannon_cd;
+    return g->cannon_cd > 0 && k >= 0 && k < 8 ? RC[k] : 0;
+}
 int game_land(const Game *g, float x, float z) {
     if (!g->world || !g->world->have_maps) return 1;
     if (fabsf(x) >= 15000 || fabsf(z) >= 15000) return 0;

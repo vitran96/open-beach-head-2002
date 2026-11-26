@@ -219,8 +219,8 @@ static void test_c130_waves(void) {
     GameInput in = { 0 }; game_step(g, &in);
     g->c130_left[0][0] = g->c130_left[0][1] = g->c130_left[0][2] = g->c130_left[0][3] = 0;   /* only troops left: every drop is a trooper */
     GameEnt *e = &g->ents[0xd2]; e->pos[0] = 1000; e->pos[2] = 3000; e->speed = 0; e->timer = 0; e->i[0] = 1;
-    for (int t = 0; t < 20 && g->c130_left[0][4] == 1; t++) game_step(g, &in);
-    CHECK(g->c130_left[0][4] == 2 && g->c130_left[0][5] == 0);   /* the one wave-1 trooper dropped: wave 2 moved up */
+    for (int t = 0; t < 20; t++) game_step(g, &in);
+    CHECK(g->c130_left[0][4] == 2 && g->c130_left[0][5] == 0 && e->i[0] == 2);   /* the one wave-1 trooper dropped; one empty roll later wave 2 moves up and the plane flies out (0x40A26E) */
     free(g);
 }
 
@@ -451,7 +451,7 @@ static void test_bot_level1(void) {
     GameWorld w; game_world_load(&w);
     Game *g = malloc(sizeof *g);
     if (game_init(g, &w, 1, 12345) != 0) { printf("level 1 not available: skipping real-asset bot\n"); free(g); game_world_free(&w); return; }
-    int wins = 0, N = 5;
+    int wins = 0, N = 5;   /* APCs no longer home on the player (wave 2b D6): losses end with 6..12 APC troops parked, faithful; the sim must still be winnable (final code wins seeds 1, 3 of the first 5) */
     for (unsigned s = 0; s < (unsigned)N; s++) {
         game_init(g, &w, 1, 12345 + s);
         int t = run_bot(g, 60000);
@@ -988,7 +988,7 @@ static void test_fx33_34_40_destroy_events(void) {
 static void test_fx36_paratrooper_fall(void) {
     Game *g = so_game(); GameInput in = { 0 };
     GameEnt *c = spawn_unit(g, GK_C130, 0xD2, 0, 4000, 2000, 0);
-    c->state = 3; c->speed = 140; c->yaw = 90; c->timer = 1;
+    c->state = 3; c->speed = 140; c->yaw = 90; c->timer = 1; c->i[0] = 1;   /* armed: the drop is due on this tick */
     g->c130_left[0][4] = 1; g->enemy = 1;
     game_step(g, &in);
     GameEnt *s = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_SOLDIER) s = &g->ents[i];
@@ -1078,7 +1078,7 @@ static void test_fx38_air_crash(void) {
 /* FX-41: C130 3-crate mdrop cap vs 4 for hdrop */
 static void test_fx41_c130_mdrop_cap(void) {   /* BH2.exe 0x40A059: ring of 4 per prize kind, oldest overwritten, no cap; the 4th mdrop gives no missiles */
     Game *g = so_game(); GameInput in = { 0 };
-    GameEnt *c = spawn_unit(g, GK_C130, 0xD2, 0, 4000, 2000, 0); c->state = 3; c->speed = 0;
+    GameEnt *c = spawn_unit(g, GK_C130, 0xD2, 0, 4000, 2000, 0); c->state = 3; c->speed = 0; c->i[0] = 1;   /* already armed: the arming refill (V3) would zero the test stock */
     g->c130_left[0][3] = 9;
     for (int t = 0; t < 9; t++) { c->timer = 1; game_step(g, &in); }
     int mcnt = 0, norew = 0;
@@ -1394,8 +1394,233 @@ static void test_wave2a_fix(void) {
     }
 }
 
+/* wave 2b D1: vehicle placement = mean of four corner samples (+-100 side, +-150 ahead), pitch/roll from the corner pairs (0x414344).
+   Predictions from the dossier (real heightmap; skipped without assets). A wreck keeps the align call and has speed 0, so the pose is the placement alone. */
+static GameEnt *wave2b_unit(Game *g, int kind, int slot, float x, float z, float yaw) {
+    GameEnt *e = spawn_unit(g, kind, slot, x, 0, z, 2); e->hp = 5; e->yaw = yaw; e->i[1] = 500; e->i[3] = 2; return e;
+}
+static Game *wave2b_game(unsigned seed) { return mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, seed); }
+static unsigned wave2b_seed(int lo, int n) {   /* first seed whose first roll (>>6) is one of lo..lo+n-1 */
+    unsigned s = 1; while (s < 100000) { int r = roll_n(s, 1) >> 6; if (r >= lo && r < lo + n) return s; s++; } return 0;
+}
+static unsigned wave2b_quiet(int lo) {      /* first seed whose first roll is no wander value (lo, lo+1) and no aim value (>= 320) */
+    unsigned s = 1; while (roll_n(s, 1) >> 6 >= 300) s++; (void)lo; return s;
+}
+static float heading_deg(float dx, float dz) { return (float)(atan2(-dx, -dz) * 57.29577951308232); }
+static float wrap_deg(float a) { while (a > 180) a -= 360; while (a < -180) a += 360; return a; }
+static int c130_stock(const Game *g) { const int *st = g->c130_left[0]; return st[0] + st[1] + st[2] + st[3] + st[4]; }
+
+static void test_wave2b(void) {
+    GameInput in = { 0 };
+    {   /* D1: vehicle placement = mean of four corner samples (+-100 side, +-150 ahead), pitch/roll from the corner pairs (0x414344).
+           Rows 1-2 are TRACE values (derived-2026-11-26 table rows 1-2, measured in the original); rows 3-5 are the dossier's own model output (not measured).
+           Real heightmap, skipped without assets. A wreck keeps the align call and has speed 0, so the pose is the placement alone. */
+        GameWorld w; game_world_load(&w);
+        if (w.have_maps) {
+            static const struct { float x, z, yaw, y, pitch, roll; } P[5] = {
+                { 6416, -9012, 180, 230.32f, -0.611f, -7.790f }, { -4594, -8080, 180, 175.20f, -6.466f, 9.982f }, { 0, 0, 0, 604.00f, 0.000f, 2.291f },
+                { 3000, -6000, 90, 106.00f, -0.764f, 1.146f }, { 12000, 12000, 270, 1204.00f, 10.574f, 2.291f } };
+            for (int i = 0; i < 5; i++) for (int k = 0; k < 2; k++) {
+                Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", &w, 3);
+                GameEnt *t = spawn_unit(g, k ? GK_APC1 : GK_TANK, k ? 0x49 : 0x25, P[i].x, 0, P[i].z, GU_WRECK); t->hp = 5; t->yaw = P[i].yaw; t->speed = 0;
+                game_step(g, &in);
+                CHECK(fabsf(t->pos[1] - P[i].y) < 0.02f && fabsf(t->pitch - P[i].pitch) < 0.01f && fabsf(t->roll - P[i].roll) < 0.01f);
+                free(g);
+            }
+        } else printf("wave 2b: no heightmap, skipping the placement predictions\n");
+        game_world_free(&w);
+    }
+    /* D6: a wander roll draws the rate (r>>11) - 7.5 BEFORE the timer 30 + (r>>9) (tank 0x40554E, APC 0x406B9B), the new rate already drives that tick's
+       tail, the timer counts T ticks of target and the tick whose timer reaches 0 sets the target back to 0 (0x407122) */
+    for (int k = 0; k < 2; k++) {
+        unsigned seed = wave2b_seed(k ? 320 : 310, 2); CHECK(seed > 0);
+        Game *g = wave2b_game(seed); GameEnt *e = wave2b_unit(g, k ? GK_APC1 : GK_TANK, k ? 0x49 : 0x25, 0, 5000, 180); e->speed = 10;
+        game_step(g, &in);
+        float tgt = (float)(roll_n(seed, 2) >> 11) - 7.5f; int T = 30 + (roll_n(seed, 3) >> 9);
+        CHECK(e->f[3] == tgt && e->i[0] == T && g->rng == adv(seed, 3) && fabsf(e->f[2] - 0.1f * tgt) < 1e-5f);
+        CHECK(fabsf(e->yaw - 180 - e->f[2] * 10 * 0.0035f) < 1e-4f);   /* the tail turns by the speed from before this tick's acceleration (10, not 10.5) */
+        float r = e->f[2]; for (int n = 1; n <= T; n++) { game_step(g, &in); r = 0.9f * r + (n < T ? 0.1f * tgt : 0); }
+        CHECK(e->i[0] == 0 && fabsf(e->f[2] - r) < 1e-3f && g->rng == adv(seed, 3));   /* no dice while it turns */
+        free(g);
+    }
+    {   /* D6: an APC never steers toward the player: with no wander roll its heading stays put (the port used to bend it toward (0,0)); a tank keeps its goal steering */
+        unsigned seed = 1; Game *g = NULL; GameEnt *e = NULL;
+        for (; seed < 60; seed++) {
+            free(g); g = wave2b_game(seed); e = wave2b_unit(g, GK_APC2, 0x4D, 0, 5000, 150);
+            for (int t = 0; t < 12; t++) game_step(g, &in);
+            if (e->i[0] == 0 && e->state == 2) break;
+        }
+        CHECK(seed < 60 && fabsf(e->yaw - 150) < 1e-3f && e->f[2] == 0 && e->f[0] == 0 && e->f[1] == 0);
+        free(g); g = wave2b_game(5); e = wave2b_unit(g, GK_TANK, 0x25, 0, 5000, 150); e->f[0] = 3000; e->f[1] = 3000;
+        for (int t = 0; t < 6; t++) game_step(g, &in);
+        CHECK(e->f[2] != 0 && e->yaw != 150);
+        free(g);
+    }
+    {   /* D6: an APC outside +-10000 (position at the start of the tick) rolls one dice value, a new goal (two rolls) and turns at full rate (+-24, the sign of the
+           heading error) that same tick; it makes no other roll until heading . goal > 0.99, then waits (original state 5) until |x| < 10000 and z < 10000 */
+        unsigned seed = wave2b_quiet(320);
+        Game *g = wave2b_game(seed); GameEnt *e = wave2b_unit(g, GK_APC1, 0x49, 10500, 0, 270);
+        game_step(g, &in);
+        float gx = (float)(roll_n(seed, 2) >> 3) - 2048, gz = (float)(roll_n(seed, 3) >> 3) - 2048;
+        float sg = wrap_deg(heading_deg(gx - 10500, gz) - 270) < 0 ? -24.0f : 24.0f;
+        CHECK(e->f[0] == gx && e->f[1] == gz && e->f[3] == sg && e->timer == 1 && g->rng == adv(seed, 3) && fabsf(e->f[2] - 0.1f * sg) < 1e-5f && e->i[1] == 500);
+        int turned = 0, waited = 0, back = 0;
+        for (int t = 0; t < 900 && !back; t++) {
+            int ph = e->timer; unsigned r0 = g->rng; float f2 = e->f[2], tg = e->f[3];
+            float cs = cosf(wrap_deg(heading_deg(e->f[0] - e->pos[0], e->f[1] - e->pos[2]) - e->yaw) * 0.0174532925f);   /* heading . goal at the start of the tick */
+            game_step(g, &in);
+            if (ph == 1 || ph == 2) CHECK(g->rng == r0 && e->i[1] == 500);   /* the goal turn and the wait roll nothing and spend no lifetime */
+            if (ph == 1) CHECK((e->timer == 2) == (cs > 0.99f));            /* the turn ends on the first tick whose heading . goal > 0.99 */
+            if (ph == 1) CHECK(fabsf(e->f[2] - (0.9f * f2 + (cs > 0.99f ? 0 : 0.1f * tg))) < 1e-4f);   /* the tick that ends the turn already uses target 0 */
+            turned += ph == 1; waited += ph == 2; back = e->timer == 0;
+        }
+        CHECK(turned > 0 && waited > 0 && back);
+        free(g); g = wave2b_game(seed); e = wave2b_unit(g, GK_APC1, 0x49, 10015, 0, 90); e->speed = 20; game_step(g, &in);
+        CHECK(e->timer == 1 && e->pos[0] < 10000);                                  /* out at the start of the tick although the move brings it inside */
+        free(g); g = wave2b_game(seed); e = wave2b_unit(g, GK_APC1, 0x49, 9995, 0, 270); e->speed = 20; game_step(g, &in);
+        CHECK(e->timer == 0 && e->pos[0] > 10000);                                  /* inside at the start: no exit although the move leaves the box */
+        free(g); g = wave2b_game(seed); e = wave2b_unit(g, GK_APC1, 0x49, 0, 0, 0);
+        e->timer = 2; e->pos[0] = 0; e->pos[2] = -10500; game_step(g, &in); CHECK(e->timer == 0);   /* the original tests z without fabs: z = -10500 ends the wait */
+        e->timer = 2; e->pos[0] = 10500; e->pos[2] = 0; game_step(g, &in); CHECK(e->timer == 2);
+        free(g);
+    }
+    {   /* D6: a carrying APC rolls its dice before the halt test (the halting tick still makes the roll) and tests the position from the START of the tick:
+           2810 from the origin at speed 20 is not yet inside 2800, the next tick halts */
+        unsigned seed = wave2b_quiet(320);
+        Game *g = wave2b_game(seed); GameEnt *e = wave2b_unit(g, GK_APC1, 0x49, 0, 2810, 0); e->speed = 20;
+        game_step(g, &in); CHECK(e->state == 2 && g->rng == adv(seed, 1));
+        game_step(g, &in); CHECK(e->state == 6 && g->rng == adv(seed, 2) && e->i[1] == 498);   /* APC_STOPPING */
+        free(g);
+    }
+    {   /* D5: C130 drops (0x409809, 0x4099F3). Flying -x from 5140 at 140: the box test is strict and on the position BEFORE the move (5000.0 does not arm), the
+           drop comes the tick after arming, one roll per drop, then every 8 ticks; the soldier hangs at (x, y - 300, z) of the pre-move plane with no roll */
+        for (int far = 0; far < 2; far++) {
+            Game *g = wave2b_game(9); g->lv.c130[0].far_flag = far;
+            GameEnt *c = spawn_unit(g, GK_C130, 0xD2, far ? 9140.0f : 5140.0f, 4000, 0, 2); c->hp = 8; c->speed = 140; c->yaw = 90; c->i[1] = 1;
+            g->c130_left[0][4] = 20; g->c130_left[0][0] = g->c130_left[0][1] = g->c130_left[0][2] = g->c130_left[0][3] = 0;
+            int drops[3] = { 0, 0, 0 }, nd = 0, armed = 0;
+            for (int t = 1; t <= 14; t++) {
+                float px = c->pos[0], py = c->pos[1], pz = c->pos[2]; unsigned r0 = g->rng; int before = c130_stock(g);
+                game_step(g, &in);
+                if (c->i[0] && !armed) armed = t;
+                int dropped = before - c130_stock(g);
+                CHECK(dropped == 0 || (dropped == 1 && rolls_between(r0, g->rng) == 1));
+                CHECK(dropped || g->rng == r0);
+                if (dropped && nd < 3) {
+                    drops[nd++] = t;
+                    const GameEnt *so = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_SOLDIER) so = &g->ents[i];
+                    CHECK(so && fabsf(so->pos[2] - pz) < 1e-3f && fabsf(so->pos[1] - (py - 300)) < 11.0f && fabsf(so->pos[0] - px) < 150);
+                }
+            }
+            CHECK(armed == 3 && drops[0] == 4 && drops[1] == 12);   /* tick 2 sees x = 5000 (not < box), armed on tick 3, first drop on tick 4, next 8 ticks later */
+            free(g);
+        }
+        /* a plane inside 800 of the player arms but waits: the unclamped timer lets the first tick with d > 800 drop at once */
+        Game *g = wave2b_game(9); GameEnt *c = spawn_unit(g, GK_C130, 0xD2, 700, 4000, 0, 2); c->hp = 8; c->speed = 140; c->yaw = 90; c->i[1] = 1;
+        g->c130_left[0][4] = 20; int first = 0;
+        for (int t = 1; t <= 20 && !first; t++) { float px = c->pos[0]; game_step(g, &in); if (c130_stock(g) < 20) { first = t; CHECK(fabsf(px) > 800); } }
+        CHECK(first == 12);   /* pre-move x = 700 - 140 (t - 1): -840 on tick 12 is the first beyond 800 */
+        free(g);
+        /* an empty rolled stock falls back troops, h, a, p, m; nothing left: no drop, troops2 becomes troops1 and the plane stops dropping (state 4) */
+        for (int c2 = 0; c2 < 4; c2++) {
+            unsigned seed = 1; int want = 2;   /* roll k = 2 (pdrop), which is empty in every case */
+            while (c2 == 3 ? (roll_n(seed, 1) >> 12) < 5 : (roll_n(seed, 1) >> 12) != want) seed++;   /* case 3: a roll of 5..7 is capped at 4 (troops) */
+            g = wave2b_game(seed); c = spawn_unit(g, GK_C130, 0xD2, 0, 4000, 3000, 2); c->hp = 8; c->speed = 0; c->yaw = 90; c->i[0] = 1; c->timer = 1; c->i[1] = 1;
+            int *st = g->c130_left[0]; for (int i = 0; i < 6; i++) st[i] = 0;
+            if (c2 == 0) { st[4] = 1; st[0] = 1; st[1] = 1; st[3] = 1; }            /* troops first */
+            if (c2 == 1) { st[1] = 1; st[3] = 1; }                                  /* then a (index 1) before m */
+            if (c2 == 2) { st[5] = 3; }                                             /* all empty: wave 2 moves up */
+            if (c2 == 3) { for (int i = 0; i < 5; i++) st[i] = 1; }
+            game_step(g, &in);
+            CHECK(g->rng == adv(seed, 1));
+            if (c2 == 0) CHECK(st[4] == 0 && st[0] == 1 && st[1] == 1 && st[3] == 1);
+            if (c2 == 1) CHECK(st[1] == 0 && st[3] == 1);
+            if (c2 == 3) CHECK(st[4] == 0 && st[0] == 1 && st[1] == 1 && st[2] == 1 && st[3] == 1);
+            if (c2 == 2) CHECK(st[4] == 3 && st[5] == 0 && c->i[0] == 2 && c130_stock(g) == 3);
+            if (c2 == 2) { for (int t = 0; t < 12; t++) game_step(g, &in); CHECK(st[4] == 3);   /* state 4: no more drops this pass */ }
+            free(g);
+        }
+    }
+    {   /* D4: cannon barrel recoil along the model's +Z: 36, 72, 60, 48, 36, 24, 12, 0 on the ticks from the firing tick, nothing before or after (0x4155A0) */
+        static const float RC[9] = { 36, 72, 60, 48, 36, 24, 12, 0, 0 };
+        Game *g = wave2b_game(5); g->weapon = 1; g->shells = 5; GameInput fire = { 0 }; fire.fire = 1;
+        CHECK(game_cannon_recoil(g) == 0);
+        game_step(g, &fire); CHECK(g->shells == 4 && game_cannon_recoil(g) == RC[0]);
+        for (int k = 1; k < 9; k++) { game_step(g, &in); CHECK(game_cannon_recoil(g) == RC[k]); }
+        for (int k = 9; k < 40; k++) { game_step(g, &in); CHECK(game_cannon_recoil(g) == 0); }
+        free(g);
+    }
+}
+
+/* wave 2b verifier fixes V1..V8: guards the lockstep scenarios never reach */
+static void test_wave2b_guards(void) {
+    GameInput in = { 0 };
+    {   /* V1: a tick that rolled a wander turn skips the aim roll (0x406E86, 0x406EE1): 3 rolls, not 4, for a deployed APC2 and APC3 */
+        unsigned seed = wave2b_seed(320, 2); CHECK(seed > 0);
+        for (int k = 0; k < 2; k++) {
+            Game *g = wave2b_game(seed); GameEnt *e = wave2b_unit(g, k ? GK_APC3 : GK_APC2, k ? 0x51 : 0x4D, 0, 5000, 180); e->i[2] = 1;
+            game_step(g, &in); CHECK(e->i[0] > 0 && g->rng == adv(seed, 3));
+            free(g);
+        }
+    }
+    {   /* V2: the aim roll covers every slot below 0x51: a deployed APC1 rolls too (it never drives deployed in play: it parks, 0x407425); a carrying one does not */
+        unsigned seed = wave2b_quiet(320);
+        Game *g = wave2b_game(seed); GameEnt *e = wave2b_unit(g, GK_APC1, 0x49, 0, 5000, 180); e->i[2] = 1;
+        game_step(g, &in); CHECK(g->rng == adv(seed, 2));
+        free(g); g = wave2b_game(seed); e = wave2b_unit(g, GK_APC1, 0x49, 0, 5000, 180); game_step(g, &in); CHECK(g->rng == adv(seed, 1));
+        free(g);
+    }
+    {   /* V5: a carrying APC halts when its lifetime goes below 0 (0 -> -1), not at 0 */
+        unsigned seed = wave2b_quiet(320);
+        Game *g = wave2b_game(seed); GameEnt *e = wave2b_unit(g, GK_APC1, 0x49, 0, 5000, 180); e->i[1] = 0;
+        game_step(g, &in); CHECK(e->state == 6);
+        free(g); g = wave2b_game(seed); e = wave2b_unit(g, GK_APC1, 0x49, 0, 5000, 180); e->i[1] = 1;
+        game_step(g, &in); CHECK(e->state == 2 && e->i[1] == 0);
+        free(g);
+    }
+    {   /* V3: every arming copies the level h/a/p/m into the working stock (0x4098A7, 0x40999A); troops are not refilled; a passes-spent plane with an empty stock still
+           flies its passes (0x40A2F6) */
+        for (int far = 0; far < 2; far++) {
+            Game *g = wave2b_game(9); g->lv.c130[0].far_flag = far; g->lv.c130[0].hdrop = 3; g->lv.c130[0].adrop = 2; g->lv.c130[0].pdrop = 1; g->lv.c130[0].mdrop = 4;
+            GameEnt *c = spawn_unit(g, GK_C130, 0xD2, 3000, 4000, 0, 2); c->hp = 8; c->speed = 0; c->yaw = 90; c->i[1] = 2;
+            int *st = g->c130_left[0]; for (int i = 0; i < 4; i++) st[i] = 0; st[4] = 5;
+            game_step(g, &in); CHECK(st[0] == 3 && st[1] == 2 && st[2] == 1 && st[3] == 4 && st[4] == 5 && c->i[0] == 1);
+            st[0] = st[1] = st[2] = st[3] = 0; c->i[0] = 0; game_step(g, &in); CHECK(st[0] == 3 && st[3] == 4);   /* the next pass refills again */
+            free(g);
+        }
+        Game *g = wave2b_game(9); GameEnt *c = spawn_unit(g, GK_C130, 0xD2, 48100, 4000, 0, 2); c->hp = 8; c->speed = 0; c->yaw = 90; c->i[0] = 2; c->i[1] = 2;
+        for (int i = 0; i < 6; i++) g->c130_left[0][i] = 0;
+        game_step(g, &in); CHECK(c->active && c->i[1] == 1 && c->i[0] == 0);
+        free(g);
+    }
+    {   /* V6: the drop needs d > 800 strictly (800.0 waits, 801 drops) */
+        for (int k = 0; k < 2; k++) {
+            Game *g = wave2b_game(9); GameEnt *c = spawn_unit(g, GK_C130, 0xD2, k ? 801.0f : 800.0f, 4000, 0, 2); c->hp = 8; c->speed = 0; c->yaw = 90; c->i[0] = 1; c->timer = 1; c->i[1] = 1;
+            g->c130_left[0][4] = 5; game_step(g, &in); CHECK(g->c130_left[0][4] == (k ? 4 : 5));
+            free(g);
+        }
+    }
+    {   /* V4: empty-kind fallback order troops, h, a, p, m: h before a (roll k = 2 empty), a before p (roll k = 3 empty) */
+        for (int c2 = 0; c2 < 2; c2++) {
+            unsigned seed = 1; while ((roll_n(seed, 1) >> 12) != (c2 ? 3 : 2)) seed++;
+            Game *g = wave2b_game(seed); GameEnt *c = spawn_unit(g, GK_C130, 0xD2, 0, 4000, 3000, 2); c->hp = 8; c->speed = 0; c->yaw = 90; c->i[0] = 1; c->timer = 1; c->i[1] = 1;
+            int *st = g->c130_left[0]; for (int i = 0; i < 6; i++) st[i] = 0;
+            if (c2 == 0) { st[0] = 1; st[1] = 1; game_step(g, &in); CHECK(st[0] == 0 && st[1] == 1); }
+            else { st[1] = 1; st[2] = 1; game_step(g, &in); CHECK(st[1] == 0 && st[2] == 1); }
+            free(g);
+        }
+    }
+    {   /* V7: tank body order is dice first, then the box test (0x405529..0x405626): a wander roll (3 rolls) and the new goal's two rolls follow it */
+        unsigned seed = wave2b_seed(310, 2); CHECK(seed > 0);
+        Game *g = wave2b_game(seed); GameEnt *e = wave2b_unit(g, GK_TANK, 0x25, 10500, 0, 270);
+        game_step(g, &in);
+        CHECK(g->rng == adv(seed, 5) && e->f[0] == (float)(roll_n(seed, 4) >> 3) - 2048 && e->f[1] == (float)(roll_n(seed, 5) >> 3) - 2048);
+        free(g);
+    }
+}
+
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_wave2b(); test_wave2b_guards();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
