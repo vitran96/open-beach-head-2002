@@ -60,7 +60,7 @@ Not part of R2 (friendly key B, ours `ai_bomber`); no map written.
 ## 8. Entities that are not state machines
 Crates (`GK_CRATE`), projectiles and flares have no original state field to compare.
 
-## 9. Soldiers (`GK_SOLDIER`, original soldier switch 0x410BD0..0x413F7C; for S3 and the soldier diff)
+## 9. Soldiers (`GK_SOLDIER`, original soldier switch 0x410BD0..0x413F7C; ported in S3: `SO_RIFLE` / `SO_CROUCH` / `SO_GRENADE` carry the phase in `i[2]` and `i[1]` = settled, see D19 of `derived-2026-11-28.md`)
 Orig numbers below are from `object-soldier.md`, `behaviour-enemies.md` A..D and SPEC-GAME-082..085 (existing, read earlier); **only the height guard is re-read in R2** (D17).
 | ours | orig | height rule (`soldier_common_move_and_height` 0x413F7C) |
 |---|---|---|
