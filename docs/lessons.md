@@ -235,3 +235,18 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** S1 added the 30 debris rolls of an enemy rocket ground hit (> 400 from the player) after `bomb_blast`, which already makes the soldier-blast rolls (3 per soldier within 500); the original makes the debris rolls first (0x41BEA4..0x41C017) and runs the soldier loop after them (0x41C01C). Same roll count, different consumers: any soldier near a far rocket hit gets other values. The unit test had no soldier near the hit and the lockstep scenarios have no soldiers, so nothing failed.
 - **Caught:** verifier read the bytes after the debris loop (jump target 0x41C01C is the soldier loop) and compared with the call order in `update_projectiles`.
 - **Prevention:** when adding rolls next to an existing call, list every rand consumer in the original block in address order and in ours in call order, and make the test place a second consumer (here a soldier) in range so the order can fail.
+
+## L46 - a swept hit test stood in for the original's point test (gun shell on the player, tank-long) (2026-11-28)
+- **What:** ours tested an enemy gun shell against the player with the closest point of the whole step (`seg_point_dist`, 107 away, hit at once); the original tests the shell position after the move against 250 (0x41891A, `fst [ebp-0x20]; fcomp 250.0`), so the shell passed the player (261 and 343 at the two samples), flew on and hit a hill 38 ticks later with 30 debris rolls. The rng stream then differed by 30 rolls at one tick in four of five seeds.
+- **Caught:** `tank-long` rand count per tick (orig 30 or 31, ours 0 or 1) after the AI states matched; the original rolls per tick (`out/trace/rolls.mjs`) showed no roll at the tick we consumed the shell.
+- **Prevention:** when ours consumes a projectile and the original does not, print the original's per-tick roll counts first and compare "position after the move" against "segment" for the hit test; read the player-hit block of the pool before trusting a spec line tagged `likely` (SPEC-GAME-014).
+
+## L47 - an aim state ended one tick early because the gun origin and hull tilt were guessed (S2) (2026-11-28)
+- **What:** the first S2 tank matched orig 8 and 10 but orig 9 ended one tick early on every seed (7 steps of 0.5 instead of 8): ours measured the aim from `pos + 170` with a flat hull, the original from the gun child's render position (offset (0, 119, -110) in the turret frame, read from the trace slot +24) with the hull matrix applied; the APC2 gun is (0, 175.5, -47), APC3 (0, 192, 0).
+- **Caught:** per-tick dump of the original and of ours around the first rng difference (state 11 one tick before orig's).
+- **Prevention:** when a state ends one tick off and the threshold is an angle, dump the child slots of the trace (position, pitch) before touching the threshold; the shell origin (0x4206A2: gun child position + 241 forward) uses the same point.
+
+## L48 - a redirect under `noclobber` kept the previous run's file, and I read it as the new result (2026-11-28)
+- **What:** `cmd > file &` printed an error to the terminal only (zsh `noclobber`), the old results stayed in the file and I analysed the same first divergences again after a code change.
+- **Caught:** identical numbers after a fix that must have moved them.
+- **Prevention:** write result files with `>|` (or a fresh name), and check that a file is newer than the change before reading it.

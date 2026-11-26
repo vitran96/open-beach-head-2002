@@ -14,13 +14,13 @@ it('apc-ramp', { timeout: 300000 }, async () => {
   await g.cheat('invulnerable', { on: true });
   const slot = await g.spawn('apc1', { x: 3000, z: 3000 });
   let e;
-  for (let i = 0; i < 900 && (e = await get('apc1', slot)).state < 7; i++) await g.step(1);   // 7 = ramp raising
-  assert.equal(e.state, 7, 'APC never started its ramp');
+  for (let i = 0; i < 900 && (e = await get('apc1', slot)).state < 9; i++) await g.step(1);   // orig 9 = ramp raising
+  assert.equal(e.state, 9, 'APC never started its ramp');
   const seen = [];
   await g.record('1', async () => {
     await sideCam(g, e, { back: 150 });
     for (const want of [0, 60, 120]) {
-      while ((e = await get('apc1', slot)).ramp < want - 1e-3 && e.state === 7) await g.step(1);
+      while ((e = await get('apc1', slot)).ramp < want - 1e-3 && e.state === 9) await g.step(1);
       seen.push(e.ramp); await g.shot(`ramp-${want}`);
     }
     await g.step(20);

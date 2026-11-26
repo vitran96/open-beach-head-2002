@@ -90,33 +90,35 @@ describe('ground AI rules in the debug room', () => {
     for (let i = 0; i < 700; i++) {                                  // the brake roll is a rare dice value: up to 14000 ticks
       await g.step(20); e = await ent(slot);
       assert.equal(typeof e.state, 'number');
-      if (e.state === 4 || e.state === 5) break;
+      if (e.state >= 7 && e.state <= 10) break;                       // orig 7 brake, 8 turret, 9 gun, 10 fire wait
     }
-    assert.ok(e.state === 4 || e.state === 5, `tank never stopped to aim (state ${e.state})`);
-    while (e.state !== 5) { await g.step(1); e = await ent(slot); assert.ok(e.state === 4 || e.state === 5, `left aiming (state ${e.state})`); }
+    assert.ok(e.state >= 7 && e.state <= 10, `tank never stopped to aim (state ${e.state})`);
+    while (e.state !== 10) { await g.step(1); e = await ent(slot); assert.ok(e.state >= 7 && e.state <= 10, `left aiming (state ${e.state})`); }
     assert.equal(typeof e.turret_yaw, 'number'); assert.equal(typeof e.gun_pitch, 'number');
     const err = wrap(Math.atan2(e.pos[0], e.pos[2]) * R2D - e.yaw - e.turret_yaw);
     assert.ok(Math.abs(err) <= 0.25 + 1e-3, `turret error ${err} deg when aimed`);
-    const el = Math.atan2(860 - (e.pos[1] + 170), Math.hypot(e.pos[0], e.pos[2])) * R2D;
-    assert.ok(Math.abs(e.gun_pitch - el) <= 1.7, `gun pitch ${e.gun_pitch} vs elevation ${el}`);
+    const el = Math.atan2(860 - (e.pos[1] + 119), Math.hypot(e.pos[0], e.pos[2]) - 110) * R2D;   // gun origin 119 up, 110 along the turret (SPEC-GAME-097)
+    // the aim is made in world space with the hull tilt (SPEC-GAME-097): on the sloped debug-room floor the gun field differs from the flat elevation by the tilt (a few degrees,
+    // not readable through the control channel); the exact flat-ground value is pinned in test_fx31_aim_dice_apc3
+    assert.ok(e.gun_pitch > 0 && Math.abs(e.gun_pitch - el) <= 8, `gun pitch ${e.gun_pitch} vs elevation ${el}`);
     assert.equal(e.timer, 75, 'fire window starts at 75 ticks');
     const shots = async () => (await g.stats()).events.snd_cannonfar ?? 0, n0 = await shots();
     await g.step(59); assert.equal(await shots(), n0, 'no shell before timer 15');
     await g.step(1); assert.equal(await shots(), n0 + 1, 'one shell when the timer reaches 15 (60 ticks after the aim)');
   });
 
-  it('driving tank steers away from a held vehicle ahead: sign follows the side of the blocker', async () => {
-    const turn = async (dz) => {
+  it('driving tank enters the avoidance state (orig 0xC) for a held vehicle ahead, turns away whichever side the blocker is on', async () => {
+    for (const dz of [100, -100]) {
       await g.call('level', { n: -1, seed: 7 });
       await g.spawn('tank', { x: 2000, z: 600 + dz, yaw: 90, hold: true });
       const b = await g.spawn('tank', { x: 3000, z: 600, yaw: 90 });
       const y0 = (await ent(b)).yaw; assert.equal(typeof y0, 'number');
-      await g.step(30);
-      return wrap((await ent(b)).yaw - y0);
-    };
-    const left = await turn(100), right = await turn(-100);          // blocker at +z: cross < 0 -> target -24; at -z: +24
-    assert.ok(left < -5, `blocker at +z must turn the driver negative, got ${left}`);
-    assert.ok(right > 5, `blocker at -z must turn the driver positive, got ${right}`);
+      let e, seen = false;
+      for (let t = 0; t < 40 && !seen; t++) { await g.step(1); e = await ent(b); seen = e.state === 12; }
+      assert.ok(seen, `blocker at dz ${dz}: never in the avoidance state (state ${e.state})`);
+      await g.step(25);
+      assert.ok(Math.abs(wrap((await ent(b)).yaw - y0)) > 1, 'the avoider turns away');   // the sign is a random roll (rand < 0x4000: -12), not the side
+    }
   });
 
   it('APC1 from 2700: halts, opens the ramp to 120, lands 6 soldiers and parks open for good', async () => {

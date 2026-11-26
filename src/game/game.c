@@ -497,7 +497,7 @@ static void update_projectiles(Game *g) {
         }
         if (k != GK_EROCKET && k != GK_MISSILE && k != GK_BOMB && k != GK_GRENADE) b->vel[1] -= 0.16f;
         int dead = 0;
-        float gh = game_ground(g, b->pos[0], b->pos[2]);
+        float gh = (k == GK_PSHELL || k == GK_ESHELL) && fabsf(b->pos[0]) < 15000 && fabsf(b->pos[2]) < 15000 ? game_ground_cell(g, b->pos[0], b->pos[2]) : game_ground(g, b->pos[0], b->pos[2]);   /* gun shells test the nearest cell (0x417C94), inside |x|,|z| < 15000 */
         if (fabsf(b->pos[0]) > 25000 || fabsf(b->pos[2]) > 25000 || b->pos[1] > 10000) dead = 1;
         else if (k == GK_MISSILE) { dead = missile_hit(g, b, a, gh); }
         else if (k == GK_EROCKET && --b->i[0] <= 0) dead = 1;      /* rockets burn out after 100 ticks without exploding */
@@ -509,7 +509,17 @@ static void update_projectiles(Game *g) {
                 bomb_blast(g, b->pos);
             }
             else if (k == GK_GRENADE) ev(g, EV_FX_EXPLOSION, b->pos, 0);
-            else { ev(g, EV_FX_DUST, b->pos, k); if (k == GK_PSHELL || k == GK_ESHELL) explode_snd(g, b->pos); }
+            else {
+                ev(g, EV_FX_DUST, b->pos, k);
+                if (k == GK_PSHELL || k == GK_ESHELL) {          /* one shell pool (0x476E00): ground hit = 6 debris particles of 5 rolls when |x| or |z| of the impact > 400 (per axis, 0x417DD7..0x417E4B), then the soldier loop within 400 (0x417F8C) */
+                    if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);
+                    explode_snd(g, b->pos);
+                    for (int j = GAME_LEVEL_ENTS; j < GAME_MAX_ENTS; j++) {
+                        GameEnt *t = &g->ents[j];
+                        if (t->kind == GK_SOLDIER && targetable(t) && hypotf(t->pos[0] - b->pos[0], t->pos[2] - b->pos[2]) < 400) soldier_blast(g, t, b->pos);
+                    }
+                }
+            }
         } else if (k == GK_PBULLET || k == GK_PSHELL) {
             for (int j = 0; j < GAME_MAX_ENTS && !dead; j++) {
                 GameEnt *t = &g->ents[j];
@@ -523,7 +533,7 @@ static void update_projectiles(Game *g) {
                 if (part >= 0 && projectile_hit(g, t, part, k, b->pos)) dead = 1;
             }
         } else if (k >= GK_EBULLET && k <= GK_GRENADE && k != GK_EROCKET) {      /* grenade: hits when it passes within 200 of the player (0x418950) */
-            float dd = k == GK_GRENADE ? sqrtf((b->pos[0] - P[0]) * (b->pos[0] - P[0]) + (b->pos[1] - P[1]) * (b->pos[1] - P[1]) + (b->pos[2] - P[2]) * (b->pos[2] - P[2])) : seg_point_dist(a, b->pos, P);   /* grenade: the point, not the segment */
+            float dd = k == GK_GRENADE || k == GK_ESHELL ? sqrtf((b->pos[0] - P[0]) * (b->pos[0] - P[0]) + (b->pos[1] - P[1]) * (b->pos[1] - P[1]) + (b->pos[2] - P[2]) * (b->pos[2] - P[2])) : seg_point_dist(a, b->pos, P);   /* grenade and gun shell: the point, not the segment (0x418950, 0x41891A: the shell pool tests its position after the move against < 250) */
             if (dd < b->f[0]) { player_hurt(g, b->hp); dead = 1; }
         }
         if (dead) { if (k == GK_MISSILE) g->missiles_flying--; b->kind = GK_NONE; b->active = 0; }

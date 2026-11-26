@@ -19,7 +19,7 @@ it('soldier-spread', { timeout: 900000 }, async () => {
     await g.cheat('invulnerable', { on: true });
     const slot = await g.spawn('apc1', { x: 0, z: 5000 });
     const apcNow = async () => (await g.state({ kinds: ['apc1'] })).entities.find((e) => e.slot === slot);
-    await g.waitUntil(async () => (await apcNow()).state >= 8, 1600, 4);   // APC state 8 = unloaded, waiting
+    await g.waitUntil(async () => (await apcNow()).state === 10, 1600, 4);   // orig 0xA = unloaded, waiting
     const apc = await apcNow();
     // seed 1 is recorded for review (frames in out/rec); a recording grabs one frame per step call
     if (seed === 1) await g.record('1', async () => { for (let i = 0; i < 68; i++) await g.step(4); });

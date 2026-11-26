@@ -11,7 +11,7 @@ afterEach((t) => stopGame(g, t));
 it('apc-exit-queue', { timeout: 240000 }, async () => {
   await g.cheat('invulnerable', { on: true });
   const slot = await g.spawn('apc1', { x: 0, z: 6000 });
-  // state 7 = ramp raising, 8 = wait (set on the deploy tick)
-  await g.waitUntil(async () => (await g.state({ kinds: ['apc1'] })).entities.some((e) => e.slot === slot && e.state === 8), 900, 1);
+  // orig 9 = ramp raising, 10 (0xA) = wait (set on the deploy tick)
+  await g.waitUntil(async () => (await g.state({ kinds: ['apc1'] })).entities.some((e) => e.slot === slot && e.state === 10), 900, 1);
   await exitQueue(g, { slot, gap: 10, tol: 1, ticks: 90, shot: 'exit', shotAt: 40 });
 });
