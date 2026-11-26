@@ -3,15 +3,15 @@
 // Usage: node tools/trace/decode.mjs FILE --tick N (--slot S | --kind K)
 //        node tools/trace/decode.mjs --selftest
 // --tick N matches the stored u32 tick number. S accepts 37 or 0x25. K is a kind key from layout.mjs.
-// Trace format (written by tools/bh2-probe/probe.c): 28-byte header 'BH2T', u32 version (1), entity stride, entity count, state stride, state count, rand seed; then per tick
-// u32 tick, u32 rand_state, 650 entity records (132 bytes), 650 state records (124 bytes).
+// Trace format (written by tools/bh2-probe/probe.c): 28-byte header 'BH2T', u32 version (1 or 2), entity stride, entity count, state stride, state count, rand seed; then per tick
+// u32 tick, u32 rand_state, 650 entity records (132 bytes), 650 state records (124 bytes); v2 adds the rand-caller block (layout.mjs).
 
 import { openSync, readSync, fstatSync, closeSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import {
-  ENTITY_COUNT, ENTITY_STRIDE, STATE_COUNT, STATE_STRIDE, TRACE_MAGIC, TRACE_VERSION,
-  TRACE_HEADER_SIZE, TICK_PREFIX_SIZE, TICK_RECORD_SIZE, ENTITY_FIELDS, STATE_FIELDS,
+  ENTITY_COUNT, ENTITY_STRIDE, STATE_COUNT, STATE_STRIDE, TRACE_MAGIC, TRACE_VERSION, TRACE_VERSIONS,
+  TRACE_HEADER_SIZE, TICK_PREFIX_SIZE, TICK_RECORD_SIZE, RAND_CALLER_SLOTS, tickRecordSize, ENTITY_FIELDS, STATE_FIELDS,
   SLOT_RANGES, kindOf, slotsOfKind,
 } from './layout.mjs';
 
@@ -23,19 +23,32 @@ export function parseTrace(buf, size = buf.length) {
   const magic = buf.toString('latin1', 0, 4);
   if (magic !== TRACE_MAGIC) throw new Error(`bad magic ${JSON.stringify(magic)}`);
   const version = buf.readUInt32LE(4);
-  if (version !== TRACE_VERSION) throw new Error(`unsupported trace version ${version}`);
+  if (!TRACE_VERSIONS.includes(version)) throw new Error(`unsupported trace version ${version}`);
   const got = [8, 12, 16, 20].map((o) => buf.readUInt32LE(o)), want = [ENTITY_STRIDE, ENTITY_COUNT, STATE_STRIDE, STATE_COUNT];
   if (got.some((v, i) => v !== want[i])) throw new Error(`table layout ${got} differs from ${want}`);
-  const body = size - TRACE_HEADER_SIZE;
-  if (body < 0 || body % TICK_RECORD_SIZE) throw new Error(`size ${size} is not a header plus whole ticks of ${TICK_RECORD_SIZE} bytes`);
-  return { version, tickCount: body / TICK_RECORD_SIZE, seed: buf.readUInt32LE(24) };
+  const rs = tickRecordSize(version), body = size - TRACE_HEADER_SIZE;
+  if (body < 0 || body % rs) throw new Error(`size ${size} is not a header plus whole ticks of ${rs} bytes`);
+  return { version, recordSize: rs, tickCount: body / rs, seed: buf.readUInt32LE(24) };
+}
+
+// Record size of a trace buffer (read from its header version).
+export const recSizeOf = (buf) => tickRecordSize(buf.readUInt32LE(4));
+
+// Return addresses of the rand() calls that led to this tick's rng state, in call order; null for a v1 trace.
+// { count: calls made, addrs: the stored ones (count may exceed RAND_CALLER_SLOTS) }
+export function tickCallers(buf, recordIndex) {
+  if (buf.readUInt32LE(4) < 2) return null;
+  const at = TRACE_HEADER_SIZE + recordIndex * recSizeOf(buf) + TICK_RECORD_SIZE;
+  const count = buf.readUInt32LE(at), addrs = [];
+  for (let i = 0; i < Math.min(count, RAND_CALLER_SLOTS); i++) addrs.push(buf.readUInt32LE(at + 4 + 4 * i));
+  return { count, addrs };
 }
 
 // Returns the record index of the tick with this stored tick number, or -1.
 export function findTick(buf, tick) {
-  const { tickCount } = parseTrace(buf);
+  const { tickCount, recordSize } = parseTrace(buf);
   for (let i = 0; i < tickCount; i++) {
-    if (buf.readUInt32LE(TRACE_HEADER_SIZE + i * TICK_RECORD_SIZE) === tick) return i;
+    if (buf.readUInt32LE(TRACE_HEADER_SIZE + i * recordSize) === tick) return i;
   }
   return -1;
 }
@@ -50,7 +63,7 @@ function readField(buf, base, f) {
 // Decodes one slot of one tick record. Returns { tick, rand, slot, kind, entity, state }.
 export function decodeSlot(buf, recordIndex, slot) {
   if (!Number.isInteger(slot) || slot < 0 || slot >= ENTITY_COUNT) throw new Error(`slot out of range: ${slot}`);
-  const rec = TRACE_HEADER_SIZE + recordIndex * TICK_RECORD_SIZE;
+  const rec = TRACE_HEADER_SIZE + recordIndex * recSizeOf(buf);
   const entBase = rec + TICK_PREFIX_SIZE + slot * ENTITY_STRIDE;
   const stateBase = rec + TICK_PREFIX_SIZE + ENTITY_COUNT * ENTITY_STRIDE + slot * STATE_STRIDE;
   const entity = {};
@@ -89,14 +102,14 @@ function loadTick(file, tick) {
   try {
     const head = Buffer.alloc(TRACE_HEADER_SIZE);
     readSync(fd, head, 0, TRACE_HEADER_SIZE, 0);
-    const { tickCount } = parseTrace(head, fstatSync(fd).size);
+    const { tickCount, recordSize } = parseTrace(head, fstatSync(fd).size);
     const four = Buffer.alloc(4);
     for (let i = 0; i < tickCount; i++) {
-      const at = TRACE_HEADER_SIZE + i * TICK_RECORD_SIZE;
+      const at = TRACE_HEADER_SIZE + i * recordSize;
       readSync(fd, four, 0, 4, at);
       if (four.readUInt32LE(0) !== tick) continue;
-      const rec = Buffer.alloc(TICK_RECORD_SIZE);
-      readSync(fd, rec, 0, TICK_RECORD_SIZE, at);
+      const rec = Buffer.alloc(recordSize);
+      readSync(fd, rec, 0, recordSize, at);
       return { buf: Buffer.concat([head, rec]), idx: 0 };
     }
     return { idx: -1 };
@@ -130,7 +143,7 @@ function selftest() {
   const tickCount = 2;
   const buf = Buffer.alloc(TRACE_HEADER_SIZE + tickCount * TICK_RECORD_SIZE);
   buf.write(TRACE_MAGIC, 0, 'latin1');
-  buf.writeUInt32LE(TRACE_VERSION, 4);
+  buf.writeUInt32LE(1, 4);   // a v1 trace; v2 is covered in trace.test.mjs
   [ENTITY_STRIDE, ENTITY_COUNT, STATE_STRIDE, 650, 640].forEach((v, i) => buf.writeUInt32LE(v, 8 + i * 4));
   const slot = 0x25;
   const ent = (r) => TRACE_HEADER_SIZE + r * TICK_RECORD_SIZE + TICK_PREFIX_SIZE + slot * ENTITY_STRIDE;

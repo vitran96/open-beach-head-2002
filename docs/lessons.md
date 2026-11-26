@@ -191,12 +191,12 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **Caught:** proofreader re-read the whole corrected item against `derived-2026-11-27.md` D9.1/D10.
 - **Prevention:** when superseding part of a spec item, re-read the entire item (and the tests it names) against the new derivation and mark or fix every clause that depends on the changed fact.
 
-## L36 - a gap was written down as "a frame difference" before the frame was applied (2026-11-26)
+## L40 - a gap was written down as "a frame difference" before the frame was applied (2026-11-26)
 - **What:** KNOWN-GAPS 68 and PLAN-WAVE3 T1-a said the squad position difference at the first drop tick (208/273/225/299/239) was only the original storing a hanging paratrooper carrier-local; a frame-aware compare would then give "a real next divergence". With the carrier matrix applied (orig world = carrier slot 0x126 position + M * (0,-300,0)) the first drop tick still differs: the original's carrier is a separate falling slot that stays at the plane's pre-move XZ and swings in pitch, ours hangs the trooper under the post-move plane and drifts with it (seed 1: about 42 units per tick in X, 2600 units after 62 ticks).
 - **Caught:** T1-a built the compare and dumped orig world, orig render position (step lengths 12.9 = 12.9) and ours side by side before accepting the premise.
 - **Prevention:** a gap explained by a coordinate frame is only a frame difference after the transform is implemented and the remaining error is printed; check a frame model with an invariant (step length of the render position) before using it.
 
-## L37 - a zero-filled synthetic trace slot is a valid parent (2026-11-26)
+## L41 - a zero-filled synthetic trace slot is a valid parent (2026-11-26)
 - **What:** the first test fixture for the frame-aware diff left `parent` at 0, which is slot 0, so every tank in the fixture looked parented and all old diff tests went red (the real trace uses -1).
 - **Caught:** `node --test tools/trace/` right after the change (11 of 22 red).
 - **Prevention:** fixtures write the "none" value (-1) explicitly for every index-like field (same shape as L18); decoding helpers treat only `>= 0` as a link.

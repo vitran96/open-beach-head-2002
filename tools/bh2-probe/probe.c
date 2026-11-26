@@ -13,6 +13,10 @@
 #define LEVEL_TARGET 0x429201u
 #define LEVEL_VAR 0x43B040u   /* level number, read from BeachheadIn by 0x429058 */
 #define RNG_STATE 0x43B924u
+#define RAND_FN 0x430230u     /* rand(): first instruction mov eax,[0x43B924] is 5 bytes, so it can be hooked; 0x430235 is the next one */
+#define RAND_CONT 0x430235u
+#define TRACE_VERSION 2u      /* v1 = no rand-caller block (BH_PROBE_TRACE_VERSION=1); layout in tools/trace/layout.mjs */
+#define RAND_SLOTS 128        /* = RAND_CALLER_SLOTS in layout.mjs */
 #define ENT_TAB 0x44ABE0u
 #define ENT_N 650
 #define ENT_STRIDE 132
@@ -31,7 +35,10 @@ typedef struct { DWORD tick, addr, val; } InputPoke;
    (checked there). DllMain only replaces the first 5 bytes of the entry with a jump to entry_stub; patch_all restores them. */
 void *entry_addr;
 void *orig_tick, *orig_level;
-extern char tick_stub[], level_stub[], entry_stub[]; /* asm stubs below */
+void *rand_cont = (void *)RAND_CONT;
+DWORD rand_n, rand_calls[RAND_SLOTS];   /* return addresses of the rand() calls since the last tick record; rand_stub fills them */
+extern char tick_stub[], level_stub[], entry_stub[], rand_stub[]; /* asm stubs below */
+static DWORD trace_version = TRACE_VERSION;
 static BYTE entry_bytes[5];
 static DWORD tick_calls, cursor_calls, seed_sum, tick_n, tick_max, level_n;
 static HANDLE out_h, extra_h;
@@ -192,6 +199,12 @@ void tick_record(void) {
     WriteFile(out_h, hdr, sizeof hdr, &w, 0);
     WriteFile(out_h, (void *)ENT_TAB, ENT_N * ENT_STRIDE, &w, 0);
     WriteFile(out_h, (void *)STATE_TAB, ENT_N * STATE_STRIDE, &w, 0);
+    if (trace_version >= 2) {
+        WriteFile(out_h, &rand_n, sizeof rand_n, &w, 0);   /* may exceed RAND_SLOTS: the list is then cut */
+        WriteFile(out_h, rand_calls, sizeof rand_calls, &w, 0);
+        rand_n = 0;
+        for (DWORD i = 0; i < RAND_SLOTS; i++) rand_calls[i] = 0;
+    }
     if (extra_h != INVALID_HANDLE_VALUE) {
         DWORD g[14] = {
             tick_n, *(DWORD *)RNG_STATE,
@@ -249,12 +262,14 @@ void patch_all(void) {
     tick_max = env_num("BH_PROBE_TICKS");
     if (!tick_max) tick_max = 300;
     level_n = env_num("BH_PROBE_LEVEL");
+    f = env_num("BH_PROBE_TRACE_VERSION");
+    if (f == 1) trace_version = 1;
 
     load_input();
     out_h = open_out("\\ticks.bin");
     if (out_h == INVALID_HANDLE_VALUE) ExitProcess(8);
     {
-        DWORD w = 0, hdr[7] = { 0x54324842 /* "BH2T" */, 1, ENT_STRIDE, ENT_N, STATE_STRIDE, ENT_N, seed_sum };
+        DWORD w = 0, hdr[7] = { 0x54324842 /* "BH2T" */, trace_version, ENT_STRIDE, ENT_N, STATE_STRIDE, ENT_N, seed_sum };
         WriteFile(out_h, hdr, sizeof hdr, &w, 0);
     }
     extra_h = open_out("\\extra.bin");
@@ -277,6 +292,12 @@ void patch_all(void) {
     }
     patch_call(HOOK_TICK, TICK_TARGET, tick_stub, &orig_tick);
     if (level_n) patch_call(HOOK_LEVEL, LEVEL_TARGET, level_stub, &orig_level);
+    if (trace_version >= 2) {   /* rand() entry: replace its first instruction by a jump to rand_stub, which runs it and continues at RAND_CONT */
+        BYTE *r = (BYTE *)RAND_FN, b[5];
+        if (r[0] != 0xA1 || *(DWORD *)(r + 1) != RNG_STATE) ExitProcess(7);
+        jmp5(b, 0xE9, RAND_FN, (DWORD)rand_stub);
+        put(r, b, 5);
+    }
     dbg("patch_all done, IAT GetTickCount/GetCursorPos set", 0);
 }
 
@@ -285,6 +306,11 @@ __asm__(
     " pushfl\n pushal\n call _tick_record\n popal\n popfl\n jmp *_orig_tick\n"
     ".globl _level_stub\n_level_stub:\n"
     " pushfl\n pushal\n call _level_set\n popal\n popfl\n jmp *_orig_level\n"
+    /* the 128 below is RAND_SLOTS */
+    ".globl _rand_stub\n_rand_stub:\n"
+    " pushfl\n pushl %ecx\n pushl %eax\n movl _rand_n, %ecx\n cmpl $128, %ecx\n jae 1f\n"
+    " movl 12(%esp), %eax\n movl %eax, _rand_calls(,%ecx,4)\n"
+    "1: incl _rand_n\n popl %eax\n popl %ecx\n popfl\n movl 0x43B924, %eax\n jmp *_rand_cont\n"
     ".globl _entry_stub\n_entry_stub:\n"
     " pushfl\n pushal\n call _patch_all\n popal\n popfl\n jmp *_entry_addr\n");
 

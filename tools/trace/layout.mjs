@@ -11,10 +11,15 @@ export const STATE_COUNT = 650;
 export const STATE_STRIDE = 124;       // 0x7C: imul ..,0x7c at 0x405175 and 0x429307 (verified, matches spec)
 
 export const TRACE_MAGIC = 'BH2T';
-export const TRACE_VERSION = 1;
+export const TRACE_VERSION = 2;       // written by probe.c (its TRACE_VERSION define); v1 = no rand-caller block
+export const TRACE_VERSIONS = [1, 2];  // versions decode.mjs reads
 export const TRACE_HEADER_SIZE = 28;   // as tools/bh2-probe/probe.c writes it: magic, u32 version, entity stride, entity count, state stride, state count, rand seed (cursor x+y); the tick count follows from the file size
 export const TICK_PREFIX_SIZE = 8;     // u32 tick, u32 rand_state
-export const TICK_RECORD_SIZE = TICK_PREFIX_SIZE + ENTITY_COUNT * ENTITY_STRIDE + STATE_COUNT * STATE_STRIDE;
+export const TICK_RECORD_SIZE = TICK_PREFIX_SIZE + ENTITY_COUNT * ENTITY_STRIDE + STATE_COUNT * STATE_STRIDE;   // v1 record
+// v2 appends u32 call count, then RAND_CALLER_SLOTS u32 return addresses of the rand() calls since the previous tick record, in call order (RAND_SLOTS in probe.c; calls beyond the slots are counted, not stored).
+export const RAND_CALLER_SLOTS = 128;
+export const CALLER_BLOCK_SIZE = 4 * (1 + RAND_CALLER_SLOTS);
+export const tickRecordSize = (version) => TICK_RECORD_SIZE + (version >= 2 ? CALLER_BLOCK_SIZE : 0);
 
 // Slot ranges, inclusive. First match wins. Source: exe-map.md slot table, the activation
 // routine 0x4050F1 (visits 0x25..0x30, 0x49..0x54, 0x75..0x84, 0x8E..0x99, 0xB2..0xB9, 0xD2..0xD9)

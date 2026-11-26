@@ -2,8 +2,8 @@
 // Count 32-bit MSVCRT LCG rand() steps between consecutive rng values (FT-30).
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { TRACE_HEADER_SIZE, TICK_RECORD_SIZE } from '../layout.mjs';
-import { parseTrace } from '../decode.mjs';
+import { TRACE_HEADER_SIZE } from '../layout.mjs';
+import { parseTrace, tickCallers } from '../decode.mjs';
 
 export function lcgSteps(prev, next, max = 5000) {
   let x = prev >>> 0;
@@ -16,22 +16,28 @@ export function lcgSteps(prev, next, max = 5000) {
   return -1;
 }
 
-export function randPerTick(rngs) {
+// callers[i] = { count, addrs } from a v2 trace (decode.mjs tickCallers) or null/undefined (v1, our side).
+// Row: caller = first return address of the tick (null without a v2 list), callers = all stored ones in call order, callerCount = calls the probe saw.
+export function randPerTick(rngs, callers = []) {
   return rngs.map((rng, i) => ({
     tick: i,
     rng: rng >>> 0,
     calls: i === 0 ? 0 : lcgSteps(rngs[i - 1], rng),
+    caller: callers[i]?.addrs[0] ?? null,
+    callers: callers[i]?.addrs ?? null,
+    callerCount: callers[i]?.count ?? null,
   }));
 }
 
 export function traceRandSeries(ticksBinPath) {
-  const buf = readFileSync(ticksBinPath);
-  const { tickCount } = parseTrace(buf);
-  const rngs = [];
+  const buf = Buffer.isBuffer(ticksBinPath) ? ticksBinPath : readFileSync(ticksBinPath);
+  const { tickCount, recordSize } = parseTrace(buf);
+  const rngs = [], callers = [];
   for (let i = 0; i < tickCount; i++) {
-    rngs.push(buf.readUInt32LE(TRACE_HEADER_SIZE + i * TICK_RECORD_SIZE + 4));
+    rngs.push(buf.readUInt32LE(TRACE_HEADER_SIZE + i * recordSize + 4));
+    callers.push(tickCallers(buf, i));
   }
-  return randPerTick(rngs);
+  return randPerTick(rngs, callers);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
