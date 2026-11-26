@@ -505,8 +505,8 @@ static void update_projectiles(Game *g) {
             dead = 1;
             if (k == GK_BOMB) bomb_blast(g, b->pos);
             else if (k == GK_EROCKET) {                        /* rocket: same impact rule as a bomb; farther than 400 from the player the ground hit also throws 6 debris particles of 5 rolls each (0x41BEA4..0x41C01C, ring 0x1E0..0x207) */
+                if (hypotf(b->pos[0], b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);   /* the particles come first, the soldier loop after (0x41C01C) */
                 bomb_blast(g, b->pos);
-                if (hypotf(b->pos[0], b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);
             }
             else if (k == GK_GRENADE) ev(g, EV_FX_EXPLOSION, b->pos, 0);
             else { ev(g, EV_FX_DUST, b->pos, k); if (k == GK_PSHELL || k == GK_ESHELL) explode_snd(g, b->pos); }

@@ -440,6 +440,7 @@ static void ai_soldier(Game *g, GameEnt *s) {
 }
 
 /* ---- aircraft ---- */
+/* shortcut: the port's own crash fall for every aircraft; the original runs the shared tail with held fields in orig 0xD/0xE (cobra) and 0xD/0xE (CH53), see KNOWN-GAPS 64, port it with the shot-down states */
 static void air_dead(Game *g, GameEnt *e) {
     e->vel[1] -= 1; e->pos[1] += e->vel[1]; e->speed *= 0.99f; move_fwd(e);
     e->roll += rr(g, 6); e->pitch = clampf(e->pitch - 0.5f, -60, 0);
@@ -569,7 +570,7 @@ static void ai_jet(Game *g, GameEnt *e) {
     }
 }
 
-/* Cobra (jump table 0x41527C, spec/re/derived-2026-11-27.md D10, SPEC-GAME-090): orig 2 cruise, 3 turn-back (turn until the nose points at the goal), 4 back to the arena,
+/* Cobra (jump table 0x41527C, spec/re/derived-2026-11-27.md D10, SPEC-GAME-095): orig 2 cruise, 3 turn-back (turn until the nose points at the goal), 4 back to the arena,
    5 hover turn, 6 altitude change (always one tick), 9 rocket-run face, 10 (0xA) rocket volley, 11 (0xB) gun-run face, 12 (0xC) hold, 13 (0xD) burst, 8 exit run.
    State numbers here are the original's. Dice R = rand>>7 per tick in the cruise state. Turn target, pitch-rate target, acceleration and vertical target are held fields
    (tturn, tprate, accel, vyt) that a state writes once; the shared tail below runs after every body. The goal is vel[0] / vel[2] (x, z); vel[1] is the burst aim height. */
@@ -655,7 +656,7 @@ static void ai_cobra(Game *g, GameEnt *e) {
     }
 }
 
-/* CH53 (jump table 0x4152CC, spec/re/derived-2026-11-27.md D9, SPEC-GAME-091). State numbers are the original's: 2 goal pick, 3 fly straight until inside the 20000 box,
+/* CH53 (jump table 0x4152CC, spec/re/derived-2026-11-27.md D9, SPEC-GAME-096). State numbers are the original's: 2 goal pick, 3 fly straight until inside the 20000 box,
    4 fly straight until an axis is within 4800 of the goal, 5 turn and descend toward the goal, 6 final descent, 7 ramp opens and six soldiers leave, 8 90-tick wait,
    9 ramp closes, 10 wait for 1500 m, 11 climb out, 12 leave. Turn target, pitch-rate target, acceleration and vertical target are held fields; the shared tail runs after
    every body. */
@@ -694,7 +695,7 @@ static void ai_ch53(Game *g, GameEnt *e) {
         break; }
     case 3: if (fabsf(x) < 20000 && fabsf(z) < 20000) e->state = 4; break;
     case 4:
-        if (fabsf(e->f[0] - x) < 4800 || fabsf(e->f[1] - z) < 4800) { e->tturn = -2.0f; e->timer = 1; e->state = 5; }   /* shortcut: 0x40F313 divides by a stale frame temp that is 0 in every CH53-only trace, the NaN bearing lands in the negative branch; with other units on the level the temp may differ and the sign may too */
+        if (fabsf(e->f[0] - x) < 4800 || fabsf(e->f[1] - z) < 4800) { e->tturn = -2.0f; e->timer = 1; e->state = 5; }   /* shortcut: 0x40F313 divides by the last value written to a frame temp of the shared loop function (0 in every CH53-only trace, so the bearing is NaN and lands in the negative branch); with other units the temp may differ and the sign may too */
         break;
     case 5: case 6:
         if (d < 4830) {
@@ -766,7 +767,7 @@ void enemy_fire(Game *g) {
             fire_at(g, GK_EBULLET, org, e->vel, 500, 64, 1, 300);
         } else {
             float dir[3] = { -c2[0], -c2[1], -c2[2] };
-            int pod = (e->i[1]++ & 1) ? -1 : 1;                /* pods +-105 * Col 0 lateral, -165 * Col 1 local down (FX-39); the first rocket is on the -105 side of the ORIGINAL's Col 0, which is our -c0 (cobra seed 5 t221) */
+            int pod = (e->i[1]++ & 1) ? -1 : 1;   /* shortcut: parity per unit, the original alternates per ring slot 0x1E0..0x1EB shared by all rockets; differs with two firing units, fix with the ring in S2 */                /* pods +-105 * Col 0 lateral, -165 * Col 1 local down (FX-39); the first rocket is on the -105 side of the ORIGINAL's Col 0, which is our -c0 (cobra seed 5 t221) */
             float p[3] = { e->pos[0] + c0[0] * 105 * pod - c1[0] * 165, e->pos[1] + c0[1] * 105 * pod - c1[1] * 165, e->pos[2] + c0[2] * 105 * pod - c1[2] * 165 };
             fire_along(g, GK_EROCKET, p, dir, 280, 5, 300, 100);
         }

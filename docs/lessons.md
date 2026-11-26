@@ -222,7 +222,7 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **Prevention:** AI bodies only set `cmd`; `enemy_fire` makes the shot after `update_projectiles`; when a rand count differs by exactly one at a hit tick, check creation versus flight order before touching ranges.
 
 ## L43 - a divide by an uninitialised frame temp is a behaviour, not an error to port (CH53 orig 4) (2026-11-27)
-- **What:** CH53 orig 4 chose its turn direction from a bearing computed with `dz / [ebp-0x48]` where that temp is never written on the path; every CH53-only trace shows -2 whatever the true error sign, so the bearing is NaN and the unordered x87 compare lands in the negative branch. Porting the "obvious" sign test turned 600/600 into 112/600.
+- **What:** CH53 orig 4 chose its turn direction from a bearing computed with `dz / [ebp-0x48]` where that temp is a local of the one function that loops over jets, cobras and CH53s and holds the last value written in that call (0 when nothing wrote it); every CH53-only trace shows -2 whatever the true error sign, so the bearing is NaN (asin out of range) and the unordered x87 compare lands in the negative branch. Porting the "obvious" sign test turned 600/600 into 112/600.
 - **Caught:** all five orig seeds had `tturn -2` at the state 5 entry with errors of both signs; reading 0x40F313 found the division by a value no code on the path computes.
 - **Prevention:** when a derived rule disagrees with every seed, re-read the exact operands of the compare (which temp, who writes it); keep the quirk as a named shortcut and say what the condition for it was (other units on the level can write the temp).
 
@@ -230,3 +230,8 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** the original keeps yaw in [-180, 180]; ours kept [0, 360), which changes where `wrap(bearing - yaw)` falls when a jet flies exactly away from the origin (error 180.0001 versus -179.9999) and so the sign of the held turn target. After the range change seed 2 still differs: the error is within 1e-4 of 180 and float rounding of the long cruise differs by 0.02 units (x87 versus float math).
 - **Caught:** per-tick dump of yaw and the error at t1148; ours had the turn target +2, the original -2, with the same yaw bit pattern modulo 360.
 - **Prevention:** use the original's angle range when a body tests a wrapped error; record a remaining knife-edge as a rounding gap (KNOWN-GAPS 63) instead of adding a bias.
+
+## L45 - a ported rand block was put after a call that also rolls (rocket debris vs soldier blast, S1 verify) (2026-11-27)
+- **What:** S1 added the 30 debris rolls of an enemy rocket ground hit (> 400 from the player) after `bomb_blast`, which already makes the soldier-blast rolls (3 per soldier within 500); the original makes the debris rolls first (0x41BEA4..0x41C017) and runs the soldier loop after them (0x41C01C). Same roll count, different consumers: any soldier near a far rocket hit gets other values. The unit test had no soldier near the hit and the lockstep scenarios have no soldiers, so nothing failed.
+- **Caught:** verifier read the bytes after the debris loop (jump target 0x41C01C is the soldier loop) and compared with the call order in `update_projectiles`.
+- **Prevention:** when adding rolls next to an existing call, list every rand consumer in the original block in address order and in ours in call order, and make the test place a second consumer (here a soldier) in range so the order can fail.
