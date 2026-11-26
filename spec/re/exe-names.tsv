@@ -190,3 +190,9 @@ ews:0x401d70	menu_start_reads_beachheadout_selects_main_button	confirmed
 ews:0x409980	menu_level_beats_lowest_score	confirmed
 ews:0x4099a0	menu_score_rank_row	confirmed
 ews:0x42a6f0	menu_selected_main_button_global	confirmed
+0x40c1f8	jet_shared_tail	confirmed
+0x40c595	jet_terrain_probe	confirmed
+0x40e60f	cobra_shared_tail	confirmed
+0x40eb99	cobra_turnback_check	confirmed
+0x41039a	ch53_shared_tail	confirmed
+0x410569	ch53_wobble_gate	confirmed

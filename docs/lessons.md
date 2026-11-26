@@ -175,3 +175,8 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** PLAN-WAVE3 S4-a planned a test-only card: lit vs unlit at the class ranges 5288/5670/6270. But ours lights each pixel with a `1 - d/5000` falloff (`src/engine/gfx.c:216`) and has no per-class mask (SPEC-ENGINE-074 still calls it open). The test would be red, or would measure the shader instead.
 - **Caught:** a proofreader pass that grepped `src/` for the mask before accepting "no new code needed".
 - **Prevention:** before planning a test for a rule, grep `src/` for the code that does the rule and cite file:line in the card; if there is none, the card needs a spec item and a code step.
+
+## L36 - "the tail makes no rand calls" was proven on a partial range (cobra spawn tick) (2026-11-27)
+- **What:** wave 2 and the plan proofread (PW3-08) closed KNOWN-GAPS 64 with "cobra spawn-tick tail makes no rand calls", reading 0x40E60F..0x40E9A0. The cobra tail does not end there: the wobble block is followed by the move and the turn-back check (0x40EB99..0x40EC92), which rolls three times on the spawn tick (state 2 beyond 20000). The claim, a test and SPEC-GAME-088 carried the error.
+- **Caught:** R1 read the cobra function to the jump back to the loop (0x40EC92) while answering "does the cobra have state 3"; the nearby `[state] = 3` write was not in the cobra bodies.
+- **Prevention:** a "no calls in X" claim is proven only by counting `call 0x430230` between the entry and the unconditional jump back to the loop head (`jmp 0x40CD83` here), not between a name and the last address already read; the range and the count go into the spec (`derived-2026-11-27.md` D12 row 10).
