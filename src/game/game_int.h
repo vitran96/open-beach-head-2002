@@ -24,6 +24,7 @@ void player_hurt(Game *g, int amount);
 void enemy_sub(Game *g, int w);
 void apply_hit(Game *g, GameEnt *e, int part);       /* player weapon hit on e (part index from shape) */
 int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]);   /* 1 = projectile consumed */
+void enemy_fire(Game *g);                            /* cmd shots of jets and cobras, after the projectile pass */
 void enemy_ai(Game *g);                              /* one tick of all enemy units */
 /* enemy projectile: dmg, radius, speed, gravity flag; aimed at P+jitter(+-jx,+-jy,+-jx) */
 GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, float jitter, int dmg, float radius);

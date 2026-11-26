@@ -6,6 +6,7 @@ int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]);
 GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent);
 GameEnt *ent_alloc(Game *g, int kind);
 void ai_unit(Game *g, GameEnt *e);
+void enemy_fire(Game *g);
 void soldier_blast(Game *g, GameEnt *t, const float p[3]);
 GameEnt *soldier_grenade(Game *g, const float from[3], const float target[3], float speed);
 GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, float jitter, int dmg, float radius);
@@ -228,13 +229,13 @@ static void test_c130_waves(void) {
 static void test_ch53_unload(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject CH53\nEnd\n", NULL, 4);
     GameInput in = { 0 }; game_step(g, &in);
-    GameEnt *h = &g->ents[0xb2]; h->state = 3; h->speed = 0; h->ramp = 0; h->pos[1] = 800; h->pos[0] = 3000; h->pos[2] = 3000; h->i[0] = 0;
+    GameEnt *h = &g->ents[0xb2]; h->state = 7; h->speed = 0; h->ramp = 0; h->pos[1] = 800; h->pos[0] = 3000; h->pos[2] = 3000; h->i[0] = 0;
     int first = -1, release = -1, five = -1, soldiers = 0;
     for (int t = 1; t <= 200 && five < 0; t++) {
         game_step(g, &in);
         soldiers = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) soldiers += g->ents[i].kind == GK_SOLDIER;
         if (soldiers && first < 0) { first = t; release = soldiers; }
-        if (h->state == 5) five = t;
+        if (h->state == 9) five = t;
     }
     CHECK(first == 18 && release == 6);                       /* ramp 0 -> 36 at +2 per tick */
     CHECK(five - first >= 89 && five - first <= 91);          /* then the 90-tick wait */
@@ -641,7 +642,7 @@ static void test_apc_exit_queue(void) {
 static void test_ch53_exit_queue(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject CH53\nEnd\n", NULL, 4); GameInput in = { 0 };
     game_step(g, &in);
-    GameEnt *h = &g->ents[0xb2]; h->state = 3; h->speed = 0; h->ramp = 34; h->pos[0] = 3000; h->pos[2] = 3000; h->pos[1] = 100 + 338; h->yaw = 0; h->i[0] = 0;
+    GameEnt *h = &g->ents[0xb2]; h->state = 7; h->speed = 0; h->ramp = 34; h->pos[0] = 3000; h->pos[2] = 3000; h->pos[1] = 100 + 338; h->yaw = 0; h->i[0] = 0;
     GameEnt hull = *h;
     queue_check(g, &hull, 32, 13, 480, 110);
     free(g);
@@ -1010,16 +1011,16 @@ static void test_fx36_paratrooper_fall(void) {
 static void test_fx37_39_air_smoothing_geometry(void) {
     Game *g = so_game(); GameInput in = { 0 };
     GameEnt *j = spawn_unit(g, GK_JET, 0x75, 0, 4000, 16000, 0);
-    j->state = 5; j->f[0] = 2.0f; j->i[0] = 30; j->speed = 180;
+    j->state = 5; j->tturn = 2.0f; j->i[0] = 30; j->speed = 180;
     game_step(g, &in);
     float r1 = j->f[3];
     game_step(g, &in);
     CHECK(j->f[3] > r1 * 1.5f);   /* 0.08/0.92 accumulates toward 2.0 rather than freezing at 0.16 */
 
     /* Steep Jet in J_AIM converges pitch and transitions to J_FIRE */
-    j->pos[0] = 0; j->pos[1] = 4000; j->pos[2] = 16000; j->yaw = 0; j->pitch = 0; j->f[3] = 0; j->state = 12; j->i[0] = 100;
-    for (int t = 0; t < 50 && j->state == 12; t++) game_step(g, &in);
-    CHECK(j->state == 13);
+    j->pos[0] = 0; j->pos[1] = 4000; j->pos[2] = 16000; j->yaw = 0; j->pitch = -11.3f; j->f[3] = 0; j->state = 12; j->i[0] = 100;   /* asin(-3200 / 16319) = -11.31 deg: inside 0.5 */
+    game_step(g, &in);
+    CHECK(j->state == 13 && j->prate == 0 && j->tprate == 0);   /* D8.3: pitch error < 0.5 freezes the pitch rates */
 
     /* VF-07: J_PULL (14) above Y 2200 -> J_CLIMB (7), below stays; J_CRUISE beyond +-25000 turns back (J_FACE 3), inside does not */
     GameEnt *jp = spawn_unit(g, GK_JET, 0x76, 0, 2300, 16000, 0); jp->state = 14; jp->speed = 0; jp->f[2] = 2400;
@@ -1034,7 +1035,7 @@ static void test_fx37_39_air_smoothing_geometry(void) {
     GameEnt *cb = spawn_unit(g, GK_COBRA, 0x8E, 0, 1500, 8000, 0);
     cb->state = 11; cb->yaw = 10; cb->f[3] = 0; cb->speed = 140;
     game_step(g, &in);
-    CHECK(fabsf(cb->f[3] - 0.05f * (0.0625f * -10.0f)) < 1e-3f);
+    CHECK(fabsf(cb->f[3] - 0.95f * (0.0625f * -10.0f)) < 1e-3f);   /* the current rate is written err/16, then the tail smooths it (0.95) */
     cb->state = 13; cb->speed = 10; cb->timer = 10; cb->pitch = 20; cb->roll = 0; cb->yaw = 0; cb->f[3] = 0; g->tick = 5;
     float py0 = cb->pos[1], yw0 = cb->yaw;
     game_step(g, &in);
@@ -1043,12 +1044,12 @@ static void test_fx37_39_air_smoothing_geometry(void) {
     /* Cobra case 10 (rocket -165*Col1) & case 13 (gun +600*Col2 - 190*Col1) use 3D pitch+roll axes */
     GameEnt *cb2 = spawn_unit(g, GK_COBRA, 0x8F, 0, 1500, 8000, 0);
     cb2->state = 10; cb2->pitch = 20; cb2->roll = 30; cb2->yaw = 0; cb2->speed = 0; cb2->timer = 32; cb2->i[1] = 0;
-    game_step(g, &in);
+    cb2->cmd = 2; enemy_fire(g);   /* shots are made by enemy_fire from the final pose (the body only sets cmd) */
     GameEnt *er = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_EROCKET) er = &g->ents[i];
     CHECK(er && fabsf(er->pos[0] - (-105.0f)) > 50.0f && er->pos[1] < 1500.0f);
     cb2->state = 13; cb2->pitch = 20; cb2->roll = 30; cb2->yaw = 0; cb2->speed = 0; cb2->timer = 16;
     cb2->vel[0] = 0; cb2->vel[1] = 800; cb2->vel[2] = 0;
-    game_step(g, &in);
+    cb2->cmd = 1; enemy_fire(g);
     GameEnt *eb = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_EBULLET) eb = &g->ents[i];
     CHECK(eb && fabsf(eb->pos[0]) > 50.0f);
     free(g);
@@ -1254,7 +1255,7 @@ static void test_wave2a_air(void) {
     ch->hp = 8; ch->f[0] = 0; ch->f[1] = -50000; ch->speed = 0;
     ai_unit(g, ch);
     CHECK(fabsf(ch->pos[0] - (s0 + s2) * 2) < 1e-3f && fabsf(ch->pos[1] - 3000 - (s0 + s1) * 2) < 1e-3f && fabsf(ch->pitch - (s0 + s1 + s2)) < 1e-3f && ch->yaw == 0);
-    ch->state = 4; ch->timer = 90; ch->pos[0] = 0; ch->pos[1] = 3000; ch->pitch = 0; ai_unit(g, ch);
+    ch->state = 8; ch->timer = 90; ch->pos[0] = 0; ch->pos[1] = 3000; ch->pitch = 0; ai_unit(g, ch);
     CHECK(ch->pos[0] == 0 && ch->pos[1] == 3000 && ch->pitch == 0);
     free(g);
 
@@ -1292,18 +1293,26 @@ static int jet_probe_state(GameWorld *w, float x, float y, float yaw) {
 }
 static void test_wave2a_fix(void) {
     GameInput in = { 0 };
-    /* V1: cobra and CH53 spawn ticks run only the shared tail: 3 rolls (altitude, lateral, distance) and nothing else */
-    for (int k = 0; k < 2; k++) {
-        Game *g = mk(k ? "Ammo 400 5 10 0\nDaytime\nObject CH53\nDelay 1\nEnd\n" : "Ammo 400 5 10 0\nDaytime\nObject COBRA\nDelay 1\nEnd\n", NULL, 1);
-        g->lv.side[k ? 5 : 4] = 2; GameEnt *e = &g->ents[k ? 0xb2 : 0x8e];
+    /* V1 (derived-2026-11-27 D9/D10): the CH53 spawn tick runs the tail only (3 rolls, no turn-back); the cobra's tail also turns back on the spawn tick (it starts 32000+ out):
+       state 3 with three more rolls (sign, goal x, goal z), so it ends the tick in orig 3 and rolls no cruise dice on tick 2 */
+    {
+        Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject COBRA\nDelay 1\nEnd\n", NULL, 1);
+        g->lv.side[4] = 2; GameEnt *e = &g->ents[0x8e];
         game_step(g, &in); unsigned r1 = g->rng;
-        CHECK(r1 == adv(1, 3) && e->state == 2 && e->yaw == 0);
-        game_step(g, &in);
-        if (k) {   /* V5: the CH53 goal loop belongs to the first state-2 tick: whole tries of 4 rolls, then no rolls at all */
-            int m = rolls_between(r1, g->rng);
-            CHECK(m > 0 && m % 4 == 0 && fabsf(e->f[0]) >= 2500 && fabsf(e->f[1]) >= 2500 && e->timer == 0 && e->yaw == 0);
-            unsigned r2 = g->rng; game_step(g, &in); CHECK(g->rng == r2 && e->yaw != 0);
-        } else CHECK(g->rng != r1);   /* the cruise dice start on tick 2 */
+        CHECK(r1 == adv(1, 3 + 3) && e->state == 3 && e->yaw == 0 && e->tturn == (roll_n(1, 4) > 0x4000 ? 2.0f : -2.0f));
+        CHECK(e->vel[0] == (float)(roll_n(1, 5) >> 4) - 1024 && e->vel[2] == (float)(roll_n(1, 6) >> 4) - 1024);
+        game_step(g, &in); CHECK(g->rng == r1);   /* state 3 rolls nothing */
+        free(g);
+        g = mk("Ammo 400 5 10 0\nDaytime\nObject CH53\nDelay 1\nEnd\n", NULL, 1);
+        g->lv.side[5] = 2; e = &g->ents[0xb2];
+        game_step(g, &in); r1 = g->rng;
+        CHECK(r1 == adv(1, 3) && e->state == 2 && e->yaw == 0 && fabsf(e->pitch + 7) < 1e-4f);   /* pitch = speed * -0.05 on the spawn tick */
+        game_step(g, &in);   /* V5: the goal loop is the first state-2 tick: whole tries of 2 rolls, then orig 3 */
+        int m = rolls_between(r1, g->rng);
+        CHECK(m > 0 && m % 2 == 0 && fabsf(e->f[0]) >= 2500 && fabsf(e->f[1]) >= 2500 && e->state == 3 && e->yaw == 0);
+        float gx = (float)((roll_n(1, 4) >> 6) * 40 - 10240); gx += gx > 0 ? 2500 : -2500;
+        CHECK(e->f[0] == gx || m > 2);   /* the first try is accepted on flat land: x then z, value set of the original */
+        unsigned r2 = g->rng; game_step(g, &in); CHECK(g->rng == r2 && e->yaw == 0);
         free(g);
     }
     /* V2: x lateral sign on sides 1 and 3 (x = sin*dist + cos*lat, z = cos*dist - sin*lat) for jet, cobra and CH53 */
@@ -1368,30 +1377,162 @@ static void test_wave2a_fix(void) {
         float y0 = j->pos[1]; game_step(g, &in); game_step(g, &in);
         CHECK(fabsf(j->pitch - (0.08f + 0.1536f)) < 1e-3f && fabsf(j->pos[1] - y0 - 160 * (sinf(0.08f * 0.0174532925f) + sinf(0.2336f * 0.0174532925f))) < 5e-3f);
         int n = 0; float top = 0; while (j->state == 14 && n++ < 400) { game_step(g, &in); if (j->pitch > top) top = j->pitch; }
-        CHECK(j->state == 7 && j->pos[1] > 2200 && j->pos[1] < 2400 && j->vel[2] == 0 && top > 1);
-        j->state = 14; j->pitch = 16; j->vel[0] = 0; j->vel[2] = 1; j->pos[1] = 2005; float x0 = j->pos[0]; game_step(g, &in);
-        CHECK(j->vel[2] == 0 && j->state == 14 && fabsf(j->pos[0] - x0 + 160 * cosf(16 * 0.0174532925f)) < 0.05f);   /* horizontal step scaled by cos(pitch) */   /* pitch > 15 stops the target rate */
+        CHECK(j->state == 7 && j->pos[1] > 2200 && j->pos[1] < 2400 && j->tprate == 0 && top > 1);
+        j->state = 14; j->pitch = 16; j->prate = 0; j->tprate = 1; j->pos[1] = 2005; float x0 = j->pos[0]; game_step(g, &in);
+        CHECK(j->tprate == 0 && j->state == 14 && fabsf(j->pos[0] - x0 + 160 * cosf(16 * 0.0174532925f)) < 0.05f);   /* horizontal step scaled by cos(pitch) */   /* pitch > 15 stops the target rate */
         free(g);
     }
     {   /* states 6, 7, 8 (0x40B34D, 0x40B40D, 0x40B52A) as pure pitch-rate logic */
         Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 3);
         GameEnt *j = spawn_unit(g, GK_JET, 0x75, 0, 3000, 0, 6); j->hp = 4; j->speed = 100; j->f[2] = 3000;
         j->pitch = 0.3f; game_step(g, &in); CHECK(j->state == 2 && j->pitch == 0);                                  /* inside 0.5: flat, back to cruise */
-        j->state = 6; j->pitch = 3; game_step(g, &in); CHECK(j->state == 6 && fabsf(j->pitch - 2.25f) < 1e-4f && j->vel[0] == 0);   /* inside 5: damped, stays */
-        j->state = 6; j->pitch = 5.5f; j->vel[0] = 0.4f; j->vel[2] = -1; game_step(g, &in); CHECK(j->state == 6 && j->pitch > 5.5f);   /* above 5: untouched until the rate brings it in */
-        j->state = 7; j->i[0] = 2; j->pos[1] = 3000; j->pitch = 0; j->vel[0] = j->vel[2] = 0; game_step(g, &in); CHECK(j->state == 7 && j->i[0] == 1);
-        j->pos[1] = 2000; j->pitch = 3; game_step(g, &in); CHECK(j->state == 6 && j->vel[2] == -1);                 /* Y < 2500 ends it next tick; nose up -> rate -1 */
-        j->state = 7; j->pos[1] = 2000; j->pitch = -3; j->vel[2] = 0; game_step(g, &in); CHECK(j->state == 6 && j->vel[2] == 1);
-        j->state = 7; j->pos[1] = 2450; j->i[0] = 9; j->pitch = 1.5f; j->vel[0] = j->vel[2] = 0; game_step(g, &in); CHECK(j->state == 6 && j->vel[2] == -1);   /* Y 2450 < 2500; the level-out test is > 1, not > 2 */
-        j->state = 7; j->pos[1] = 2450; j->i[0] = 9; j->pitch = -1.5f; j->vel[2] = 0; game_step(g, &in); CHECK(j->state == 6 && j->vel[2] == 1);
-        j->state = 6; j->pitch = 0.45f; j->vel[0] = j->vel[2] = 0; game_step(g, &in); CHECK(j->state == 2);
-        j->state = 7; j->pitch = 25; j->vel[0] = 0.5f; j->vel[2] = 1; j->pos[1] = 3000; j->i[0] = 9; game_step(g, &in); CHECK(j->state == 7 && j->vel[0] == 0 && j->vel[2] == 0);   /* |pitch| > 20 stops the rates */
-        j->state = 8; j->f[2] = 2100; j->pos[1] = 2005; j->pitch = 0; j->vel[0] = j->vel[2] = 0; game_step(g, &in); CHECK(j->state == 6 && j->vel[2] == 1);   /* pitch <= 0, Y <= goal */
-        j->state = 8; j->f[2] = 2000; j->pitch = 0.1f; j->vel[2] = 0; game_step(g, &in); CHECK(j->state == 6 && j->vel[2] == -1);   /* pitch > 0, Y >= goal */
-        j->state = 8; j->f[2] = 4000; j->pitch = 0.1f; j->vel[2] = 1; game_step(g, &in); CHECK(j->state == 8 && j->vel[2] == 1);     /* still climbing to the goal */
-        j->state = 8; j->pitch = 11; j->vel[0] = 0.5f; game_step(g, &in); CHECK(j->vel[0] == 0 && j->vel[2] == 0);                    /* |pitch| > 10 stops the rates */
+        j->state = 6; j->pitch = 3; game_step(g, &in); CHECK(j->state == 6 && fabsf(j->pitch - 2.25f) < 1e-4f && j->prate == 0);   /* inside 5: damped, stays */
+        j->state = 6; j->pitch = 5.5f; j->prate = 0.4f; j->tprate = -1; game_step(g, &in); CHECK(j->state == 6 && j->pitch > 5.5f);   /* above 5: untouched until the rate brings it in */
+        j->state = 7; j->i[0] = 2; j->pos[1] = 3000; j->pitch = 0; j->prate = j->tprate = 0; game_step(g, &in); CHECK(j->state == 7 && j->i[0] == 1);
+        j->pos[1] = 2000; j->pitch = 3; game_step(g, &in); CHECK(j->state == 6 && j->tprate == -1);                 /* Y < 2500 ends it next tick; nose up -> rate -1 */
+        j->state = 7; j->pos[1] = 2000; j->pitch = -3; j->tprate = 0; game_step(g, &in); CHECK(j->state == 6 && j->tprate == 1);
+        j->state = 7; j->pos[1] = 2450; j->i[0] = 9; j->pitch = 1.5f; j->prate = j->tprate = 0; game_step(g, &in); CHECK(j->state == 6 && j->tprate == -1);   /* Y 2450 < 2500; the level-out test is > 1, not > 2 */
+        j->state = 7; j->pos[1] = 2450; j->i[0] = 9; j->pitch = -1.5f; j->tprate = 0; game_step(g, &in); CHECK(j->state == 6 && j->tprate == 1);
+        j->state = 6; j->pitch = 0.45f; j->prate = j->tprate = 0; game_step(g, &in); CHECK(j->state == 2);
+        j->state = 7; j->pitch = 25; j->prate = 0.5f; j->tprate = 1; j->pos[1] = 3000; j->i[0] = 9; game_step(g, &in); CHECK(j->state == 7 && j->prate == 0 && j->tprate == 0);   /* |pitch| > 20 stops the rates */
+        j->state = 8; j->f[2] = 2100; j->pos[1] = 2005; j->pitch = 0; j->prate = j->tprate = 0; game_step(g, &in); CHECK(j->state == 6 && j->tprate == 1);   /* pitch <= 0, Y <= goal */
+        j->state = 8; j->f[2] = 2000; j->pitch = 0.1f; j->tprate = 0; game_step(g, &in); CHECK(j->state == 6 && j->tprate == -1);   /* pitch > 0, Y >= goal */
+        j->state = 8; j->f[2] = 4000; j->pitch = 0.1f; j->tprate = 1; game_step(g, &in); CHECK(j->state == 8 && j->tprate == 1);     /* still climbing to the goal */
+        j->state = 8; j->pitch = 11; j->prate = 0.5f; game_step(g, &in); CHECK(j->prate == 0 && j->tprate == 0);                    /* |pitch| > 10 stops the rates */
         free(g);
     }
+}
+
+/* wave S1 guards (derived-2026-11-27 D8..D10, SPEC-GAME-053/055/056/088): one assertion per guard the lockstep scenarios do not reach (L32) */
+static void test_s1_air(void) {
+    GameInput in = { 0 };
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 3);
+    GameEnt *j = spawn_unit(g, GK_JET, 0x75, 0, 3000, 16000, 9); j->hp = 4; j->speed = 100;
+    /* orig 9: aligning tick makes exactly one discarded roll and hands over to 12 with both rates 0 (0x40B7D9) */
+    j->yaw = 0.2f; j->i[0] = 50; j->tturn = 2; g->rng = 77; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j);
+    CHECK(g->rng == adv(77, 1) && j->state == 12 && j->tturn == 0 && j->prate == 0);
+    /* the +-2 target is held from entry: a large error of the other sign does not flip it; inside 32 degrees the current rate is err / 16 */
+    j->state = 9; j->yaw = 100; j->tturn = 2; j->f[3] = 0; j->i[0] = 50; g->rng = 77; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j);
+    CHECK(j->tturn == 2 && fabsf(j->f[3] - 0.08f * 2) < 1e-5f && g->rng == 77);
+    j->state = 9; j->yaw = 10; j->f[3] = 0; j->i[0] = 50; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j);
+    CHECK(fabsf(j->f[3] - (0.92f * (-10 * 0.0625f) + 0.08f * 2)) < 1e-5f);
+    j->state = 9; j->yaw = 31.9f; j->i[0] = 50; j->f[3] = 0; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(fabsf(j->f[3] - (0.92f * (-31.9f * 0.0625f) + 0.16f)) < 1e-4f);
+    j->state = 9; j->yaw = 33; j->i[0] = 50; j->f[3] = 0; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(fabsf(j->f[3] - 0.16f) < 1e-5f);   /* outside 32: only the tail pulls toward the target */
+    j->state = 9; j->yaw = 100; j->i[0] = 1; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 2 && j->tturn == 0);          /* timer 0: back to cruise, target 0 */
+    /* orig 12: target rate = -|asin(dy/len)| - 0.05; exits: pitch error < 0.5 (strict), len < 6000, y < 1800; the two together give prate 0, target 1.5 */
+    j->state = 12; j->pos[0] = 0; j->pos[1] = 4000; j->pos[2] = 16000; j->pitch = 0; j->prate = j->tprate = 0; j->f[3] = 0; j->yaw = 0; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j);
+    CHECK(j->state == 12 && fabsf(j->tprate + (0.19606f + 0.05f)) < 2e-3f);   /* asin(3200 / 16319) = 0.19735? */
+    j->state = 12; j->pos[1] = 4000; j->pitch = -11.31f + 0.49f; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 13);
+    j->state = 12; j->pos[1] = 4000; j->pitch = -11.31f + 0.51f; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 12);
+    j->state = 12; j->pos[2] = 4000; j->pitch = 0; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 14 && j->tprate == 1.5f);
+    j->state = 12; j->pos[2] = 6100; j->pos[1] = 1790; j->pitch = 0; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 14 && j->tprate == 1.5f);
+    j->state = 12; j->pos[2] = 4000; j->pos[1] = 4000; j->pitch = -3.0f; j->prate = 0; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 14);
+    { float want = (float)(-asin((double)(800 - 4000) / sqrt(3200.0 * 3200 + 4000.0 * 4000)) * 57.2957795);   /* pitch error inside 0.5 and len < 6000 together */
+      j->state = 12; j->pos[2] = 4000; j->pos[1] = 4000; j->pitch = -fabsf(want); j->prate = 0.3f; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 14 && j->tprate == 1.5f && fabsf(j->prate - 0.92f * 0) < 0.2f); }
+    /* orig 13: fires on an even timer (before the decrement); timeout 1.0; y < 1800 and (pitch < -25 and y < 5000) give 1.5, each half of the pitch gate alone does not */
+    j->state = 13; j->pos[1] = 3000; j->pos[2] = 12000; j->pitch = -5; j->prate = j->tprate = 0; j->i[0] = 10; j->cmd = 0; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->cmd == 1 && j->i[0] == 9 && j->state == 13);
+    j->cmd = 0; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->cmd == 0 && j->i[0] == 8 && j->state == 13);
+    j->i[0] = 1; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 14 && j->tprate == 1.0f);
+    j->state = 13; j->i[0] = 50; j->pos[1] = 1790; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 14 && j->tprate == 1.5f);
+    j->state = 13; j->i[0] = 50; j->pos[1] = 3000; j->pitch = -26; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 14 && j->tprate == 1.5f);
+    j->state = 13; j->i[0] = 50; j->pos[1] = 6000; j->pitch = -26; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 13);
+    j->state = 13; j->i[0] = 50; j->pos[1] = 3000; j->pitch = -24; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 13);
+    j->state = 13; j->i[0] = 1; j->pos[1] = 1790; j->pitch = -5; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->tprate == 1.5f);   /* last write wins over the timeout's 1.0 */
+    /* orig 14 -> 7 keeps the stale timer; orig 7 on a timer of 0 (after a 13 timeout) lasts one tick whatever Y is */
+    j->state = 14; j->pos[1] = 2300; j->i[0] = 5; j->pitch = 0; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 7 && j->i[0] == 5);
+    j->state = 7; j->i[0] = 0; j->pos[1] = 3000; j->tturn = 0; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 6);
+    j->state = 7; j->i[0] = 5; j->pos[1] = 3000; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 7 && j->i[0] == 4);
+    {   /* enemy shots are made after the flight pass: the new bullet is where the post-move pose puts it (about 800 ahead of the jet) and has not flown yet */
+        Game *g2 = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 3);
+        GameEnt *k = spawn_unit(g2, GK_JET, 0x75, 0, 3000, 12000, 13); k->hp = 4; k->speed = 100; k->i[0] = 10; k->pitch = -5; k->state = 13;
+        game_step(g2, &in);
+        GameEnt *b = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g2->ents[i].active && g2->ents[i].kind == GK_EBULLET) b = &g2->ents[i];
+        CHECK(b && fabsf(hypotf(hypotf(b->pos[0] - k->pos[0], b->pos[1] - k->pos[1]), b->pos[2] - k->pos[2]) - 801.6f) < 3.0f);
+        /* a rocket that reaches the ground farther than 400 from the player throws 6 debris particles of 5 rolls each; nearer it makes no roll */
+        for (int near = 0; near < 2; near++) {
+            GameEnt *r = ent_alloc(g2, GK_EROCKET); r->active = 1; r->pos[0] = near ? 399 : 401; r->pos[1] = 50; r->pos[2] = 0; r->i[0] = 100; r->f[0] = 300;
+            k->hold = 1; unsigned before = g2->rng; game_step(g2, &in);
+            CHECK(rolls_between(before, g2->rng) == (near ? 0 : 30));
+        }
+        free(g2);
+        g2 = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", band_world(7), 3);
+        CHECK(game_ground_cell(g2, 40000, 40000) == 0 && game_ground_cell(g2, -40000, -40000) == 0 && game_ground_cell(g2, 10000, 0) == 56);   /* clamped to the edge cell; the wall columns read 8 * 7 */
+        free(g2);
+    }
+    /* entry to 9: the sign is taken once from the heading error to the origin (0 counts as positive) and the probe zeroes the turn target */
+    for (int side = 0; side < 2; side++) {
+        Game *g2 = mk("Ammo 400 5 10 0\nAggression 1 300 3 3\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 11);
+        GameEnt *k = spawn_unit(g2, GK_JET, 0x75, 17000, 3000, 0, 2); k->hp = 4; k->speed = 0;
+        for (int n = 0; n < 4000 && k->state != 9; n++) { k->state = 2; k->pos[0] = 17000; k->pos[2] = 0; k->yaw = side ? 100.0f : 80.0f; k->tturn = 0; ai_unit(g2, k); }
+        CHECK(k->state == 9 && k->tturn == (side ? -2.0f : 2.0f));   /* bearing to the origin is 90: error -10 / +10 */
+        free(g2);
+    }
+    {
+        Game *g2 = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", band_world(226), 3);
+        GameEnt *k = spawn_unit(g2, GK_JET, 0x75, 14000, 2005, 0, 2); k->hp = 4; k->yaw = 90; k->speed = 160; k->f[2] = 2005; k->tturn = 2;
+        ai_unit(g2, k); CHECK(k->state == 14 && k->tturn == 0 && k->tprate == 1.0f);
+        free(g2);
+    }
+    free(g);
+
+    /* cobra: turn-back is a tail check after the move, only in orig 2, strict > 20000 on x then z; orig 3 -> 4 at dot > 0.98; orig 4 -> 2 needs both axes < 20000 */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 3);
+    GameEnt *c = spawn_unit(g, GK_COBRA, 0x8E, 20000, 1500, 0, 2); c->hp = 8; c->speed = 0; c->f[2] = 1500;
+    c->timer = 0; g->rng = 5; ai_unit(g, c); CHECK(c->state == 2 || c->state == 5 || c->state == 6 || c->state == 9 || c->state == 11);   /* x == 20000 is not outside */
+    c->state = 2; c->pos[0] = 20000.5f; c->pos[2] = 0; g->rng = 5; ai_unit(g, c); CHECK(c->state == 3);
+    c->state = 2; c->pos[0] = 0; c->pos[2] = -20000.5f; ai_unit(g, c); CHECK(c->state == 3);
+    c->state = 2; c->pos[0] = -20000.5f; c->pos[2] = 0; ai_unit(g, c); CHECK(c->state == 3);
+    c->state = 3; c->pos[0] = 25000; c->pos[2] = 0; c->vel[0] = 0; c->vel[2] = 0; c->yaw = 270; c->tturn = 2; ai_unit(g, c); CHECK(c->state == 3);   /* heading away: dot -1 */
+    c->state = 3; c->pos[0] = 25000; c->pos[2] = 0; c->yaw = 90; c->tturn = 2; ai_unit(g, c); CHECK(c->state == 4 && c->tturn == 0);                       /* nose at the goal: dot 1 */
+    c->state = 3; c->pos[0] = 25000; c->pos[2] = 0; c->yaw = 90 - 11.5f; c->tturn = 2; ai_unit(g, c); CHECK(c->state == 3);   /* cos(11.5) = 0.97992 < 0.98 */
+    c->state = 3; c->pos[0] = 25000; c->pos[2] = 0; c->yaw = 90 - 11.4f; c->tturn = 2; ai_unit(g, c); CHECK(c->state == 4);   /* cos(11.4) = 0.98026 */
+    c->state = 4; c->pos[0] = 20000; c->pos[2] = 0; c->speed = 0; ai_unit(g, c); CHECK(c->state == 4);
+    c->state = 4; c->pos[0] = 19999; c->pos[2] = 20000; ai_unit(g, c); CHECK(c->state == 4);
+    c->state = 4; c->pos[0] = 19999; c->pos[2] = 19999; ai_unit(g, c); CHECK(c->state == 2);
+    /* roll = (yaw - old yaw) * speed * 0.215; height moves only through vy along the nose; orig 6 lasts one tick and zeroes the target */
+    c->state = 2; c->pos[0] = 0; c->pos[2] = 0; c->yaw = 0; c->speed = 100; c->f[3] = 0; c->tturn = 2; c->timer = 0; c->vy = 0; c->vyt = 0; c->prate = c->tprate = 0; c->accel = 0;
+    { unsigned sv = g->rng; int r = roll_n(sv, 1) >> 7; if (r == 20 || r == 30 || (r >= 40 && r <= 53)) g->rng++; }   /* keep the cruise dice quiet for the first check */
+    c->state = 5; c->timer = 99; ai_unit(g, c);
+    CHECK(fabsf(c->roll - 0.1f * 100 * 0.215f) < 1e-3f && fabsf(c->pitch + 5) < 1e-3f);
+    c->state = 5; c->vy = 0; c->vyt = 10; c->tturn = 0; c->timer = 99; c->pos[1] = 1500; ai_unit(g, c); CHECK(fabsf(c->vy - 1) < 1e-4f);   /* vy = 0.9 vy + 0.1 vyt */
+    c->state = 6; c->vyt = 1; c->vy = 0; c->pos[1] = 1500; ai_unit(g, c); CHECK(c->state == 2 && c->vyt == 0 && fabsf(c->vy) < 1e-6f);
+    c->state = 5; c->vy = 10; c->vyt = 0; c->tturn = 0; c->timer = 99; c->pos[1] = 1500; ai_unit(g, c);
+    CHECK(fabsf(c->vy - 9) < 1e-4f && fabsf(c->pos[1] - (1500 + sinf(c->pitch * 0.0174532925f) * 9)) < 1e-2f);
+    free(g);
+
+    /* CH53 orig 3: strict box on both axes; orig 4: either axis within 4800 (strict) fires, turn target -2 (stale-temp quirk), timer 1 */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 3);
+    GameEnt *h = spawn_unit(g, GK_CH53, 0xB2, 20000, 2500, 0, 3); h->hp = 8; h->speed = 140; h->f[0] = 5000; h->f[1] = 5000;
+    ai_unit(g, h); CHECK(h->state == 3);
+    h->pos[0] = 19999; h->pos[2] = 20000; ai_unit(g, h); CHECK(h->state == 3);
+    h->pos[0] = 19999; h->pos[2] = 19999; ai_unit(g, h); CHECK(h->state == 4);
+    h->pos[0] = -9800; h->pos[2] = -20000; h->f[0] = -5000; h->f[1] = 10000; ai_unit(g, h); CHECK(h->state == 4);   /* |gx - x| = 4800: not strictly inside */
+    h->pos[0] = -9799; ai_unit(g, h); CHECK(h->state == 5 && h->tturn == -2 && h->timer == 1);
+    h->state = 4; h->pos[0] = -15000; h->pos[2] = 5300; h->f[0] = 5000; h->f[1] = 9000; ai_unit(g, h); CHECK(h->state == 5);   /* z alone fires */
+    h->state = 4; h->pos[0] = 15000; h->pos[2] = 5300; h->f[0] = -5000; h->f[1] = 9000; h->yaw = 0; h->tturn = 0; ai_unit(g, h); CHECK(h->state == 5 && h->tturn == -2);   /* error +100 degrees, still -2 (the stale-temp quirk) */
+    /* wobble gate: speed < 30 and not orig 7..9; orig 10 wobbles (speed 0), orig 8 does not; the vertical speed law vy = 0.9 vy + vyt */
+    for (int st = 7; st <= 10; st++) {
+        h->state = st; h->speed = 0; h->pos[0] = 0; h->pos[1] = 1000; h->pos[2] = 0; h->pitch = 0; h->vy = 0; h->vyt = 0; h->accel = 0; h->timer = 50; h->ramp = 10; h->tturn = 0; h->f[3] = 0; h->prate = h->tprate = 0;
+        g->wob[0] = 10; g->wob[1] = 100; g->wob[2] = 200; g->wob[3] = 300;
+        ai_unit(g, h);
+        CHECK((st >= 7 && st <= 9) ? (h->pos[0] == 0 && h->pitch == 0) : (h->pos[0] != 0 && h->pitch != 0));
+    }
+    h->state = 10; h->pos[1] = 1000; h->vy = 0; h->vyt = 1; h->speed = 100; h->pitch = 0; ai_unit(g, h); float y1 = h->pos[1]; CHECK(fabsf(y1 - 1001) < 1e-3f && fabsf(h->vy - 1) < 1e-4f);
+    ai_unit(g, h); CHECK(fabsf(h->vy - 1.9f) < 1e-4f && fabsf(h->pos[1] - y1 - 1.9f) < 1e-3f);
+    /* a shot-down CH53 below speed 30 keeps wobbling (orig 13/14 run the tail) */
+    for (int k = 0; k < 2; k++) {
+        GameEnt *d = spawn_unit(g, GK_CH53, 0xB3, 0, 3000, 0, GU_DEAD_FALL); d->hp = 1; d->speed = k ? 100 : 5; d->pitch = 0; g->wob[0] = 10; g->wob[1] = 100; g->wob[2] = 200; g->wob[3] = 300;
+        g->rng = 9; ai_unit(g, d); h->vel[0] = d->pitch; if (k == 0) h->vel[1] = d->pitch; else h->vel[2] = d->pitch;
+    }
+    CHECK(h->vel[1] != h->vel[2]);
+    free(g);
+
+    /* comfort: an APC in its goal turn (timer 1) is not sent to the aim cycle by ground_min, which would overwrite the timer */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 3); g->ground_min = 3000;
+    GameEnt *a = spawn_unit(g, GK_APC2, 0x4D, 0, 0, 2000, 2); a->hp = 5; a->timer = 1; a->f[3] = 24; a->f[0] = 5000; a->f[1] = 5000; a->i[3] = 2; a->i[1] = 500; a->speed = 10;
+    ai_unit(g, a); CHECK(a->state == 2 && (a->timer == 1 || a->timer == 2));
+    a->timer = 0; a->state = 2; ai_unit(g, a); CHECK(a->state == 6);   /* timer 0: the comfort stop applies (APC_STOPPING) */
+    free(g);
 }
 
 /* wave 2b D1: vehicle placement = mean of four corner samples (+-100 side, +-150 ahead), pitch/roll from the corner pairs (0x414344).
@@ -1620,7 +1761,7 @@ static void test_wave2b_guards(void) {
 }
 
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_wave2b(); test_wave2b_guards();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_wave2b(); test_wave2b_guards();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }

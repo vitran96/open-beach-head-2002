@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { sideCam } from './camera.mjs';
 // Shared check for the APC / CH53 exit queue: step one tick at a time, note the tick each new soldier leaves state 9 (SO_EXIT).
-export async function exitQueue(g, { slot, gap, tol, ticks, shot, shotAt, behind }) {
+export async function exitQueue(g, { slot, gap, tol, ticks, shot, shotAt, behind, offsets }) {
   const get = async () => (await g.state({ all: true, kinds: ['soldier', 'apc1', 'ch53'] })).entities;
   let es = await get();
   const hull = es.find((e) => e.slot === slot);
@@ -26,6 +26,10 @@ export async function exitQueue(g, { slot, gap, tol, ticks, shot, shotAt, behind
   const bad = gaps.filter((g) => Math.abs(g - gap) > tol);
   assert(bad.length <= (gap === 13 ? 1 : 0) && bad.every((g) => Math.abs(g - gap) <= 1 + tol), `gaps ${gaps} not ${gap} +-${tol}`);
   const rad = (p) => Math.hypot(p[0], p[2]);
-  if (behind) assert(ids.every((i) => Math.abs(Math.hypot(land[i][0] - hull.pos[0], land[i][2] - hull.pos[2]) - behind) < 14), `landing not ${behind} behind the hull`);
+  if (offsets) {   // a soldier starts `offsets[k]` behind the hull and slides 6 per tick for left + 1 ticks (the hull is level with the terrain it landed on, so the landing distance depends on the slope under it, the walk does not)
+    const ds = ids.map((i) => Math.hypot(land[i][0] - hull.pos[0], land[i][2] - hull.pos[2]));
+    assert(ds.every((d, k) => Math.abs(d - (offsets[k] + 6 * (left[ids[k]] + 1))) < 14), `landing not offset + 6 * (ticks + 1) behind the hull: ${ds.map((d) => d.toFixed(1))}`);
+  }
+  else if (behind) { const ds = ids.map((i) => Math.hypot(land[i][0] - hull.pos[0], land[i][2] - hull.pos[2])); assert(ds.every((d) => Math.abs(d - behind) < 14), `landing not ${behind} behind the hull: ${ds.map((d) => d.toFixed(1))}`); }
   else assert(ids.every((i) => rad(land[i]) > rad(hull.pos)), 'a soldier landed nearer the gun than the hull centre');
 }

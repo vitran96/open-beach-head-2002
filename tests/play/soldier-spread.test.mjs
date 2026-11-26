@@ -1,11 +1,12 @@
 // SPEC-GAME-083/087: a squad from one APC spreads out sideways: mean lateral SD over seeds 1..10 > 150 (a column gives < 30).
+// Debug room (no level units): level 1 cobras now fire rockets whose blasts kill squad soldiers (wave S1, SPEC-GAME-095), which is not what this test measures.
 // One game for all ten seeds (a restart via `level` per seed): ten 10 s game starts would add nothing, the `level` command resets the sim.
 import { it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { startGame, stopGame } from './lib/game.mjs';
 
 let g;
-beforeEach(async (t) => { g = await startGame({ level: 1, seed: 1 }, t); });
+beforeEach(async (t) => { g = await startGame({ level: -1, seed: 1 }, t); });
 afterEach((t) => stopGame(g, t));
 
 const sd = (v) => { const m = v.reduce((a, b) => a + b, 0) / v.length; return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length); };
@@ -13,7 +14,7 @@ const sd = (v) => { const m = v.reduce((a, b) => a + b, 0) / v.length; return Ma
 it('soldier-spread', { timeout: 900000 }, async () => {
   const sds = [];
   for (let seed = 1; seed <= 10; seed++) {
-    await g.call('level', { n: 1, seed });
+    await g.call('level', { n: -1, seed });
     await g.call('pause', { on: true });
     await g.cheat('invulnerable', { on: true });
     const slot = await g.spawn('apc1', { x: 0, z: 5000 });

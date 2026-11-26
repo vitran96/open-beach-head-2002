@@ -35,7 +35,9 @@ float game_ground(const Game *g, float x, float z) {
 }
 float game_ground_cell(const Game *g, float x, float z) {   /* nearest cell, no interpolation (0x40C655, 0x4158C3); callers keep |x|,|z| < 15000 */
     if (!g->world || !g->world->have_maps) return 100;
-    return 8.0f * g->world->hmap.v[(int)((z + 15000) * 0.05) * MAPN + (int)((x + 15000) * 0.05)];
+    int i = (int)((x + 15000) * 0.05), j = (int)((z + 15000) * 0.05);
+    i = i < 0 ? 0 : i > MAPN - 1 ? MAPN - 1 : i; j = j < 0 ? 0 : j > MAPN - 1 ? MAPN - 1 : j;   /* guard: an out-of-box caller reads the edge cell, never outside the array */
+    return 8.0f * g->world->hmap.v[j * MAPN + i];
 }
 float game_cannon_recoil(const Game *g) {   /* original counter set to 8 on firing, +36 on the first tick then -12 per tick (0x4155A0); cannon_cd is 30 after the firing tick */
     static const float RC[8] = { 36, 72, 60, 48, 36, 24, 12, 0 };
@@ -502,7 +504,10 @@ static void update_projectiles(Game *g) {
         else if (b->pos[1] < gh) {
             dead = 1;
             if (k == GK_BOMB) bomb_blast(g, b->pos);
-            else if (k == GK_EROCKET) bomb_blast(g, b->pos);   /* rocket: same impact rule as a bomb */
+            else if (k == GK_EROCKET) {                        /* rocket: same impact rule as a bomb; farther than 400 from the player the ground hit also throws 6 debris particles of 5 rolls each (0x41BEA4..0x41C01C, ring 0x1E0..0x207) */
+                bomb_blast(g, b->pos);
+                if (hypotf(b->pos[0], b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);
+            }
             else if (k == GK_GRENADE) ev(g, EV_FX_EXPLOSION, b->pos, 0);
             else { ev(g, EV_FX_DUST, b->pos, k); if (k == GK_PSHELL || k == GK_ESHELL) explode_snd(g, b->pos); }
         } else if (k == GK_PBULLET || k == GK_PSHELL) {
@@ -559,6 +564,7 @@ void game_step(Game *g, const GameInput *in) {
       for (int i = 0; i < 4; i++) if (g->wob[i] > 360) g->wob[i] -= 360; }
     enemy_ai(g);
     update_projectiles(g);
+    enemy_fire(g);
     /* Per-tick clamping (BH2.exe @ 0x4154B7, FX-43) */
     if (g->shield > 100) g->shield = 100; else if (g->shield < 0) g->shield = 0;
     if (g->bullets > 500) g->bullets = 500; else if (g->bullets < 0) g->bullets = 0;

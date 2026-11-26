@@ -11,7 +11,7 @@ afterEach((t) => stopGame(g, t));
 it('ch53-exit-queue', { timeout: 300000 }, async () => {
   await g.cheat('invulnerable', { on: true });
   const slot = await g.spawn('ch53');
-  // 4 = offload wait (ramp open, soldiers released)
-  await g.waitUntil(async () => (await g.state({ kinds: ['ch53'] })).entities.some((e) => e.slot === slot && e.state === 4), 3000, 1);
-  await exitQueue(g, { slot, gap: 13, tol: 1, ticks: 110, shot: 'exit', shotAt: 50, behind: 480 });
+  // orig 8 = offload wait (ramp open, soldiers released)
+  await g.waitUntil(async () => (await g.state({ kinds: ['ch53'] })).entities.some((e) => e.slot === slot && e.state === 8), 3000, 1);
+  await exitQueue(g, { slot, gap: 13, tol: 1, ticks: 110, shot: 'exit', shotAt: 50, offsets: [290, 210, 130, 50, -30, -110] });
 });

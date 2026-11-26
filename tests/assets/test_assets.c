@@ -93,6 +93,9 @@ static void test_level(void) {
     CHECK(l.daytime && l.spotlight);                                   /* first Spotlight came before Daytime */
     ObhLevel l2; CHECK(PARSE(obh_level_parse, "Daytime Spotlight End", &l2) == 0 && !l2.spotlight);
     CHECK(!l2.has_aggression && l2.aggression[0] == 1 && l2.aggression[1] == 3 && l2.aggression[2] == 3 && l2.aggression[3] == 3);   /* no line: raw defaults, windows shut */
+    /* a short line keeps the previous values for the missing numbers and still adds all four offsets, as the original (0x429E97: the offsets follow the scan whatever it read); a second line adds them again */
+    ObhLevel l3; CHECK(PARSE(obh_level_parse, "Aggression 2 End", &l3) == 0 && l3.aggression[0] == 322 && l3.aggression[1] == 503 && l3.aggression[2] == 43 && l3.aggression[3] == 53);
+    CHECK(PARSE(obh_level_parse, "Aggression 2 Aggression 1 End", &l3) == 0 && l3.aggression[0] == 321 && l3.aggression[1] == 1003);
     CHECK(obh_unit_exists(&l, 0x25) && l.units[0x25].delay == 100 && !obh_unit_exists(&l, 0x26) && obh_unit_exists(&l, 0x27));
     CHECK(l.side[0] == 2 && l.side[2] == 3 && l.side[1] == 0);       /* last side wins; side of an orphaned overrun slot is dropped */
     CHECK(l.units[0x75].class_code == 4 && l.units[0xd2].class_code == 8 && l.units[0x25].class_code == 0);
