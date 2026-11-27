@@ -275,3 +275,13 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** `squad-long` seed 1 stopping at 669 was written down as "the carrier's sideways smoothing is not ported"; the original's carrier slot never moves sideways, our C130 was already 0.0088 off at t10 (float trig noise of the yaw matrix, hidden by the 1.0 lockstep tolerance).
 - **Caught:** the verifier printed the carrier slot and our plane for ticks 10 / 100 / 247.
 - **Prevention:** before naming a cause in KNOWN-GAPS print the original's own slots for the entity the cause is about (position to 4 decimals at 3 ticks), and the same for ours; a sub-unit offset that grows over time points at the producer of the position, not at the consumer that tripped over it.
+
+## L54 - scorecard credit taken from the spec text, not from the cited test or a run-time compare (2026-11-27)
+- **What:** the first fidelity scorecard gave `match` to rows backed only by bytes and a unit test, and `partial` to rows whose cited test does not check the claim or that have no test; 48.5% became 43.6% after the proofread.
+- **Caught:** the proofreader opened every cited test body and the cited documents.
+- **Prevention:** `partial` / `match` evidence names a test whose body was read and checks the claim; `match` also names the run-time compare (scenario + tick, or recording frame). The verifier, not the working agent, sets a row's status (SPEC-FID process).
+
+## L55 - a mapping test checked the counter, not the mapped value, and the code differs from the original (after level 99) (2026-11-27)
+- **What:** the scorecard row "after level 99" was `match` from the spec text; the original loads `Level_(n % 10 + 91)` (0x4297EA), ours `91 + (n - 100) % 9`; `test_after_99` checks only the level counter.
+- **Caught:** the proofreader decoded the loader next to `level_file()`.
+- **Prevention:** read the port code beside the bytes before scoring a row; a mapping test asserts the mapped value at the edges (100, 108, 109, 110). KNOWN-GAPS 74.
