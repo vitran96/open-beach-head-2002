@@ -160,7 +160,7 @@ static void build(int slot) {
                     me.colors[o * 4] = (unsigned char)((white ? 255 : p->r) * s);
                     me.colors[o * 4 + 1] = (unsigned char)((white ? 255 : p->g) * s);
                     me.colors[o * 4 + 2] = (unsigned char)((white ? 255 : p->b) * s);
-                    me.colors[o * 4 + 3] = has_normal(p->type) ? 255 : 254;   /* alpha 254 = baked, skip lighting */
+                    me.colors[o * 4 + 3] = !has_normal(p->type) ? 250 : p->type == OBH_PT_SMOOTHL ? 253 : 255;   /* alpha 250 = baked, 253 = SmoothL, 255 = TexturedL */
                 }
             }
         }
@@ -186,10 +186,10 @@ static void begin_mode(int tm) {                                  /* opaque-alph
     else { rlSetBlendFactors(RL_ZERO, tm == TM_MULT ? RL_SRC_COLOR : RL_ONE_MINUS_SRC_COLOR, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM); }
 }
 
-/* Lighting (SPEC-ENGINE-007), model-space light formulas of the display-list compiler (0x42EA07):
+/* Lighting (SPEC-ENGINE-007), model-space light formulas of the display-list compiler (0x42E325 SmoothL, 0x42EA07 TexturedL):
    distant light: min(1, k * (N.D + 1) / 2) with k = 300/255, D = (-1,2,1) normalised (Geometry.3D light 0), daytime only;
-   spot (light 1, night + Spotlight, follows the view): N.l * cone * k, cone falls linearly to 0 at cos 0.98;
-   point (lights 2..5 = deployed flares): N.l * (1 - d/5000) * 600/255. Sum clamped to 1. */
+   spot (light 1, night + Spotlight, follows the view): ndl * cone * (200/255) with Half-Lambert (N.L + 1) / 2 for TexturedL (0x42ec61) and max(N.L, 0) for SmoothL (0x42e57f), linear cone to 0 at cos 0.98, no distance attenuation (0x43e758 unused);
+   point (lights 2..5 = deployed flares): max(N.l, 0) * (1 - d/5000) * 600/255. Sum clamped to 1. */
 #ifdef __EMSCRIPTEN__   /* WebGL2 = GLSL ES 3.00 (SPEC-PLAT-021) */
 #define SHV "#version 300 es\nprecision highp float;\n"
 #else
@@ -206,11 +206,12 @@ static const char *LIT_FS =
     SHV "in vec2 fragTexCoord; in vec4 fragColor; in vec3 wpos; in vec3 wnorm; uniform sampler2D texture0; uniform vec4 colDiffuse;\n"
     "uniform int uNight; uniform vec3 uSpotPos; uniform vec3 uSpotDir; uniform int uSpotOn; uniform vec3 uFlare[4]; uniform int uFlares; uniform int uLightMask; out vec4 o;\n"
     "void main(){ vec4 t = texture(texture0, fragTexCoord); if (t.a < 0.5) discard; float I = 1.0;\n"
-    "if (fragColor.a > 0.999) { vec3 n = normalize(wnorm); I = 0.0;\n"
+    "if (fragColor.a > 0.985) { vec3 n = normalize(wnorm); I = 0.0;\n"
     " if (uNight == 0) { if ((uLightMask & 1) != 0) I = (dot(n, normalize(vec3(-1.0, 2.0, 1.0))) + 1.0) * 0.5 * (300.0 / 255.0); }\n"
-    " else { if (uSpotOn != 0 && (uLightMask & 2) != 0) { vec3 d = uSpotPos - wpos; float l = length(d); vec3 L = d / l;\n"
+    " else { if (uSpotOn != 0 && (uLightMask & 2) != 0) { vec3 L = normalize(uSpotPos - wpos);\n"
     "   float c = clamp(1.0 - (1.0 - dot(-L, uSpotDir)) / 0.02, 0.0, 1.0);\n"
-    "   I += max(dot(n, L), 0.0) * c * (1.0 - l / 30000.0) * (200.0 / 255.0); }\n"
+    "   float ndl = fragColor.a > 0.997 ? (dot(n, L) + 1.0) * 0.5 : max(dot(n, L), 0.0);\n"
+    "   I += ndl * c * (200.0 / 255.0); }\n"
     "  for (int i = 0; i < uFlares; i++) if ((uLightMask & (4 << i)) != 0) { vec3 d = uFlare[i] - wpos; float l = length(d);\n"
     "   I += max(dot(n, d / l), 0.0) * max(1.0 - l / 5000.0, 0.0) * (600.0 / 255.0); } }\n"
     " I = min(I, 1.0); }\n"

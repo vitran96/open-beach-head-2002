@@ -30,6 +30,10 @@ it('VIS-01 1024x768 control output', { timeout: 120000 }, async (t) => {
 
 it('NGT-02 and NGT-09 spotlight and FLARES bar', { timeout: 120000 }, async (t) => {
   g = await startGame({ level: 24, seed: 1 }, t);   // night + spotlight, FLARES 5
+  await g.step(1);
+  const cone = decodePng(fs.readFileSync(await g.shot('ngt07-cone')));
+  assert.ok(px(cone, 400, 350)[1] > 55, `NGT-07 Half-Lambert spotlight cone terrain must be bright, got ${px(cone, 400, 350)}`);
+  assert.deepEqual(px(cone, 100, 350), [0, 0, 0], 'NGT-08 terrain outside spotlight cone must be black');
   await g.call('input', { 'game.aim_y': 60 });
   const slot = await g.spawn('tank', { x: 0, z: 2000, hold: true });
   await g.step(1);
