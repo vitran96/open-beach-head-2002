@@ -2372,8 +2372,64 @@ static void test_s2_shell(void) {
     }
 }
 
+/* T1 (KNOWN-GAPS 75..77): ground East/West X-then-Z roll order, APC3 spawn rand>>12 roll, and Delay-less t=0 spawn. */
+static void test_t1_spawn_ring_order(void) {
+    static const char *const KIND[2] = { "TANK", "APC1" };
+    static const char *const SIDE[4] = { "North", "South", "East", "West" };
+    static const float YAW[4] = { 180, 0, 90, 270 };
+    static const int SLOT[2] = { 0x25, 0x49 };
+    unsigned seed = 1;
+    while ((roll_n(seed, 1) >> 1) == (roll_n(seed, 2) >> 1) || (roll_n(seed, 1) >> 4) == (roll_n(seed, 2) >> 4)) seed++;
+    GameInput in = { 0 };
+    for (int k = 0; k < 2; k++) for (int s = 0; s < 4; s++) {
+        char lv[128]; snprintf(lv, sizeof lv, "Ammo 400 5 10 0\nDaytime\nObject %s\n%s\nDelay 1\nEnd\n", KIND[k], SIDE[s]);
+        Game *g = mk(lv, NULL, seed); unsigned r0 = g->rng; game_step(g, &in);
+        const GameEnt *e = &g->ents[SLOT[k]];
+        float want_x = s < 2 ? (float)(roll_n(seed, 1) >> 1) - 8192 : (s == 2 ? 1 : -1) * (7500.0f + (roll_n(seed, 1) >> 4));
+        float want_z = s < 2 ? (s == 1 ? 1 : -1) * (7500.0f + (roll_n(seed, 2) >> 4)) : (float)(roll_n(seed, 2) >> 1) - 8192;
+        CHECK(rolls_between(r0, g->rng) == 2 && e->yaw == YAW[s] && e->pos[0] == want_x && e->pos[2] == want_z);
+        free(g);
+    }
+}
+static void test_t1_apc3_spawn_roll(void) {
+    unsigned seed = 1;
+    while ((roll_n(seed, 1) >> 13) == (roll_n(seed, 2) >> 13)) seed++;
+    GameInput in = { 0 };
+    Game *g2 = mk("Ammo 400 5 10 0\nDaytime\nObject APC2\nSouth\nDelay 1\nEnd\n", NULL, seed);
+    Game *g3 = mk("Ammo 400 5 10 0\nDaytime\nObject APC3\nSouth\nDelay 1\nEnd\n", NULL, seed);
+    unsigned r2 = g2->rng, r3 = g3->rng;
+    game_step(g2, &in); game_step(g3, &in);
+    const GameEnt *e3 = &g3->ents[0x51];
+    CHECK(rolls_between(r2, g2->rng) == 2 && rolls_between(r3, g3->rng) == 3);
+    CHECK(e3->pos[0] == (float)(roll_n(seed, 2) >> 1) - 8192 && e3->pos[2] == 7500.0f + (roll_n(seed, 3) >> 4));
+    free(g2); free(g3);
+    /* without a side keyword, the 0x4066cd roll still runs before side_of (roll 2 picks the side) */
+    static const float YAW[4] = { 180, 0, 90, 270 };
+    Game *g0 = mk("Ammo 400 5 10 0\nDaytime\nObject APC3\nDelay 1\nEnd\n", NULL, seed);
+    unsigned r0 = g0->rng; game_step(g0, &in);
+    CHECK(rolls_between(r0, g0->rng) == 4 && g0->ents[0x51].yaw == YAW[roll_n(seed, 2) >> 13]);
+    free(g0);
+}
+static void test_t1_tick0_no_delay(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject JET\nSouth\nObjectInc\nDelay 30\nObject TANK\nSouth\nObjectInc\nDelay 30\nObjectInc\nDelay 0\nEnd\n", NULL, 1);
+    GameInput in = { 0 };
+    CHECK(g->tick == 0);
+    CHECK(g->ents[0x75].active && g->ents[0x75].state != GU_SPAWN);
+    CHECK(g->ents[0x25].active && g->ents[0x25].state == 2 && hypotf(g->ents[0x25].pos[0], g->ents[0x25].pos[2]) > 7000);
+    CHECK(!g->ents[0x76].active && g->ents[0x76].delay == 30 && g->ents[0x76].state == GU_SPAWN);
+    CHECK(!g->ents[0x26].active && g->ents[0x26].delay == 30 && g->ents[0x26].state == GU_SPAWN);
+    CHECK(!g->ents[0x27].active && g->ents[0x27].delay == 0);
+    steps(g, &in, 29);
+    CHECK(!g->ents[0x76].active && g->ents[0x76].delay == 1 && !g->ents[0x26].active && g->ents[0x26].delay == 1);
+    game_step(g, &in);
+    CHECK(g->tick == 30 && g->ents[0x76].active && g->ents[0x76].state != GU_SPAWN);
+    CHECK(g->ents[0x26].active && g->ents[0x26].state == 2 && !g->ents[0x27].active);
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
+    test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }

@@ -282,6 +282,7 @@ static void load_level(Game *g, const ObhLevel *lv, int n) {
     }
     g->n_events = 0;
     ev(g, EV_LEVEL_START, NULL, n);
+    enemy_ai(g);                                            /* Delay-less (active=1) units run GU_SPAWN at t=0 (0x401e9a before 0x4050F1 at 0x40206b) */
 }
 
 /* After level 99 the original formats Level_%d with (n % 10) + 91 (BH2.exe @ 0x4297EA..0x429831, SPEC-UI-086); level 109 asks for Level_100 (absent on disc -> next_level ends cleanly via GS_END_WON instead of crashing on NULL FILE* as at 0x433cbc). */

@@ -150,10 +150,16 @@ static void ground_fire(Game *g, GameEnt *e, int cmd) {
     ev(g, EV_FX_MUZZLE, s->pos, 400); ev(g, EV_SND_CANNONFAR, s->pos, 0);
 }
 
-/* Spawn ring with the rolls in the original's order: lateral first, then distance (BH2.exe @ 0x40660A; C leaves argument order unspecified). */
+/* Spawn ring with X rolled before Z (0x405311..0x40543b, 0x406945..0x406a83): North/South roll lat then dist; East/West roll dist then lat. */
 static void spawn_ring_rolled(Game *g, GameEnt *e, int side, float base, int dshift) {
-    float lat = (float)(rnd(g) >> 1) - 8192;
-    float dist = base + (float)(rnd(g) >> dshift);
+    float lat, dist;
+    if (side >= 3) {
+        dist = base + (float)(rnd(g) >> dshift);
+        lat = (float)(rnd(g) >> 1) - 8192;
+    } else {
+        lat = (float)(rnd(g) >> 1) - 8192;
+        dist = base + (float)(rnd(g) >> dshift);
+    }
     spawn_ring(g, e, side, dist, lat);
 }
 
@@ -290,6 +296,7 @@ static void ai_ground(Game *g, GameEnt *e) {
     int tank = e->kind == GK_TANK;
     if (e->state == GU_WRECK) { e->speed = fmaxf(e->speed - 1, 0); move_fwd(e); ground_align(g, e); return; }   /* brakes at -1 per tick, no AI */
     if (e->state == GU_SPAWN) {
+        if (e->kind == GK_APC3) (void)rnd(g);               /* radar child (slot + 0x20) yaw_rate = (rand() >> 12) + 4.0f (0x4066a3..0x4066cd) */
         int side = side_of(g, kind_group(e->kind));
         for (int t = 0; t < 64; t++) {                      /* cap retries (original loops forever) */
             spawn_ring_rolled(g, e, side, 7500, 4);
