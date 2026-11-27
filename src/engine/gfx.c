@@ -16,7 +16,6 @@
 static ObhGeom G;
 static ObhMap HM;
 static int ready;
-static Shader keyed;                   /* alpha-discard for colour-keyed model textures */
 
 /* ---------- textures ---------- */
 static struct { Texture2D t; int mode, tried; } TX[NTEX];
@@ -205,14 +204,14 @@ static const char *LIT_VS =
     "wnorm = mat3(matModel) * vertexNormal; gl_Position = mvp * vec4(vertexPosition, 1.0); }\n";
 static const char *LIT_FS =
     SHV "in vec2 fragTexCoord; in vec4 fragColor; in vec3 wpos; in vec3 wnorm; uniform sampler2D texture0; uniform vec4 colDiffuse;\n"
-    "uniform int uNight; uniform vec3 uSpotPos; uniform vec3 uSpotDir; uniform int uSpotOn; uniform vec3 uFlare[4]; uniform int uFlares; out vec4 o;\n"
-    "void main(){ vec4 t = texture(texture0, fragTexCoord); float I = 1.0;\n"
+    "uniform int uNight; uniform vec3 uSpotPos; uniform vec3 uSpotDir; uniform int uSpotOn; uniform vec3 uFlare[4]; uniform int uFlares; uniform int uLightMask; out vec4 o;\n"
+    "void main(){ vec4 t = texture(texture0, fragTexCoord); if (t.a < 0.5) discard; float I = 1.0;\n"
     "if (fragColor.a > 0.999) { vec3 n = normalize(wnorm); I = 0.0;\n"
-    " if (uNight == 0) I = (dot(n, normalize(vec3(-1.0, 2.0, 1.0))) + 1.0) * 0.5 * (300.0 / 255.0);\n"
-    " else { if (uSpotOn != 0) { vec3 d = uSpotPos - wpos; float l = length(d); vec3 L = d / l;\n"
+    " if (uNight == 0) { if ((uLightMask & 1) != 0) I = (dot(n, normalize(vec3(-1.0, 2.0, 1.0))) + 1.0) * 0.5 * (300.0 / 255.0); }\n"
+    " else { if (uSpotOn != 0 && (uLightMask & 2) != 0) { vec3 d = uSpotPos - wpos; float l = length(d); vec3 L = d / l;\n"
     "   float c = clamp(1.0 - (1.0 - dot(-L, uSpotDir)) / 0.02, 0.0, 1.0);\n"
     "   I += max(dot(n, L), 0.0) * c * (1.0 - l / 30000.0) * (200.0 / 255.0); }\n"
-    "  for (int i = 0; i < uFlares; i++) { vec3 d = uFlare[i] - wpos; float l = length(d);\n"
+    "  for (int i = 0; i < uFlares; i++) if ((uLightMask & (4 << i)) != 0) { vec3 d = uFlare[i] - wpos; float l = length(d);\n"
     "   I += max(dot(n, d / l), 0.0) * max(1.0 - l / 5000.0, 0.0) * (600.0 / 255.0); } }\n"
     " I = min(I, 1.0); }\n"
     "o = vec4(t.rgb * fragColor.rgb * colDiffuse.rgb * I, 1.0); }\n";
@@ -226,9 +225,8 @@ static Material *part_mat(const Part *p) {
             Texture2D tx = gfx_tex(p->tex, &MATMODE[p->tex + 1]);
             if (tx.id) mat->maps[MATERIAL_MAP_DIFFUSE].texture = tx;
         }
-        if (p->tex >= 0 && MATMODE[p->tex + 1] == TM_KEYED) mat->shader = keyed;
-        else if (p->lit == 1) mat->shader = lit;
-            else if (p->lit == 2) mat->shader = envsh;
+        if (p->lit == 1 || (p->tex >= 0 && MATMODE[p->tex + 1] == TM_KEYED)) mat->shader = lit;
+        else if (p->lit == 2) mat->shader = envsh;
     }
     return mat;
 }
@@ -254,13 +252,58 @@ static const char *ENV_FS =
     SHV "in vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
     "void main(){ o = vec4(texture(texture0, fragTexCoord).rgb * fragColor.rgb * colDiffuse.rgb, 1.0); }\n";
 
-static void draw_slot(int slot, Matrix t, Color tint) {
+static float L_FL[4][3];
+static int L_NF, L_DAY = 1, L_SPOT;
+
+static int mask_radius(int s) {
+    if (s >= 0x25 && s <= 0x48) return 288;                  /* tank + turret + gun */
+    if (s >= 0x49 && s <= 0x74 && s != 0x71) return 268;     /* APC + children (0x71 radar never masked) */
+    if (s >= 0x75 && s <= 0x84) return 670;                  /* jet */
+    if (s >= 0x85 && s <= 0x8D) return 1100;                 /* bomber */
+    if (s >= 0x8E && s <= 0x99) return 590;                  /* cobra */
+    if (s >= 0xB2 && s <= 0xC1) return 933;                  /* CH53 + ramp */
+    if (s >= 0xD2 && s <= 0xD9) return 1270;                 /* C130 */
+    if (s >= 0x126 && s <= 0x165) return 130;                /* parachute / drop carrier */
+    if (s >= 0x1C6 && s <= 0x1D5) return 300;                /* prize crate */
+    if (s >= 0x1D6 && s <= 0x1DF) return 144;                /* player missile, APC3 rocket */
+    return -1;
+}
+
+int gfx_light_mask(int slot, float x, float z, int daytime, int spot_on, const float (*flares)[3], int nflares) {
+    if (daytime) return 1;
+    int n = nflares < 0 ? 0 : nflares > 4 ? 4 : nflares, m = 0;
+    if (slot >= 10 && slot <= 18) {
+        int c = (slot - 10) % 3, r = (slot - 10) / 3;
+        for (int i = 0; i < n; i++) {
+            float fx = flares[i][0], fz = flares[i][2];
+            int cok = c == 0 ? fx < 0.0f : c == 1 ? (fx > -10000.0f && fx < 10000.0f) : fx > 0.0f;
+            int rok = r == 0 ? fz < 0.0f : r == 1 ? (fz > -10000.0f && fz < 10000.0f) : fz > 0.0f;
+            if (cok && rok) m |= 4 << i;
+        }
+        return m | (spot_on ? 2 : 0);
+    }
+    if (slot == 532 || slot == 534) {
+        for (int i = 0; i < n; i++) m |= 4 << i;
+        return m | (spot_on && slot == 534 ? 2 : 0);
+    }
+    int rad = mask_radius(slot);
+    if (rad < 0) return 0;
+    for (int i = 0; i < n; i++) {
+        double dx = (double)x - flares[i][0], dz = (double)z - flares[i][2];
+        if (sqrt(dx * dx + dz * dz) < 5000.0 + rad) m |= 4 << i;
+    }
+    return m | (spot_on ? 2 : 0);
+}
+
+static void draw_slot(int slot, Matrix t, Color tint, float ox, float oz) {
     if (slot < 0 || slot >= NSLOT || !G.objects[slot].used) return;
     if (!M[slot].built) build(slot);
+    int mask = gfx_light_mask(slot, ox, oz, L_DAY, L_SPOT, L_FL, L_NF);
     for (int i = 0; i < M[slot].n; i++) {
         Part *p = &M[slot].p[i];
         Material *mat = part_mat(p);
         mat->maps[MATERIAL_MAP_DIFFUSE].color = tint;
+        if (mat->shader.id == lit.id) SetShaderValue(lit, lit_loc[6], &mask, SHADER_UNIFORM_INT);
         int tm = p->tex >= 0 ? MATMODE[p->tex + 1] : TM_OPAQUE;
         int special = tm == TM_ADD || tm == TM_MULT || tm == TM_INV;
         if (special) { rlDisableDepthMask(); begin_mode(tm); }
@@ -314,11 +357,11 @@ void gfx_gun_point(int child, float gun_pitch, const float in[3], float out[3]) 
     out[0] = p.x; out[1] = p.y; out[2] = p.z;
 }
 
-static void draw_tree(int slot, Matrix parent, Color tint, float yaw2, float ramp, float gun_pitch, int depth) {
-    draw_slot(slot, parent, tint);
+static void draw_tree(int slot, Matrix parent, Color tint, float ox, float oz, float yaw2, float ramp, float gun_pitch, int depth) {
+    draw_slot(slot, parent, tint, ox, oz);
     if (depth > 4) return;
     for (int s = slot >= 0 && slot < NSLOT ? kid_first[slot] : -1; s >= 0; s = kid_next[s])
-        draw_tree(s, MatrixMultiply(child_pose(s, yaw2, ramp, gun_pitch), parent), tint, 0, 0, depth == 0 ? gun_pitch : 0, depth + 1);
+        draw_tree(s, MatrixMultiply(child_pose(s, yaw2, ramp, gun_pitch), parent), tint, ox, oz, 0, 0, depth == 0 ? gun_pitch : 0, depth + 1);
 }
 
 /* In-view weapons (SPEC-GAME-047): objects 20..28 hang off the Mount (slot 19) at the eye pivot (0,800,0), which follows
@@ -340,21 +383,23 @@ static void draw_weapons(const EngView *v, Color tint) {
         for (int k = s[i], g = 0; k >= 0 && k != 19 && g < 4; k = G.objects[k].link, g++)    /* link chain up to the Mount */
             m = MatrixMultiply(MatrixTranslate(tr(&G.objects[k], 0), tr(&G.objects[k], 1), tr(&G.objects[k], 2)), m);
         if (s[i] == 24 && v->cannon_recoil > 0) m = MatrixMultiply(MatrixTranslate(0, 0, v->cannon_recoil), m);
-        draw_slot(s[i], m, tint);
+        draw_slot(s[i], m, tint, 0, 0);
     }
 }
 
 static int night;                                                   /* 1 = night frame (soldier sprites darkened) */
 static void set_lights(const EngView *v, const float d[3], int daytime, const EngSprite *sp, int ns) {
-    float fl[12] = { 0 }; int nf = 0, on = v->spot && !daytime, ni = !daytime;
+    int nf = 0, on = v->spot && !daytime, ni = !daytime;
+    memset(L_FL, 0, sizeof L_FL);
     for (int i = 0; i < ns && nf < 4; i++)                           /* deployed flares are the point lights */
-        if (sp[i].kind == FX_FLARE && sp[i].size > 100) { fl[nf * 3] = sp[i].x; fl[nf * 3 + 1] = sp[i].y; fl[nf * 3 + 2] = sp[i].z; nf++; }
+        if (sp[i].kind == FX_FLARE && sp[i].size > 100) { L_FL[nf][0] = sp[i].x; L_FL[nf][1] = sp[i].y; L_FL[nf][2] = sp[i].z; nf++; }
+    L_NF = nf; L_DAY = daytime; L_SPOT = on;
     float sp3[3] = { 0, 820, 0 };
     SetShaderValue(lit, lit_loc[0], &ni, SHADER_UNIFORM_INT);
     SetShaderValue(lit, lit_loc[1], sp3, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, lit_loc[2], d, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, lit_loc[3], &on, SHADER_UNIFORM_INT);
-    if (nf) SetShaderValueV(lit, lit_loc[4], fl, SHADER_UNIFORM_VEC3, nf);
+    if (nf) SetShaderValueV(lit, lit_loc[4], &L_FL[0][0], SHADER_UNIFORM_VEC3, nf);
     SetShaderValue(lit, lit_loc[5], &nf, SHADER_UNIFORM_INT);
 }
 
@@ -542,13 +587,10 @@ int gfx_load_data(void) {                       /* no GL needed: tests use it */
 
 int gfx_init(void) {
     if (gfx_load_data()) return -1;
-    keyed = LoadShaderFromMemory(NULL,
-        SHV "in vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
-        "void main(){ vec4 t = texture(texture0, fragTexCoord); if (t.a < 0.5) discard; o = t * fragColor * colDiffuse; }\n");
     lit = LoadShaderFromMemory(LIT_VS, LIT_FS);
     envsh = LoadShaderFromMemory(ENV_VS, ENV_FS);
-    static const char *un[] = { "uNight", "uSpotPos", "uSpotDir", "uSpotOn", "uFlare", "uFlares" };
-    for (int i = 0; i < 6; i++) lit_loc[i] = GetShaderLocation(lit, un[i]);
+    static const char *un[] = { "uNight", "uSpotPos", "uSpotDir", "uSpotOn", "uFlare", "uFlares", "uLightMask" };
+    for (int i = 0; i < 7; i++) lit_loc[i] = GetShaderLocation(lit, un[i]);
     for (int i = 0; i < G.n_polys; i++) { int t = G.polys[i].tex; if (t >= 0 && t < NTEX && !SLOTMODE[t]) SLOTMODE[t] = G.polys[i].mode; }
     build_kids();
     ready = 1;
@@ -561,7 +603,7 @@ void gfx_shutdown(void) {
     for (int i = 0; i < NTEX; i++) if (TX[i].t.id) UnloadTexture(TX[i].t);
     for (int k = 0; k < FX_COUNT; k++) for (int i = 0; i < ST[k].nc; i++) UnloadTexture(ST[k].c[i]);
     for (int l = 0; l < 3; l++) for (int i = 0; i <= NTEX; i++) if (MAT[l][i].maps) { MAT[l][i].maps[MATERIAL_MAP_DIFFUSE].texture = (Texture2D){ 0 }; MAT[l][i].shader = (Shader){ 0 }; free(MAT[l][i].maps); }
-    UnloadShader(keyed); UnloadShader(lit); UnloadShader(envsh); obh_geom_free(&G); obh_map_free(&HM);
+    UnloadShader(lit); UnloadShader(envsh); obh_geom_free(&G); obh_map_free(&HM);
     memset(M, 0, sizeof M); memset(MAT, 0, sizeof MAT); memset(SLOTMODE, 0, sizeof SLOTMODE); memset(TX, 0, sizeof TX); memset(ST, 0, sizeof ST);
     ready = 0;
 }
@@ -636,15 +678,15 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
     rlSetMatrixProjection(MatrixPerspective(cam.fovy * DEG2RAD, aspect, T_NEAR, T_FAR));
     rlDisableBackfaceCulling();                                      /* polygon winding of the original is unknown */
     rlDisableDepthMask(); rlDisableDepthTest();                       /* sky first, behind everything */
-    if (!(v->hide & HIDE_SKY)) draw_slot(daytime ? 8 : 9, MatrixTranslate(0, -1000, 0), tint);
+    if (!(v->hide & HIDE_SKY)) draw_slot(daytime ? 8 : 9, MatrixTranslate(0, -1000, 0), tint, 0, 0);
     rlEnableDepthTest(); rlEnableDepthMask();
-    for (int t = 10; t <= 18; t++) draw_slot(t, MatrixIdentity(), tint);
-    draw_slot(daytime ? 533 : 534, MatrixIdentity(), tint);           /* foliage / ground cover */
+    for (int t = 10; t <= 18; t++) draw_slot(t, MatrixIdentity(), tint, 0, 0);
+    draw_slot(daytime ? 533 : 534, MatrixIdentity(), tint, 0, 0);           /* foliage / ground cover */
     for (int i = 0; i < nm; i++) {
         float dx = m[i].x - eye[0], dy = m[i].y - eye[1], dz = m[i].z - eye[2], dl = sqrtf(dx * dx + dy * dy + dz * dz);
         if (dl > T_CULL_R && (dx * cd[0] + dy * cd[1] + dz * cd[2]) / dl < cosf(cull_ang * DEG + asinf(T_CULL_R / dl))) continue;   /* outside the view cone */
         Matrix t = hull_matrix(m[i].roll, m[i].pitch, m[i].yaw, m[i].x, m[i].y, m[i].z);
-        draw_tree(m[i].slot, t, tint, m[i].yaw2, m[i].ramp, m[i].gun_pitch, m[i].bare ? 5 : 0);     /* hull + linked children (turret, gun, rotor) */
+        draw_tree(m[i].slot, t, tint, m[i].x, m[i].z, m[i].yaw2, m[i].ramp, m[i].gun_pitch, m[i].bare ? 5 : 0);     /* hull + linked children (turret, gun, rotor) */
     }
     draw_pieces();
     if (!(v->hide & HIDE_GUN)) draw_weapons(v, tint);

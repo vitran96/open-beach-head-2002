@@ -51,7 +51,7 @@ void hud_draw(const EngHud *h, int crosshair, const char *banner) {
     panel(528 + dx, 4, 108, rem, (Color){ 255, 64, 0, 255 }, "ENEMY");
     int am = h->ammo_max ? h->ammo * 100 / h->ammo_max : 0;
     panel(4, 454 + dy, 108, am, bar_color(am), TextFormat("AMMO %d", h->ammo));
-    if (h->night) { DrawRectangle(116, 454 + dy, 88, 22, BLACK); DrawRectangle(120, 458 + dy, h->flares * 80 / 20, 14, (Color){ 255, 200, 80, 255 }); DrawText(TextFormat("FLARES %d", h->flares), 122, 458 + dy, 12, WHITE); }
+    if (h->night && h->flares > 0) { int fw = (h->flares > 20 ? 20 : h->flares) * 80 / 20; DrawRectangle(116, 454 + dy, 88, 22, BLACK); DrawRectangle(120, 458 + dy, fw, 14, bar_color(h->flares * 100 / 20)); DrawText(TextFormat("FLARES %d", h->flares), 122, 458 + dy, 12, WHITE); }
     DrawRectangle(W / 2 - 44, 4, 88, 22, (Color){ 0, 0, 64, 255 });
     { Font f = GetFontDefault(); const char *t = TextFormat("Level %d", h->level); DrawTextEx(f, t, (Vector2){ W / 2 - 34, 4 + (22 - T_HUD_FONT) / 2 }, T_HUD_FONT, 1, (Color){ 255, 32, 32, 255 }); }
     if (h->missiles > 0) {      /* missile launcher group: only drawn while missiles remain (0x4026FD) */

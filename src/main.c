@@ -273,7 +273,7 @@ int main(int argc, char **argv) {
     if (use_ui) { ui_init(); ui_available = 1; }
     if (size_w) { if (use_ui) ui_pin_window(); if (win_fullscreen()) win_toggle_fullscreen(); SetWindowSize(size_w, size_h); }
     else if (shot && use_ui) ui_pin_window();
-    if (shot && size_w) eng_set_output(size_w, size_h);   /* screenshots are exactly WxH whatever the window got (SPEC-ENGINE-071b) */
+    if ((shot || control) && size_w) eng_set_output(size_w, size_h);   /* screenshots and control sessions are exactly WxH whatever the window got (SPEC-ENGINE-071b) */
     gfx_widescreen = ws_flag >= 0 ? ws_flag : use_ui ? ui_widescreen() : 0; gfx_render_pct = rs_flag ? rs_flag : use_ui ? ui_render_pct() : 100;
     if (gfx_render_pct < 25 || gfx_render_pct > 200) gfx_render_pct = 100;
     if (ui_shot && ui_debug_goto(ui_shot)) { fprintf(stderr, "obh: unknown --ui-screen %s\n", ui_shot); return 1; }

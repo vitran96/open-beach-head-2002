@@ -33,6 +33,7 @@ int  gfx_project(const float world[3], float out[2]);   /* world point -> pixel 
 ViewFit gfx_view_rect(void);                   /* battlefield view in output pixels (SPEC-ENGINE-062); .s = view_h / 480 */
 extern int gfx_widescreen, gfx_render_pct;     /* SPEC-ENGINE-062 (1 = whole window, 0 = centred 4:3), SPEC-ENGINE-068 (50/75/100/150/200) */
 void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const EngSprite *s, int ns);
+int  gfx_light_mask(int slot, float x, float z, int daytime, int spot_on, const float (*flares)[3], int nflares);   /* SPEC-ENGINE-078 per-object night light bitmask */
 int  gfx_weapon_slots(int weapon, int altgun, int out[3]);   /* Geometry.3D slots of the in-view gun models */
 void gfx_shatter(int slot, const float at[3], float yaw, int count);   /* SPEC-ENGINE-041: unit polygons -> falling pieces */
 void gfx_shatter_step(void);                   /* one game tick of piece physics */
