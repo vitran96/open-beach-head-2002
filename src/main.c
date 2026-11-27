@@ -164,8 +164,8 @@ static int frame(void) {
 #ifdef __EMSCRIPTEN__
                 gi.quit |= obh_platform_pointer_lost();           /* the browser's Esc leaves pointer lock and eats the key: same as Esc */
 #endif
-                if (gi.sound_toggle) sfx_toggle();
                 game_step(&G, &gi); ticks++;
+                if (G.sound_on != sfx_on()) audio_fx(G.sound_on);   /* keep audio_fx in lockstep with sim (S key, paused S, level restart) */
                 eng_events(&G); eng_loops(&G);
 #ifdef OBH_DEV
                 ctl_tick_done(&G);

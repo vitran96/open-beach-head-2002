@@ -249,7 +249,7 @@ export function summarizeAudRows(runs) {
   const pStops = allOrig.filter((r) => r.op === SOUND_OP.STOP && r.caller >= 0x401707 && r.caller <= 0x401775);
   const sRun = runs.find((r) => r.origRecords.some((x) => x.op === SOUND_OP.STOP && x.caller >= 0x4017a1 && x.caller <= 0x401815));
   const sDiffDetail = sRun
-    ? `orig Stop x${sStops.length} (0x4017a4..0x401810) and suppressed Play; ours still emitted ${sRun.diff.oursCount} EV_SND_* (${sRun.diff.origCount} orig)`
+    ? `orig Stop x${sStops.length} (0x4017a4..0x401810) and suppressed Play; ${sRun.diff.ok ? `ours matched ${sRun.diff.matchedCount}/${sRun.diff.origCount} (0 EV_SND_* while muted)` : `ours emitted ${sRun.diff.oursCount} EV_SND_* (${sRun.diff.origCount} orig)`}`
     : 'no S-key toggle in run';
 
   return [

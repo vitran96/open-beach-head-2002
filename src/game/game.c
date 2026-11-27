@@ -58,7 +58,7 @@ int game_is_hostile(int k) { return (k >= GK_TANK && k <= GK_C130) || k == GK_SO
 
 /* ---------------- entities / events ---------------- */
 void ev(Game *g, int type, const float *pos, int arg) {
-    if (g->n_events >= GAME_MAX_EVENTS) return;
+    if (g->n_events >= GAME_MAX_EVENTS || (!g->sound_on && type >= EV_SND_MG && type <= EV_SND_CANNONFAR)) return;   /* 0x43b07c == 1 */
     GameEvent *e = &g->events[g->n_events++];
     e->type = type; e->arg = arg; e->slot = -1; e->yaw = 0;
     for (int i = 0; i < 3; i++) e->pos[i] = pos ? pos[i] : 0;
