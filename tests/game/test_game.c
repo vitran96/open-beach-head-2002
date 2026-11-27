@@ -10,6 +10,7 @@ void enemy_fire(Game *g);
 void soldier_blast(Game *g, GameEnt *t, const float p[3]);
 GameEnt *soldier_grenade(Game *g, const float from[3], const float target[3], float speed);
 GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, float jitter, int dmg, float radius);
+int level_file(int n);
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -286,14 +287,24 @@ static void test_apc_deploy(void) {
     }
 }
 
-/* SPEC-UI-086: after level 99 the original replays 91..99; no end state (needs the real level files) */
+/* SPEC-UI-086: after level 99 the original maps n to (n % 10) + 91 (109 -> Level_100, missing on disc) */
 static void test_after_99(void) {
+    CHECK(level_file(99) == 99);
+    CHECK(level_file(100) == 91);
+    CHECK(level_file(108) == 99);
+    CHECK(level_file(109) == 100);
+    CHECK(level_file(110) == 91);
     Game *g = malloc(sizeof *g);
     if (game_init(g, NULL, 99, 1) == 0) {
         GameInput in = { 0 }; in.clear_enemy = 1; game_step(g, &in); in.clear_enemy = 0;
         steps(g, &in, 150);
         CHECK(g->state == GS_PLAY && g->level == 100);
-        CHECK(game_init(g, NULL, 109, 1) == 0 && g->level == 109);
+        CHECK(game_init(g, NULL, 108, 1) == 0 && g->level == 108);
+        in.clear_enemy = 1; game_step(g, &in); in.clear_enemy = 0;
+        steps(g, &in, 150);
+        CHECK(g->state == GS_END_WON && g->end_state == 2);
+        CHECK(game_init(g, NULL, 109, 1) < 0);
+        CHECK(game_init(g, NULL, 110, 1) == 0 && g->level == 110);
     }
     free(g);
 }

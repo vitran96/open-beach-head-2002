@@ -284,8 +284,8 @@ static void load_level(Game *g, const ObhLevel *lv, int n) {
     ev(g, EV_LEVEL_START, NULL, n);
 }
 
-/* After level 99 the original replays levels 91..99 forever (SPEC-UI-086); the level counter keeps counting. */
-static int level_file(int n) { return n > 99 ? 91 + (n - 100) % 9 : n; }
+/* After level 99 the original formats Level_%d with (n % 10) + 91 (BH2.exe @ 0x4297EA..0x429831, SPEC-UI-086); level 109 asks for Level_100 (absent on disc -> next_level ends cleanly via GS_END_WON instead of crashing on NULL FILE* as at 0x433cbc). */
+int level_file(int n) { return n > 99 ? n % 10 + 91 : n; }
 int game_init_level(Game *g, const GameWorld *w, const ObhLevel *lv, int n, unsigned seed) {
     memset(g, 0, sizeof *g);
     g->world = w; g->rng = g->seed = seed; g->sound_on = 1;
