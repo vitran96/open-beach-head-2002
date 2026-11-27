@@ -22,3 +22,4 @@ Maintainer decision 2026-11-27: **v1.0 = the port is at least 90% faithful to th
 | date | total | note |
 |---|---|---|
 | 2026-11-27 | 41.4% | first card, 158 rows (112 checked), after proofread `out/verify/proof-scorecard.md`; every area below 75% |
+| 2026-11-27 | 42.0% | PLAN-FIDELITY-1 C1 (LVL-20 differ -> match), F1-d (evidence moved to `spec/analysis/wave-s3.md`), F1-c re-run from the committed `compare.mjs` (same 669,1500x4) |
