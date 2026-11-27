@@ -403,9 +403,11 @@ GameEnt *soldier_grenade(Game *g, const float from[3], const float target[3], fl
     return b;
 }
 static void so_launch(Game *g, GameEnt *s, int settled) {
-    float from[3] = { s->pos[0], s->pos[1] + 120, s->pos[2] }, tg[3];
+    float tg[3];
     tg[0] = (float)(rnd(g) >> 6) - 256; tg[1] = 1024 + (float)(rnd(g) >> 5); tg[2] = (float)(rnd(g) >> 6) - 256;
-    soldier_grenade(g, from, tg, settled ? 20.0f + (float)(rnd(g) >> 11) : 40.0f);
+    /* BH2.exe @ 0x41272f..0x41280f, 0x41320f..0x413315: direction uses soldier pos[1] (feet), spawn pos uses pos[1] + 120 */
+    GameEnt *b = soldier_grenade(g, s->pos, tg, settled ? 20.0f + (float)(rnd(g) >> 11) : 40.0f);
+    if (b) b->pos[1] += 120;
 }
 /* common step (0x413F7C, D17), after the body with the state it left: slide along the heading, then the nearest cell height (states >= 0x11) */
 /* shortcut: SoldierSpeed (soldier_pct, port-only comfort option) also scales the move of the tick on which an exit soldier lands (its state is already CHOOSE there); exact at the default 100, upgrade if the option needs the original's tick split. */
