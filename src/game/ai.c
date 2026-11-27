@@ -748,7 +748,8 @@ static void ai_ch53(Game *g, GameEnt *e) {
     float err = wrap180(toward(e, e->f[0], e->f[1]) - e->yaw);
     int inbox = fabsf(x) < 15000 && fabsf(z) < 15000;
     float ground = inbox ? game_ground_cell(g, x, z) : 0, h = e->pos[1] - ground;   /* outside the map the ground is taken as 0 (0x40F4C0) */
-    switch (spawned ? 0 : e->state) {
+    switch (spawned ? -1 : e->state) {
+    case 0: drop_unit(g, e); break;                                /* orig 0 (0x40ECF8): clears active and runs the shared tail one last time */
     case 2: {                                                  /* goal pick: two rolls per try (x then z), pushed out by 2500, no retry limit (0x40F01D) */
         float gx = 0, gz = 0;
         for (int t = 0; t < 100000; t++) {                     /* shortcut: the original never gives up; a world with no land would hang it, 100000 tries is far beyond any real map */
@@ -800,8 +801,8 @@ static void ai_ch53(Game *g, GameEnt *e) {
         break;
     case 11: if (e->pos[1] > 4000) { e->tturn = 0; e->vyt = 0; e->state = 12; } break;
     case 12:
-        /* shortcut: the original respawns and repeats; cargo is spent so we just despawn */
-        if (fabsf(x) > 60000 || fabsf(z) > 60000) { drop_unit(g, e); return; }
+        /* BH2.exe @ 0x40FEAC..0x40ECF8: orig 12 sets state = 0 and runs tail; next tick orig 0 clears active and runs tail once more; never respawns (delay <= 0) */
+        if (fabsf(x) > 60000 || fabsf(z) > 60000) e->state = 0;
         break;
     }
     /* shared tail (0x41039A): smoothing, pitch rewritten from the speed, yaw, wobble, move */
@@ -892,6 +893,9 @@ static void ai_c130(Game *g, GameEnt *e) {
         e->yaw = yaw;
         e->state = 2; e->timer = 8; e->i[0] = 0; e->i[1] = c->passes;
     }
+    else if (e->state == 0) {
+        drop_unit(g, e);                                           /* orig 0 (0x409452): clears active and runs the tail one last time */
+    }
     else {
         /* Original states 2/3 (0x409809, 0x4099F3), both on the position BEFORE this tick's move: the box test (strict) arms the drops with timer 1,
            the next tick counts it down and drops when d > 800 (the timer is not clamped), then every 8 ticks. i[0]: 0 = state 2, 1 = state 3, 2 = state 4 (all spent, flying out). */
@@ -907,12 +911,13 @@ static void ai_c130(Game *g, GameEnt *e) {
     }
     move_fwd(e);
     int *st = g->c130_left[idx];
-    if (e->i[0] && (fabsf(e->pos[0]) > 48000 || fabsf(e->pos[2]) > 48000)) {
-        if (--e->i[1] <= 0) {   /* passes only (0x40A2F6); an empty plane still flies its passes */
+    if (e->state && e->i[0] && (fabsf(e->pos[0]) > 48000 || fabsf(e->pos[2]) > 48000)) {
+        if (--e->i[1] <= 0) {   /* passes only (0x40A2F6); an empty plane still flies its passes; sets state = 0 (0x40A35E) for one final orig-0 tail tick */
             g->enemy -= st[4] + st[5]; if (g->enemy < 0) g->enemy = 0;   /* undelivered troops never land */
-            st[4] = st[5] = 0; drop_unit(g, e); return;
+            st[4] = st[5] = 0; e->state = 0;
+        } else {
+            e->yaw = fmodf(e->yaw + 180, 360); e->i[0] = 0;
         }
-        e->yaw = fmodf(e->yaw + 180, 360); e->i[0] = 0;
     }
 }
 

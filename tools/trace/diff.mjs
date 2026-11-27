@@ -40,9 +40,9 @@ export const STATE_MAP = {
     8: ['8', [8]], 9: ['9', [9]], 10: ['10', [10]], 11: ['11', [11]], 12: ['12', [12]], 13: ['13', [13]], 99: ['GU_DEAD_FALL', [14, 15]],
   },
   ch53: {
-    1: ['GU_SPAWN', [1]], ...Object.fromEntries(range(2, 12).map((n) => [n, [String(n), [n]]])), 99: ['GU_DEAD_FALL', [13, 14]],
+    0: ['0', [0]], 1: ['GU_SPAWN', [1]], ...Object.fromEntries(range(2, 12).map((n) => [n, [String(n), [n]]])), 99: ['GU_DEAD_FALL', [13, 14]],
   },
-  c130: { 1: ['GU_SPAWN', [1]], 2: ['2', [2, 3, 4]], 99: ['GU_DEAD_FALL', [5, 6]] },
+  c130: { 0: ['0', [0]], 1: ['GU_SPAWN', [1]], 2: ['2', [2, 3, 4]], 99: ['GU_DEAD_FALL', [5, 6]] },
   soldier: {
     1: ['SO_FALL', [1]], 2: ['SO_WALK', [0x13]], 3: ['SO_IDLE', [0x24]],
     4: ['SO_RIFLE', [0x1D, 0x1E, 0x1F, 0x25, 0x26]], 5: ['SO_CROUCH', [0x20, 0x21, 0x22, 0x27, 0x28]],

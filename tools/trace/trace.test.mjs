@@ -284,8 +284,11 @@ test('state map covers spec/re/state-map.md kinds, C130 i[0], and rejects unmapp
   assert.equal(stateMatches('jet', 16, 99), true);
   assert.equal(stateMatches('jet', 10, 10), false);     // unreachable 0xA not modelled
   assert.equal(stateMatches('cobra', 14, 99), true);
+  assert.equal(stateMatches('ch53', 0, 0), true);       // A2: orig 0 final leave tick
   assert.equal(stateMatches('ch53', 7, 7), true);
   assert.equal(stateMatches('ch53', 14, 99), true);
+  assert.equal(stateMatches('c130', 0, { state: 0 }), true);              // A2: orig 0 final leave tick
+  assert.equal(stateMatches('c130', 0, { state: 2, i: [2] }), false);
   assert.equal(stateMatches('c130', 3, { state: 2 }), true);              // coarse without i[0]
   assert.equal(stateMatches('c130', 3, { state: 2, i: [1] }), true);      // i[0] = 1 -> orig 3
   assert.equal(stateMatches('c130', 3, { state: 2, i: [0] }), false);     // i[0] = 0 -> orig 2 only

@@ -41,12 +41,14 @@ Reading rule for the diff: a tick on which the original's state is in the right 
 | 2 (enter and approach) | fly to the goal, descend, land | orig 3 (box) + orig 4 + orig 5 + orig 6 | S1-b adds orig 3/4 (D9.4) |
 | 3 | ramp opens +2 to 35, six soldiers leave | orig 7 | wobble excluded (orig 7..9) |
 | 4 | 90-tick wait | orig 8 | |
-| 5 | ramp closes, climb out | orig 9, 0xA, 0xB, 0xC | orig 0xC ends in orig 0 (leaves at 60000) |
+| `5` | ramp closes, climb out | orig 9, 0xA, 0xB, 0xC | orig 0xC ends in orig 0 (leaves at 60000) |
+| `0` | final leave tick (clears active, runs tail) | orig 0 (0x40ECF8) | 1 tick after state 12 exceeds 60000 |
 | `GU_DEAD_FALL` (99) | shot down | orig 0xD (start, 0x415D08 / 0x415D78), orig 0xE (fall) | |
 
 ## 6. C130 (`GK_C130`, orig functions `c130_state_0..3`; `ai_c130`)
 | ours | orig | note |
 |---|---|---|
+| `0` | orig 0 (0x409452) | final leave tick (clears active, runs tail) |
 | `GU_SPAWN` (1) | orig 1 (0x4094C2) | |
 | `state == 2` with `i[0] == 0` | orig 2 (wait for the box, 0x409809) | arming copies the level stock (V3 of wave 2b) |
 | `state == 2` with `i[0] == 1` | orig 3 (drop, 0x4099F3) | |
