@@ -1,10 +1,12 @@
 // node --test tools/trace/   (VL-02)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { diffTraces, divergingCall, worldPos } from './diff.mjs';
+import { fileURLToPath } from 'node:url';
+import { diffTraces, divergingCall, worldPos, STATE_MAP, mapState, stateMatches, diffProperties } from './diff.mjs';
 import { decodeSlot, parseTrace, tickCallers, findTick } from './decode.mjs';
 import { TRACE_HEADER_SIZE, TICK_RECORD_SIZE, TICK_PREFIX_SIZE, ENTITY_COUNT, ENTITY_STRIDE, ENTITY_FIELDS, STATE_FIELDS, TRACE_MAGIC, TRACE_VERSION, TRACE_VERSIONS, RAND_CALLER_SLOTS, CALLER_BLOCK_SIZE, tickRecordSize, slotsOfKind } from './layout.mjs';
 import { lcgSteps, randPerTick, traceRandSeries } from './metrics/rand.mjs';
@@ -267,4 +269,131 @@ test('stateHistogram counts slot-ticks per original state and the first tick', (
   const h = stateHistogram(buf, 'tank');
   assert.deepEqual(h.states, { 3: { ticks: 2, first: 0 }, 9: { ticks: 1, first: 2 } });
   assert.equal(h.activeTicks, TICKS); assert.equal(h.maxAbsX, 102); assert.equal(h.maxAbsZ, 50);
+});
+
+// ---- T1-d: state map and property mode
+
+test('state map covers spec/re/state-map.md kinds, C130 i[0], and rejects unmapped states', () => {
+  assert.deepEqual(Object.keys(STATE_MAP), ['tank', 'apc1', 'apc2', 'apc3', 'jet', 'cobra', 'ch53', 'c130', 'soldier']);
+  assert.equal(stateMatches('tank', 0, 98), true);      // GU_WRECK -> orig 0
+  assert.equal(stateMatches('tank', 3, 97), false);     // port-only / unmapped
+  assert.equal(mapState('tank', 7).name, 'T_BRAKE');
+  assert.equal(stateMatches('apc1', 0, 0), true);       // APC_PARKED -> orig 0
+  assert.equal(stateMatches('apc3', 18, 18), true);     // A_VOLLEY -> orig 0x12
+  assert.equal(stateMatches('jet', 15, 99), true);
+  assert.equal(stateMatches('jet', 16, 99), true);
+  assert.equal(stateMatches('jet', 10, 10), false);     // unreachable 0xA not modelled
+  assert.equal(stateMatches('cobra', 14, 99), true);
+  assert.equal(stateMatches('ch53', 7, 7), true);
+  assert.equal(stateMatches('ch53', 14, 99), true);
+  assert.equal(stateMatches('c130', 3, { state: 2 }), true);              // coarse without i[0]
+  assert.equal(stateMatches('c130', 3, { state: 2, i: [1] }), true);      // i[0] = 1 -> orig 3
+  assert.equal(stateMatches('c130', 3, { state: 2, i: [0] }), false);     // i[0] = 0 -> orig 2 only
+  assert.equal(stateMatches('soldier', 9, 9), true);                      // SO_EXIT -> orig 5/9
+  assert.equal(stateMatches('soldier', 5, 9), true);
+  assert.equal(stateMatches('soldier', 0x26, 4), true);                   // SO_RIFLE settled
+  assert.equal(stateMatches('soldier', 0x46, 7), false);                  // SO_DYING < 0x46
+  assert.equal(stateMatches('soldier', 0x46, 8), true);                   // SO_BLAST covers 0x46..0x4A
+  assert.equal(stateMatches('bomber', 2, 2), true);                       // unmapped kind ignored
+});
+
+test('diffTraces prints "state ours NAME (orig N)" when mapped states differ', () => {
+  const buf = makeBuf(2);
+  const stOff = STATE_FIELDS.find((f) => f.name === 'state').off;
+  const setSt = (t, v) => buf.writeInt32LE(v, TRACE_HEADER_SIZE + t * tickRecordSize(2) + TICK_PREFIX_SIZE + ENTITY_COUNT * ENTITY_STRIDE + SLOT * 124 + stOff);
+  setSt(0, 1); setSt(1, 3); setSt(2, 0);
+  const ok = diffTraces(buf, oursOf((tr) => { tr[0].entities[0].state = 1; tr[1].entities[0].state = 3; tr[2].entities[0].state = 98; }), 'tank');
+  assert.equal(ok.firstDiv, null);
+  const bad = diffTraces(buf, oursOf((tr) => { tr[0].entities[0].state = 1; tr[1].entities[0].state = 7; tr[2].entities[0].state = 98; }), 'tank');
+  assert.equal(bad.firstDiv.tick, 1);
+  assert.equal(bad.firstDiv.reason, 'tank#0 state ours T_BRAKE (orig 3)');
+});
+
+function propBuf(ticks, entries, spotlight = false) {
+  const rs = tickRecordSize(2);
+  const buf = Buffer.alloc(TRACE_HEADER_SIZE + ticks * rs);
+  buf.write(TRACE_MAGIC, 0, 'latin1'); buf.writeUInt32LE(2, 4);
+  [ENTITY_STRIDE, ENTITY_COUNT, 124, 650, 1].forEach((v, i) => buf.writeUInt32LE(v, 8 + i * 4));
+  const stOff = STATE_FIELDS.find((f) => f.name === 'state').off;
+  for (let t = 0; t < ticks; t++) {
+    const rec = TRACE_HEADER_SIZE + t * rs;
+    buf.writeUInt32LE(t, rec); buf.writeUInt32LE(1, rec + 4);
+    for (let s = 0; s < ENTITY_COUNT; s++) buf.writeInt32LE(-1, rec + TICK_PREFIX_SIZE + s * ENTITY_STRIDE + off('parent'));   // L41: explicit -1
+    if (spotlight) buf.writeInt32LE(1, rec + TICK_PREFIX_SIZE + 1 * ENTITY_STRIDE);
+    for (const [slot, st] of entries[t] ?? []) {
+      buf.writeInt32LE(1, rec + TICK_PREFIX_SIZE + slot * ENTITY_STRIDE);
+      buf.writeInt32LE(st, rec + TICK_PREFIX_SIZE + ENTITY_COUNT * ENTITY_STRIDE + slot * 124 + stOff);
+    }
+  }
+  return buf;
+}
+
+test('diffProperties compares flags, counts, spawn ticks, and mapped state sequences', () => {
+  const tankSlot = slotsOfKind('tank')[0], jetSlot = slotsOfKind('jet')[0], c130Slot = slotsOfKind('c130')[0];
+  const orig = propBuf(5, [
+    [[tankSlot, 1], [jetSlot, 1]],
+    [[tankSlot, 3], [jetSlot, 2], [c130Slot, 1]],
+    [[tankSlot, 3], [jetSlot, 15], [c130Slot, 2]],
+    [[tankSlot, 6], [jetSlot, 16], [c130Slot, 3]],
+    [[tankSlot, 3], [c130Slot, 4]],
+  ], true);
+  assert.equal(diffProperties(orig, orig).ok, true);   // self-diff = 0 differences
+
+  const mkOurs = (mut = () => {}) => {
+    const trace = [
+      { tick: 0, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 1, parent: -1 }, { slot: jetSlot, kind: 'jet', active: true, state: 1, parent: -1 }] },
+      { tick: 1, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 3, parent: -1 }, { slot: jetSlot, kind: 'jet', active: true, state: 2, parent: -1 }, { slot: c130Slot, kind: 'c130', active: true, state: 1, parent: -1 }] },
+      { tick: 2, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 6, parent: -1 }, { slot: jetSlot, kind: 'jet', active: true, state: 99, parent: -1 }, { slot: c130Slot, kind: 'c130', active: true, state: 2, parent: -1 }] },
+      { tick: 3, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 6, parent: -1 }, { slot: jetSlot, kind: 'jet', active: true, state: 99, parent: -1 }, { slot: c130Slot, kind: 'c130', active: true, state: 2, parent: -1 }] },
+      { tick: 4, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 3, parent: -1 }, { slot: c130Slot, kind: 'c130', active: true, state: 2, parent: -1 }] },
+    ];
+    const header = { t1: { spotlight: true } };
+    mut(trace, header);
+    return { header, trace };
+  };
+  assert.equal(diffProperties(orig, mkOurs()).ok, true);   // coarse jet 99 -> [15,16], c130 2 -> [2,3,4], shifted tank 6 timing
+
+  // flag mismatch
+  const badFlag = diffProperties(orig, mkOurs((_, h) => { h.t1.spotlight = false; }));
+  assert.equal(badFlag.ok, false); assert.match(badFlag.diffs[0], /spotlight/);
+
+  // count mismatch
+  const badCnt = diffProperties(orig, mkOurs((tr) => { tr[4].entities.push({ slot: tankSlot + 1, kind: 'tank', active: true, state: 1, parent: -1 }); }));
+  assert.equal(badCnt.ok, false); assert.match(badCnt.diffs[0], /tank count: orig 1, ours 2/);
+
+  // spawn tick mismatch
+  const badSpawn = diffProperties(orig, mkOurs((tr) => { tr[0].entities = tr[0].entities.filter((e) => e.kind !== 'tank'); }));
+  assert.equal(badSpawn.ok, false); assert.match(badSpawn.diffs[0], /tank#0 spawn tick: orig 0, ours 1/);
+
+  // state sequence mismatch prints "state ours NAME (orig N)"
+  const badSeq = diffProperties(orig, mkOurs((tr) => { tr[2].entities[0].state = 7; tr[3].entities[0].state = 7; }));
+  assert.equal(badSeq.ok, false); assert.match(badSeq.diffs[0], /tank#0 state ours T_BRAKE \(orig 6\)/);
+
+  // c130 with explicit i[0]: [0,1,2] matches [2,3,4], skipping 1 fails on orig 3
+  const okC130 = diffProperties(orig, mkOurs((tr) => {
+    tr[2].entities.find((e) => e.kind === 'c130').i = [0];
+    tr[3].entities.find((e) => e.kind === 'c130').i = [1];
+    tr[4].entities.find((e) => e.kind === 'c130').i = [2];
+  }));
+  assert.equal(okC130.ok, true);
+  const badC130 = diffProperties(orig, mkOurs((tr) => {
+    tr[2].entities.find((e) => e.kind === 'c130').i = [0];
+    tr[3].entities.find((e) => e.kind === 'c130').i = [0];
+    tr[4].entities.find((e) => e.kind === 'c130').i = [2];
+  }));
+  assert.equal(badC130.ok, false); assert.match(badC130.diffs[0], /c130#0 state ours 2\(i0=2\) \(orig 3\)/);
+
+  // CLI property mode exits 0 on match and 1 on mismatch
+  const dir = mkdtempSync(path.join(tmpdir(), 'prop-'));
+  try {
+    const binPath = path.join(dir, 'orig.bin'), okPath = path.join(dir, 'ok.json'), badPath = path.join(dir, 'bad.json');
+    writeFileSync(binPath, orig);
+    writeFileSync(okPath, JSON.stringify(mkOurs()));
+    writeFileSync(badPath, JSON.stringify(mkOurs((tr) => { tr[2].entities[0].state = 7; })));
+    const out = execFileSync(process.execPath, [fileURLToPath(new URL('./diff.mjs', import.meta.url)), 'property', binPath, okPath], { encoding: 'utf8' });
+    assert.match(out, /tank: count 1\/1, spawns \[0\] vs \[0\], match/);
+    assert.throws(() => execFileSync(process.execPath, [fileURLToPath(new URL('./diff.mjs', import.meta.url)), 'property', binPath, badPath], { encoding: 'utf8' }), (err) => err.status === 1 && /state ours T_BRAKE \(orig 6\)/.test(err.stdout));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

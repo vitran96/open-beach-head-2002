@@ -32,7 +32,7 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
       if (t > 0) await g.call('step', { n: 1 });   /* t=0 matches BH2.exe pre-0x4050F1 snapshot */
       const st = await g.call('state');
       trace.push({ tick: st.tick, rng: st.rng >>> 0, entities: st.entities ?? [] });
-      if (t === 1) header.t1 = { daytime: st.daytime, enemy: st.enemy, enemy_total: st.enemy_total };
+      if (t === 1) header.t1 = { daytime: st.daytime, spotlight: st.spotlight, enemy: st.enemy, enemy_total: st.enemy_total };
     }
     await g.call('quit').catch(() => {});
   } finally {
