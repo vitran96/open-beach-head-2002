@@ -272,7 +272,7 @@ static void load_level(Game *g, const ObhLevel *lv, int n) {
     g->bullets = lv->ammo[0]; g->shells = lv->ammo[1]; g->missiles = lv->ammo[2]; g->flares = lv->ammo[3];
     g->clip = 15; g->weapon = g->bullets > 0 ? 0 : 2; g->countdown = 150; g->msg_prize = -1;
     g->missiles_flying = 0; g->bomber_ready = lv->bombers;
-    g->yaw = 180; g->pitch = T_START_PITCH; g->shake = 0; g->gun_phase = g->cannon_cd = g->pistol_held = 0;
+    g->yaw = 180; g->pitch = T_START_PITCH; g->shake = 0; g->gun_phase = 1; g->cannon_cd = g->pistol_held = 0;   /* Frame 0 runs 0x401af0 before 0x4050F1 (phase 0->1) */
     for (int i = 0; i < GAME_MAX_ENTS; i++) { g->ents[i].slot = i < GAME_LEVEL_ENTS ? i : -1; g->ents[i].parent = -1; }
     for (int s = 0; s < GAME_LEVEL_ENTS; s++) {
         int k = slot_kind(s);
@@ -329,8 +329,10 @@ static GameEnt *pshot(Game *g, int kind, float speed, float ahead, float side, f
 }
 
 static void fire_weapons(Game *g, const GameInput *in) {
-    if (in->next_weapon)
+    if (in->next_weapon) {
         for (int k = 1; k <= 3; k++) { int w = (g->weapon + k) % 3; if (cur_ammo(g, w) > 0) { g->weapon = w; break; } }
+        g->gun_phase = 0;   /* 0x401404: Spacebar weapon cycle resets phase */
+    }
     if (in->pistol) g->weapon = 2;
     if (in->missile && g->missiles > 0 && g->missiles_flying < 2) {
         int used[2] = { 0, 0 };
@@ -369,14 +371,11 @@ static void fire_weapons(Game *g, const GameInput *in) {
     if (g->cannon_cd > 0) g->cannon_cd--;
     int pistol_edge = in->fire && !g->pistol_held;
     g->pistol_held = in->fire;
-    if (!in->fire) g->gun_phase = 0;
-    if (!in->fire && !pistol_edge) return;
     int dec = g->cheat_ammo ? 0 : 1;
-    if (g->weapon == 0 && g->bullets > 0 && in->fire) {
-        int alt = g->lv.altgun, shot;
-        if (alt) { shot = g->gun_phase == 0; g->gun_phase = (g->gun_phase + 1) % 3; }
-        else { shot = g->gun_phase == 0 || g->gun_phase == 3; g->gun_phase = (g->gun_phase + 1) % 7; }
-        if (shot) {
+    if (g->weapon == 0) {
+        int alt = g->lv.altgun, shot = alt ? g->gun_phase == 0 : (g->gun_phase == 0 || g->gun_phase == 3);
+        g->gun_phase = (g->gun_phase + 1) % (alt ? 3 : 7);   /* free-running phase (0x44784c, 0x401af0..0x401c5f) */
+        if (shot && g->bullets > 0 && in->fire) {
             float side = alt ? 8 : (g->gun_phase == 1 ? -30 : 30);   /* barrels alternate */
             if (pshot(g, GK_PBULLET, 500, alt ? 80 : 220, side, alt == 2 ? 0.02f : 0, 30, alt ? 10 : 20)) {
                 g->bullets -= dec; ev(g, EV_SND_MG, NULL, alt);
@@ -449,7 +448,7 @@ static int missile_hit(Game *g, GameEnt *b, const float prev[3], float ground) {
     ev(g, EV_FX_SMOKE, b->pos, GK_MISSILE);                   /* exhaust puff each tick (SMOKEWHITE) */
     if (b->pos[1] < ground) {
         if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);   /* 6x5 debris rolls before soldier blast (0x41a583..0x41a73d) */
-        explode_snd(g, b->pos);
+        ev(g, EV_FX_EXPLOSION, b->pos, 0); ev(g, EV_SND_EXMUFFLE, b->pos, 0);   /* 0x41a55d: unconditional ExMuffle */
         for (int j = 0; j < GAME_MAX_ENTS; j++) {
             GameEnt *t = &g->ents[j];
             if (t->kind == GK_SOLDIER && targetable(t) && hypotf(t->pos[0] - b->pos[0], t->pos[2] - b->pos[2]) < 400) soldier_blast(g, t, b->pos);
@@ -520,7 +519,7 @@ static void update_projectiles(Game *g) {
                 ev(g, EV_FX_DUST, b->pos, k);
                 if (k == GK_PSHELL || k == GK_ESHELL) {          /* one shell pool (0x476E00): ground hit = 6 debris particles of 5 rolls when |x| or |z| of the impact > 400 (per axis, 0x417DD7..0x417E4B), then the soldier loop within 400 (0x417F8C) */
                     if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);
-                    explode_snd(g, b->pos);
+                    ev(g, EV_FX_EXPLOSION, b->pos, 0); ev(g, EV_SND_EXMUFFLE, b->pos, 0);   /* 0x417d9e: unconditional ExMuffle */
                     for (int j = GAME_LEVEL_ENTS; j < GAME_MAX_ENTS; j++) {
                         GameEnt *t = &g->ents[j];
                         if (t->kind == GK_SOLDIER && targetable(t) && hypotf(t->pos[0] - b->pos[0], t->pos[2] - b->pos[2]) < 400) soldier_blast(g, t, b->pos);

@@ -353,7 +353,7 @@ static void test_muzzle_flash(void) {
     int want[3] = { 30, 120, 50 };
     for (int w = 0; w < 3; w++) {
         Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
-        GameInput in = { 0 }; g->weapon = w; g->lv.altgun = w == 0; in.fire = 1;
+        GameInput in = { 0 }; g->weapon = w; g->gun_phase = 0; g->lv.altgun = w == 0; in.fire = 1;
         int flash = 0, brass = 0, n; const GameEvent *e;
         game_step(g, &in); e = game_events(g, &n);
         for (int i = 0; i < n; i++) { if (e[i].type == EV_FX_MUZZLE) flash = e[i].arg; brass += e[i].type == EV_FX_BRASS; }
@@ -924,20 +924,26 @@ static void test_fx31_aim_dice_apc3(void) {
     a3->state = 3; g->rng = seed_for_r6_r6(163, 310); game_step(g, &in);
     CHECK(a3->state == 3);                                   /* a first roll of 163 is not an aim roll for APC3 */
 
-    /* V4-01 / V5-01 / V5-02: player & enemy tank shells bin by |Z|; enemy bullet ground hit is silent at tick=8, Z=5000 */
+    /* A5 (AUD-04): player/enemy tank shells & player missiles emit ExMuffle unconditionally; enemy rockets bin by |Z|; enemy bullet ground hit is silent */
     a3->active = 0;
-    GameEnt *gs = ent_alloc(g, GK_PSHELL); gs->active = 1; gs->pos[0] = 0; gs->pos[1] = 105; gs->pos[2] = 500; gs->vel[1] = -20;
+    const int shell_z[3] = { 500, 2000, 5000 };
+    for (int i = 0; i < 3; i++) {
+        GameEnt *gs = ent_alloc(g, GK_PSHELL); gs->active = 1; gs->pos[0] = 0; gs->pos[1] = 105; gs->pos[2] = (float)shell_z[i]; gs->vel[1] = -20;
+        game_step(g, &in);
+        CHECK(count_ev(g, EV_FX_DUST) && count_ev(g, EV_SND_EXMUFFLE) && !count_ev(g, EV_SND_EXCLOSE) && !count_ev(g, EV_SND_EXFAR));
+    }
+    GameEnt *es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 105; es->pos[2] = 500; es->vel[1] = -20;
     game_step(g, &in);
-    CHECK(count_ev(g, EV_FX_DUST) && count_ev(g, EV_SND_EXCLOSE));
-    GameEnt *gs2 = ent_alloc(g, GK_PSHELL); gs2->active = 1; gs2->pos[0] = 0; gs2->pos[1] = 105; gs2->pos[2] = 2000; gs2->vel[1] = -20;
+    CHECK(count_ev(g, EV_FX_DUST) && count_ev(g, EV_SND_EXMUFFLE) && !count_ev(g, EV_SND_EXCLOSE) && !count_ev(g, EV_SND_EXFAR));
+    GameEnt *pm = ent_alloc(g, GK_MISSILE); pm->active = 1; pm->i[0] = 125; pm->pos[0] = 0; pm->pos[1] = 105; pm->pos[2] = 500; pm->vel[1] = -20;
     game_step(g, &in);
-    CHECK(count_ev(g, EV_FX_DUST) && count_ev(g, EV_SND_EXFAR));
-    GameEnt *gs3 = ent_alloc(g, GK_PSHELL); gs3->active = 1; gs3->pos[0] = 0; gs3->pos[1] = 105; gs3->pos[2] = 5000; gs3->vel[1] = -20;
-    game_step(g, &in);
-    CHECK(count_ev(g, EV_FX_DUST) && count_ev(g, EV_SND_EXMUFFLE));
-    GameEnt *es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 105; es->pos[2] = 2000; es->vel[1] = -20;
-    game_step(g, &in);
-    CHECK(count_ev(g, EV_FX_DUST) && count_ev(g, EV_SND_EXFAR));
+    CHECK(count_ev(g, EV_SND_EXMUFFLE) && !count_ev(g, EV_SND_EXCLOSE) && !count_ev(g, EV_SND_EXFAR));
+    GameEnt *rk1 = ent_alloc(g, GK_EROCKET); rk1->active = 1; rk1->i[0] = 50; rk1->pos[0] = 0; rk1->pos[1] = 105; rk1->pos[2] = 500; rk1->vel[1] = -20;
+    game_step(g, &in); CHECK(count_ev(g, EV_SND_EXCLOSE) && !count_ev(g, EV_SND_EXFAR) && !count_ev(g, EV_SND_EXMUFFLE));
+    GameEnt *rk2 = ent_alloc(g, GK_EROCKET); rk2->active = 1; rk2->i[0] = 50; rk2->pos[0] = 0; rk2->pos[1] = 105; rk2->pos[2] = 2000; rk2->vel[1] = -20;
+    game_step(g, &in); CHECK(count_ev(g, EV_SND_EXFAR) && !count_ev(g, EV_SND_EXCLOSE) && !count_ev(g, EV_SND_EXMUFFLE));
+    GameEnt *rk3 = ent_alloc(g, GK_EROCKET); rk3->active = 1; rk3->i[0] = 50; rk3->pos[0] = 0; rk3->pos[1] = 105; rk3->pos[2] = 5000; rk3->vel[1] = -20;
+    game_step(g, &in); CHECK(count_ev(g, EV_SND_EXMUFFLE) && !count_ev(g, EV_SND_EXCLOSE) && !count_ev(g, EV_SND_EXFAR));
     GameEnt *gb = ent_alloc(g, GK_EBULLET); gb->active = 1; gb->pos[0] = 0; gb->pos[1] = 105; gb->pos[2] = 5000; gb->vel[1] = -20;
     g->tick = 8; /* update_projectiles runs before g->tick++ -> (g->tick & 7) == 0 */
     game_step(g, &in);
@@ -2535,9 +2541,33 @@ static void test_a4_grenade_launch_dir(void) {
     free(g);
 }
 
+static void test_a5_gun_phase(void) {
+    /* Free-running 0x44784c phase (starts at 1 for tick 1, advances even without fire, resets only on Spacebar 0x401404) */
+    Game *g = mk("Ammo 400 5 10 0\nAltGun\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
+    GameInput in = { 0 };
+    CHECK(g->gun_phase == 1);
+    for (int t = 1; t <= 4; t++) game_step(g, &in);   /* ticks 1..4 idle: phase 1->2->0->1->2 */
+    CHECK(g->gun_phase == 2);
+    in.fire = 1;
+    int fired = 0;
+    for (int t = 5; t <= 9; t++) { game_step(g, &in); if (count_ev(g, EV_SND_MG)) fired = (fired << 4) | t; }
+    CHECK(fired == 0x69);                              /* matches snd-l1-weapons orig ticks 6, 9 */
+    in.fire = 0; in.next_weapon = 1; game_step(g, &in);
+    CHECK(g->weapon == 1 && g->gun_phase == 0);
+    free(g);
+
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
+    in = (GameInput){ 0 };
+    for (int t = 1; t <= 4; t++) game_step(g, &in);
+    in.fire = 1; fired = 0;
+    for (int t = 5; t <= 14; t++) { game_step(g, &in); if (count_ev(g, EV_SND_MG)) fired = (fired << 4) | t; }
+    CHECK(fired == 0x7AE);                             /* matches snd-l24-weapons orig ticks 7, 10, 14 */
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
-    test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir();
+    test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }

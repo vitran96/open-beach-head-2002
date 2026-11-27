@@ -177,8 +177,9 @@ export async function recordOursSound({ level, seed = 1, ticks = 300, inputSpec 
   for (const ev of inputSpec?.events ?? []) {
     const start = ev.tick | 0, dur = ev.duration ?? 1;
     for (let t = start; t < start + dur && t < ticks; t++) {
-      if (ev.lbutton) fireTicks.add(t);
-      if (ev.dx !== undefined || ev.dy !== undefined) aimAtTick.set(t, { dx: ev.dx ?? 0, dy: ev.dy ?? 0 });
+      const gt = Math.max(0, t - 1);   // align 0-based probe.c:295 input tick with ctl.c:455 post-step g->tick
+      if (ev.lbutton) fireTicks.add(gt);
+      if (ev.dx !== undefined || ev.dy !== undefined) aimAtTick.set(gt, { dx: ev.dx ?? 0, dy: ev.dy ?? 0 });
     }
     if (ev.key !== undefined) {
       const kName = KEY_TO_CTL[typeof ev.key === 'number' ? String.fromCharCode(ev.key) : ev.key];
