@@ -448,7 +448,15 @@ float gfx_ground(float x, float z) {
     return h * 8;
 }
 
-/* Draped shadow (SPEC-ENGINE-073): the unit's shadow object, yaw only, every vertex Y = terrain at that vertex + 12.
+/* nearest cell, no interpolation (0x415071..0x4150EC reads hmap[trunc((x+15000)*0.05) + trunc((z+15000)*0.05)*1501] * 8); clamped to the array outside the box */
+float gfx_ground_cell(float x, float z) {
+    if (!HM.v) return 0;
+    int i = (int)(((double)x + 15000.0) * 0.05), j = (int)(((double)z + 15000.0) * 0.05);
+    i = i < 0 ? 0 : i >= (int)HM.w ? (int)HM.w - 1 : i; j = j < 0 ? 0 : j >= (int)HM.h ? (int)HM.h - 1 : j;
+    return 8.0f * HM.v[(size_t)j * HM.w + i];
+}
+
+/* Draped shadow (SPEC-ENGINE-073): the unit's shadow object, yaw only, every vertex Y = nearest terrain cell at that vertex * 8 + 12 (S3, 0x415071..0x4150EC).
    Fills out[] with triangle corners (x, y, z, u, v) and returns how many corners; *tex = texture slot. */
 int gfx_drape(int obj, float x, float z, float yaw, float (*out)[5], int cap, int *tex) {
     int idx[64], n = 0;
@@ -465,7 +473,7 @@ int gfx_drape(int obj, float x, float z, float yaw, float (*out)[5], int cap, in
             for (int c = 0; c < 3; c++, n++) {
                 const ObhVert *v = &G.verts[p->first + (c ? f + c - 1 : 0)];
                 float wx = x + v->x * cy + v->z * sy, wz = z - v->x * sy + v->z * cy;
-                out[n][0] = wx; out[n][1] = gfx_ground(wx, wz) + T_SHADOW_LIFT; out[n][2] = wz; out[n][3] = v->u; out[n][4] = v->v;
+                out[n][0] = wx; out[n][1] = gfx_ground_cell(wx, wz) + T_SHADOW_LIFT; out[n][2] = wz; out[n][3] = v->u; out[n][4] = v->v;
             }
     }
     return n;

@@ -37,6 +37,7 @@ int  gfx_weapon_slots(int weapon, int altgun, int out[3]);   /* Geometry.3D slot
 void gfx_shatter(int slot, const float at[3], float yaw, int count);   /* SPEC-ENGINE-041: unit polygons -> falling pieces */
 void gfx_shatter_step(void);                   /* one game tick of piece physics */
 int  gfx_shatter_live(void);
+float gfx_ground_cell(float x, float z);       /* nearest cell * 8 (shadow vertices, S3) */
 float gfx_ground(float x, float z);            /* terrain height (SPEC-ENGINE-010), 0 outside */
 void eng_view_dir(const EngView *v, float out[3]);   /* unit forward vector in original axes (for firing) */
 

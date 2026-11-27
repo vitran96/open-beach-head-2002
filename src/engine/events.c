@@ -136,8 +136,8 @@ int eng_soldier_frame(const GameEnt *e) {
     case SO_AIM: case SO_STRAFE: case SO_RUN: case SO_RECOVER: case SO_GRENADE:
         return e->anim;                                          /* the AI keeps the counter: walk and rest loop 79..92, stand fire 125..137, crouch 118..124..118 */
     case SO_BLAST: return e->anim;                              /* thrown by a blast: the counter itself, 138..145, 146..153, 154..161, 222..229 or 270..274 */
-    case SO_DYING: { static const int start[3] = { 162, 177, 192 };
-        return start[e->sub % 3] + 14 - e->timer; }              /* 14 frames, one per tick */
+    case SO_DYING: { static const int start[6] = { 162, 177, 192, 207, 240, 255 };   /* orig 0x3D..0x3F random, 0x40 (rifle hold), 0x41 (strafe / run A), 0x42 (B) */
+        return start[e->sub < 0 || e->sub > 5 ? 0 : e->sub] + 14 - e->timer; }              /* 14 frames, one per tick */
     }
     return 87;
 }

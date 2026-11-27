@@ -123,7 +123,7 @@ static void test_comfort(void) {
     game_step(g, &in);
     CHECK(t->state == 7 && t->speed == 9.5f);           /* braking (orig 7) into the aim cycle instead of driving closer; the brake already acts on this tick */
     GameEnt *s = spawn_soldier(g, 0, 5000, 0, SO_WALK, -1);
-    g->soldier_pct = 50; float z0 = s->pos[2];
+    g->soldier_pct = 50; float z0 = s->pos[2]; s->vel[2] = -1;   /* heading toward the gun */
     game_step(g, &in);
     CHECK(fabsf(fabsf(s->pos[2] - z0) - 2.0f) < 0.01f);
     free(g);
@@ -689,7 +689,8 @@ static void test_soldier_choose(void) {
     GameEnt *n = spawn_soldier(g, 1000, 1000, 100, SO_CHOOSE, -1); game_step(g, &in); CHECK(n->state == SO_NEAR);
     free(g);
 }
-/* a soldier held in walk rolls exactly once per 14 ticks (the roll draws rand; nothing else in walking does) */
+/* a soldier in walk rolls on every tick (0x411398, D19), outside the box and inside it
+   (a roll that raised the rifle is undone, the tick count stays) */
 static void test_soldier_roll_rate(void) {
     Game *g = so_game(); GameInput in = { 0 };
     GameEnt *s = spawn_soldier(g, 0, 2000, 100, SO_CHOOSE, -1); game_step(g, &in); int rolls = 0;
@@ -698,7 +699,7 @@ static void test_soldier_roll_rate(void) {
         int a = s->anim; unsigned r0 = g->rng; game_step(g, &in); rolls += g->rng != r0;
         if (s->state != SO_WALK) { s->state = SO_WALK; s->anim = a + 1 > 92 ? 79 : a + 1; }   /* a roll that raised the rifle: undo, keep the phase */
     }
-    CHECK(rolls == 100);
+    CHECK(rolls == 1400);
     free(g);
 }
 /* walking on to radial 700 takes 76 +-1 ticks from (0,0,1000) and ends settled with speed 0 */
@@ -777,21 +778,21 @@ static void test_soldier_run_stats(void) {
 /* SPEC-GAME-085 */
 static void test_grenadier_cycle(void) {
     Game *g = so_game(); GameInput in = { 0 };
-    GameEnt *s = spawn_soldier(g, 0, 600, 100, SO_IDLE, -1); s->i[1] = 1; s->i[0] = 4; s->timer = 90; s->speed = 0; s->anim = 79;
+    GameEnt *s = spawn_soldier(g, 0, 600, 100, SO_IDLE, -1); s->state = SO_GRENADE; s->i[1] = 1; s->i[0] = 4; s->timer = 90; s->speed = 0; s->anim = 93;   /* as the role pick leaves it (orig 0x29) */
     unsigned seen = g->grenade_serial; int launch[3], n = 0;
     for (int t = 1; t <= 340 && n < 3; t++) {
         game_step(g, &in);
         if (g->grenade_serial != seen) { seen = g->grenade_serial; launch[n++] = t; }
         CHECK(s->i[0] == 4 && s->kind == GK_SOLDIER);
     }
-    CHECK(n == 3 && abs(launch[0] - 103) <= 1 && abs(launch[1] - 217) <= 1 && abs(launch[2] - 331) <= 1);
+    CHECK(n == 3 && launch[0] == 103 && launch[1] == 217 && launch[2] == 331);
     free(g);
 }
 static void test_settled_roles(void) {
     Game *g = so_game(); GameInput in = { 0 };
     GameEnt *s = spawn_soldier(g, 0, 600, 100, SO_IDLE, -1); s->i[1] = 1; s->speed = 0;
     int share[5] = { 0 }, N = 4000;
-    for (int i = 0; i < N; i++) { s->state = SO_IDLE; s->i[0] = 0; s->anim = 87; game_step(g, &in); share[s->i[0]]++; }
+    for (int i = 0; i < N; i++) { s->state = SO_IDLE; s->i[0] = 0; s->anim = 88; game_step(g, &in); share[s->i[0]]++;   /* the roll sees counter 88 before the increment */ }
     CHECK(share[0] == 0 && fabsf(share[1] / (float)N - 0.25f) < 0.02f && fabsf((share[2] + share[3]) / (float)N - 0.5f) < 0.02f && fabsf(share[4] / (float)N - 0.25f) < 0.02f);
     free(g);
 }
@@ -992,7 +993,7 @@ static void test_fx33_34_40_destroy_events(void) {
     free(g);
 }
 
-/* FX-36: SO_FALL lateral velocity initialized & damped 0.992, bullet hits at Y>=750 */
+/* FX-36 / S3: SO_FALL hangs at the carrier's fixed x, z (trace slot 0x126; the 0.992 sideways slide was ours), bullet hits at Y>=750 */
 static void test_fx36_paratrooper_fall(void) {
     Game *g = so_game(); GameInput in = { 0 };
     GameEnt *c = spawn_unit(g, GK_C130, 0xD2, 0, 4000, 2000, 0);
@@ -1000,15 +1001,15 @@ static void test_fx36_paratrooper_fall(void) {
     g->c130_left[0][4] = 1; g->enemy = 1;
     game_step(g, &in);
     GameEnt *s = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_SOLDIER) s = &g->ents[i];
-    CHECK(s && s->state == SO_FALL && fabsf(s->vel[0]) > 100.0f);
-    float v0 = s->vel[0];
+    CHECK(s && s->state == SO_FALL && fabsf(s->pos[0]) < 1e-3f);   /* the plane dropped it at x 0 (before its move) */
+    float x0 = s->pos[0], z0 = s->pos[2];
     game_step(g, &in);
-    CHECK(fabsf(s->vel[0] - v0 * 0.992f) < 0.1f);
+    CHECK(s->pos[0] == x0 && s->pos[2] == z0);
 
-    /* Bullet at Y >= 750 hits parachute carrier (+300 above hanging soldier, accounting for 1 tick of lateral drift) */
+    /* Bullet at Y >= 750 hits parachute carrier (+300 above hanging soldier, fixed x, z) */
     c->active = 0;
     GameEnt *pb = ent_alloc(g, GK_PBULLET); pb->active = 1;
-    pb->pos[0] = s->pos[0] + s->vel[0]; pb->pos[1] = s->pos[1] + 290; pb->pos[2] = s->pos[2] + s->vel[2] - 200; pb->vel[2] = 500;
+    pb->pos[0] = s->pos[0]; pb->pos[1] = s->pos[1] + 290; pb->pos[2] = s->pos[2] - 200; pb->vel[2] = 500;
     game_step(g, &in);
     CHECK(s->kind == GK_NONE && g->enemy == 0 && count_ev(g, EV_FX_BLOOD));
     free(g);
@@ -2100,6 +2101,190 @@ static void test_s2_fire(void) {
 
 /* S2 gun-shell pool (0x476E00: player and enemy shells): player hit is a point test on the position after the move, ground hit throws 30 debris rolls beyond 400 on either axis,
    then blasts soldiers within 400, and the ground is the nearest cell (0x417C94, 0x417DD7, 0x41891A; lesson L46) */
+/* ---- S3 (spec/re/derived-2026-11-28.md D19): soldier bodies on the original states, nearest-cell heights ---- */
+static Game *s3_game(const GameWorld *w) { Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", w, 5); g->cheat_shield = 1; return g; }
+static GameEnt *s3_sol(Game *g, float x, float z, int state, float yaw, float speed, int anim) {
+    GameEnt *s = spawn_soldier(g, x, z, 0, state, -1); s->yaw = yaw; s->speed = speed; s->anim = anim; s->vel[0] = -sinf(yaw * 0.017453293f); s->vel[2] = -cosf(yaw * 0.017453293f); return s;   /* the heading vector the common step slides along */
+}
+/* a seed whose next roll is above / not above `lim` */
+static unsigned s3_seed(int above, int lim) { for (unsigned r = 1;; r++) { int v = roll_n(r, 1); if ((v > lim) == above) return r; } }
+static void test_s3_soldier(void) {
+    GameInput in = { 0 };
+    /* exit (orig 9): the landing is tested only on sinking ticks (wait value >= 6) and against the nearest cell: wall 30 (240) is above the hull
+       (y 233.2), the wait ticks must not land; a sinking tick lands at once. Wall 28 (224) is reached on the 4th sinking tick (233.2 - 9.6 = 223.6 < 224) and not on the 3rd (226.0) */
+    for (int cell = 28; cell <= 30; cell += 2) {
+        Game *g = s3_game(band_world(cell));
+        GameEnt *s = s3_sol(g, 10000, 0, SO_EXIT, 90, 6, 87); s->pos[1] = 233.2f; s->f[2] = -14; s->f[3] = 2.4f;
+        int land = 0; for (int t = 1; t <= 12 && !land; t++) { game_step(g, &in); if (s->state != SO_EXIT) land = t; if (t < 5) CHECK(s->state == SO_EXIT && fabsf(s->pos[1] - 233.2f) < 1e-3f); }
+        CHECK(land == (cell == 30 ? 5 : 8));
+        CHECK(fabsf(s->pos[1] - 8.0f * cell) < 1e-3f && s->state == SO_CHOOSE && fabsf(s->pos[0] - (10000 - 6.0f * land)) < 1e-2f);   /* moved 6 per tick incl. the landing tick, height = cell at the new x */
+        free(g);
+    }
+    /* the exit landing uses the nearest cell too: at x 8990 (between column 1199 = 0 and the wall 40) the hull at y 150 would be below the interpolated 160 after one sink step, the nearest cell is 0: it keeps sinking */
+    { Game *g = s3_game(band_world(40)); GameEnt *s = s3_sol(g, 8990, 0, SO_EXIT, 0, 0, 87); s->pos[1] = 150; s->f[2] = 10; s->f[3] = 2.4f;
+      for (int t = 0; t < 5; t++) game_step(g, &in);
+      CHECK(s->state == SO_EXIT && fabsf(s->pos[1] - (150 - 12.0f)) < 1e-3f); free(g); }
+    /* the landing state (orig 2) keeps its height; the hang lands by the nearest cell: x 8990 (nearest 0, interpolated 160) keeps falling from y 165, x 9010 (column 1200, 320) lands */
+    { Game *g = s3_game(band_world(40)); GameEnt *s = s3_sol(g, 8990, 0, SO_LAND, 0, 0, 235); s->pos[1] = 77; s->timer = 10; game_step(g, &in); CHECK(s->pos[1] == 77); free(g); }
+    for (int k = 0; k < 2; k++) {
+        Game *g = s3_game(band_world(40)); GameEnt *s = s3_sol(g, k ? 9010 : 8990, 0, SO_FALL, 0, 0, 230); s->pos[1] = 165; game_step(g, &in);
+        CHECK((s->state == SO_LAND) == k && (k ? s->pos[1] == 320 : fabsf(s->pos[1] - 155) < 1e-3f)); free(g);
+    }
+    /* nearest cell, not the interpolated height: x 8990 lies between column 1199 (0) and 1200 (wall 40); the settled soldier takes cell 0, interpolation would give 160 */
+    { Game *g = s3_game(band_world(40)); GameEnt *s = s3_sol(g, 8990, 0, SO_IDLE, 0, 0, 80); s->i[1] = 1;
+      game_step(g, &in); CHECK(s->pos[1] == 0 && game_ground(g, 8990, 0) > 100); free(g); }
+    /* the sum x + 15000 is formed in double (x87): the float just below 9000 puts the soldier in column 1199 (0); a float sum would round up into the wall */
+    { Game *g = s3_game(band_world(40)); GameEnt *s = s3_sol(g, nextafterf(9000.0f, 0.0f), 0, SO_IDLE, 0, 0, 80); s->i[1] = 1;
+      game_step(g, &in); CHECK(s->pos[1] == 0); free(g); }
+    /* choose: the goal is rolled from radial 2500 (2499.5: none, 2500.5: two rolls); far from a box side 2500 (2499.5 walk, 2500.5 far), near from 1200 */
+    for (int k = 0; k < 2; k++) {
+        Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, k ? 2500.5f : 2499.5f, SO_CHOOSE, 0, 0, 87); unsigned r0 = g->rng; game_step(g, &in);
+        CHECK(rolls_between(r0, g->rng) == (k ? 2 : 0)); free(g);
+        g = s3_game(NULL); s = s3_sol(g, k ? 2500.5f : 2499.5f, 0, SO_CHOOSE, 0, 0, 87); g->rng = 777; game_step(g, &in); CHECK(k ? s->state == SO_FAR : s->state != SO_FAR); free(g);
+        g = s3_game(NULL); s = s3_sol(g, k ? 1200.5f : 1199.5f, 0, SO_CHOOSE, 0, 0, 87); g->rng = 777; game_step(g, &in); CHECK(k ? s->state != SO_NEAR : s->state == SO_NEAR); free(g);
+    }
+    /* walk goes back to choose inside the 1200 box (1199.5 yes, 1200.5 no) */
+    for (int k = 0; k < 2; k++) { Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, k ? 1200.5f : 1199.5f, 0, SO_WALK, 90, 0, 80); game_step(g, &in); CHECK((s->state == SO_CHOOSE) == !k); free(g); }
+    /* choose moves on its own tick (the common step runs after the body): (0, 2000) heads for the gun and is at 1996 after one tick */
+    { Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, 2000, SO_CHOOSE, 0, 0, 87); game_step(g, &in);
+      CHECK(s->state == SO_WALK && fabsf(s->pos[2] - 1996) < 1e-3f && s->anim == 88); free(g); }
+    /* near: the radial test sees the position before the move (703 -> walks to 699 and stays near; the next tick settles without moving) */
+    { Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, 703, SO_NEAR, 0, 4, 79);
+      game_step(g, &in); CHECK(s->state == SO_NEAR && fabsf(s->pos[2] - 699) < 1e-3f);
+      game_step(g, &in); CHECK(s->state == SO_IDLE && s->speed == 0 && fabsf(s->pos[2] - 699) < 1e-3f); free(g); }
+    /* far: leaves for choose only when both |x| and |z| are below 2500 before the move (2500.5 stays, 2499.5 goes) */
+    for (int k = 0; k < 2; k++) {
+        Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, k ? 2499.5f : 2500.5f, SO_FAR, 0, 0, 79); game_step(g, &in);
+        CHECK(s->state == (k ? SO_CHOOSE : SO_FAR)); free(g);
+    }
+    /* walk and near roll on every tick, the value counts at counter 88 only (no action before): counter 80 rolls (one call) and does nothing */
+    { Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, 2000, SO_WALK, 0, 4, 80); unsigned r0 = g->rng; game_step(g, &in);
+      CHECK(g->rng != r0 && rolls_between(r0, g->rng) == 1 && s->state == SO_WALK); free(g); }
+    /* aim A / B: 6 ticks, the soldier slides 4 per tick through the raise (speed unchanged), then strafe or run */
+    for (int b = 0; b < 2; b++) {
+        Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, 2000, SO_AIM, 0, 4, b ? 1 : 14); s->i[3] = b;
+        for (int t = 1; t <= 6; t++) { game_step(g, &in); CHECK((t < 6) == (s->state == SO_AIM)); if (t < 6) CHECK(fabsf(s->pos[2] - (2000 - 4.0f * t)) < 1e-3f); }
+        CHECK(s->state == SO_STRAFE || s->state == SO_RUN);
+        CHECK(s->anim == (s->state == SO_RUN ? (b ? 39 : 27) : (b ? 65 : 51)) && s->speed == (s->state == SO_RUN ? 8.0f : 4.0f));
+        free(g);
+        for (int run = 0; run < 2; run++) {            /* both outcomes of the roll (>= 10000 is run) */
+            g = s3_game(NULL); s = s3_sol(g, 0, 2000, SO_AIM, 0, 4, b ? 6 : 19); s->i[3] = b; g->rng = s3_seed(run, 9999); game_step(g, &in);
+            CHECK(s->state == (run ? SO_RUN : SO_STRAFE) && s->speed == (run ? 8.0f : 4.0f)); free(g);
+        }
+    }
+    /* run B loop end: counter 50 is the last, 51 wraps to 39 (no end roll there); run B counter 47 only rolls */
+    { Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, 2000, SO_RUN, 0, 8, 50); s->i[3] = 1; unsigned r0 = g->rng; game_step(g, &in); CHECK(g->rng == r0 && s->anim == 39); free(g); }
+    /* strafe A / B and run A / B: the end roll is made at the end counter before any increment; success -> recover (counter 21 / 8, run speed 4), failure -> wrap to the loop start; one counter below makes no roll */
+    { static const int END[4][4] = { { 64, 51, 21, 0 }, { 78, 65, 8, 1 }, { 30, 27, 21, 0 }, { 47, 39, 8, 1 } };   /* end counter, loop start, recover start, sense */
+      for (int m = 0; m < 4; m++) for (int ok = 0; ok < 2; ok++) {
+        Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, 2000, m & 2 ? SO_RUN : SO_STRAFE, 0, m & 2 ? 8 : 4, END[m][0]); s->i[3] = END[m][3];
+        unsigned seed = s3_seed(ok, 28000); g->rng = seed; game_step(g, &in);
+        if (ok) { CHECK(s->state == SO_RECOVER && s->anim == END[m][2] && s->speed == 4.0f); }
+        else { CHECK(s->state == (m & 2 ? SO_RUN : SO_STRAFE) && s->anim == (m & 2 ? END[m][0] + 1 : END[m][1])); }   /* strafe wraps to the loop start (end counter = loop end); run continues to its loop end 38 / 50 */
+        free(g);
+        g = s3_game(NULL); s = s3_sol(g, 0, 2000, m & 2 ? SO_RUN : SO_STRAFE, 0, 4, END[m][0] - 1); s->i[3] = END[m][3]; unsigned r0 = g->rng; game_step(g, &in);
+        CHECK(g->rng == r0 && s->anim == END[m][0]); free(g);
+    } }
+    /* recover A / B: 6 ticks, no roll, no shot, keeps sliding 4 per tick, then choose with counter 87 */
+    for (int b = 0; b < 2; b++) {
+        Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, 2000, SO_RECOVER, 0, 4, b ? 8 : 21); s->i[3] = b; unsigned r0 = g->rng;
+        for (int t = 1; t <= 6; t++) { game_step(g, &in); CHECK((t < 6) == (s->state == SO_RECOVER)); CHECK(fabsf(s->pos[2] - (2000 - 4.0f * t)) < 1e-3f); }
+        CHECK(g->rng == r0 && s->state == SO_CHOOSE && s->anim == 87 && count_ev(g, EV_SND_RIFLE) == 0); free(g);
+    }
+    /* temporary rifle poses: stand raise 125 -> 137 (12 ticks), hold 60 with the shot at wait 15, lower to < 125 (13 ticks) = choose after 85; crouch 118 -> 124 (6), 60, lower to < 118 (7) = 73 */
+    for (int crouch = 0; crouch < 2; crouch++) {
+        Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 1000, 0, crouch ? SO_CROUCH : SO_RIFLE, 0, 0, crouch ? 118 : 125); int shot = 0, total = crouch ? 73 : 85, chose = 0;
+        for (int t = 1; t <= total + 3; t++) { game_step(g, &in); if (count_ev(g, EV_SND_RIFLE)) shot = shot ? -1 : t; if (!chose && s->state == SO_CHOOSE) chose = t; }
+        CHECK(shot == (crouch ? 51 : 57) && chose == total);
+        free(g);
+    }
+    /* settled rifleman: after the 60-tick hold the wait is rerolled 30 + (r >> 10) and he stays; several shots, never leaves */
+    { Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 1000, 0, SO_RIFLE, 0, 0, 125); s->i[1] = 1; int shots = 0;
+      for (int t = 1; t <= 400; t++) { game_step(g, &in); shots += count_ev(g, EV_SND_RIFLE); CHECK(s->state == SO_RIFLE); }
+      CHECK(shots >= 5 && shots <= 9); free(g); }   /* 12 + 45 for the first, then every 30..61 ticks */
+    /* the action table of walk (r = rand >> 11: 2 aim A, 4 aim B, 6 stand) and near (1 aim A, 3 aim B, 5 stand, 9 crouch, 13 near throw); every other value does nothing */
+    for (int near = 0; near < 2; near++) for (int r = 0; r < 16; r++) {
+        unsigned seed = 1; for (;; seed++) if ((roll_n(seed, 1) >> 11) == r) break;
+        Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, near ? 1000 : 2000, near ? SO_NEAR : SO_WALK, 0, 4, 87); g->rng = seed; game_step(g, &in);
+        int want = SO_WALK + 0, anim = 88; want = near ? SO_NEAR : SO_WALK;
+        if (!near && r == 2) { want = SO_AIM; anim = 14; } else if (!near && r == 4) { want = SO_AIM; anim = 1; } else if (!near && r == 6) { want = SO_RIFLE; anim = 125; }
+        if (near && r == 1) { want = SO_AIM; anim = 14; } else if (near && r == 3) { want = SO_AIM; anim = 1; } else if (near && r == 5) { want = SO_RIFLE; anim = 125; }
+        else if (near && r == 9) { want = SO_CROUCH; anim = 118; } else if (near && r == 13) { want = SO_GRENADE; anim = 93; }
+        CHECK(s->state == want && s->anim == anim && (want == SO_AIM ? s->i[3] == (anim == 1) && s->speed == 4 : want == SO_RIFLE || want == SO_CROUCH || want == SO_GRENADE ? s->speed == 0 : 1));
+        free(g);
+    }
+    /* the settled role pick (rand >> 13): 0 stand (125), 1 and 2 crouch (118), 3 grenadier (counter 93, wait 90) */
+    for (int r = 0; r < 4; r++) {
+        unsigned seed = 1; for (;; seed++) if ((roll_n(seed, 1) >> 13) == r) break;
+        Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, 600, SO_IDLE, 0, 0, 88); s->i[1] = 1; g->rng = seed; game_step(g, &in);
+        CHECK(s->state == (r == 0 ? SO_RIFLE : r < 3 ? SO_CROUCH : SO_GRENADE) && s->i[0] == 1 + r && s->anim == (r == 0 ? 125 : r < 3 ? 118 : 93) && (r < 3 || s->timer == 90)); free(g);
+    }
+    /* settled hold: the new wait is exactly 30 + (rand >> 10) from the roll made on the tick the wait reaches 0 */
+    { Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 1000, 0, SO_RIFLE, 0, 0, 137); s->i[1] = 1; s->i[2] = 1; s->timer = 1; unsigned r0 = g->rng; game_step(g, &in);
+      CHECK(s->timer == 30 + (roll_n(r0, 1) >> 10)); free(g); }
+    /* shot height: 80 for the standing rifle, 100 for the crouching one (the tracer event carries the muzzle point) */
+    for (int crouch = 0; crouch < 2; crouch++) {
+        Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 1000, 0, crouch ? SO_CROUCH : SO_RIFLE, 0, 0, crouch ? 124 : 137); s->i[2] = 1; s->timer = 16; s->pos[1] = 0; game_step(g, &in);
+        int n; const GameEvent *e = game_events(g, &n), *f = NULL; for (int i = 0; i < n; i++) if (e[i].type == EV_SND_RIFLE) f = &e[i];
+        CHECK(f && fabsf(f->pos[1] - (crouch ? 100 : 80)) < 1e-3f);   /* the soldier's y is 0 when the shot is made (the cell height follows in the common step) */ free(g);
+    }
+    /* near throw (0x23): counter 93 -> launch at 107 (tick 14) -> above 117 at tick 25: choose; one grenade */
+    { Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, 1000, SO_GRENADE, 0, 0, 93); unsigned seen = g->grenade_serial, at = 0, chose = 0;
+      for (int t = 1; t <= 30; t++) { game_step(g, &in); if (g->grenade_serial != seen && !at) at = t; if (!chose && s->state == SO_CHOOSE) chose = t; }
+      CHECK(at == 14 && chose == 25 && g->grenade_serial == seen + 1); free(g); }
+    /* launch speeds: 40 for the near throw, 20 + (rand >> 11) for the grenadier (the fourth roll of the launch tick) */
+    for (int settled = 0; settled < 2; settled++) {
+        Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, 1000, SO_GRENADE, 0, 0, 106); s->i[1] = settled; s->timer = 0; unsigned r0 = g->rng; game_step(g, &in);
+        GameEnt *b = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_GRENADE) b = &g->ents[i];
+        float want = settled ? 20.0f + (roll_n(r0, 4) >> 11) : 40.0f;
+        float vy = b ? b->vel[1] + 1 : 0;   /* gravity -1 was applied by this tick's flight pass */
+        CHECK(b && fabsf(sqrtf(b->vel[0] * b->vel[0] + vy * vy + b->vel[2] * b->vel[2]) - want) < 1e-3f); free(g);
+    }
+    /* settled: no roll before counter 88 is seen at the start of the tick (87 only advances) */
+    { Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, 600, SO_IDLE, 0, 0, 87); s->i[1] = 1; unsigned r0 = g->rng; game_step(g, &in); CHECK(g->rng == r0 && s->anim == 88 && s->state == SO_IDLE); free(g); }
+}
+/* S3: the bullet pool has no owner (0x416514 after the player test 0x416382): an enemy bullet kills a soldier on its line below Y 750 and tests the player at its end point */
+static void test_s3_bullets(void) {
+    GameInput in = { 0 };
+    for (int c = 0; c < 4; c++) {   /* 0 hit, 1 lateral 31, 2 above Y 750, 3 below Y 750 (hit) */
+        Game *g = s3_game(NULL); GameEnt *sd = s3_sol(g, c == 1 ? 31 : 0, 250, SO_IDLE, 0, 0, 80); sd->pos[1] = (c == 2 ? 750.1f : c == 3 ? 749.9f : 150) - 50; sd->hold = 1;
+        GameEnt *b = ent_alloc(g, GK_EBULLET); b->active = 1; b->pos[0] = 0; b->pos[1] = c == 2 ? 750.1f : c == 3 ? 749.9f : 150; b->pos[2] = 500; b->vel[2] = -500; b->hp = 1; b->f[0] = 10; b->i[0] = 100;
+        int enemy = g->enemy; unsigned r0 = g->rng; game_step(g, &in);
+        int hit = c == 0 || c == 3;
+        CHECK((sd->state == SO_DYING) == hit && (b->kind == GK_NONE) == hit && g->enemy == enemy - hit && rolls_between(r0, g->rng) == hit);   /* one roll at the hit: the sound */
+        if (hit) { sd->hold = 0; r0 = g->rng; game_step(g, &in); CHECK(rolls_between(r0, g->rng) == 1 && sd->sub >= 0 && sd->sub <= 2); }   /* the pose roll is the next tick's (0x3C dispatch) */
+        free(g);
+    }
+    /* the end point is tested, not the segment: a bullet passing through the aim point and ending 320 beyond it misses, one ending 280 beyond hits (< 300 of (0, 800, 0)) */
+    for (int hit = 0; hit < 2; hit++) {
+        Game *g = s3_game(NULL); g->cheat_shield = 0; int sh = g->shield;
+        GameEnt *b = ent_alloc(g, GK_EBULLET); b->active = 1; b->pos[0] = 0; b->pos[1] = 800; b->pos[2] = hit ? 300 : 340; b->vel[2] = hit ? -580 : -660; b->hp = 1; b->f[0] = 300; b->i[0] = 100;
+        game_step(g, &in); CHECK((b->kind == GK_NONE) == hit && g->shield == sh - hit);
+        free(g);
+    }
+    /* the death pose follows the state at the hit: strafe / run A -> 4, B -> 5, a rifle hold -> 3 (no roll), anything else rolls; removed 14 ticks after the dispatch tick */
+    for (int m = 0; m < 7; m++) {
+        Game *g = s3_game(NULL); GameEnt *sd = s3_sol(g, 0, 2000, m < 4 ? (m & 2 ? SO_RUN : SO_STRAFE) : m == 6 ? SO_CROUCH : SO_RIFLE, 0, 0, 100);
+        if (m < 4) sd->i[3] = m & 1; else { sd->i[2] = m == 4 || m == 6 ? 1 : 0; sd->i[1] = 0; }
+        apply_hit(g, sd, 0); CHECK(sd->state == SO_DYING);
+        unsigned r0 = g->rng; game_step(g, &in);
+        int want = m < 4 ? (m & 1 ? 5 : 4) : m == 4 ? 3 : -1;
+        if (want >= 0) CHECK(g->rng == r0 && sd->sub == want); else CHECK(rolls_between(r0, g->rng) == 1 && sd->sub >= 0 && sd->sub <= 2);
+        int t = 0; while (sd->kind == GK_SOLDIER && t < 40) { game_step(g, &in); t++; }
+        CHECK(t == 14);
+        free(g);
+    }
+    /* the random pose: rand >> 13 of 0 or 1 -> 0, 2 -> 1, 3 -> 2 */
+    for (int r = 0; r < 4; r++) {
+        Game *g = s3_game(NULL); GameEnt *sd = s3_sol(g, 0, 2000, SO_IDLE, 0, 0, 100); apply_hit(g, sd, 0);
+        unsigned seed = 1; for (;; seed++) if ((roll_n(seed, 1) >> 13) == r) break;
+        g->rng = seed; game_step(g, &in); CHECK(sd->sub == (r < 2 ? 0 : r - 1)); free(g);
+    }
+    /* a hanging paratrooper is not a bullet target of the pool (state 1, SPEC-GAME-086) */
+    { Game *g = s3_game(NULL); GameEnt *sd = s3_sol(g, 0, 250, SO_FALL, 0, 0, 230); sd->pos[1] = 100; sd->hold = 1;
+      GameEnt *b = ent_alloc(g, GK_EBULLET); b->active = 1; b->pos[1] = 150; b->pos[2] = 500; b->vel[2] = -500; b->hp = 1; b->f[0] = 10; b->i[0] = 100;
+      game_step(g, &in); CHECK(sd->state == SO_FALL && b->kind != GK_NONE); free(g); }
+}
 static void test_s2_shell(void) {
     GameInput in = { 0 };
     /* player hit: < 250 from (0, 800, 0) at the end point; a shell whose segment crosses the player but ends 251 away misses */
@@ -2125,11 +2310,14 @@ static void test_s2_shell(void) {
         CHECK(near ? (sd->state == SO_BLAST && fabsf(sd->vel[1] - (20 + roll_n(before, 31) * 0.0005f)) < 1e-4f) : (sd->state == SO_IDLE && rolls_between(before, g->rng) == 30));
         free(g);
     }
-    /* the ground is the nearest cell for shells, the interpolated height for bullets: at x = 8999 the wall (cell 7 -> 56) is one column away: nearest 0, bilinear about 56 */
-    for (int k = 0; k < 3; k++) {
+    /* the ground is the nearest cell for shells and for pool bullets (S3, 0x4158C3..0x41593B), never the interpolated height: at x = 8999 the wall (cell 7 -> 56) is one column away: nearest 0, bilinear about 56 */
+    for (int k = 0; k < 4; k++) {
         Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", band_world(7), 3);
-        GameEnt *sh = ent_alloc(g, k == 1 ? GK_EBULLET : k ? GK_PSHELL : GK_ESHELL); sh->active = 1; sh->pos[0] = 8999; sh->pos[1] = 30; sh->pos[2] = 0; sh->i[0] = 100; sh->hp = 1; sh->f[0] = 10;
-        game_step(g, &in); CHECK((sh->kind == GK_NONE) == (k == 1));   /* the shell (either owner) flies on over the nearest cell 0, the bullet is below the interpolated 54 */
+        GameEnt *sh = ent_alloc(g, k == 3 ? GK_PBULLET : k == 1 ? GK_EBULLET : k ? GK_PSHELL : GK_ESHELL); sh->active = 1; sh->pos[0] = 8999; sh->pos[1] = 30; sh->pos[2] = 0; sh->i[0] = 100; sh->hp = 1; sh->f[0] = 10;
+        game_step(g, &in); CHECK(sh->kind != GK_NONE);   /* flies on over the nearest cell 0 (interpolated it would be about 54, above y 30) */
+        sh->kind = GK_NONE; sh->active = 0;
+        sh = ent_alloc(g, k == 3 ? GK_PBULLET : k == 1 ? GK_EBULLET : k ? GK_PSHELL : GK_ESHELL); sh->active = 1; sh->pos[0] = 9001; sh->pos[1] = 30; sh->pos[2] = 0; sh->i[0] = 100; sh->hp = 1; sh->f[0] = 10;
+        game_step(g, &in); CHECK(sh->kind == GK_NONE);   /* column 1200 is the wall (56): the other side of the cell boundary hits */
         free(g);
     }
     /* beyond |x| or |z| 15000 (0x417BF8..0x417C57) a shell is only tested for y < 0 and freed silently (no dust, no rolls, no soldier loop); y >= 0 it flies on; 14999 is the inside branch (impact, 30 rolls) */
@@ -2145,7 +2333,7 @@ static void test_s2_shell(void) {
 }
 
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }

@@ -10,7 +10,9 @@ int main(void) {
     static float a[192][5], b[192][5]; int tex = -1, tex2 = -1;
     int na = gfx_drape(250, 1000, -2000, 0, a, 192, &tex), nb = gfx_drape(250, 1000, -2000, 90, b, 192, &tex2);
     CHECK(na > 0 && na % 3 == 0 && na == nb && tex == 15 && tex2 == 15);
-    for (int i = 0; i < na; i++) CHECK(fabsf(a[i][1] - (gfx_ground(a[i][0], a[i][2]) + 12)) < 0.01f);
+    int differ = 0;   /* the nearest cell, not the interpolated height: some vertex must tell the two samplers apart */
+    for (int i = 0; i < na; i++) { CHECK(fabsf(a[i][1] - (gfx_ground_cell(a[i][0], a[i][2]) + 12)) < 0.01f); differ += fabsf(gfx_ground(a[i][0], a[i][2]) - gfx_ground_cell(a[i][0], a[i][2])) > 0.05f; }
+    CHECK(differ > 0);
     CHECK(fabsf(b[0][0] - 1000) + fabsf(b[0][2] + 2000) > 1.0f);   /* yaw 90 moves the first corner */
     for (int o = 250; o <= 293; o++) { int n = gfx_drape(o, 0, 0, 0, a, 192, &tex); if (n <= 0 || tex != (o < 274 ? 15 : 16)) fprintf(stderr, "obj %d n=%d tex=%d\n", o, n, tex); CHECK(n > 0 && tex == (o < 274 ? 15 : 16)); }   /* every unit slot has a mesh */
     puts("shadow drape ok");
