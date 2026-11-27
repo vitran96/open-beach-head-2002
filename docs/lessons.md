@@ -270,3 +270,8 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** ours slid soldiers inside each state body (`so_move` / `so_step`) and tested boxes after the slide; the original runs the body first and one common step (0x413F7C) after it with the state the body left, so choose slides 4 units on its own tick, the far / near radial tests see the position before the move, and the aim and recover states keep sliding. The old spec called the aim "standing still" a deviation and had a shot at the end of recover that the original does not make.
 - **Caught:** reading 0x413F7C against the soldier bodies for D17, then the lockstep after the first fix.
 - **Prevention:** port shared per-tick tails as a tail (`so_common`), never per state; `test_s3_soldier` pins each box test with the soldier one unit either side of the line and the tick count of every pose.
+
+## L53 - a divergence was explained by a guess about the original (carrier smoothing) without reading the original's own slot (S3 verify V1) (2026-11-28)
+- **What:** `squad-long` seed 1 stopping at 669 was written down as "the carrier's sideways smoothing is not ported"; the original's carrier slot never moves sideways, our C130 was already 0.0088 off at t10 (float trig noise of the yaw matrix, hidden by the 1.0 lockstep tolerance).
+- **Caught:** the verifier printed the carrier slot and our plane for ticks 10 / 100 / 247.
+- **Prevention:** before naming a cause in KNOWN-GAPS print the original's own slots for the entity the cause is about (position to 4 decimals at 3 ticks), and the same for ours; a sub-unit offset that grows over time points at the producer of the position, not at the consumer that tripped over it.
