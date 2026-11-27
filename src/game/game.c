@@ -193,7 +193,7 @@ static void destroy(Game *g, GameEnt *e, int instant) {
     case GK_C130: { int *st = g->c130_left[e->slot - 0xd2]; w = st[4] + st[5]; st[4] = st[5] = 0; break; }
     }
     enemy_sub(g, w);
-    if (!instant) { e->state = GU_DEAD_FALL; e->vel[1] = 0; return; }
+    if (!instant) { e->state = GU_DEAD_FALL; e->vel[1] = 0; if (e->kind == GK_COBRA || e->kind == GK_CH53) e->i[3] = 1; return; }
     ev(g, EV_SND_EXFAR, e->pos, 0);
     if (e->kind == GK_TANK) {                       /* the turret is blown off, the hull stays as an inert wreck (SPEC-GAME-015) */
         ev(g, EV_FX_EXPLOSION, e->pos, 0);

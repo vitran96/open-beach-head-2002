@@ -512,7 +512,7 @@ static void ai_soldier(Game *g, GameEnt *s) {
 }
 
 /* ---- aircraft ---- */
-/* shortcut: the port's own crash fall for every aircraft; the original runs the shared tail with held fields in orig 0xD/0xE (cobra) and 0xD/0xE (CH53), see KNOWN-GAPS 64, port it with the shot-down states */
+/* shortcut: the port's own crash fall for jet and C130; cobra (orig 0xE/0xF) and CH53 (orig 0xD/0xE) use crash_step + their shared tails */
 static void air_dead(Game *g, GameEnt *e) {
     e->vel[1] -= 1; e->pos[1] += e->vel[1]; e->speed *= 0.99f; move_fwd(e);
     e->roll += rr(g, 6); e->pitch = clampf(e->pitch - 0.5f, -60, 0);
@@ -525,6 +525,31 @@ static void air_dead(Game *g, GameEnt *e) {
             enemy_sub(g, 10);
             if (fabsf(e->pos[0]) < 300 && fabsf(e->pos[2]) < 300) { g->shield = g->shield > 5 ? g->shield - 5 : 0; g->shake = 2.0f; }   /* view shake and -5 only, no ExHit (BH2.exe @ 0x40C0B6) */
         }
+        drop_unit(g, e);
+    }
+}
+
+/* Cobra orig 0xE/0xF (0x40E0D6/0x40E15E) and CH53 orig 0xD/0xE (0x40FEBB/0x40FF43) shot-down start & crash fall; falls through to the unit's shared tail. */
+static void crash_step(Game *g, GameEnt *e, float h_off) {
+    if (e->i[3]) {
+        e->i[3] = 0; e->accel = -1; e->vyt = -1;
+        e->tturn = (float)(rnd(g) >> 13); e->tprate = (float)((rnd(g) >> 10) - 16);
+        e->vel[1] = 0;
+        return;
+    }
+    if (g->tick & 1) {   /* 0x44789C == 0 (every 2nd frame starting at frame 2 = g->tick 1) */
+        float sx = jit(g, 64), sy = jit(g, 32), sz = jit(g, 64);
+        float sp[3] = { e->pos[0] + sx, e->pos[1] + sy, e->pos[2] + sz };
+        ev(g, EV_FX_SMOKE, sp, e->kind);
+    }
+    e->vel[1] -= 1; e->pos[1] += e->vel[1];
+    float ground = fabsf(e->pos[0]) < 15000 && fabsf(e->pos[2]) < 15000 ? game_ground_cell(g, e->pos[0], e->pos[2]) : 0;
+    if (e->pos[1] < ground + h_off) {
+        if (e->kind == GK_COBRA && fabsf(e->pos[0]) < 300 && fabsf(e->pos[2]) < 300) {
+            g->shield = g->shield > 5 ? g->shield - 5 : 0; g->shake = 2.0f;
+        }
+        ev_unit(g, EV_FX_EXPLOSION, e); ev(g, EV_SND_CRASH, e->pos, e->kind);
+        if (e->kind == GK_COBRA) enemy_sub(g, 10);
         drop_unit(g, e);
     }
 }
@@ -648,7 +673,6 @@ static void ai_jet(Game *g, GameEnt *e) {
    (tturn, tprate, accel, vyt) that a state writes once; the shared tail below runs after every body. The goal is vel[0] / vel[2] (x, z); vel[1] is the burst aim height. */
 static void ai_cobra(Game *g, GameEnt *e) {
     int gA = g->lv.aggression[2];
-    if (e->state == GU_DEAD_FALL) { air_dead(g, e); return; }
     int spawned = e->state == GU_SPAWN;                         /* the spawn tick runs the (turn-back) tail only (0x40D0B8 -> 0x40E60F) */
     if (spawned) {
         e->pos[1] = 1500 + (rnd(g) >> 5); e->speed = 140;
@@ -705,6 +729,7 @@ static void ai_cobra(Game *g, GameEnt *e) {
         if (--e->timer <= 0) { e->timer = 60; e->accel = 2; e->tprate = -25; e->state = 8; e->vel[1] = 0; }
         break;
     case 8: if (--e->timer <= 0) e->state = 2; break;           /* accelerating and nose down, set once on entry */
+    case GU_DEAD_FALL: crash_step(g, e, 200); break;
     }
     /* shared tail (0x40E60F): smoothing, pitch rewritten from the speed, yaw, wobble, move, then the turn-back check */
     e->f[3] = 0.95f * e->f[3] + 0.05f * e->tturn;
@@ -734,11 +759,6 @@ static void ai_cobra(Game *g, GameEnt *e) {
    every body. */
 static void ai_ch53(Game *g, GameEnt *e) {
     int idx = e->slot - SLOT_CH53;
-    if (e->state == GU_DEAD_FALL) {
-        air_dead(g, e);
-        if (e->kind == GK_CH53) { float p = e->pitch; hover_wobble(g, e, &p, 1.0f); e->pitch = p; }   /* orig 13/14 run the same tail, so the low-speed wobble goes on (0x410569) */
-        return;
-    }
     int spawned = e->state == GU_SPAWN;                         /* the spawn tick runs the shared tail only (0x40F018 -> 0x41039A), no rand in it */
     if (spawned) {
         e->pos[1] = 2500 + (rnd(g) >> 6); e->speed = 140; e->hp = 8;   /* speed and max 140 (0x40EE15); nothing raises the max */
@@ -806,6 +826,7 @@ static void ai_ch53(Game *g, GameEnt *e) {
         /* BH2.exe @ 0x40FEAC..0x40ECF8: orig 12 sets state = 0 and runs tail; next tick orig 0 clears active and runs tail once more; never respawns (delay <= 0) */
         if (fabsf(x) > 60000 || fabsf(z) > 60000) e->state = 0;
         break;
+    case GU_DEAD_FALL: crash_step(g, e, 300); break;
     }
     /* shared tail (0x41039A): smoothing, pitch rewritten from the speed, yaw, wobble, move */
     e->f[3] = 0.95f * e->f[3] + 0.05f * e->tturn;

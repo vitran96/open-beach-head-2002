@@ -2595,9 +2595,107 @@ static void test_a6_sound_toggle(void) {
     free(g);
 }
 
+static void test_a9_shot_down_fall(void) {
+    GameInput in = { 0 };
+    /* 1. Cobra shot down via game_step (part 1 -> 2 HP -> GU_DEAD_FALL with i[3]=1 -> orig 0xE start -> orig 0xF fall) */
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", shape_world(BIGV, 1), 1);
+    GameEnt *cb = spawn_unit(g, GK_COBRA, 0x8E, 0, 1500, 2000, 2);
+    cb->hp = 2; cb->speed = 100; cb->yaw = 0; cb->hold = 1;
+    GameEnt *pb = ent_alloc(g, GK_PBULLET); pb->active = 1; pb->pos[0] = 0; pb->pos[1] = 1500; pb->pos[2] = 1700; pb->vel[2] = 500;
+    g->enemy = 20;
+    game_step(g, &in);
+    CHECK(cb->state == GU_DEAD_FALL && cb->i[3] == 1 && cb->accel == 0 && g->enemy == 20);
+    g->world = NULL; cb->hold = 0;
+
+    /* orig 0xE start tick: 2 rnd calls, no smoke, accel=-1, vyt=-1, vel[1]=0, shared tail runs */
+    unsigned r0 = g->rng; float spd0 = cb->speed, y0 = cb->pos[1];
+    game_step(g, &in);
+    CHECK(rolls_between(r0, g->rng) == 2 && count_ev(g, EV_FX_SMOKE) == 0);
+    CHECK(cb->i[3] == 0 && cb->accel == -1.0f && cb->vyt == -1.0f && cb->vel[1] == 0.0f);
+    CHECK(cb->tturn == (float)(roll_n(r0, 1) >> 13) && cb->tprate == (float)((roll_n(r0, 2) >> 10) - 16));
+    CHECK(fabsf(cb->speed - (spd0 - 1.0f)) < 1e-4f && fabsf(cb->f[3] - 0.05f * cb->tturn) < 1e-4f && fabsf(cb->prate - 0.05f * cb->tprate) < 1e-4f);
+    CHECK(cb->vy != 0.0f && cb->pos[1] != y0);
+
+    /* orig 0xF fall ticks: smoke only on odd g->tick (0x44789C == 0 -> 3 rnd calls), even g->tick -> 0 rnd calls */
+    g->tick = 2; r0 = g->rng;
+    game_step(g, &in);
+    CHECK(rolls_between(r0, g->rng) == 0 && count_ev(g, EV_FX_SMOKE) == 0 && cb->vel[1] == -1.0f);
+    g->tick = 3; r0 = g->rng;
+    game_step(g, &in);
+    CHECK(rolls_between(r0, g->rng) == 3 && count_ev(g, EV_FX_SMOKE) == 1 && cb->vel[1] == -2.0f);
+
+    /* Cobra low-speed wobble (<30) in crash fall */
+    cb->speed = 10; cb->roll = 0; cb->f[3] = 0; cb->tturn = 0; g->wob[2] = 90.0f;
+    game_step(g, &in);
+    CHECK(cb->roll != 0.0f);
+    free(g);
+
+    /* Nearest-cell ground impact (< ground + 200) and player blast (|x|,|z| < 300) for Cobra */
+    for (int side = 0; side < 2; side++) {
+        g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", band_world(7), 1);
+        cb = spawn_unit(g, GK_COBRA, 0x8E, side ? 9001 : 8999, 210, 0, GU_DEAD_FALL);
+        cb->speed = 0; cb->vel[1] = 0; cb->i[3] = 0; g->enemy = 20;
+        game_step(g, &in);
+        if (side) CHECK(cb->kind == GK_NONE && g->enemy == 10 && count_ev(g, EV_FX_EXPLOSION) && count_ev(g, EV_SND_CRASH));
+        else CHECK(cb->kind == GK_COBRA && g->enemy == 20);
+        free(g);
+    }
+    for (int in_blast = 1; in_blast >= 0; in_blast--) {
+        g = so_game(); g->shield = 100; g->enemy = 20; g->shake = 0;
+        cb = spawn_unit(g, GK_COBRA, 0x8E, in_blast ? 299 : 300, 250, 0, GU_DEAD_FALL);
+        cb->speed = 0; cb->vel[1] = 0; cb->i[3] = 0;
+        game_step(g, &in);
+        CHECK(cb->kind == GK_NONE && g->enemy == 10 && g->shield == (in_blast ? 95 : 100) && g->shake == (in_blast ? 2.0f : 0.0f));
+        free(g);
+    }
+
+    /* 2. CH53 shot down via game_step (part 1 -> 2 HP -> orig 0xD start -> orig 0xE fall -> ground + 300) */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", shape_world(BIGV, 1), 1);
+    GameEnt *ch = spawn_unit(g, GK_CH53, 0xB2, 0, 1500, 2000, 2);
+    ch->hp = 2; ch->speed = 100; ch->yaw = 0; ch->hold = 1; g->enemy = 20;
+    pb = ent_alloc(g, GK_PBULLET); pb->active = 1; pb->pos[0] = 0; pb->pos[1] = 1500; pb->pos[2] = 1700; pb->vel[2] = 500;
+    game_step(g, &in);
+    CHECK(ch->state == GU_DEAD_FALL && ch->i[3] == 1 && g->enemy == 14);
+    g->world = NULL; ch->hold = 0;
+
+    /* orig 0xD start tick: 2 rnd calls, no smoke, tail runs */
+    r0 = g->rng; spd0 = ch->speed;
+    game_step(g, &in);
+    CHECK(rolls_between(r0, g->rng) == 2 && count_ev(g, EV_FX_SMOKE) == 0);
+    CHECK(ch->i[3] == 0 && ch->accel == -1.0f && ch->vyt == -1.0f && ch->vel[1] == 0.0f);
+    CHECK(fabsf(ch->speed - (spd0 - 1.0f)) < 1e-4f && ch->vy == -1.0f && fabsf(ch->pos[1] - 1499.0f) < 1e-3f);
+
+    /* orig 0xE fall ticks: smoke only on odd g->tick */
+    g->tick = 2; r0 = g->rng;
+    game_step(g, &in);
+    CHECK(rolls_between(r0, g->rng) == 0 && count_ev(g, EV_FX_SMOKE) == 0 && ch->vel[1] == -1.0f);
+    g->tick = 3; r0 = g->rng;
+    game_step(g, &in);
+    CHECK(rolls_between(r0, g->rng) == 3 && count_ev(g, EV_FX_SMOKE) == 1 && ch->vel[1] == -2.0f);
+    free(g);
+
+    /* CH53 nearest-cell impact (< ground + 300) and NO player/enemy damage */
+    for (int side = 0; side < 2; side++) {
+        g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", band_world(7), 1);
+        ch = spawn_unit(g, GK_CH53, 0xB2, side ? 9001 : 8999, 310, 0, GU_DEAD_FALL);
+        ch->speed = 0; ch->vel[1] = 0; ch->i[3] = 0; g->enemy = 20;
+        game_step(g, &in);
+        if (side) CHECK(ch->kind == GK_NONE && g->enemy == 20 && count_ev(g, EV_FX_EXPLOSION) && count_ev(g, EV_SND_CRASH));
+        else CHECK(ch->kind == GK_CH53 && g->enemy == 20);
+        free(g);
+    }
+    g = so_game(); g->shield = 100; g->enemy = 20; g->shake = 0;
+    ch = spawn_unit(g, GK_CH53, 0xB2, 0, 350, 0, GU_DEAD_FALL);
+    ch->speed = 0; ch->vel[1] = 0; ch->i[3] = 0;
+    game_step(g, &in);
+    CHECK(ch->kind == GK_NONE && g->shield == 100 && g->shake == 0.0f && g->enemy == 20);
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
+    test_a9_shot_down_fall();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
