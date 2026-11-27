@@ -55,6 +55,12 @@ test('shifted yaw FAILS, wraps at 360', () => {
   assert.match(diffTraces(makeBuf(), oursOf((t) => { t[2].entities[0].yaw = 95; }), 'tank').firstDiv.reason, /yaw/);
   assert.equal(diffTraces(makeBuf(), oursOf((t) => { t[2].entities[0].yaw = 90 + 360; }), 'tank').firstDiv, null);
 });
+test('ignoreYaw skips the yaw only, positions are still compared', () => {
+  const o = diffTraces(makeBuf(), oursOf((t) => { t[1].entities[0].yaw = 200; t[2].entities[0].pos[0] += 5; }), 'tank', { ignoreYaw: true });
+  assert.equal(o.firstDiv.tick, 2); assert.match(o.firstDiv.reason, /pos/);
+  assert.equal(diffTraces(makeBuf(), oursOf((t) => { t[1].entities[0].yaw = 200; }), 'tank', { ignoreYaw: true }).firstDiv, null);
+  assert.match(diffTraces(makeBuf(), oursOf((t) => { t[1].entities[0].yaw = 200; }), 'tank').firstDiv.reason, /yaw/);
+});
 test('NaN / missing values never pass silently', () => {
   assert.match(diffTraces(makeBuf(), oursOf((t) => { t[1].entities[0].pos[1] = NaN; }), 'tank').firstDiv.reason, /non-finite/);
   assert.match(diffTraces(makeBuf(), oursOf((t) => { delete t[1].entities[0].pos; }), 'tank').firstDiv.reason, /non-finite/);

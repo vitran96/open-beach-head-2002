@@ -45,7 +45,8 @@ export function divergingCall(origCalls, oursCalls, addrs) {
 // ticks: path to ticks.bin or a Buffer. ours: { trace: [{rng, entities}], rand }.
 // Soldiers compare every active entity in slot order (squads), other kinds only #0. firstDiv counts hanging troopers; firstDivLanded ignores
 // the position of parented ones (the hang is a different model), so it shows the next divergence behind the hang.
-export function diffTraces(ticks, oursResult, kind) {
+// opts.ignoreYaw: do not compare yaw (the original writes the camera yaw into every soldier, 0x41401D; ours keeps no yaw for them)
+export function diffTraces(ticks, oursResult, kind, opts = {}) {
   const buf = typeof ticks === 'string' ? readFileSync(ticks) : ticks;
   const { tickCount, recordSize } = parseTrace(buf);
   const n = Math.min(tickCount, oursResult.trace.length);
@@ -78,9 +79,9 @@ export function diffTraces(ticks, oursResult, kind) {
         const o = w ? w.pos : [NaN, NaN, NaN];
         let r = null;
         if (!w) r = `${label} unresolved frame: parent ${a.parent} is itself parented`;
-        else if (!fin(...o, bp[0], bp[1], bp[2]) || (!hang && !fin(a.yaw_deg, b.yaw))) r = `${label} non-finite or missing value: orig (${o}) yaw ${a.yaw_deg}, ours (${bp}) yaw ${b.yaw}`;
+        else if (!fin(...o, bp[0], bp[1], bp[2]) || (!hang && !opts.ignoreYaw && !fin(a.yaw_deg, b.yaw))) r = `${label} non-finite or missing value: orig (${o}) yaw ${a.yaw_deg}, ours (${bp}) yaw ${b.yaw}`;
         else if (o.some((v, k) => Math.abs(v - bp[k]) > POS_TOL)) r = `${label} pos${hang ? ` (orig world = carrier slot 0x${a.parent.toString(16)} frame + local offset)` : ''}: orig (${o.map(f1)}), ours (${bp.map(f1)})`;
-        else if (!hang && angDiff(a.yaw_deg, b.yaw) > YAW_TOL) r = `${label} yaw: orig ${a.yaw_deg.toFixed(2)}, ours ${b.yaw.toFixed(2)}`;   // a hanging trooper's yaw is carrier-relative: not compared
+        else if (!hang && !opts.ignoreYaw && angDiff(a.yaw_deg, b.yaw) > YAW_TOL) r = `${label} yaw: orig ${a.yaw_deg.toFixed(2)}, ours ${b.yaw.toFixed(2)}`;   // a hanging trooper's yaw is carrier-relative: not compared
         if (r) { reason ??= r; if (!hang) landed ??= r; }
       }
     }

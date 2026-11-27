@@ -154,7 +154,7 @@ static int soldier_hit(const GameEnt *t, const float e[3], const float v[3]) {
 void player_hurt(Game *g, int amt) {
     g->shield -= amt; if (g->shield < 0) g->shield = 0;
     if (amt >= 5) g->shake = 2.0f;
-    if (amt == 1) ev(g, EV_SND_ARMOUR, NULL, rnd(g) >> 12);   /* bullet hits sound like metal, shells like ExHit */
+    if (amt == 1) { if (g->sound_on) ev(g, EV_SND_ARMOUR, NULL, rnd(g) >> 12); }   /* bullet hits sound like metal, shells like ExHit; the roll is made only with sound on (flag 0x43B07C, 0x4163B5) */
     else ev(g, EV_SND_HITPLAYER, NULL, amt);
 }
 void enemy_sub(Game *g, int w) { g->enemy -= w; if (g->enemy < 0) g->enemy = 0; }
@@ -214,7 +214,7 @@ void apply_hit(Game *g, GameEnt *e, int part) {
           e->i[3] = c; e->i[2] = 1; }
         e->state = SO_DYING; e->timer = 14; enemy_sub(g, 1);
         ev(g, EV_FX_BLOOD, e->pos, 0);
-        { int r = rnd(g) >> 12; if (!(r & 1)) ev(g, EV_SND_SOLDEAD, e->pos, r >> 1); }   /* rand>>12 even -> Soldead1..4, odd silent */
+        if (g->sound_on) { int r = rnd(g) >> 12; if (!(r & 1)) ev(g, EV_SND_SOLDEAD, e->pos, r >> 1); }   /* only with sound on (0x416621) */   /* rand>>12 even -> Soldead1..4, odd silent */
         break;
     case GK_CRATE:
         switch (e->sub) {
@@ -502,6 +502,7 @@ static void update_projectiles(Game *g) {
         if (k != GK_EROCKET && k != GK_MISSILE && k != GK_BOMB && k != GK_GRENADE) b->vel[1] -= 0.16f;
         int dead = 0;
         int cellk = k == GK_PSHELL || k == GK_ESHELL || k == GK_PBULLET || k == GK_EBULLET;   /* the gun shell pool and the bullet pool (0x462260) test the nearest cell */
+        /* shortcut: bombs, rockets, missiles and grenades keep the interpolated game_ground; no bytes read for their ground tests (KNOWN-GAPS 66), port them with that read. */
         float gh = cellk && fabsf(b->pos[0]) < 15000 && fabsf(b->pos[2]) < 15000 ? game_ground_cell(g, b->pos[0], b->pos[2]) : game_ground(g, b->pos[0], b->pos[2]);   /* inside |x|,|z| < 15000: shells 0x417C94, bullets 0x4158C3..0x41593B */
         if (fabsf(b->pos[0]) > 25000 || fabsf(b->pos[2]) > 25000 || b->pos[1] > 10000) dead = 1;
         else if (k == GK_MISSILE) { dead = missile_hit(g, b, a, gh); }

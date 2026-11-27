@@ -365,7 +365,7 @@ static void so_choose(Game *g, GameEnt *s) {
     s->f[0] = gx; s->f[1] = gz;
     s->yaw = bearing(gx - s->pos[0], gz - s->pos[2]); s->speed = 4.0f; s->state = SO_WALK;
     so_dir(s, gx - s->pos[0], gz - s->pos[2]);
-    if (!inside(s, 2500)) s->state = SO_FAR;
+    if (fabsf(s->pos[0]) > 2500 || fabsf(s->pos[2]) > 2500) s->state = SO_FAR;   /* strict: exactly 2500 is not far (0x41114E) */
     if (inside(s, 1200)) s->state = SO_NEAR;
     s->anim++; so_wrap(s);
 }
@@ -401,6 +401,7 @@ static void so_launch(Game *g, GameEnt *s, int settled) {
     soldier_grenade(g, from, tg, settled ? 20.0f + (float)(rnd(g) >> 11) : 40.0f);
 }
 /* common step (0x413F7C, D17), after the body with the state it left: slide along the heading, then the nearest cell height (states >= 0x11) */
+/* shortcut: SoldierSpeed (soldier_pct, port-only comfort option) also scales the move of the tick on which an exit soldier lands (its state is already CHOOSE there); exact at the default 100, upgrade if the option needs the original's tick split. */
 static void so_common(Game *g, GameEnt *s) {
     if (s->state == SO_FALL || s->state == SO_BLAST) return;
     if (s->state != SO_DYING && s->state != SO_LAND) {

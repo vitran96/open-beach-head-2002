@@ -689,8 +689,8 @@ static void test_soldier_choose(void) {
     GameEnt *n = spawn_soldier(g, 1000, 1000, 100, SO_CHOOSE, -1); game_step(g, &in); CHECK(n->state == SO_NEAR);
     free(g);
 }
-/* a soldier in walk rolls on every tick (0x411398, D19), outside the box and inside it
-   (a roll that raised the rifle is undone, the tick count stays) */
+/* a soldier in walk rolls on every tick (0x411398, D19) while it is outside the 1200 box (held at (0, 2000); a roll that raised the rifle is undone,
+   the tick count stays); inside the box it makes no roll (test_s3_soldier) */
 static void test_soldier_roll_rate(void) {
     Game *g = so_game(); GameInput in = { 0 };
     GameEnt *s = spawn_soldier(g, 0, 2000, 100, SO_CHOOSE, -1); game_step(g, &in); int rolls = 0;
@@ -2141,10 +2141,13 @@ static void test_s3_soldier(void) {
         Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, k ? 2500.5f : 2499.5f, SO_CHOOSE, 0, 0, 87); unsigned r0 = g->rng; game_step(g, &in);
         CHECK(rolls_between(r0, g->rng) == (k ? 2 : 0)); free(g);
         g = s3_game(NULL); s = s3_sol(g, k ? 2500.5f : 2499.5f, 0, SO_CHOOSE, 0, 0, 87); g->rng = 777; game_step(g, &in); CHECK(k ? s->state == SO_FAR : s->state != SO_FAR); free(g);
+        g = s3_game(NULL); s = s3_sol(g, k ? 2500.0f : 2500.5f, 0, SO_CHOOSE, 0, 0, 87); g->rng = 777; game_step(g, &in); CHECK(k ? s->state != SO_FAR : s->state == SO_FAR); free(g);
+        g = s3_game(NULL); s = s3_sol(g, 0, k ? 2500.0f : 2500.5f, SO_CHOOSE, 0, 0, 87); g->rng = 777; game_step(g, &in); CHECK(k ? s->state != SO_FAR : s->state == SO_FAR); free(g);   /* strict: exactly 2500 is not far (z side too) */
         g = s3_game(NULL); s = s3_sol(g, k ? 1200.5f : 1199.5f, 0, SO_CHOOSE, 0, 0, 87); g->rng = 777; game_step(g, &in); CHECK(k ? s->state != SO_NEAR : s->state == SO_NEAR); free(g);
     }
     /* walk goes back to choose inside the 1200 box (1199.5 yes, 1200.5 no) */
-    for (int k = 0; k < 2; k++) { Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, k ? 1200.5f : 1199.5f, 0, SO_WALK, 90, 0, 80); game_step(g, &in); CHECK((s->state == SO_CHOOSE) == !k); free(g); }
+    for (int k = 0; k < 2; k++) { Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, k ? 1200.5f : 1199.5f, 0, SO_WALK, 90, 0, 87); unsigned r0 = g->rng; game_step(g, &in);
+        CHECK((s->state == SO_CHOOSE) == !k && (g->rng == r0) == !k);   /* inside the box: choose and no roll (the box test comes first, even at counter 88) */ free(g); }
     /* choose moves on its own tick (the common step runs after the body): (0, 2000) heads for the gun and is at 1996 after one tick */
     { Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, 2000, SO_CHOOSE, 0, 0, 87); game_step(g, &in);
       CHECK(s->state == SO_WALK && fabsf(s->pos[2] - 1996) < 1e-3f && s->anim == 88); free(g); }
@@ -2240,6 +2243,23 @@ static void test_s3_soldier(void) {
         float vy = b ? b->vel[1] + 1 : 0;   /* gravity -1 was applied by this tick's flight pass */
         CHECK(b && fabsf(sqrtf(b->vel[0] * b->vel[0] + vy * vy + b->vel[2] * b->vel[2]) - want) < 1e-3f); free(g);
     }
+    /* a dying soldier takes the nearest-cell height too (orig 0x3C..0x42 >= 0x11): x 8990 is cell 0, interpolated 160 */
+    { Game *g = s3_game(band_world(40)); GameEnt *s = s3_sol(g, 8990, 0, SO_IDLE, 0, 0, 80); s->pos[1] = 77; apply_hit(g, s, 0); game_step(g, &in); CHECK(s->state == SO_DYING && s->pos[1] == 0); free(g); }
+    /* the common step keeps the product wide until the single store (x87), exit speed 6 and comfort scale included; the float formula gives other values here */
+    for (int mode = 0; mode < 2; mode++) {
+        float v = 6.0f * (mode ? 70 : 100) / 100, x0 = 0, w = 0, f = 0, d = 0;   /* search a start and a heading where the wide and the float formula part */
+        for (int k = 0; k < 4000 && w == f; k++) { x0 = 20.1f + 0.013f * (k % 400); d = 0.3826834f + 1e-7f * (k / 400); w = f = x0; for (int t = 0; t < 100; t++) { w = (float)((double)w + (double)d * v); f += d * v; } }
+        CHECK(mode == 0 || w != f);   /* at 70 % (speed 4.2) the float product rounds differently; at 6 the two agree */
+        Game *g = s3_game(NULL); g->soldier_pct = mode ? 70 : 100; GameEnt *s = s3_sol(g, x0, 0, SO_WALK, 0, 6, 80); s->vel[0] = d; s->vel[2] = 0;
+        for (int t = 0; t < 100; t++) { s->anim = 80; s->state = SO_WALK; game_step(g, &in); }
+        CHECK(s->pos[0] == w); free(g);
+    }
+    { float y0 = 0, w = 0, f = 0;
+      for (int k = 0; k < 400 && w == f; k++) { y0 = 233.123f + 0.01f * k; w = f = y0; for (int t = 0; t < 97; t++) { w = (float)((double)w - 2.4); f -= 2.4f; } }
+      CHECK(w != f);
+      Game *g = s3_game(band_world(0)); GameEnt *s = s3_sol(g, 0, 0, SO_EXIT, 0, 6, 87); s->pos[1] = y0; s->f[2] = 10; s->f[3] = 2.4f; s->vel[0] = s->vel[2] = 0;
+      float e = y0; for (int t = 0; t < 97; t++) { e = (float)((double)e - 2.4); game_step(g, &in); CHECK(s->state == SO_EXIT && s->pos[1] == e); }
+      free(g); }
     /* settled: no roll before counter 88 is seen at the start of the tick (87 only advances) */
     { Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 0, 600, SO_IDLE, 0, 0, 87); s->i[1] = 1; unsigned r0 = g->rng; game_step(g, &in); CHECK(g->rng == r0 && s->anim == 88 && s->state == SO_IDLE); free(g); }
 }
@@ -2284,6 +2304,15 @@ static void test_s3_bullets(void) {
     { Game *g = s3_game(NULL); GameEnt *sd = s3_sol(g, 0, 250, SO_FALL, 0, 0, 230); sd->pos[1] = 100; sd->hold = 1;
       GameEnt *b = ent_alloc(g, GK_EBULLET); b->active = 1; b->pos[1] = 150; b->pos[2] = 500; b->vel[2] = -500; b->hp = 1; b->f[0] = 10; b->i[0] = 100;
       game_step(g, &in); CHECK(sd->state == SO_FALL && b->kind != GK_NONE); free(g); }
+    /* the soldier test also runs on the tick the bullet hit the player (0x4164C3 follows 0x416382 either way) */
+    { Game *g = s3_game(NULL); g->cheat_shield = 0; int sh = g->shield; GameEnt *sd = s3_sol(g, 0, 350, SO_IDLE, 0, 0, 80); sd->pos[1] = 699; sd->hold = 1;
+      GameEnt *b = ent_alloc(g, GK_EBULLET); b->active = 1; b->pos[1] = 749; b->pos[2] = 600; b->vel[2] = -500; b->hp = 1; b->f[0] = 300; b->i[0] = 100;
+      game_step(g, &in); CHECK(b->kind == GK_NONE && g->shield == sh - 1 && sd->state == SO_DYING); free(g); }
+    /* with the sound off neither the armour roll nor the death sound roll is made (flag 0x43B07C) */
+    { Game *g = s3_game(NULL); g->sound_on = 0; GameEnt *sd = s3_sol(g, 0, 250, SO_IDLE, 0, 0, 80); sd->pos[1] = 100; sd->hold = 1;
+      GameEnt *b = ent_alloc(g, GK_EBULLET); b->active = 1; b->pos[1] = 150; b->pos[2] = 500; b->vel[2] = -500; b->hp = 1; b->f[0] = 10; b->i[0] = 100;
+      unsigned r0 = g->rng; game_step(g, &in); CHECK(sd->state == SO_DYING && g->rng == r0);
+      g->cheat_shield = 0; player_hurt(g, 1); CHECK(g->rng == r0); free(g); }
 }
 static void test_s2_shell(void) {
     GameInput in = { 0 };
