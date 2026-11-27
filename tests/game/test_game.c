@@ -2220,7 +2220,7 @@ static void test_s3_soldier(void) {
         CHECK(s->state == (r == 0 ? SO_RIFLE : r < 3 ? SO_CROUCH : SO_GRENADE) && s->i[0] == 1 + r && s->anim == (r == 0 ? 125 : r < 3 ? 118 : 93) && (r < 3 || s->timer == 90)); free(g);
     }
     /* settled hold: the new wait is exactly 30 + (rand >> 10) from the roll made on the tick the wait reaches 0 */
-    { Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 1000, 0, SO_RIFLE, 0, 0, 137); s->i[1] = 1; s->i[2] = 1; s->timer = 1; unsigned r0 = g->rng; game_step(g, &in);
+    { Game *g = s3_game(NULL); GameEnt *s = s3_sol(g, 1000, 0, SO_RIFLE, 0, 0, 137); s->i[1] = 1; s->i[2] = 1; s->timer = 1; g->rng = s3_seed(1, 20000); unsigned r0 = g->rng; game_step(g, &in);   /* a large roll, so a wrong shift shows */
       CHECK(s->timer == 30 + (roll_n(r0, 1) >> 10)); free(g); }
     /* shot height: 80 for the standing rifle, 100 for the crouching one (the tracer event carries the muzzle point) */
     for (int crouch = 0; crouch < 2; crouch++) {
