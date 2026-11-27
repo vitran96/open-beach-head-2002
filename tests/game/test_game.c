@@ -42,6 +42,7 @@ static void test_load_and_delay(void) {
 
 static void test_aim(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
+    CHECK(g->yaw == 180.0f && g->pitch == 0.0f);      /* VIS-15: start yaw 180, pitch 0.0f */
     GameInput in = { 0 };
     in.mouse_x = 100; game_step(g, &in);
     CHECK(fabsf(g->yaw - 178) < 1e-3f);                  /* X>0 decreases yaw 0.02*X */

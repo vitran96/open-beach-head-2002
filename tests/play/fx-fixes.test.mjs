@@ -8,6 +8,7 @@ beforeEach(async (t) => { g = await startGame({ level: -1, seed: 42 }, t); });
 afterEach((t) => stopGame(g, t));
 
 it('FX-35: day soldier sprite tint is 0xD7D7D7 (215,215,215)', async () => {
+  await g.call('input', { 'game.aim_y': 60, ticks: 1 });
   await g.spawn('soldier', { x: 0, z: 600 });
   await g.step(2);
   const s = await g.state({ kinds: ['soldier'], colors: true });
@@ -26,7 +27,7 @@ it('FX-30/33: tank kill emits fx_debris + snd_exfar and leaves GU_WRECK', async 
   await g.step(2);
   await g.call('input', { game: { next_weapon: true }, ticks: 1 });
   await g.step(1);
-  await g.call('input', { game: { aim_y: -10 }, ticks: 1 });
+  await g.call('input', { game: { aim_y: 50 }, ticks: 1 });
   await g.step(1);
   await g.call('input', { game: { fire: true }, ticks: 2 });
   await g.step(12);

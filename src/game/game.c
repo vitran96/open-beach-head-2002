@@ -3,8 +3,8 @@
 #include "game_int.h"
 #include <stdlib.h>
 
-/* first-tick pitch: the original's cursor starts 60 px below its neutral point at 800x600 (SPEC-GAME-040): pitch -= 60 * 0.2 (observed in Wine, SPEC-ENGINE-050) */
-#define T_START_PITCH (-12.0f)
+/* first-tick pitch: BH2.exe @ 0x447824 starts at 0.0f in .bss and 0x4296d7 writes only yaw 180 (SPEC-GAME-040, VIS-15) */
+#define T_START_PITCH 0.0f
 
 /* ---------------- world / terrain ---------------- */
 int game_world_load(GameWorld *w) {

@@ -30,6 +30,7 @@ it('VIS-01 1024x768 control output', { timeout: 120000 }, async (t) => {
 
 it('NGT-02 and NGT-09 spotlight and FLARES bar', { timeout: 120000 }, async (t) => {
   g = await startGame({ level: 24, seed: 1 }, t);   // night + spotlight, FLARES 5
+  await g.call('input', { 'game.aim_y': 60 });
   const slot = await g.spawn('tank', { x: 0, z: 2000, hold: true });
   await g.step(1);
   const lit = (await g.state({ kinds: ['tank'], colors: true })).entities.find((e) => e.slot === slot);
