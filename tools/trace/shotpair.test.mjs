@@ -1,0 +1,148 @@
+// node --test tools/trace/shotpair.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { parseArgs, parseSize, resolveOutPaths, diffShotBuffers, diffShotFiles, root } from './shotpair.mjs';
+
+// Minimal 8-bit RGB/RGBA PNG encoder for synthetic pixel fixtures (matches scripts/png.mjs decodePng).
+const CRC_TAB = Uint32Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+  return c >>> 0;
+});
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (const b of buf) c = CRC_TAB[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function chunk(type, data) {
+  const b = Buffer.alloc(12 + data.length);
+  b.writeUInt32BE(data.length, 0);
+  b.write(type, 4, 'latin1');
+  data.copy(b, 8);
+  b.writeUInt32BE(crc32(b.subarray(4, 8 + data.length)), 8 + data.length);
+  return b;
+}
+function makePng(w, h, pixels, rgba = false) {
+  const bpp = rgba ? 4 : 3, stride = w * bpp, raw = Buffer.alloc(h * (stride + 1));
+  for (let y = 0; y < h; y++) {
+    raw[y * (stride + 1)] = 0; // filter None
+    for (let x = 0; x < w; x++) {
+      const [r, g, b, a = 255] = pixels(x, y), o = y * (stride + 1) + 1 + x * bpp;
+      raw[o] = r; raw[o + 1] = g; raw[o + 2] = b;
+      if (rgba) raw[o + 3] = a;
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8; ihdr[9] = rgba ? 6 : 2;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', zlib.deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+test('parseArgs handles defaults, camera/ui options, and rejects bad inputs', () => {
+  const d = parseArgs(['--level', '9']);
+  assert.equal(d.level, 9);
+  assert.equal(d.seed, 1);
+  assert.equal(d.tick, 60);
+  assert.deepEqual(d.size, { w: 800, h: 600, text: '800x600' });
+  assert.equal(d.dx, 0);
+  assert.equal(d.dy, 0);
+  assert.equal(d.aimTicks, 0);
+  assert.equal(d.out, 'out/shotpair/lvl9-s1-t60');
+
+  const cam = parseArgs(['--level', '22', '--seed', '3', '--tick', '120', '--dx', '40', '--dy', '-10']);
+  assert.equal(cam.aimTicks, 120);
+  const camPart = parseArgs(['--level', '22', '--tick', '120', '--dx', '40', '--aim-ticks', '15', '--reuse-orig']);
+  assert.equal(camPart.aimTicks, 15);
+  assert.equal(camPart.reuseOrig, true);
+
+  const ui = parseArgs(['--ui', 'main', '--size', '1280x720']);
+  assert.equal(ui.level, null);
+  assert.equal(ui.ui, 'main');
+  assert.equal(ui.out, 'out/shotpair/ui-main');
+
+  assert.throws(() => parseArgs([]), /missing --level/);
+  assert.throws(() => parseArgs(['--level', '0']), /out of range/);
+  assert.throws(() => parseArgs(['--level', '1', '--tick', '-1']), /out of range/);
+  assert.throws(() => parseArgs(['--level', '1', '--size', '1280x720']), /4:3/);
+  assert.throws(() => parseSize('320x240'), />= 640x480/);
+  assert.throws(() => parseArgs(['--level', '1', '--dx', '500']), /out of range/);
+  assert.throws(() => parseArgs(['--level', '1', '--tick', '5', '--aim-ticks', '6']), /out of range/);
+  assert.throws(() => parseArgs(['--level', '1', '--bogus', '1']), /unknown option/);
+  assert.throws(() => parseArgs(['--level']), /missing value/);
+});
+
+test('resolveOutPaths keeps artifacts strictly under out/ and produces ctl-safe relative paths', () => {
+  const p = resolveOutPaths('out/shotpair/lvl1-s1-t60');
+  assert.equal(p.dirRel, 'out/shotpair/lvl1-s1-t60');
+  assert.equal(p.oursRel, 'out/shotpair/lvl1-s1-t60/ours.png');
+  assert.ok(p.origPath.startsWith(path.join(root, 'out')));
+  assert.ok(p.oursPath.startsWith(path.join(root, 'out')));
+
+  for (const bad of ['out', '.', '../x', 'out/../x', '/tmp/shotpair', 'src/shotpair']) {
+    assert.throws(() => resolveOutPaths(bad), /under out\//, `expected reject for ${bad}`);
+  }
+});
+
+test('diffShotBuffers and diffShotFiles compute pngDiff scores on synthetic PNGs', () => {
+  const base = makePng(2, 2, () => [100, 120, 140]);
+  const same = makePng(2, 2, () => [100, 120, 140], true); // RGB vs RGBA
+  assert.deepEqual(diffShotBuffers(base, same), {
+    diff: 0, diffPct: 0, sizeMatch: true,
+    orig: { w: 2, h: 2, bpp: 3 }, ours: { w: 2, h: 2, bpp: 4 },
+  });
+
+  const withinTol = makePng(2, 2, () => [124, 100, 140]); // delta 24 is within tolerance
+  assert.equal(diffShotBuffers(base, withinTol).diff, 0);
+
+  const oneBad = makePng(2, 2, (x, y) => (x === 0 && y === 0 ? [125, 120, 140] : [100, 120, 140]));
+  const r = diffShotBuffers(base, oneBad);
+  assert.equal(r.diff, 0.25);
+  assert.equal(r.diffPct, 25);
+  assert.equal(r.sizeMatch, true);
+
+  const otherSize = makePng(4, 2, () => [100, 120, 140]);
+  const rs = diffShotBuffers(base, otherSize);
+  assert.equal(rs.diff, 1);
+  assert.equal(rs.diffPct, 100);
+  assert.equal(rs.sizeMatch, false);
+
+  const dir = mkdtempSync(path.join(tmpdir(), 'shotpair-test-'));
+  try {
+    const f1 = path.join(dir, 'orig.png'), f2 = path.join(dir, 'ours.png');
+    writeFileSync(f1, base);
+    writeFileSync(f2, oneBad);
+    assert.deepEqual(diffShotFiles(f1, f2), r);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('probe and shotpair CLI reject invalid args without launching Wine or obh', () => {
+  const probeBadTick = spawnSync(process.execPath, [path.join(root, 'tools/bh2-probe/run.mjs'), '--level', '1', '--ticks', '10', '--shot', '10'], { encoding: 'utf8' });
+  assert.equal(probeBadTick.status, 2);
+  assert.match(probeBadTick.stderr, /usage:/);
+
+  const probeBadArg = spawnSync(process.execPath, [path.join(root, 'tools/bh2-probe/run.mjs'), '--level', '1', '--shot-tick', 'abc'], { encoding: 'utf8' });
+  assert.equal(probeBadArg.status, 2);
+
+  const spBadOut = spawnSync(process.execPath, [path.join(root, 'tools/trace/shotpair.mjs'), '--level', '1', '--out', '../bad'], { encoding: 'utf8' });
+  assert.equal(spBadOut.status, 2);
+  assert.match(spBadOut.stderr, /under out\//);
+
+  const probeC = readFileSync(path.join(root, 'tools/bh2-probe/probe.c'), 'utf8');
+  const runJs = readFileSync(path.join(root, 'tools/bh2-probe/run.mjs'), 'utf8');
+  assert.match(probeC, /BH_PROBE_SHOT_TICK/);
+  assert.match(probeC, /shot\.ready/);
+  assert.match(probeC, /shot\.done/);
+  assert.match(runJs, /BH_PROBE_SHOT_TICK/);
+});

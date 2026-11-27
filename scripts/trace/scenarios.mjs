@@ -52,4 +52,16 @@ export const SCENARIOS = {
   ch53: { name: 'ch53', levelNo: 90, kind: 'ch53', ticks: 600, text: `${head(true)}Object CH53\r\nDelay 1\r\nEnd\r\n` },
   cobra: { name: 'cobra', levelNo: 91, kind: 'cobra', ticks: 600, text: `${head(true)}Object COBRA\r\nDelay 1\r\nEnd\r\n` },
   'squad-long': { name: 'squad-long', levelNo: 92, kind: 'soldier', ticks: 1500, text: `${head(true)}Object C130\r\ntroops1 6\r\npasses 1\r\nDelay 1\r\nEnd\r\n` },
+  // F2 scenarios (levels 93..94 free in 85..94, 83..84 free below 85; never written to out/wine/game)
+  apc3: { name: 'apc3', levelNo: 93, kind: 'apc3', ticks: 1500, text: `${head(true)}Object APC3\r\nDelay 1\r\nEnd\r\n` },
+  'tank-apc': { name: 'tank-apc', levelNo: 94, kind: 'tank', ticks: 1500, text: `${head(true)}Object TANK\r\nNorth\r\nDelay 1\r\nObject APC2\r\nNorth\r\nDelay 1\r\nEnd\r\n` },
+  bomber: {
+    name: 'bomber',
+    levelNo: 83,
+    kind: 'bomber',
+    ticks: 1500,
+    text: `${head(false)}Bombers\r\nObject TANK\r\nDelay 1\r\nEnd\r\n`,
+    input: { ticks: 1500, events: [{ tick: 10, key: 'B' }] },
+  },
+  sides: { name: 'sides', levelNo: 84, kind: 'tank', ticks: 300, text: `${head(false)}Object TANK\r\nNorth\r\nDelay 1\r\nObject APC1\r\nEast\r\nDelay 1\r\nEnd\r\n` },
 };

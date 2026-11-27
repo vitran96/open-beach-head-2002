@@ -13,8 +13,15 @@ export function levelHeader(dir, level) {
   return { level, file, sha256: createHash('sha256').update(readFileSync(file)).digest('hex') };
 }
 
-export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out/wine/game/BH2Game', outDir }) {
+export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out/wine/game/BH2Game', outDir, input }) {
   const header = levelHeader(assetDir, level);   // read before launch: this is the text the game loads from BH_ASSET_DIR
+  const spec = typeof input === 'string' ? JSON.parse(readFileSync(input, 'utf8')) : input;
+  const byTick = new Map();
+  for (const ev of spec?.events ?? []) {
+    const k = ev.tick | 0;
+    if (!byTick.has(k)) byTick.set(k, []);
+    byTick.get(k).push(ev);
+  }
   const prevAsset = process.env.BH_ASSET_DIR;
   process.env.BH_ASSET_DIR = path.resolve(assetDir);
   const tag = `ours-${process.pid}-${Date.now()}`;
@@ -23,17 +30,27 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
   else process.env.BH_ASSET_DIR = prevAsset;
 
   const trace = [];
+  let events;
   try {
     await g.call('hello');
     await g.call('pause', { on: true });
     await g.call('seed', { seed });
     await g.call('level', { n: level });
     for (let t = 0; t < ticks; t++) {
-      if (t > 0) await g.call('step', { n: 1 });   /* t=0 matches BH2.exe pre-0x4050F1 snapshot */
+      if (t > 0) {
+        for (const ev of byTick.get(t - 1) ?? []) {
+          const args = {};
+          if (ev.lbutton !== undefined) { args['game.fire'] = Boolean(ev.lbutton); args.ticks = ev.duration ?? 1; }
+          if (ev.key !== undefined && String(ev.key).toLowerCase() === 'b') args['game.bomber'] = true;
+          if (Object.keys(args).length) await g.call('input', args);
+        }
+        await g.call('step', { n: 1 });   /* t=0 matches BH2.exe pre-0x4050F1 snapshot */
+      }
       const st = await g.call('state');
-      trace.push({ tick: st.tick, rng: st.rng >>> 0, entities: st.entities ?? [] });
+      trace.push({ tick: st.tick, rng: st.rng >>> 0, entities: st.entities ?? [], ...(spec ? { player: st.player } : {}) });
       if (t === 1) header.t1 = { daytime: st.daytime, spotlight: st.spotlight, enemy: st.enemy, enemy_total: st.enemy_total };
     }
+    if (spec) events = (await g.call('events', { since: 0 })).events ?? [];
     await g.call('quit').catch(() => {});
   } finally {
     g.close();
@@ -42,13 +59,14 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
   const rand = randPerTick(trace.map((x) => x.rng));
   if (outDir) {   // header beside the trace
     mkdirSync(outDir, { recursive: true });
-    writeFileSync(path.join(outDir, 'ours.json'), JSON.stringify({ header, seed, rng: trace.map((x) => x.rng) }));
+    writeFileSync(path.join(outDir, 'ours.json'), JSON.stringify({ header, seed, rng: trace.map((x) => x.rng), ...(events ? { trace, events } : {}) }));
   }
-  return { level, seed, ticks: trace.length, trace, rand, header };
+  return { level, seed, ticks: trace.length, trace, rand, header, ...(events ? { events } : {}) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const level = Number(process.argv[2] ?? 1), seed = Number(process.argv[3] ?? 1), ticks = Number(process.argv[4] ?? 60);
-  const out = await recordOurs({ level, seed, ticks });
-  console.log(JSON.stringify({ level: out.level, seed: out.seed, ticks: out.ticks, sample: out.rand.slice(0, 10) }, null, 2));
+  const input = process.argv[5], outDir = process.argv[6];
+  const out = await recordOurs({ level, seed, ticks, input, outDir });
+  console.log(JSON.stringify({ level: out.level, seed: out.seed, ticks: out.ticks, sample: out.rand.slice(0, 10), ...(out.events ? { events: out.events.length } : {}) }, null, 2));
 }

@@ -11,6 +11,15 @@
 #define TICK_TARGET 0x4050F1u
 #define HOOK_LEVEL 0x40130Au  /* CALL 0x429201: level loader in WinMain, before the message pump */
 #define LEVEL_TARGET 0x429201u
+#define HOOK_SOUND_INIT 0x401321u /* CALL 0x42AC3C: sound_init_and_load_wavs */
+#define SOUND_INIT_TARGET 0x42AC3Cu
+#define SOUND_BUFS 0x45FB20u
+#define SOUND_SLOTS 67
+#define SOUND_MAGIC 0x53324842u /* "BH2S" */
+#define SOUND_VERSION 1u
+#define SOUND_OP_PLAY 1u
+#define SOUND_OP_SETVOL 2u
+#define SOUND_OP_STOP 3u
 #define LEVEL_VAR 0x43B040u   /* level number, read from BeachheadIn by 0x429058 */
 #define RNG_STATE 0x43B924u
 #define RAND_FN 0x430230u     /* rand(): first instruction mov eax,[0x43B924] is 5 bytes, so it can be hooked; 0x430235 is the next one */
@@ -31,17 +40,27 @@
 typedef struct { short dx, dy; BYTE lbutton, key, flags, pad; } InputTick;
 typedef struct { DWORD tick, addr, val; } InputPoke;
 
+typedef struct { DWORD tick; int slot; DWORD op, flags; int volume; DWORD caller; } SoundRec;
+typedef struct { DWORD *vtbl; DWORD play, setvol, stop; } SoundVtbl;
+typedef DWORD (WINAPI *DsPlayFn)(void *, DWORD, DWORD, DWORD);
+typedef DWORD (WINAPI *DsSetVolFn)(void *, int);
+typedef DWORD (WINAPI *DsStopFn)(void *);
+
 /* Entry hook: the loader resolves the IAT before it calls the entry point, so patch_all runs after the IAT holds final values
    (checked there). DllMain only replaces the first 5 bytes of the entry with a jump to entry_stub; patch_all restores them. */
 void *entry_addr;
-void *orig_tick, *orig_level;
+void *orig_tick, *orig_level, *orig_sound_init;
 void *rand_cont = (void *)RAND_CONT;
 DWORD rand_n, rand_calls[RAND_SLOTS];   /* return addresses of the rand() calls since the last tick record; rand_stub fills them */
-extern char tick_stub[], level_stub[], entry_stub[], rand_stub[]; /* asm stubs below */
+extern char tick_stub[], level_stub[], sound_init_stub[], entry_stub[], rand_stub[]; /* asm stubs below */
 static DWORD trace_version = TRACE_VERSION;
 static BYTE entry_bytes[5];
 static DWORD tick_calls, cursor_calls, seed_sum, tick_n, tick_max, level_n;
-static HANDLE out_h, extra_h;
+static int shot_tick = -1;
+static HANDLE out_h, extra_h, sound_h = INVALID_HANDLE_VALUE;
+static int sound_vol[SOUND_SLOTS];
+static SoundVtbl sound_vtbls[16];
+static DWORD n_sound_vtbls;
 static InputTick *in_ticks;
 static InputPoke *in_pokes;
 static DWORD in_n_ticks, in_n_pokes;
@@ -75,12 +94,17 @@ static DWORD env_num(LPCSTR name) {
 }
 
 /* leaf starts with a backslash, e.g. "\\ticks.bin", appended to BH_PROBE_OUT. */
-static HANDLE open_out(const char *leaf) {
-    char path[512];
+static DWORD out_path(const char *leaf, char *path) {
     DWORD n = GetEnvironmentVariableA("BH_PROBE_OUT", path, 480), i = 0;
-    if (n == 0 || n >= 480) ExitProcess(8);
+    if (n == 0 || n >= 480) return 0;
     for (; leaf[i] && n + i < 511; i++) path[n + i] = leaf[i];
     path[n + i] = 0;
+    return 1;
+}
+
+static HANDLE open_out(const char *leaf) {
+    char path[512];
+    if (!out_path(leaf, path)) ExitProcess(8);
     return CreateFileA(path, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
 }
 
@@ -186,6 +210,7 @@ static void finish(void) {
     if (h != INVALID_HANDLE_VALUE) { WriteFile(h, c, sizeof c, &w, 0); CloseHandle(h); }
     CloseHandle(out_h);
     if (extra_h != INVALID_HANDLE_VALUE) CloseHandle(extra_h);
+    if (sound_h != INVALID_HANDLE_VALUE) CloseHandle(sound_h);
     dbg("finish at tick", tick_n);
     ExitProcess(0);
 }
@@ -228,6 +253,19 @@ void tick_record(void) {
         WriteFile(extra_h, (void *)POOL_FLARES, 4 * 40, &w, 0);
         WriteFile(extra_h, (void *)POOL_SMOKE, 120 * 40, &w, 0);
     }
+    if (shot_tick >= 0 && tick_n == (DWORD)shot_tick) {
+        char done_path[512];
+        HANDLE rh = open_out("\\shot.ready");
+        if (rh != INVALID_HANDLE_VALUE) CloseHandle(rh);
+        dbg("shot.ready at tick", tick_n);
+        if (out_path("\\shot.done", done_path)) {
+            for (DWORD i = 0; i < 6000; i++) {
+                HANDLE dh = CreateFileA(done_path, GENERIC_READ, 1, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+                if (dh != INVALID_HANDLE_VALUE) { CloseHandle(dh); break; }
+                Sleep(20);
+            }
+        }
+    }
     if (++tick_n >= tick_max) finish();
     apply_pokes(tick_n);
 }
@@ -237,6 +275,73 @@ void level_set(void) {
     *(DWORD *)LEVEL_VAR = level_n;
     apply_pokes(0);
     dbg("level stub, level", level_n);
+}
+
+static int sound_slot(void *self) {
+    void **bufs = (void **)SOUND_BUFS;
+    for (int i = 0; i < SOUND_SLOTS; i++) if (bufs[i] == self) return i;
+    return -1;
+}
+
+static SoundVtbl *sound_find_vtbl(void *self) {
+    if (!self) return 0;
+    DWORD *v = *(DWORD **)self;
+    for (DWORD i = 0; i < n_sound_vtbls; i++) if (sound_vtbls[i].vtbl == v) return &sound_vtbls[i];
+    return 0;
+}
+
+static void sound_log(DWORD op, int slot, DWORD flags, int vol, DWORD caller) {
+    if (sound_h == INVALID_HANDLE_VALUE || slot < 0) return;
+    SoundRec r = { tick_n, slot, op, flags, vol, caller };
+    DWORD w = 0;
+    WriteFile(sound_h, &r, sizeof r, &w, 0);
+}
+
+static DWORD WINAPI hook_ds_play(void *self, DWORD r1, DWORD r2, DWORD flags) {
+    DWORD caller = (DWORD)__builtin_return_address(0);
+    int slot = sound_slot(self);
+    if (slot >= 0) sound_log(SOUND_OP_PLAY, slot, flags, sound_vol[slot], caller);
+    SoundVtbl *v = sound_find_vtbl(self);
+    return v ? ((DsPlayFn)v->play)(self, r1, r2, flags) : 0;
+}
+
+static DWORD WINAPI hook_ds_setvol(void *self, int vol) {
+    DWORD caller = (DWORD)__builtin_return_address(0);
+    int slot = sound_slot(self);
+    if (slot >= 0) {
+        sound_vol[slot] = vol;
+        sound_log(SOUND_OP_SETVOL, slot, 0, vol, caller);
+    }
+    SoundVtbl *v = sound_find_vtbl(self);
+    return v ? ((DsSetVolFn)v->setvol)(self, vol) : 0;
+}
+
+static DWORD WINAPI hook_ds_stop(void *self) {
+    DWORD caller = (DWORD)__builtin_return_address(0);
+    int slot = sound_slot(self);
+    if (slot >= 0) sound_log(SOUND_OP_STOP, slot, 0, sound_vol[slot], caller);
+    SoundVtbl *v = sound_find_vtbl(self);
+    return v ? ((DsStopFn)v->stop)(self) : 0;
+}
+
+/* Called by sound_init_stub right after 0x42AC3C populates 0x45FB20..0x45FC28. */
+void sound_hook_vtbls(void) {
+    void **bufs = (void **)SOUND_BUFS;
+    sound_vol[63] = -1500; sound_vol[64] = -500; sound_vol[65] = -1500; sound_vol[66] = -500;
+    for (int i = 0; i < SOUND_SLOTS; i++) {
+        void *b = bufs[i];
+        if (!b) continue;
+        DWORD *v = *(DWORD **)b;
+        if (!v || sound_find_vtbl(b) || n_sound_vtbls >= 16) continue;
+        SoundVtbl *h = &sound_vtbls[n_sound_vtbls++];
+        h->vtbl = v;
+        h->play = v[12]; h->setvol = v[15]; h->stop = v[18];
+        DWORD p = (DWORD)hook_ds_play, sv = (DWORD)hook_ds_setvol, st = (DWORD)hook_ds_stop;
+        put(&v[12], &p, 4);
+        put(&v[15], &sv, 4);
+        put(&v[18], &st, 4);
+    }
+    dbg("sound vtables hooked", n_sound_vtbls);
 }
 
 /* Patches one 5-byte CALL rel32 at site: the callee becomes stub, the old target is saved in *orig. */
@@ -264,6 +369,10 @@ void patch_all(void) {
     level_n = env_num("BH_PROBE_LEVEL");
     f = env_num("BH_PROBE_TRACE_VERSION");
     if (f == 1) trace_version = 1;
+    {
+        char sb[32];
+        if (GetEnvironmentVariableA("BH_PROBE_SHOT_TICK", sb, sizeof sb) > 0) shot_tick = (int)env_num("BH_PROBE_SHOT_TICK");
+    }
 
     load_input();
     out_h = open_out("\\ticks.bin");
@@ -276,6 +385,11 @@ void patch_all(void) {
     if (extra_h != INVALID_HANDLE_VALUE) {
         DWORD w = 0, ehdr[2] = { 0x58324842 /* "BH2X" */, 1 };
         WriteFile(extra_h, ehdr, sizeof ehdr, &w, 0);
+    }
+    sound_h = open_out("\\sound.bin");
+    if (sound_h != INVALID_HANDLE_VALUE) {
+        DWORD w = 0, shdr[2] = { SOUND_MAGIC, SOUND_VERSION };
+        WriteFile(sound_h, shdr, sizeof shdr, &w, 0);
     }
 
     f = (DWORD)fake_tick;
@@ -292,6 +406,7 @@ void patch_all(void) {
     }
     patch_call(HOOK_TICK, TICK_TARGET, tick_stub, &orig_tick);
     if (level_n) patch_call(HOOK_LEVEL, LEVEL_TARGET, level_stub, &orig_level);
+    patch_call(HOOK_SOUND_INIT, SOUND_INIT_TARGET, sound_init_stub, &orig_sound_init);
     if (trace_version >= 2) {   /* rand() entry: replace its first instruction by a jump to rand_stub, which runs it and continues at RAND_CONT */
         BYTE *r = (BYTE *)RAND_FN, b[5];
         if (r[0] != 0xA1 || *(DWORD *)(r + 1) != RNG_STATE) ExitProcess(7);
@@ -306,6 +421,8 @@ __asm__(
     " pushfl\n pushal\n call _tick_record\n popal\n popfl\n jmp *_orig_tick\n"
     ".globl _level_stub\n_level_stub:\n"
     " pushfl\n pushal\n call _level_set\n popal\n popfl\n jmp *_orig_level\n"
+    ".globl _sound_init_stub\n_sound_init_stub:\n"
+    " call *_orig_sound_init\n pushfl\n pushal\n call _sound_hook_vtbls\n popal\n popfl\n ret\n"
     /* the 128 below is RAND_SLOTS */
     ".globl _rand_stub\n_rand_stub:\n"
     " pushfl\n pushl %ecx\n pushl %eax\n movl _rand_n, %ecx\n cmpl $128, %ecx\n jae 1f\n"

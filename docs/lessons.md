@@ -285,3 +285,8 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** the scorecard row "after level 99" was `match` from the spec text; the original loads `Level_(n % 10 + 91)` (0x4297EA), ours `91 + (n - 100) % 9`; `test_after_99` checks only the level counter.
 - **Caught:** the proofreader decoded the loader next to `level_file()`.
 - **Prevention:** read the port code beside the bytes before scoring a row; a mapping test asserts the mapped value at the edges (100, 108, 109, 110). KNOWN-GAPS 74.
+
+## L56 - the compare tool wrote scenario levels through a symlink into the original install (2026-11-27)
+- **What:** `tools/trace/compare.mjs` symlinks every file of `out/wine/game/BH2Game` into `out/trace/s1-scen`, then wrote `Level_<n>` with `writeFileSync`, which follows the symlink: 13 shipped levels (85..92, 95..99) in `out/wine/game` were replaced by short scenario files, against the tool's own "never out/wine/game" comment.
+- **Caught:** Antigravity's T1 level batch found `Level_85`/`Level_95` 53..94 bytes long next to the shipped copies in `out/assets` (sha256 compared).
+- **Prevention:** a tool that stages files next to symlinks removes the path before writing (`fs.rmSync(p, { force: true })`, as `report.mjs` already does); levels restored from `out/assets` after checking hashes.

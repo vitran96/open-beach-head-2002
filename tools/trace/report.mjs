@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Run FT-30/31 lockstep comparison across scenarios and seeds 1..5 -> out/trace/FIDELITY.md (this run's scenarios only: it is rewritten whole).
-// Writes the scenario levels (95..99 and the T1-c ones 85..92, real game levels) ONLY to out/trace/game-copy/BH2Game/ and out/trace/scenarios/, never out/wine/game/;
+// Writes the scenario levels (95..99, T1-c 85..92, F2 83..84 & 93..94, real game levels) ONLY to out/trace/game-copy/BH2Game/ and out/trace/scenarios/, never out/wine/game/;
 // game-copy is restored from backups afterwards, also on SIGINT/SIGTERM.
 // Env: SCENARIO=a,b  SEEDS=1,2  TRACE_VERSION=1 (probe writes the old trace without rand callers; run dir gets a -v1 suffix)
 //      BASELINES=1 appends one row per scenario x seed to out/trace/baselines.md (matched ticks, first divergence, orig state histogram).
@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { SCENARIOS } from '../../scripts/trace/scenarios.mjs';
+import { buildInputBin } from './input.mjs';
 import { recordOurs, levelHeader } from './ours.mjs';
 import { diffTraces } from './diff.mjs';
 import { stateHistogram, formatHistogram } from './metrics/states.mjs';
@@ -48,6 +49,12 @@ try {
     const sc = SCENARIOS[name];
     for (const seed of seeds) {
       const origHeader = levelHeader(copyDir, sc.levelNo);   // level text the original is about to read
+      const inArgs = [];
+      if (sc.input) {
+        const bp = path.join(scenDir, `${name}.bh2i`);
+        fs.writeFileSync(bp, buildInputBin(sc.input));
+        inArgs.push('--input', bp);
+      }
       const runOut = execFileSync('node', [
         'tools/bh2-probe/run.mjs',
         '--level', String(sc.levelNo),
@@ -55,11 +62,12 @@ try {
         '--seed', String(seed),
         '--run', `lock-${name}-s${seed}${traceVersion ? `-v${traceVersion}` : ''}`,
         '--timeout', String(Math.max(120, Math.ceil(sc.ticks / 4))),
+        ...inArgs,
         ...(traceVersion ? ['--trace-version', traceVersion] : []),
       ], { encoding: 'utf8', timeout: 1800000 });   // run.mjs cleans up on SIGTERM
       const ticksBin = runOut.trim().split(/\s+/)[0];
       fs.writeFileSync(path.join(path.dirname(ticksBin), 'level-header.json'), JSON.stringify(origHeader));
-      const ours = await recordOurs({ level: sc.levelNo, seed, ticks: sc.ticks, assetDir: scenDir, outDir: path.dirname(ticksBin) });
+      const ours = await recordOurs({ level: sc.levelNo, seed, ticks: sc.ticks, assetDir: scenDir, outDir: path.dirname(ticksBin), input: sc.input });
       const hdrOk = origHeader.sha256 === ours.header.sha256 && origHeader.level === ours.header.level;
       if (!hdrOk) { failed = true; console.error(`LEVEL HEADER MISMATCH ${name} s${seed}: orig ${origHeader.sha256} vs ours ${ours.header.sha256}`); }
       const d = diffTraces(ticksBin, ours, sc.kind);

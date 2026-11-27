@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Run a COPY of the original BH2.exe under Wine with probe.dll injected: per-tick trace in out/trace/<run>/ticks.bin.
-//   node tools/bh2-probe/run.mjs --level N --ticks T [--seed S] [--run NAME] [--shot] [--recopy] [--timeout SECONDS]
+//   node tools/bh2-probe/run.mjs --level N [--ticks T] [--seed S] [--run NAME] [--shot [TICK] | --shot-tick TICK] [--width W] [--recopy] [--timeout SECONDS]
 // out/wine/game is hashed before and after and never run. The game runs from out/trace/game-copy (Xvfb on a private display, as video.mjs).
-// --shot writes shot.png at half the timeout (only if the game is still running then).
+// --shot TICK / --shot-tick TICK writes shot.png at exact tick TICK; bare --shot writes shot.png at half the timeout.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { has, SOFT_GPU } from '../../scripts/lib.mjs';
@@ -21,10 +21,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const argv = process.argv.slice(2);
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i < 0 ? undefined : argv[i + 1]; };
 const flag = (n) => argv.includes(`--${n}`);
-const level = opt('level'), ticks = opt('ticks'), seed = opt('seed') ?? '0', name = opt('run'), inputFile = opt('input');
+const shotArg = opt('shot-tick') ?? opt('shot');
+const shotTick = shotArg !== undefined && !shotArg.startsWith('--') ? shotArg : undefined;
+const shotHalf = shotTick === undefined && flag('shot');
+const level = opt('level'), ticks = opt('ticks') ?? (shotTick !== undefined ? String(Number(shotTick) + 1) : undefined);
+const seed = opt('seed') ?? '0', name = opt('run'), inputFile = opt('input'), widthArg = opt('width');
 const timeoutS = Number(opt('timeout') ?? 120), traceVersion = opt('trace-version');   // 1 = old trace without rand callers (compat checks)
-if (!/^\d+$/.test(level ?? '') || !/^\d+$/.test(ticks ?? '') || !/^\d+$/.test(seed) || !(timeoutS > 0) || (traceVersion !== undefined && !/^[12]$/.test(traceVersion))) {
-  console.error('usage: node tools/bh2-probe/run.mjs --level N --ticks T [--seed S] [--input FILE] [--trace-version 1|2] [--run NAME] [--shot] [--recopy] [--timeout SECONDS]');
+if (!/^\d+$/.test(level ?? '') || !/^\d+$/.test(ticks ?? '') || !/^\d+$/.test(seed) || !(timeoutS > 0)
+  || (shotTick !== undefined && (!/^\d+$/.test(shotTick) || Number(shotTick) >= Number(ticks)))
+  || (widthArg !== undefined && (!/^\d+$/.test(widthArg) || Number(widthArg) < 320))
+  || (traceVersion !== undefined && !/^[12]$/.test(traceVersion))) {
+  console.error('usage: node tools/bh2-probe/run.mjs --level N [--ticks T] [--seed S] [--input FILE] [--trace-version 1|2] [--run NAME] [--shot [TICK] | --shot-tick TICK] [--width W] [--recopy] [--timeout SECONDS]');
   process.exit(2);
 }
 if (name !== undefined && !/^[\w.-]+$/.test(name)) { console.error('--run must match [A-Za-z0-9_.-]+'); process.exit(2); }
@@ -39,6 +46,17 @@ async function main() {
     cpSync(`${root}/out/wine/game`, copy, { recursive: true });
   }
   if (sha(orig) !== hash0) throw new Error('original BH2.exe changed');
+  const ini = `${copy}/BH2Game/BeachheadIn`;
+  let W = widthArg ? Number(widthArg) : 1024;
+  if (widthArg) {
+    const lines = existsSync(ini) ? readFileSync(ini, 'latin1').split(/\r?\n/) : [level, String(W), '1', '0', '1', '16'];
+    lines[1] = String(W);
+    writeFileSync(ini, lines.slice(0, 6).join('\r\n') + '\r\n');
+  } else if (existsSync(ini)) {
+    const w = Number(readFileSync(ini, 'latin1').split(/\r?\n/)[1]);
+    if (w >= 320 && w <= 2048) W = w;
+  }
+  const H = Math.round(W * 3 / 4);
 
   // 2. probe build (launch.exe, probe.dll)
   const b = spawnSync(process.execPath, [`${root}/tools/bh2-probe/build.mjs`], { cwd: root, stdio: 'inherit' });
@@ -58,6 +76,7 @@ async function main() {
     BH_PROBE_OUT: winPath(runDir), BH_PROBE_TICKS: ticks, BH_PROBE_SEED: seed, BH_PROBE_LEVEL: level };
   if (traceVersion) ours.BH_PROBE_TRACE_VERSION = traceVersion;
   if (inputFile) ours.BH_PROBE_INPUT = winPath(path.resolve(inputFile));
+  if (shotTick !== undefined) ours.BH_PROBE_SHOT_TICK = shotTick;
   let n = 90; while (existsSync(`/tmp/.X11-unix/X${n}`)) n++;
   const D = `:${n}`;
   ours.DISPLAY = D;
@@ -81,7 +100,7 @@ async function main() {
   let status = null;
   try {
     const xvfb = spawn('nix', [...NIX, 'LD_LIBRARY_PATH=/usr/lib64', 'LIBGL_DRIVERS_PATH=/usr/lib64/dri', 'LIBGL_ALWAYS_SOFTWARE=1',
-      'Xvfb', D, '-screen', '0', '1024x768x24', '-nolisten', 'tcp', '+extension', 'GLX', '+iglx'], { detached: true, stdio });
+      'Xvfb', D, '-screen', '0', `${W}x${H}x24`, '-nolisten', 'tcp', '+extension', 'GLX', '+iglx'], { detached: true, stdio });
     xvfb.on('error', spawnErr('Xvfb'));
     kids.push(xvfb);
     for (let i = 0; i < 100 && !existsSync(`/tmp/.X11-unix/X${n}`); i++) await sleep(100);
@@ -92,14 +111,28 @@ async function main() {
     const game = spawn(c, a, { cwd: path.dirname(copyExe), env, detached: true, stdio });
     kids.push(game);
     const exited = new Promise((r) => { game.on('exit', (code) => r(code)); game.on('error', (e) => { spawnErr(c)(e); r(1); }); });
-    let timer;
+    let timer, shotPoll;
     const timedOut = new Promise((r) => { timer = setTimeout(() => r('timeout'), timeoutS * 1000); });
-    if (flag('shot')) setTimeout(() => {
-      if (game.exitCode === null && game.signalCode === null)
-        spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'x11grab', '-video_size', '1024x768', '-i', D, '-frames:v', '1', `${runDir}/shot.png`], { stdio: 'inherit' });
-    }, timeoutS * 500).unref();
+    const grabShot = () => spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'x11grab', '-video_size', `${W}x${H}`, '-i', D, '-frames:v', '1', `${runDir}/shot.png`], { stdio: 'inherit' });
+    if (shotTick !== undefined) {
+      const ready = `${runDir}/shot.ready`, done = `${runDir}/shot.done`;
+      let grabbed = false;
+      shotPoll = setInterval(() => {
+        if (grabbed || !existsSync(ready)) return;
+        grabbed = true;
+        clearInterval(shotPoll);
+        setTimeout(() => {
+          if (game.exitCode === null && game.signalCode === null) grabShot();
+          writeFileSync(done, '');
+        }, 50);
+      }, 25);
+      shotPoll.unref();
+    } else if (shotHalf) {
+      setTimeout(() => { if (game.exitCode === null && game.signalCode === null) grabShot(); }, timeoutS * 500).unref();
+    }
     const res = await Promise.race([exited, timedOut]);
     clearTimeout(timer);
+    clearInterval(shotPoll);
     status = res === 'timeout' ? 'timeout' : res;
   } finally {
     cleanup(); // Xvfb and the game are killed on every path
@@ -111,6 +144,7 @@ async function main() {
   if (!existsSync(tf)) throw new Error(`missing ${tf} (see ${runDir}/run.log)`);
   console.log(`${tf} ${statSync(tf).size} bytes`);
   if (status !== 0) throw new Error(`game ${status === 'timeout' ? `timed out after ${timeoutS} s` : `exited with ${status}`} (see ${runDir}/run.log)`);
+  if (shotTick !== undefined && !existsSync(`${runDir}/shot.png`)) throw new Error(`missing ${runDir}/shot.png (see ${runDir}/run.log)`);
 }
 
 main().catch((e) => { console.error(`run.mjs: ${e.message}`); process.exitCode = 1; });

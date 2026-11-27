@@ -1,0 +1,383 @@
+#!/usr/bin/env node
+// DirectSound trace parser, sample<->EV_SND_* mapping, per-tick diff, and AUD-01..15 report (T2).
+// CLI: node tools/trace/sound.mjs --level N [--ticks T] [--seed S] [--input FILE.json] [--run NAME] [--orig SOUND_BIN] [--out MD]
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { launch } from '../../scripts/ctl-client.mjs';
+import { buildInputBin } from './input.mjs';
+import { ensureAssetDir } from './levels.mjs';
+
+export const SOUND_MAGIC = 'BH2S';
+export const SOUND_VERSION = 1;
+export const SOUND_RECORD_SIZE = 24;
+export const SOUND_OP = Object.freeze({ PLAY: 1, SETVOL: 2, STOP: 3 });
+
+// Single source of truth: BH2.exe sound_dsbuffer_array (0x45FB20..0x45FC28, slots 0..66) <-> port EV_SND_* / loops.
+// Source: spec/re/derived-2026-11-27-sound.md section 3.
+export const SOUND_SLOTS = [
+  { lo: 0x00, hi: 0x09, wav: 'AntiAir.wav',     event: 'snd_mg',        arg: 0, kind: 'oneshot' },
+  { lo: 0x0a, hi: 0x13, wav: 'MachineGun.wav',  event: 'snd_mg',        arg: 1, kind: 'oneshot' },
+  { lo: 0x14, hi: 0x14, wav: 'Tank.wav',        event: 'loop_tank',     arg: 0, kind: 'loop' },
+  { lo: 0x15, hi: 0x15, wav: 'Truck.wav',       event: 'loop_apc',      arg: 1, kind: 'loop' },
+  { lo: 0x16, hi: 0x16, wav: 'Jet.wav',         event: 'loop_jet',      arg: 2, kind: 'loop' },
+  { lo: 0x17, hi: 0x17, wav: 'Bomber.wav',      event: 'loop_bomber',   arg: 3, kind: 'loop' },
+  { lo: 0x18, hi: 0x18, wav: 'Cobra.wav',       event: 'loop_cobra',    arg: 4, kind: 'loop' },
+  { lo: 0x19, hi: 0x19, wav: 'CH53.wav',        event: 'loop_ch53',     arg: 5, kind: 'loop' },
+  { lo: 0x1a, hi: 0x1a, wav: 'C130.wav',        event: 'loop_c130',     arg: 6, kind: 'loop' },
+  { lo: 0x1b, hi: 0x1b, wav: 'Prize.wav',       event: 'snd_prize',                kind: 'oneshot' },
+  { lo: 0x1c, hi: 0x1c, wav: 'Metalbig.wav',    event: 'snd_armour',    args: [0, 1], kind: 'oneshot' },
+  { lo: 0x1d, hi: 0x1d, wav: 'Metalshort.wav',  event: 'snd_armour',    args: [2, 3], kind: 'oneshot' },
+  { lo: 0x1e, hi: 0x1e, wav: 'Ricocht1.wav',    event: 'snd_armour',    args: [4],    kind: 'oneshot' },
+  { lo: 0x1f, hi: 0x1f, wav: 'Ricocht2.wav',    event: 'snd_armour',    args: [5],    kind: 'oneshot' },
+  { lo: 0x20, hi: 0x21, wav: 'Ricocht3.wav',    event: 'snd_armour',    args: [6, 7], kind: 'oneshot' },
+  { lo: 0x22, hi: 0x23, wav: 'Pistol.wav',      event: 'snd_pistol',               kind: 'oneshot' },
+  { lo: 0x24, hi: 0x27, wav: 'Rifle.wav',       event: 'snd_rifle',                kind: 'oneshot' },
+  { lo: 0x28, hi: 0x29, wav: 'Missile.wav',     event: 'snd_missile',              kind: 'oneshot' }, // 0x4205B9+3 = snd_flare
+  { lo: 0x2a, hi: 0x2b, wav: 'CannonClose.wav', event: 'snd_cannon',               kind: 'oneshot' },
+  { lo: 0x2c, hi: 0x2d, wav: 'CannonFar.wav',   event: 'snd_cannonfar',            kind: 'oneshot' },
+  { lo: 0x2e, hi: 0x31, wav: 'ExClose.wav',     event: 'snd_exclose',              kind: 'oneshot' },
+  { lo: 0x32, hi: 0x35, wav: 'ExFar.wav',       event: 'snd_exfar',                kind: 'oneshot' },
+  { lo: 0x36, hi: 0x3b, wav: 'ExMuffle.wav',    event: 'snd_exmuffle',             kind: 'oneshot' },
+  { lo: 0x3c, hi: 0x3d, wav: 'ExHit.wav',       event: 'snd_hitplayer',            kind: 'oneshot' },
+  { lo: 0x3e, hi: 0x3e, wav: 'ExBig.wav',       event: 'snd_crash',                kind: 'oneshot' },
+  { lo: 0x3f, hi: 0x3f, wav: 'Soldead1.wav',    event: 'snd_soldead',   arg: 0,    kind: 'oneshot' },
+  { lo: 0x40, hi: 0x40, wav: 'Soldead2.wav',    event: 'snd_soldead',   arg: 1,    kind: 'oneshot' },
+  { lo: 0x41, hi: 0x41, wav: 'Soldead3.wav',    event: 'snd_soldead',   arg: 2,    kind: 'oneshot' },
+  { lo: 0x42, hi: 0x42, wav: 'Soldead4.wav',    event: 'snd_soldead',   arg: 3,    kind: 'oneshot' },
+];
+
+const ARMOUR_WAVS = ['Metalbig.wav', 'Metalbig.wav', 'Metalshort.wav', 'Metalshort.wav', 'Ricocht1.wav', 'Ricocht2.wav', 'Ricocht3.wav', 'Ricocht3.wav'];
+const EVENT_WAV = Object.fromEntries(SOUND_SLOTS.filter((s) => s.kind === 'oneshot' && s.arg === undefined && !s.args).map((s) => [s.event, s.wav]));
+EVENT_WAV.snd_flare = 'Missile.wav';
+
+export function slotInfo(slot) {
+  return SOUND_SLOTS.find((s) => slot >= s.lo && slot <= s.hi) ?? null;
+}
+
+export function origEventOf(rec) {
+  const info = slotInfo(rec.slot);
+  if (!info) return { event: `unknown_${rec.slot}`, wav: 'unknown', kind: 'unknown' };
+  let event = info.event;
+  if (rec.slot >= 0x28 && rec.slot <= 0x29 && rec.caller >= 0x4205b9 && rec.caller <= 0x4205c4) event = 'snd_flare';
+  return { event, wav: info.wav, kind: info.kind };
+}
+
+export function oursWavOf(type, arg = 0) {
+  if (type === 'snd_mg') return arg ? 'MachineGun.wav' : 'AntiAir.wav';
+  if (type === 'snd_armour') return ARMOUR_WAVS[arg & 7];
+  if (type === 'snd_soldead') return `Soldead${(arg & 3) + 1}.wav`;
+  return EVENT_WAV[type] ?? 'unknown';
+}
+
+export function parseSoundBin(bufOrPath) {
+  const buf = typeof bufOrPath === 'string' ? readFileSync(bufOrPath) : bufOrPath;
+  if (buf.length < 8) throw new Error('sound.bin too short');
+  const magic = buf.subarray(0, 4).toString('ascii');
+  if (magic !== SOUND_MAGIC) throw new Error(`bad sound.bin magic: ${magic}`);
+  const version = buf.readUInt32LE(4);
+  if (version !== SOUND_VERSION) throw new Error(`unsupported sound.bin version: ${version}`);
+  const records = [];
+  for (let off = 8; off + SOUND_RECORD_SIZE <= buf.length; off += SOUND_RECORD_SIZE) {
+    records.push({
+      tick: buf.readUInt32LE(off),
+      slot: buf.readInt32LE(off + 4),
+      op: buf.readUInt32LE(off + 8),
+      flags: buf.readUInt32LE(off + 12),
+      volume: buf.readInt32LE(off + 16),
+      caller: buf.readUInt32LE(off + 20),
+    });
+  }
+  return { version, records };
+}
+
+export function origOneShots(records) {
+  return records
+    .filter((r) => r.op === SOUND_OP.PLAY && r.flags === 0)
+    .map((r) => {
+      const m = origEventOf(r);
+      return { tick: r.tick, slot: r.slot, event: m.event, wav: m.wav, volume: r.volume, caller: r.caller };
+    });
+}
+
+export function oursOneShots(events) {
+  return events
+    .filter((e) => typeof e.type === 'string' && e.type.startsWith('snd_'))
+    .map((e) => ({ tick: e.tick, event: e.type, arg: e.arg ?? 0, wav: oursWavOf(e.type, e.arg ?? 0) }));
+}
+
+const keyOf = (x) => `${x.event}:${x.wav}`;
+
+export function diffSoundEvents(origRecordsOrParsed, oursEvents) {
+  const records = Array.isArray(origRecordsOrParsed) ? origRecordsOrParsed : origRecordsOrParsed.records;
+  const oShots = origOneShots(records);
+  const uShots = oursOneShots(oursEvents);
+
+  const byTickO = new Map();
+  const byTickU = new Map();
+  for (const x of oShots) { if (!byTickO.has(x.tick)) byTickO.set(x.tick, []); byTickO.get(x.tick).push(x); }
+  for (const x of uShots) { if (!byTickU.has(x.tick)) byTickU.set(x.tick, []); byTickU.get(x.tick).push(x); }
+
+  const activeTicks = [...new Set([...byTickO.keys(), ...byTickU.keys()])].sort((a, b) => a - b);
+  const byEvent = {};
+  const bump = (ev, side) => {
+    byEvent[ev] ??= { orig: 0, ours: 0, matched: 0 };
+    byEvent[ev][side]++;
+  };
+
+  const diffs = [];
+  let matchedCount = 0;
+  for (const t of activeTicks) {
+    const oList = (byTickO.get(t) ?? []).slice().sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
+    const uList = (byTickU.get(t) ?? []).slice().sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
+    for (const x of oList) bump(x.event, 'orig');
+    for (const x of uList) bump(x.event, 'ours');
+
+    const uPool = uList.slice();
+    const missing = [];
+    for (const x of oList) {
+      const idx = uPool.findIndex((y) => keyOf(y) === keyOf(x));
+      if (idx >= 0) {
+        uPool.splice(idx, 1);
+        matchedCount++;
+        bump(x.event, 'matched');
+      } else {
+        missing.push(x);
+      }
+    }
+    if (missing.length || uPool.length) diffs.push({ tick: t, orig: oList, ours: uList, missing, extra: uPool });
+  }
+
+  return { origCount: oShots.length, oursCount: uShots.length, matchedCount, diffs, byEvent, ok: diffs.length === 0 };
+}
+
+const KEY_TO_CTL = {
+  ' ': 'next_weapon',
+  g: 'pistol', G: 'pistol',
+  m: 'missile', M: 'missile',
+  f: 'flare', F: 'flare',
+  b: 'bomber', B: 'bomber',
+  s: 'sound_toggle', S: 'sound_toggle',
+  p: 'pause', P: 'pause',
+};
+
+export async function recordOursSound({ level, seed = 1, ticks = 300, inputSpec = null, assetDir }) {
+  const resolvedAssets = assetDir ?? ensureAssetDir();
+  const prevAsset = process.env.BH_ASSET_DIR;
+  process.env.BH_ASSET_DIR = path.resolve(resolvedAssets);
+  const tag = `snd-${process.pid}-${Date.now()}`;
+  const g = await launch({ level, seed, sock: `out/ctl/${tag}.sock`, logFile: `out/trace/${tag}.log` });
+  if (prevAsset === undefined) delete process.env.BH_ASSET_DIR;
+  else process.env.BH_ASSET_DIR = prevAsset;
+
+  const fireTicks = new Set();
+  const aimAtTick = new Map();
+  const keysAtTick = new Map();
+  for (const ev of inputSpec?.events ?? []) {
+    const start = ev.tick | 0, dur = ev.duration ?? 1;
+    for (let t = start; t < start + dur && t < ticks; t++) {
+      if (ev.lbutton) fireTicks.add(t);
+      if (ev.dx !== undefined || ev.dy !== undefined) aimAtTick.set(t, { dx: ev.dx ?? 0, dy: ev.dy ?? 0 });
+    }
+    if (ev.key !== undefined) {
+      const kName = KEY_TO_CTL[typeof ev.key === 'number' ? String.fromCharCode(ev.key) : ev.key];
+      if (kName) {
+        const kt = Math.max(0, start - 1);
+        if (!keysAtTick.has(kt)) keysAtTick.set(kt, []);
+        keysAtTick.get(kt).push(kName);
+      }
+    }
+  }
+
+  const events = [];
+  let since = 0;
+  try {
+    await g.call('hello');
+    await g.call('pause', { on: true });
+    await g.call('seed', { seed });
+    await g.call('level', { n: level });
+    for (let t = 0; t < ticks; t++) {
+      const inp = { ticks: 1 };
+      let hasInp = false;
+      if (fireTicks.has(t)) { inp['game.fire'] = true; hasInp = true; }
+      const aim = aimAtTick.get(t);
+      if (aim) { inp['game.aim_x'] = aim.dx; inp['game.aim_y'] = aim.dy; hasInp = true; }
+      for (const k of keysAtTick.get(t) ?? []) { inp[`game.${k}`] = true; hasInp = true; }
+      if (hasInp) await g.call('input', inp);
+      await g.call('step', { n: 1 });
+      if ((t + 1) % 100 === 0 || t + 1 === ticks) {
+        const res = await g.call('events', { since });
+        for (const e of res.events ?? []) {
+          events.push(e);
+          if (e.tick > since) since = e.tick;
+        }
+      }
+    }
+    await g.call('quit').catch(() => {});
+  } finally {
+    g.close();
+    g.kill();
+  }
+  return { level, seed, ticks, events };
+}
+
+export function summarizeAudRows(runs) {
+  const allOrig = runs.flatMap((r) => r.origRecords);
+  const allDiffs = runs.map((r) => r.diff);
+  const mergeEv = (ev) => allDiffs.reduce((a, d) => {
+    const s = d.byEvent[ev];
+    if (!s) return a;
+    return { orig: a.orig + s.orig, ours: a.ours + s.ours, matched: a.matched + s.matched };
+  }, { orig: 0, ours: 0, matched: 0 });
+  const fmtEv = (ev) => {
+    const s = mergeEv(ev);
+    return `${ev} ${s.matched}/${s.orig} orig (${s.ours} ours)`;
+  };
+  const diffSummary = (events) => {
+    let orig = 0, ours = 0, matched = 0;
+    for (const ev of events) { const s = mergeEv(ev); orig += s.orig; ours += s.ours; matched += s.matched; }
+    return !orig && !ours ? 'not triggered' : (orig === matched && ours === matched ? 'match' : 'DIFF');
+  };
+  const loops = allOrig.filter((r) => r.slot >= 0x14 && r.slot <= 0x1a);
+  const loopSlots = [...new Set(loops.map((r) => slotInfo(r.slot)?.wav))].filter(Boolean);
+  const setVols = allOrig.filter((r) => r.op === SOUND_OP.SETVOL);
+  const crashPlays = origOneShots(allOrig).filter((r) => r.event === 'snd_crash');
+  const solDeads = origOneShots(allOrig).filter((r) => r.event === 'snd_soldead');
+  const sStops = allOrig.filter((r) => r.op === SOUND_OP.STOP && r.caller >= 0x4017a1 && r.caller <= 0x401815);
+  const pStops = allOrig.filter((r) => r.op === SOUND_OP.STOP && r.caller >= 0x401707 && r.caller <= 0x401775);
+  const sRun = runs.find((r) => r.origRecords.some((x) => x.op === SOUND_OP.STOP && x.caller >= 0x4017a1 && x.caller <= 0x401815));
+  const sDiffDetail = sRun
+    ? `orig Stop x${sStops.length} (0x4017a4..0x401810) and suppressed Play; ours still emitted ${sRun.diff.oursCount} EV_SND_* (${sRun.diff.origCount} orig)`
+    : 'no S-key toggle in run';
+
+  return [
+    { id: 'AUD-01', item: 'Front-end music (preludio.xm / Menu.xm)', result: 'not traced', detail: 'BH2002.exe only (BH2.exe has 0 music refs)' },
+    { id: 'AUD-02', item: 'Menu.xm pattern loop 12..31', result: 'not traced', detail: 'BH2002.exe only' },
+    { id: 'AUD-03', item: 'Sound set and voice counts (slots 0..66)', result: 'traced (orig)', detail: `${new Set(allOrig.map((r) => r.slot)).size} active slots observed in sound.bin; 67 COM slots hooked` },
+    { id: 'AUD-04', item: 'Explosion sample by distance (ExClose/ExFar/ExMuffle)', result: diffSummary(['snd_exclose', 'snd_exfar', 'snd_exmuffle']), detail: ['snd_exclose', 'snd_exfar', 'snd_exmuffle'].map(fmtEv).join('; ') },
+    { id: 'AUD-05', item: 'Engine loops with distance gain', result: loops.length ? 'traced (orig only)' : 'not triggered', detail: loops.length ? `${loopSlots.join(', ')}: ${loops.filter((r) => r.op === 1).length} Play(loop), ${loops.filter((r) => r.op === 2).length} SetVol, ${loops.filter((r) => r.op === 3).length} Stop (ours loops via eng_loops, no EV_SND_*)` : 'no vehicles entered loop radius' },
+    { id: 'AUD-06', item: 'Kill sounds (ExFar instant kill, ExBig crash)', result: diffSummary(['snd_exfar', 'snd_crash']), detail: `${fmtEv('snd_exfar')}; ${fmtEv('snd_crash')}${crashPlays.length ? ` (vols: ${crashPlays.map((x) => x.volume).join(',')})` : ''}` },
+    { id: 'AUD-07', item: 'Bullet on armour (ricochet pick)', result: diffSummary(['snd_armour']), detail: fmtEv('snd_armour') },
+    { id: 'AUD-08', item: 'Soldier death variants & AltGun sample', result: diffSummary(['snd_soldead', 'snd_mg']), detail: `${fmtEv('snd_mg')}; ${fmtEv('snd_soldead')}${solDeads.length ? ` (wavs: ${[...new Set(solDeads.map((x) => x.wav))].join(',')})` : ''}` },
+    { id: 'AUD-09', item: 'Weapon sounds (MG, cannon, pistol, missile, flare)', result: diffSummary(['snd_mg', 'snd_cannon', 'snd_pistol', 'snd_missile', 'snd_flare', 'snd_cannonfar', 'snd_rifle']), detail: ['snd_mg', 'snd_cannon', 'snd_pistol', 'snd_missile', 'snd_flare', 'snd_cannonfar', 'snd_rifle'].filter((e) => { const s = mergeEv(e); return s.orig || s.ours; }).map(fmtEv).join('; ') || 'none triggered' },
+    { id: 'AUD-10', item: 'Sound-gated armour & soldier death rolls', result: 'not traced', detail: 'requires sound-off combat run comparison' },
+    { id: 'AUD-11', item: 'S key / Fx option stops all sound', result: sStops.length ? (sRun && !sRun.diff.ok ? 'DIFF' : 'traced (orig)') : 'not triggered', detail: sDiffDetail },
+    { id: 'AUD-12', item: 'P pause freezes playing sounds', result: pStops.length ? 'traced (orig)' : 'not triggered', detail: pStops.length ? `orig Stop x${pStops.length} on loops 0x14..0x1A (0x40170a..0x401770)` : 'no P-key pause in run' },
+    { id: 'AUD-13', item: 'Menu sounds (sonidos.dat 2/0/3)', result: 'not traced', detail: 'BH2002.exe only' },
+    { id: 'AUD-14', item: 'Music during final card', result: 'not traced', detail: 'BH2002.exe only' },
+    { id: 'AUD-15', item: 'Per-sample trim & master volume', result: setVols.length || solDeads.length ? 'traced (orig)' : 'not triggered', detail: `Soldead vols logged: ${solDeads.map((x) => `${x.wav}=${x.volume}`).slice(0, 6).join(', ') || 'none'}; SetVol calls: ${setVols.length}` },
+  ];
+}
+
+export function formatSoundReport(runs, audRows = summarizeAudRows(runs)) {
+  const lines = [
+    '# Sound Trace Comparison (`T2`)',
+    '',
+    '- Hook: `BH2.exe @ 0x401321` (`CALL 0x42AC3C`) -> COM `IDirectSoundBuffer` vtable (`+0x30` Play, `+0x3C` SetVolume, `+0x48` Stop) logged to `sound.bin` (`BH2S` v1).',
+    '- Port: `EV_SND_*` events per tick via `ctl-client` (`events` command).',
+    '',
+    '## Run summary',
+    '',
+    '| Run | Level | Seed | Ticks | Orig one-shots | Ours `EV_SND_*` | Matched | Diffs |',
+    '|---|---|---|---|---|---|---|---|',
+    ...runs.map((r) => `| ${r.name} | ${r.level} | ${r.seed} | ${r.ticks} | ${r.diff.origCount} | ${r.diff.oursCount} | ${r.diff.matchedCount} | ${r.diff.diffs.length} |`),
+    '',
+    '## `AUD-01..15` status',
+    '',
+    '| ID | Item | Trace result | Detail |',
+    '|---|---|---|---|',
+    ...audRows.map((a) => `| ${a.id} | ${a.item} | ${a.result} | ${a.detail.replace(/\|/g, '/')} |`),
+    '',
+  ];
+  for (const r of runs) {
+    if (!r.diff.diffs.length) continue;
+    lines.push(`## Mismatches in \`${r.name}\` (first 20)`, '');
+    lines.push('| Tick | Orig (`event:wav`) | Ours (`event:wav`) |');
+    lines.push('|---|---|---|');
+    for (const d of r.diff.diffs.slice(0, 20)) {
+      lines.push(`| ${d.tick} | ${d.orig.map(keyOf).join(', ') || '-'} | ${d.ours.map(keyOf).join(', ') || '-'} |`);
+    }
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
+export const DEFAULT_SUITE = [
+  {
+    run: 'snd-l1-weapons', level: 1, seed: 1, ticks: 160,
+    inputSpec: { ticks: 160, events: [{ tick: 5, lbutton: 1, duration: 5 }, { tick: 15, key: ' ' }, { tick: 20, lbutton: 1, duration: 2 }, { tick: 28, key: 'g' }, { tick: 32, lbutton: 1, duration: 2 }, { tick: 38, key: 'm' }] },
+  },
+  {
+    run: 'snd-l24-weapons', level: 24, seed: 1, ticks: 100,
+    inputSpec: { ticks: 100, events: [{ tick: 5, lbutton: 1, duration: 10 }, { tick: 20, key: 'f' }, { tick: 25, dy: 80, duration: 1 }, { tick: 30, key: ' ' }, { tick: 35, lbutton: 1, duration: 2 }, { tick: 45, key: 'm' }] },
+  },
+  { run: 'snd-l1-combat', level: 1, seed: 1, ticks: 1500, inputSpec: null },
+  { run: 'snd-l4-combat', level: 4, seed: 1, ticks: 1000, inputSpec: null },
+  {
+    run: 'snd-l1-s', level: 1, seed: 1, ticks: 35,
+    inputSpec: { ticks: 35, events: [{ tick: 5, lbutton: 1, duration: 5 }, { tick: 12, key: 's' }, { tick: 15, lbutton: 1, duration: 5 }, { tick: 25, key: 's' }, { tick: 28, lbutton: 1, duration: 5 }] },
+  },
+];
+
+export function parseArgs(argv) {
+  const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : undefined; };
+  const batch = argv.includes('--batch') || (!opt('level') && !opt('orig'));
+  const level = Number(opt('level') ?? 1);
+  const seed = Number(opt('seed') ?? 1);
+  const ticks = Number(opt('ticks') ?? 120);
+  const input = opt('input');
+  const run = opt('run') ?? `snd-l${level}-s${seed}`;
+  const orig = opt('orig');
+  const out = opt('out');
+  if (!Number.isInteger(level) || level < 1 || level > 99) throw new Error(`invalid level: ${level}`);
+  if (!Number.isInteger(seed) || seed < 0) throw new Error(`invalid seed: ${seed}`);
+  if (!Number.isInteger(ticks) || ticks < 1) throw new Error(`invalid ticks: ${ticks}`);
+  return { batch, level, seed, ticks, input, run, orig, out };
+}
+
+export async function runSoundTrace(opts) {
+  const inputSpec = opts.inputSpec ?? (opts.input ? JSON.parse(readFileSync(opts.input, 'utf8')) : null);
+  const ticks = inputSpec?.ticks ?? opts.ticks;
+  const cached = path.resolve('out/trace', opts.run, 'sound.bin');
+  let soundBin = opts.orig ?? (opts.reuse && existsSync(cached) ? cached : null);
+  if (!soundBin) {
+    const runDir = path.resolve('out/trace', opts.run);
+    mkdirSync(runDir, { recursive: true });
+    const probeArgs = [
+      'tools/bh2-probe/run.mjs',
+      '--level', String(opts.level),
+      '--seed', String(opts.seed),
+      '--ticks', String(ticks),
+      '--run', opts.run,
+      '--timeout', String(Math.max(120, Math.ceil(ticks / 4))),
+    ];
+    if (inputSpec) {
+      const inBin = path.resolve('out/trace', `${opts.run}.bh2i`);
+      writeFileSync(inBin, buildInputBin({ ...inputSpec, ticks }));
+      probeArgs.push('--input', inBin);
+    }
+    execFileSync(process.execPath, probeArgs, { stdio: 'inherit' });
+    soundBin = path.join(runDir, 'sound.bin');
+  }
+  if (!existsSync(soundBin)) throw new Error(`missing sound.bin: ${soundBin}`);
+  const parsed = parseSoundBin(soundBin);
+  const ours = await recordOursSound({ level: opts.level, seed: opts.seed, ticks, inputSpec });
+  const diff = diffSoundEvents(parsed.records, ours.events, { ticks });
+  return { name: opts.run, level: opts.level, seed: opts.seed, ticks, origRecords: parsed.records, oursEvents: ours.events, diff };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const opts = parseArgs(process.argv.slice(2));
+  const runs = opts.batch
+    ? await (async () => { const out = []; for (const s of DEFAULT_SUITE) out.push(await runSoundTrace({ ...s, reuse: true })); return out; })()
+    : [await runSoundTrace(opts)];
+  const report = formatSoundReport(runs);
+  if (opts.out) {
+    mkdirSync(path.dirname(opts.out), { recursive: true });
+    writeFileSync(opts.out, report);
+    console.log(`wrote ${opts.out}`);
+  } else {
+    console.log(report);
+  }
+}

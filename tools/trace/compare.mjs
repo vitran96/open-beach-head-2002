@@ -13,10 +13,12 @@ fs.mkdirSync(dir, { recursive: true });
 for (const f of fs.readdirSync(wineDir)) { const d = path.join(dir, f); if (!fs.existsSync(d)) fs.symlinkSync(path.join(wineDir, f), d); }
 for (const n of (process.env.SCENARIO ?? '').split(',').filter(Boolean)) {
   const sc = SCENARIOS[n]; if (!sc) throw new Error(`unknown scenario ${n}`);
-  fs.writeFileSync(path.join(dir, `Level_${sc.levelNo}`), sc.text);
+  const lp = path.join(dir, `Level_${sc.levelNo}`);
+  fs.rmSync(lp, { force: true });   // it is a symlink into out/wine/game: writing through it overwrote the shipped level (L56)
+  fs.writeFileSync(lp, sc.text);
   const kind = process.env.KIND ?? sc.kind;
   for (const seed of seeds) {
-    const ours = await recordOurs({ level: sc.levelNo, seed, ticks: sc.ticks, assetDir: dir });
+    const ours = await recordOurs({ level: sc.levelNo, seed, ticks: sc.ticks, assetDir: dir, input: sc.input });
     const d = diffTraces(path.resolve(`out/trace/lock-${n}-s${seed}/ticks.bin`), ours, kind, { ignoreYaw: kind === 'soldier' });
     console.log(`${n}${kind !== sc.kind ? ' (' + kind + ')' : ''} s${seed}: ${d.matchedTicks}/${d.n}` + (d.firstDiv ? ` t=${d.firstDiv.tick}: ${d.firstDiv.reason}` : '') + (d.matchedLanded !== d.matchedTicks ? `; no-hang ${d.matchedLanded}` + (d.firstDivLanded ? ` t=${d.firstDivLanded.tick}: ${d.firstDivLanded.reason}` : '') : ''));
   }
