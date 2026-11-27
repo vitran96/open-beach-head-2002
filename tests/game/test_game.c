@@ -2460,9 +2460,67 @@ static void test_a2_exit_state0(void) {
     free(g);
 }
 
+static void test_a3_terrain_debris(void) {
+    GameInput in = { 0 };
+    static const int PK[4] = { GK_EROCKET, GK_BOMB, GK_MISSILE, GK_GRENADE };
+    /* 1. Nearest-cell height (band_world(7): col 1199 = 0, col 1200 = 56; interpolated at x=8999 is ~54) */
+    for (int k = 0; k < 4; k++) {
+        Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", band_world(7), 3);
+        GameEnt *p = ent_alloc(g, PK[k]); p->active = 1; p->pos[0] = 8999; p->pos[1] = 30; p->pos[2] = 0; p->i[0] = 100;
+        game_step(g, &in); CHECK(p->kind == PK[k]);
+        p->kind = GK_NONE; p->active = 0;
+        p = ent_alloc(g, PK[k]); p->active = 1; p->pos[0] = 9001; p->pos[1] = 30; p->pos[2] = 0; p->i[0] = 100;
+        game_step(g, &in); CHECK(p->kind == GK_NONE);
+        free(g);
+    }
+    /* 2. Outside 15000: y >= 0 flies on, y < 0 frees silently (0 rolls, no explosion, nearby soldier untouched) */
+    for (int k = 0; k < 4; k++) {
+        for (int neg = 0; neg < 2; neg++) {
+            Game *g = so_game();
+            GameEnt *sd = spawn_soldier(g, 15100, 0, 0, SO_IDLE, -1); sd->hold = 1;
+            GameEnt *p = ent_alloc(g, PK[k]); p->active = 1; p->pos[0] = 15000; p->pos[1] = neg ? -5.0f : 50.0f; p->pos[2] = 0; p->i[0] = 100;
+            unsigned before = g->rng; game_step(g, &in);
+            CHECK((p->kind == GK_NONE) == neg && rolls_between(before, g->rng) == 0 && count_ev(g, EV_FX_EXPLOSION) == 0 && sd->state == SO_IDLE);
+            free(g);
+        }
+    }
+    /* 3. Rocket expiry fall-through (0x41bae9, 0x41c654): expired above ground = 0 rolls; below ground = 30 rolls + soldier blast */
+    for (int below = 0; below < 2; below++) {
+        Game *g = so_game();
+        GameEnt *sd = spawn_soldier(g, 600, 0, 0, SO_IDLE, -1); sd->hold = 1;
+        GameEnt *r = ent_alloc(g, GK_EROCKET); r->active = 1; r->pos[0] = 500; r->pos[1] = below ? 50.0f : 200.0f; r->pos[2] = 0; r->i[0] = 1;
+        unsigned before = g->rng; game_step(g, &in);
+        CHECK(r->kind == GK_NONE);
+        if (below) CHECK(sd->state == SO_BLAST && rolls_between(before, g->rng) == 33 && fabsf(sd->vel[1] - (20 + roll_n(before, 31) * 0.0005f)) < 1e-4f);
+        else CHECK(sd->state == SO_IDLE && rolls_between(before, g->rng) == 0 && count_ev(g, EV_FX_EXPLOSION) == 0);
+        free(g);
+    }
+    /* 4. 30 debris rolls on Bomb/Rocket (radial > 400) and Player Missile (per-axis |x|>400 || |z|>400), before soldier blast */
+    for (int k = 0; k < 2; k++) {   /* 0 = GK_BOMB, 1 = GK_MISSILE */
+        static const struct { float x, z; int rolls[2]; } D[] = {
+            { 300, 300, { 30, 0 } }, { 280, 280, { 0, 0 } }, { 401, 0, { 30, 30 } }, { 400, 400, { 30, 0 } }
+        };
+        for (int i = 0; i < 4; i++) {
+            Game *g = so_game();
+            GameEnt *p = ent_alloc(g, k ? GK_MISSILE : GK_BOMB);
+            p->active = 1; p->pos[0] = D[i].x; p->pos[1] = 50; p->pos[2] = D[i].z; p->i[0] = 100;
+            unsigned before = g->rng; game_step(g, &in);
+            CHECK(p->kind == GK_NONE && rolls_between(before, g->rng) == D[i].rolls[k]);
+            free(g);
+        }
+        Game *g = so_game();
+        GameEnt *sd = spawn_soldier(g, 800, 0, 0, SO_IDLE, -1); sd->hold = 1;
+        GameEnt *p = ent_alloc(g, k ? GK_MISSILE : GK_BOMB);
+        p->active = 1; p->pos[0] = 500; p->pos[1] = 50; p->pos[2] = 0; p->i[0] = 100;
+        unsigned before = g->rng; game_step(g, &in);
+        CHECK(sd->state == SO_BLAST && rolls_between(before, g->rng) == 33 && fabsf(sd->vel[1] - (20 + roll_n(before, 31) * 0.0005f)) < 1e-4f);
+        free(g);
+    }
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
-    test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0();
+    test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }

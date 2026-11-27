@@ -448,6 +448,7 @@ static void missile_guide(Game *g, GameEnt *b) {
 static int missile_hit(Game *g, GameEnt *b, const float prev[3], float ground) {
     ev(g, EV_FX_SMOKE, b->pos, GK_MISSILE);                   /* exhaust puff each tick (SMOKEWHITE) */
     if (b->pos[1] < ground) {
+        if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);   /* 6x5 debris rolls before soldier blast (0x41a583..0x41a73d) */
         explode_snd(g, b->pos);
         for (int j = 0; j < GAME_MAX_ENTS; j++) {
             GameEnt *t = &g->ents[j];
@@ -502,18 +503,16 @@ static void update_projectiles(Game *g) {
         }
         if (k != GK_EROCKET && k != GK_MISSILE && k != GK_BOMB && k != GK_GRENADE) b->vel[1] -= 0.16f;
         int dead = 0;
-        int cellk = k == GK_PSHELL || k == GK_ESHELL || k == GK_PBULLET || k == GK_EBULLET;   /* the gun shell pool and the bullet pool (0x462260) test the nearest cell */
-        /* shortcut: bombs, rockets, missiles and grenades keep the interpolated game_ground; no bytes read for their ground tests (KNOWN-GAPS 66), port them with that read. */
-        float gh = cellk && fabsf(b->pos[0]) < 15000 && fabsf(b->pos[2]) < 15000 ? game_ground_cell(g, b->pos[0], b->pos[2]) : game_ground(g, b->pos[0], b->pos[2]);   /* inside |x|,|z| < 15000: shells 0x417C94, bullets 0x4158C3..0x41593B */
+        int inbox = fabsf(b->pos[0]) < 15000 && fabsf(b->pos[2]) < 15000;
+        float gh = inbox ? game_ground_cell(g, b->pos[0], b->pos[2]) : 0;   /* all projectile pools test nearest-cell height inside |x|,|z| < 15000 (derived-2026-11-27-a.md §2) */
+        if (k == GK_EROCKET && --b->i[0] <= 0) dead = 1;                    /* expiry clears active and falls through to bounds & terrain checks (0x41bae9, 0x41c654) */
         if (fabsf(b->pos[0]) > 25000 || fabsf(b->pos[2]) > 25000 || b->pos[1] > 10000) dead = 1;
+        else if (!inbox && b->pos[1] < 0) dead = 1;                         /* outside 15000: only y < 0 frees silently (L49) */
         else if (k == GK_MISSILE) { dead = missile_hit(g, b, a, gh); }
-        else if (k == GK_EROCKET && --b->i[0] <= 0) dead = 1;      /* rockets burn out after 100 ticks without exploding */
-        else if (cellk && (fabsf(b->pos[0]) >= 15000 || fabsf(b->pos[2]) >= 15000) && b->pos[1] < 0) dead = 1;   /* shells and bullets beyond 15000: only y < 0 frees them, silently (0x417BF8..0x417C57; game_ground is 0 out there, so a shell with y >= 0 never reaches the ground block and the unit and player tests still run for it) */
         else if (b->pos[1] < gh) {
             dead = 1;
-            if (k == GK_BOMB) bomb_blast(g, b->pos);
-            else if (k == GK_EROCKET) {                        /* rocket: same impact rule as a bomb; farther than 400 from the player the ground hit also throws 6 debris particles of 5 rolls each (0x41BEA4..0x41C01C, ring 0x1E0..0x207) */
-                if (hypotf(b->pos[0], b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);   /* the particles come first, the soldier loop after (0x41C01C) */
+            if (k == GK_BOMB || k == GK_EROCKET) {                          /* Cobra rockets/Bombs (0x41be90) & APC3 rockets (0x41c8fb): 30 debris rolls when sqrt(x^2+z^2) > 400, before soldier blast (L45) */
+                if (hypotf(b->pos[0], b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);
                 bomb_blast(g, b->pos);
             }
             else if (k == GK_GRENADE) ev(g, EV_FX_EXPLOSION, b->pos, 0);
@@ -528,7 +527,7 @@ static void update_projectiles(Game *g) {
                     }
                 }
             }
-        } else if (k == GK_PBULLET || k == GK_PSHELL) {
+        } else if (!dead && (k == GK_PBULLET || k == GK_PSHELL)) {
             for (int j = 0; j < GAME_MAX_ENTS && !dead; j++) {
                 GameEnt *t = &g->ents[j];
                 if (j == i || !targetable(t)) continue;
@@ -540,7 +539,7 @@ static void update_projectiles(Game *g) {
                 else part = (k == GK_PSHELL && t->kind == GK_BOMBER && seg_point_dist(a, b->pos, t->pos) > 640) ? -1 : ent_hit(g, t, a, b->pos);
                 if (part >= 0 && projectile_hit(g, t, part, k, b->pos)) dead = 1;
             }
-        } else if (k >= GK_EBULLET && k <= GK_GRENADE && k != GK_EROCKET) {      /* grenade: hits when it passes within 200 of the player (0x418950) */
+        } else if (!dead && k >= GK_EBULLET && k <= GK_GRENADE && k != GK_EROCKET) {      /* grenade: hits when it passes within 200 of the player (0x418950) */
             float dd = k != GK_ESHELL && k != GK_GRENADE && k != GK_EBULLET ? seg_point_dist(a, b->pos, P) : sqrtf((b->pos[0] - P[0]) * (b->pos[0] - P[0]) + (b->pos[1] - P[1]) * (b->pos[1] - P[1]) + (b->pos[2] - P[2]) * (b->pos[2] - P[2]));   /* grenade, gun shell and pool bullet: the point after the move, not the segment (0x418950, 0x41891A, 0x416382: < 300 of (0,800,0)) */
             if (dd < b->f[0]) { player_hurt(g, b->hp); dead = 1; }
             if (k == GK_EBULLET)                                   /* the bullet pool has no owner: the soldier test of 0x416514 follows the player test and also runs after a player hit; an enemy bullet (APC2 gun) kills a soldier on its line below Y 750 (apcbox seed 4, tick 1752, 0x41662F) */
