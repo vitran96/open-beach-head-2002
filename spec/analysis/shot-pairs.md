@@ -1,0 +1,76 @@
+# Screenshot Pairs Analysis (T3: VIS-*, UI-*, NGT-05..08)
+
+Captured with `tools/trace/shotpair.mjs` (`orig` via `tools/bh2-probe/run.mjs` under Wine/Xvfb with `BH_PROBE_SHOT_TICK`; `ours` via `out/build/obh` over `--control`). All PNGs, logs, and `meta.json` stay under `out/trace/shot-*` (gitignored, ADR-0017).
+
+**Front-end boundary:** `tools/bh2-probe` only hooks `BH2.exe` (in-game runtime), while front-end menus live in `BH2002.exe`. Consequently `shotpair.mjs --ui <screen>` captures `ours` only (`orig: null`, `comparison: null`) unless an existing original capture is supplied with `--orig-png` (done below for `title` using `out/ref/menu-original-640x480.png`).
+
+## Captured pairs and `pngDiff` scores
+
+`pngDiff` (`scripts/png.mjs`) reports the fraction of pixels where any RGB channel differs by more than `24` (or `1.0` on size mismatch).
+
+| Pair | Exact command | Output PNGs (`out/...`) | Size | `diff` | `diffPct` |
+|---|---|---|---|---:|---:|
+| Day L1 (t60) | `node tools/trace/shotpair.mjs --level 1 --seed 1 --tick 60 --size 800x600 --out out/trace/shot-day-l1` | `out/trace/shot-day-l1/orig.png`, `out/trace/shot-day-l1/ours.png` | `800x600` | `0.8488` | `84.88%` |
+| Day L1 cam aim (t120) | `node tools/trace/shotpair.mjs --level 1 --seed 1 --tick 120 --size 800x600 --dx 0 --dy -50 --aim-ticks 20 --out out/trace/shot-cam-l1` | `out/trace/shot-cam-l1/orig.png`, `out/trace/shot-cam-l1/ours.png` | `800x600` | `0.8487` | `84.87%` |
+| Day L4 HUD / tanks (800) | `node tools/trace/shotpair.mjs --level 4 --seed 1 --tick 120 --size 800x600 --out out/trace/shot-hud-l4-800` | `out/trace/shot-hud-l4-800/orig.png`, `out/trace/shot-hud-l4-800/ours.png` | `800x600` | `0.8491` | `84.91%` |
+| Day L4 HUD / cam (1024) | `node tools/trace/shotpair.mjs --level 4 --seed 1 --tick 120 --size 1024x768 --dx 30 --dy -20 --aim-ticks 30 --out out/trace/shot-hud-l4-1024` | `out/trace/shot-hud-l4-1024/orig.png`, `out/trace/shot-hud-l4-1024/ours.png` | `1024x768` | `0.8961` | `89.61%` |
+| Night L22 (t120) | `node tools/trace/shotpair.mjs --level 22 --seed 1 --tick 120 --size 800x600 --out out/trace/shot-night-l22` | `out/trace/shot-night-l22/orig.png`, `out/trace/shot-night-l22/ours.png` | `800x600` | `0.1861` | `18.61%` |
+| Night L24 spotlight (t60) | `node tools/trace/shotpair.mjs --level 24 --seed 1 --tick 60 --size 800x600 --out out/trace/shot-night-l24` | `out/trace/shot-night-l24/orig.png`, `out/trace/shot-night-l24/ours.png` | `800x600` | `0.2053` | `20.53%` |
+| UI Title (vs ref capture) | `node tools/trace/shotpair.mjs --ui title --size 640x480 --orig-png out/ref/menu-original-640x480.png --out out/trace/shot-ui-title-640` | `out/trace/shot-ui-title-640/orig.png`, `out/trace/shot-ui-title-640/ours.png` | `640x480` | `0.0654` | `6.54%` |
+| UI Main (ours only) | `node tools/trace/shotpair.mjs --ui main --size 800x600 --out out/trace/shot-ui-main` | `out/trace/shot-ui-main/ours.png` (`orig: null`) | `800x600` | — | — |
+| UI Options (ours only) | `node tools/trace/shotpair.mjs --ui options --size 800x600 --out out/trace/shot-ui-options` | `out/trace/shot-ui-options/ours.png` (`orig: null`) | `800x600` | — | — |
+| UI Weapons (ours only) | `node tools/trace/shotpair.mjs --ui weapons --size 800x600 --out out/trace/shot-ui-weapons` | `out/trace/shot-ui-weapons/ours.png` (`orig: null`) | `800x600` | — | — |
+| UI Overview (ours only) | `node tools/trace/shotpair.mjs --ui overview --size 800x600 --out out/trace/shot-ui-overview` | `out/trace/shot-ui-overview/ours.png` (`orig: null`) | `800x600` | — | — |
+
+### Dominant driver of the ~85% day diff scores
+
+The large day `diffPct` (~84.9%) is dominated by a vertical camera pitch offset (`VIS-15`): `ours` starts at `T_START_PITCH` (`-12` degrees, `src/game/game.c:6, 275`), whereas `orig` starts pitched near `0` degrees (horizon near mid-screen), shifting every sky/terrain row vertically. Two additional capture/control observations:
+- `shot-hud-l4-1024/ours.png` has a black right/top border outside the bottom-left `800x600` region because `src/main.c:276` only calls `eng_set_output(size_w, size_h)` when `--shot` is set, not under `--control --hidden`, clipping the top HUD (`SHIELD`, `Level 4`, `ENEMY`) in `ours` at `1024x768`.
+- `--dx`/`--dy` aim input in `shot-cam-l1` and `shot-hud-l4-1024` did not visibly move the camera in either `orig` or `ours` (both `shot-cam-l1` and `shot-day-l1` keep the same view angle).
+
+## Row-by-row breakdown
+
+### Visuals (`VIS-*`)
+
+| Row | Status in pairs | What matches | What differs visually |
+|---|---|---|---|
+| `VIS-01` | Observed (`800x600`, `1024x768`) | At `800x600`, `SHIELD` (top-left), `Level N` (top-centre), `ENEMY` (top-right), `AMMO N` (bottom-left), and weapon strip (bottom-centre) sit in the same screen corners and box sizes (`shot-day-l1`, `shot-hud-l4-800`, `shot-night-l22`, `shot-night-l24`). | At `1024x768` (`shot-hud-l4-1024`), `orig` draws unscaled HUD boxes in all four corners; `ours` renders only into the bottom-left `800x600` sub-rectangle (`src/main.c:276` skips `eng_set_output` under `--control`), clipping the top boxes. |
+| `VIS-02` | Observed (HUD panels) | `SHIELD` green (`100`), `ENEMY` orange-red, `AMMO 400` green (`80 px`) match in all `800x600` pairs (`shot-day-l1`, `shot-night-l22`, `shot-night-l24`, `shot-hud-l4-800`). | `FLARES 5` on Level 24 (`shot-night-l24`): `orig` renders a **red** bar (`<= 25`), whereas `ours` renders a fixed **amber** colour `(255, 200, 80)` (`src/engine/hud.c:54`) instead of `bar_color()`. |
+| `VIS-03` | Observed (HUD text) | Label placement and light-grey caps size (~10 px) match (`SHIELD`, `ENEMY`, `AMMO 400`, `Level N`). | `orig` uses a solid bold bitmap font; `ours` uses raylib's thinner default font (`shot-day-l1`, `shot-night-l24`). |
+| `VIS-04` | Observed (crosshair) | Reddish ring with four ticks in the centre of view (`shot-day-l1`, `shot-night-l22`, `shot-night-l24`). | `orig` day crosshair has a bright pink/white screen-blended glow (`shot-day-l1`, `shot-hud-l4-800`) and thin alignment hairlines; `ours` crosshair ring is darker orange-red with fainter hairlines. |
+| `VIS-05` | Not observable | — | No weapon fire in these static-tick pairs (muzzle flash not triggered). |
+| `VIS-06` | Not observable | — | No weapon fire in these pairs (no brass casings). |
+| `VIS-07` | Not observable | — | Cobra in `shot-cam-l1` is too distant in the sky to inspect its ground shadow. |
+| `VIS-08` | Observed (`shot-hud-l4-800`, `shot-cam-l1`) | Both `orig` and `ours` show the two Level 4 tanks and Level 1 APC1 at matching horizontal positions. | In `shot-hud-l4-800/ours.png`, dark shadow quads are visible around/under the distant tanks; in `orig.png`, no distinct dark shadow halo is visible at that distance. |
+| `VIS-09`..`13` | Not observable | — | No soldiers, ramp open, explosions, or shatter occur at ticks 60–120 in these pairs. |
+| `VIS-14` | Observed (`shot-day-l1`, `shot-cam-l1`, `shot-hud-l4-800`) | Distant cobra (`shot-day-l1`, `shot-cam-l1`), distant APC1 (`shot-cam-l1`), and distant tanks (`shot-hud-l4-800`) are drawn without distance culling in both. | Vertical screen position differs due to camera pitch (`VIS-15`). |
+| `VIS-15` | Observed (all gameplay pairs) | Horizontal FOV, eye origin, and gun-to-camera alignment match (`shot-day-l1`, `shot-night-l24`). | **Start pitch mismatch:** `orig` starts near pitch `0` (horizon and crosshair near vertical mid-screen; sky covers ~45% of day frame), whereas `ours` starts at `-12` deg (`T_START_PITCH`, `src/game/game.c:6, 275`), tilting the view downward so sky covers ~28% and foreground hills/bushes dominate. |
+| `VIS-16` | Observed (`shot-day-l1`, `shot-hud-l4-800`) | Height map contour, grass/soil terrain texture, left mountain ridge, and right sea strip match in geometry and colouring. | Terrain in `ours` sits higher on screen due to `VIS-15` pitch. |
+| `VIS-17` | Observed (gun & units) | In-view MG (`shot-day-l1`, `shot-night-l22`), `AltGun2` twin barrels (`shot-night-l24`), Level 1 APC1 + cobra (`shot-cam-l1`), and Level 4 tanks (`shot-hud-l4-800`) match model shapes, orientation, and proportions. | In-view gun sits lower in `ours` frames due to `VIS-15` camera pitch; `shot-hud-l4-800` distant tanks are too small to verify turret/gun child articulation detail. |
+| `VIS-18` | Observed (`shot-day-l1`, `shot-hud-l4-800`) | Day sky dome (clouds/horizon gradient), distant lighting brightness, and bush/rock placement on the foreground hill match closely. | Cloud deck sits higher in `orig` because of `VIS-15` pitch; night foliage handling differs (`NGT-06`). |
+| `VIS-19` | Observed (`shot-day-l1`, `shot-night-l22`) | Both `orig` and `ours` render bright white specular/reflected strips along the top of the MG receiver (`shot-day-l1`, `shot-night-l22`). | `orig` receiver top has slightly softer grey/silver gradation around the white strips than `ours`. |
+| `VIS-20`..`22` | Not observable | — | No shots fired, hits taken, or end-of-level banners at ticks 60–120. |
+| `VIS-23` | Observed (weapon strip) | Missile box `M` + two loaded missiles at bottom-centre match across all gameplay pairs; Level 24 shows `14` remaining pips in both (`shot-night-l24`). | On Levels 1, 4, and 22 (`Ammo ... 10 ...`), `orig` draws **7** vertical missile pips beside the `M` box, while `ours` draws **8** (`10 - 2 = 8`, `src/engine/hud.c:62`). Also `orig` draws `FLARES` bar in `bar_color` (`NGT-09`). |
+| `VIS-24` | Not observable | — | Static single-frame captures cannot measure animated textures; no texture glitch observed on the captured terrain/sea/sky. |
+
+### Night (`NGT-05..08` + `NGT-09`)
+
+| Row | Status in pairs | What matches | What differs visually |
+|---|---|---|---|
+| `NGT-05` | Not observable | — | No soldiers or grenades are present in `shot-night-l22` (t120) or `shot-night-l24` (t60). |
+| `NGT-06` | Observed (`shot-night-l22`, `shot-night-l24`) | Night sea sheen on the right horizon and star field match. | **Two differences:** (1) **Foliage:** in `orig`, foreground bushes/rocks are pitch-dark silhouettes in the night levels; in `ours`, every bush and rock remains bright daytime green/tan (`src/engine/gfx.c:229` routes `TM_KEYED` textures to the `keyed` shader instead of `lit`, bypassing `uNight`). (2) **Night sky clouds:** `orig` shows a bright grey-white moonlit cloud patch at top-right; `ours` shows mostly black sky with stars (cloud layer above/clipped at `-12` deg start pitch or missing from the visible dome). |
+| `NGT-07` | Observed (`shot-night-l24`) | Central spotlight cone illuminates a circular patch of terrain ahead of the player in both `orig` and `ours`. | `orig` spotlight cone is much brighter and shows clear green/brown terrain detail and crisp cone falloff; `ours` spotlight cone is very dim dark olive (`src/engine/gfx.c:213-214` multiplies by `max(dot(n, L), 0)` at grazing terrain angle and `200/255`). |
+| `NGT-08` | Observed (`shot-night-l22`, `shot-night-l24`) | Non-spotlight terrain in Level 22 is black in both `orig` and `ours`; in-view gun models (`shot-night-l22` MG, `shot-night-l24` twin `AltGun2`) remain visible/shaded in both. | Outside the spotlight cone, `ours` bushes/rocks stay unlit-bright (`NGT-06`), while `orig` darkens all unlit terrain and foliage to black; inside Level 24's spotlight cone, `ours` terrain is far darker (`NGT-07`). |
+| `NGT-09` (bonus) | Observed (`shot-night-l22`, `shot-night-l24`) | `FLARES 10` on Level 22 (`50 px` amber) and `FLARES 5` bar width (`25 px`) match `orig`. | `FLARES 5` on Level 24 (`shot-night-l24`): `orig` colours the `25 px` bar **red** (`<= 25`), whereas `ours` hardcodes amber `(255, 200, 80)` (`src/engine/hud.c:54`). |
+
+### Front-end UI (`UI-*`)
+
+| Row | Status in pairs | What matches | What differs visually |
+|---|---|---|---|
+| `UI-02` | Observed (`shot-ui-title-640`, `6.54%` diff) | `ini01..04` trench/mountain background, centre MG overlay, and placement of all five buttons (`EXIT`, `HELP`, `PLAY`, `OPTIONS`, `CREDITS`) match `out/ref/menu-original-640x480.png` closely (`6.54%` pixel diff). | **Button label tint/opacity:** `orig` draws the five unhovered labels as dark translucent stencil text blended into the trench art; `ours` draws all five labels in solid opaque `WHITE` (`src/ui/ui.c:316`). Minor vertical texture seam visible at mid-screen in `ours` (`ini01`/`ini02`). |
+| `UI-04` | `ours` only (`shot-ui-main`) | Camo metal frame, top bar (`FILE`, `OPTIONS`, `CREDITS`, `HELP`, `QUIT`), and bottom bar (`WEAPONS CHART`, `PLAY`, `SCORE CHART`) captured cleanly (`out/trace/shot-ui-main/ours.png`). | No `orig` pair (`BH2002.exe` outside `bh2-probe`); horizontal seam line visible across upper camo door panel in `ours`. |
+| `UI-08` | `ours` only (`shot-ui-options`) | `VIDEO SETTINGS`, `AUDIO SETTINGS`, `GAME CONTROLS` rows centred inside the camo frame (`out/trace/shot-ui-options/ours.png`). | No `orig` pair (`BH2002.exe`). |
+| `UI-11` | `ours` only (`shot-ui-overview`) | `OVERVIEW` header and body text layout inside the camo frame with `EXIT` bottom-right (`out/trace/shot-ui-overview/ours.png`). | No `orig` pair (`BH2002.exe`). |
+| `UI-13` | `ours` only (`shot-ui-weapons`) | 3x3 vehicle thumbnail grid (`APC1..3`, `Tank`, `Bomber`, `Jet`, `CH53`, `C130`, `Cobra`) + `EXIT` rendered (`out/trace/shot-ui-weapons/ours.png`). | No `orig` pair (`BH2002.exe`). |
+| `UI-16` | Observed boundary | `ours` scales its `640x480` UI canvas cleanly to `800x600` (`shot-ui-main`, `options`, `weapons`, `overview`) and `640x480` (`shot-ui-title-640`). | Deliberate difference (`ADR-0011`): original `BH2002.exe` is fixed `640x480`. |
+| `UI-01`, `03`, `05`..`07`, `09`..`10`, `12`, `14`..`15`, `17` | Not observable | — | Not captured in these static `--ui` jumps (transitions, intro/final fade, save/load, high-score entry, credits, Esc path, and `BH2002.exe` comparison require live Wine `BH2002.exe` captures). |
