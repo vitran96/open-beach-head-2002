@@ -132,16 +132,19 @@ static GameEnt *fire_along(Game *g, int kind, const float from[3], const float a
 }
 
 static void gun_fwd(const GameEnt *e, float ax[3], float org[3]);
-/* Ground shot of a cmd request (tank 1; APC2 1; APC3 2 = left pod, 3 = right pod), made by enemy_fire after the flight pass from the post-move pose. */
+/* Ground shot of a cmd request (tank 1; APC2 1; APC3 2), made by enemy_fire after the flight pass from the post-move pose. */
 static void ground_fire(Game *g, GameEnt *e, int cmd) {
-    float ax[3], org[3]; gun_fwd(e, ax, org); int mount = cmd == 2 ? -1 : 1;   /* org = render position of the gun child (0x420600, 0x420913, 0x420B1B) */
+    (void)cmd;
+    float ax[3], org[3]; gun_fwd(e, ax, org);   /* org = render position of the gun child (0x420600, 0x420913, 0x420B1B) */
     if (e->kind == GK_APC2) {                               /* bullet 200 ahead of the mount, 500/tick, along the axis */
         float p[3] = { org[0] + ax[0] * 201, org[1] + ax[1] * 201, org[2] + ax[2] * 201 };   /* -200 * col 2 plus the heading vector (0x4209AF) */
         fire_along(g, GK_EBULLET, p, ax, 500, 1, 300, 0); return;
     }
-    if (e->kind == GK_APC3) {                               /* one rocket per volley, pod X = -+48, +65*Col2 (-65 fwd); 280/tick, life 130 */
+    if (e->kind == GK_APC3) {                               /* one rocket per volley, pod X = +-40 on shared 24-slot ring (0x44786c), -65 fwd; 280/tick, life 130 */
+        int pod = (g->apc3_rocket_ring++ & 1) ? -1 : 1;
+        if (g->apc3_rocket_ring > 23) g->apc3_rocket_ring = 0;
         float y = D2R(e->yaw + e->turret_yaw), rx = cosf(y), rz = -sinf(y);
-        float p[3] = { org[0] - ax[0] * 65 + rx * 48 * mount, org[1] - ax[1] * 65, org[2] - ax[2] * 65 + rz * 48 * mount };
+        float p[3] = { org[0] - ax[0] * 65 + rx * 40 * pod, org[1] - ax[1] * 65, org[2] - ax[2] * 65 + rz * 40 * pod };
         fire_along(g, GK_EROCKET, p, ax, 280, 5, 300, 130); return;
     }
     GameEnt *s = ent_alloc(g, GK_ESHELL); if (!s) return;
@@ -284,8 +287,8 @@ static void apc_body(Game *g, GameEnt *e) {
         if (e->timer <= 20 && e->timer >= 14 && !(e->timer & 1)) e->cmd = 1;
         if (e->timer <= 0) e->state = A_RESUME;
         break;
-    case A_VOLLEY:                                               /* one rocket per volley at 20: 1st left pod, 2nd right (cmd 2 / 3) */
-        if (--e->timer == 20) { e->i[3]--; e->cmd = e->i[3] ? 2 : 3; }
+    case A_VOLLEY:                                               /* one rocket per volley at 20; pod parity comes from apc3_rocket_ring */
+        if (--e->timer == 20) { e->i[3]--; e->cmd = 2; }
         if (e->timer <= 0) e->state = A_RESUME;
         break;
     case A_RESUME: e->accel = 0.5f; e->state = G_DRIVE; break;

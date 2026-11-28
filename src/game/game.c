@@ -294,7 +294,7 @@ static void load_level(Game *g, const ObhLevel *lv, int n) {
     g->clip = 15; g->weapon = g->bullets > 0 ? 0 : 2; g->countdown = 150; g->msg_prize = -1;
     g->missiles_flying = 0; g->bomber_ready = lv->bombers;
     g->yaw = 180; g->pitch = T_START_PITCH; g->shake = 0; g->gun_phase = 1; g->cannon_cd = g->pistol_held = 0;   /* Frame 0 runs 0x401af0 before 0x4050F1 (phase 0->1) */
-    g->soldier_ring = g->cobra_rocket_ring = 0;
+    g->soldier_ring = 0;   /* 0x447868/0x44786c rocket rings persist across levels (0x429201) */
     memset(g->crate_ring, 0, sizeof g->crate_ring);
     for (int i = 0; i < GAME_MAX_ENTS; i++) { g->ents[i].slot = i < GAME_LEVEL_ENTS ? i : -1; g->ents[i].parent = -1; }
     for (int s = 0; s < GAME_LEVEL_ENTS; s++) {
