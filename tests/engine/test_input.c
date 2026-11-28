@@ -36,6 +36,15 @@ int main(void) {
     so.state = SO_FALL; CHECK(eng_soldier_frame(&so) == 230);
     so.state = SO_LAND; so.timer = 10; CHECK(eng_soldier_frame(&so) == 231);
     so.timer = 1; CHECK(eng_soldier_frame(&so) == 239);
+    /* ADR-0014 / RUL-17: physical KEY_* triggers regardless of Shift/case (BH2.exe @ 0x40216b checks lowercase WM_CHAR only) */
+    in_inject_only(1);
+    in_inject_begin_frame();
+    in_inject_key(KEY_LEFT_SHIFT, IN_DOWN);
+    in_inject_key(KEY_A, IN_PRESS);
+    EngInput ei = { 0 }; GameInput gi = { 0 };
+    input_poll(&ei); input_take(&ei, &gi);
+    CHECK(gi.loose_toggle == 1);
+    in_inject_key(KEY_LEFT_SHIFT, IN_UP);
     puts("input seam ok");
     return 0;
 }
