@@ -9,9 +9,9 @@ Implements playback for the behaviour recovered in `spec/engine/audio.md` (SPEC-
 - SPEC-AUDIO-006 Loops are gapless: each loop owns an AudioStream fed from a private 16-bit copy of the wave in a ring (`audio_loop_fill`); `audio_update` must run every frame (main loop and UI frames do).
 - SPEC-AUDIO-007 `audio_fx(0)` (effects option, in-game S key) stops everything and ignores further plays and loops; `audio_fx_on` reads it back.
 - SPEC-AUDIO-008 `sonidos.dat` is parsed once into up to five sounds; `audio_bank_play(entry)` plays one (the menu plays entries 0, 2 and 3 only, SPEC-UI-051).
-- SPEC-AUDIO-009 Music: `audio_music(0)` = `sfx/preludio.xm` (intro), `1` = `sfx/Menu.xm`, `-1` = none; `audio_music_enable` is the Music option. Streams are stepped by `audio_update`.
+- SPEC-AUDIO-009 Music: `audio_music(0)` = `sfx/preludio.xm` (intro/title), `1` = `sfx/Menu.xm` (menu), `-1` = none; `audio_music_enable` is the Music option; `audio_music_volume(v)` scales the stream volume in `[0, 1]` (base `0.6f`). `Menu.xm` starts at order `12`, row `31` (`bh2.ews @ 0x4023cf -> 0x40e500(12, 31) -> 0x4170f0`, patched in memory via an unused pattern `B0C + D31` by `audio_xm_seek_patch` because raylib `SeekMusicStream` is a no-op on `MUSIC_MODULE_XM`), playing orders `12..31` and looping `20..31` via `Menu.xm`'s `B14` at order `31` row `63`. `audio_music_fade(mode, elapsed_sec)` computes the linear fade multiplier from `bh2.ews`: mode `1` (`0x4038c2..0x403929`, play fade `500 ms`) `(64 - ms * 2 / 25) / 64.0f`, mode `2` (`0x40392e..0x4039bb`, `US_FINAL` `3000 ms`) `(64 - ms / 50) / 64.0f`. Streams are stepped by `audio_update`.
 - SPEC-AUDIO-010 `audio_master(v)` sets master volume 0..1 (hook for a future volume option; no UI uses it yet).
 - SPEC-AUDIO-011 `engine.h` `sfx_*` stay as thin wrappers over `audio_*` so the sim/event code is unchanged.
-- SPEC-AUDIO-012 Tests: `tests/audio` (ctest `audio_logic`) covers explosion pick, loop gain/limits and ring wrap.
+- SPEC-AUDIO-012 Tests: `tests/audio` (ctest `audio_logic`) covers explosion pick, loop gain/limits, ring wrap, `audio_music_fade`, and `audio_xm_seek_patch`.
 
 Open: sample picks that are guesses are listed in KNOWN-GAPS; XM playback quality via raylib's jar_xm not compared with the original.

@@ -89,7 +89,11 @@ static void fullpage(const char *base, Color c) {           /* ini / fin: 2x2 ti
 /* ---- audio ---- */
 static void play(int s) { audio_bank_play(s); }
 static void music_update(void) {
+    float fade = 1.0f;
+    if (F.screen == US_FINAL) fade = audio_music_fade(2, F.tt);
+    else if (F.trans == TR_PLAY || F.trans == TR_TITLE_PLAY) fade = audio_music_fade(1, F.tt);
     audio_music_enable(C.music);
+    audio_music_volume(fade);
     audio_music(F.screen == US_PLAYING ? -1 : F.screen == US_INTRO || F.screen == US_TITLE ? 0 : 1);
     audio_update();
 }

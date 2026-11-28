@@ -29,6 +29,7 @@ static int NV[S_COUNT], next[S_COUNT], fx_on = 1, ok;
 static struct { Wave w; AudioStream st; size_t pos; int live; } LP[7];
 static Sound BANK[BANK_MAX]; static int bank_ok[BANK_MAX];
 static Music MU[2]; static int mu_ok[2], mu_cur = -1, mu_on = 1;
+static float mu_vol = 1.0f;
 
 static float db_lin(float db) { return powf(10.0f, db / 20.0f); }
 
@@ -36,8 +37,15 @@ int audio_loop_snd_index(int g) { return g >= 0 && g < 7 ? LOOP_SND[g] : -1; }
 
 static void load_music(void) {
     static const char *const MF[2] = { "sfx/preludio.xm", "sfx/Menu.xm" }; char p[512];
-    for (int i = 0; i < 2; i++) if (!obh_asset_find(MF[i], p, sizeof p)) {
-        MU[i] = LoadMusicStream(p); mu_ok[i] = MU[i].frameCount > 0; if (mu_ok[i]) SetMusicVolume(MU[i], 0.6f);
+    for (int i = 0; i < 2; i++) {
+        if (i == 1) {   /* bh2.ews @ 0x4023cf -> 0x40e500(12, 31): start Menu.xm at order 12, row 31 */
+            size_t len = 0; unsigned char *buf = obh_asset_read(MF[i], &len);
+            if (buf) { audio_xm_seek_patch(buf, len, 12, 31); MU[i] = LoadMusicStreamFromMemory(".xm", buf, (int)len); free(buf); }
+        } else if (!obh_asset_find(MF[i], p, sizeof p)) {
+            MU[i] = LoadMusicStream(p);
+        }
+        mu_ok[i] = MU[i].frameCount > 0;
+        if (mu_ok[i]) SetMusicVolume(MU[i], 0.6f * mu_vol);
     }
 }
 static void load_bank(void) {              /* sonidos.dat: SPEC-AUDIO-008 */
@@ -125,6 +133,10 @@ static void music_apply(void) {
 }
 void audio_music(int t) { mu_cur = t; music_apply(); }
 void audio_music_enable(int on) { mu_on = on != 0; music_apply(); }
+void audio_music_volume(float v) {
+    mu_vol = v < 0 ? 0 : v > 1 ? 1 : v;
+    for (int i = 0; i < 2; i++) if (mu_ok[i]) SetMusicVolume(MU[i], 0.6f * mu_vol);
+}
 
 void audio_update(void) {
     if (!ok) return;
