@@ -2981,11 +2981,30 @@ static void test_c3_rocket_ring_alternation(void) {
     free(g);
 }
 
+static void test_c4_global_wobble(void) {
+    GameInput in = { 0 };
+    /* 1. Tick 1 sees 1*WD (matching BH2.exe frame 0 running 0x401F8F); CH53 keeps pitch = speed*-0.05 + prate + 1.0*wobble */
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 7);
+    GameEnt *ch = spawn_unit(g, GK_CH53, 0xB2, 0, 3000, 0, 2);
+    ch->hp = 8; ch->f[0] = 0; ch->f[1] = -50000; ch->speed = 0; ch->prate = 2; ch->tprate = 2;
+    game_step(g, &in);
+    double s0 = sin(4.1 * 0.0174532925), s1 = sin(6.0 * 0.0174532925), s2 = sin(9.5 * 0.0174532925);
+    CHECK(fabsf(g->wob[0] - 4.1f) < 1e-4f && fabsf(ch->pos[0] - (float)((s0 + s2) * 2)) < 1e-4f &&
+          fabsf(ch->pitch - (2.0f + (float)(s0 + s1 + s2))) < 1e-4f);
+
+    /* 2. Phases persist across level advance (load_level / 0x429201 does not reset 0x447830..0x44783c) */
+    float w0 = g->wob[0], w3 = g->wob[3];
+    in.clear_enemy = 1; game_step(g, &in); in.clear_enemy = 0;
+    steps(g, &in, 150);
+    CHECK(g->state == GS_END_WON || (g->state == GS_PLAY && g->level == 2 && g->wob[0] > w0 && g->wob[3] != w3));
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
-    test_c1_dead_soldier_pitch(); test_c2_ownerless_shell(); test_c3_rocket_ring_alternation();
+    test_c1_dead_soldier_pitch(); test_c2_ownerless_shell(); test_c3_rocket_ring_alternation(); test_c4_global_wobble();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }

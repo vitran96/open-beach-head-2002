@@ -610,7 +610,7 @@ void game_step(Game *g, const GameInput *in) {
         if (e->kind == GK_NONE || e->kind == GK_BOMBER || e->active || e->delay <= 0) continue;
         if (--e->delay == 0) { e->active = 1; e->state = GU_SPAWN; }
     }
-    { static const double WD[4] = { 4.1, 6.0, 9.5, 12.2 };          /* hover wobble phases, advanced right before the AI (0x401F8F) */
+    { static const double WD[4] = { 4.1, 6.0, 9.5, 12.2 };          /* hover wobble phases: 0x401F8F runs after enemy_ai on frame 0 (load_level), so advancing before enemy_ai in game_step gives tick T the exact phase T*WD */
       for (int i = 0; i < 4; i++) g->wob[i] = (float)(g->wob[i] + WD[i]);
       for (int i = 0; i < 4; i++) if (g->wob[i] > 360) g->wob[i] -= 360; }
     enemy_ai(g);
