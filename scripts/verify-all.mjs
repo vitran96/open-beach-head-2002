@@ -110,6 +110,7 @@ export function summarizeLevelsReport(md) {
 }
 
 function killLeftovers() {
+  if (process.env.VERIFY_NO_KILL) return;   // a Wine lane runs beside this one: do not kill its processes
   const ps = spawnSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8' });
   if (ps.status !== 0 || !ps.stdout) return;
   for (const line of ps.stdout.split('\n')) {
