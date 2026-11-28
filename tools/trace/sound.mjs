@@ -198,12 +198,19 @@ export async function recordOursSound({ level, seed = 1, ticks = 300, inputSpec 
     await g.call('pause', { on: true });
     await g.call('seed', { seed });
     await g.call('level', { n: level });
+    let prevAimNonZero = false;
     for (let t = 0; t < ticks; t++) {
       const inp = { ticks: 1 };
       let hasInp = false;
       if (fireTicks.has(t)) { inp['game.fire'] = true; hasInp = true; }
       const aim = aimAtTick.get(t);
-      if (aim) { inp['game.aim_x'] = aim.dx; inp['game.aim_y'] = aim.dy; hasInp = true; }
+      if (aim) {
+        inp['game.aim_x'] = aim.dx; inp['game.aim_y'] = aim.dy; hasInp = true;
+        prevAimNonZero = (aim.dx !== 0 || aim.dy !== 0);
+      } else if (prevAimNonZero) {
+        inp['game.aim_x'] = 0; inp['game.aim_y'] = 0; hasInp = true;
+        prevAimNonZero = false;
+      }
       for (const k of keysAtTick.get(t) ?? []) { inp[`game.${k}`] = true; hasInp = true; }
       if (hasInp) await g.call('input', inp);
       await g.call('step', { n: 1 });

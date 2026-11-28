@@ -61,8 +61,9 @@ static void test_weapons(void) {
     in.next_weapon = 1; game_step(g, &in); CHECK(g->weapon == 1);
     in.next_weapon = 0; in.fire = 1; game_step(g, &in); CHECK(g->shells == 4);
     steps(g, &in, 29); CHECK(g->shells == 4); game_step(g, &in); CHECK(g->shells == 3);  /* 30-tick cooldown */
-    in.fire = 0; in.pistol = 1; game_step(g, &in); in.pistol = 0; CHECK(g->weapon == 2);
-    in.fire = 1; game_step(g, &in); CHECK(g->clip == 14); steps(g, &in, 5); CHECK(g->clip == 14); /* needs release */
+    in.fire = 0; in.pistol = 1; game_step(g, &in); in.pistol = 0; CHECK(g->weapon == 2); /* gun_phase was 2 -> 3 */
+    in.fire = 1; game_step(g, &in); CHECK(g->clip == 15); /* phase 3 holds off & wraps 0 without latching pistol_held */
+    game_step(g, &in); CHECK(g->clip == 14); steps(g, &in, 5); CHECK(g->clip == 14); /* needs release */
     free(g);
 }
 
@@ -1218,7 +1219,7 @@ static void test_fx42_ent_hit_3d(void) {
 /* FX-43: Cannon no-shake, missile rail alternation under cheat_ammo, pistol brass arg=1 & cheat_ammo clip dec, flare sound & clamps */
 static void test_fx43_weapons_clamps(void) {
     Game *g = so_game(); GameInput in = { 0 };
-    g->weapon = 1; g->shells = 5; in.fire = 1; g->shake = 0;
+    g->weapon = 1; g->gun_phase = 0; g->shells = 5; in.fire = 1; g->shake = 0;
     game_step(g, &in);
     CHECK(g->cannon_cd == 30 && g->shake == 0.0f && count_ev(g, EV_SND_CANNON));
 
@@ -1233,7 +1234,7 @@ static void test_fx43_weapons_clamps(void) {
     game_step(g, &in);
     CHECK(count_ev(g, EV_SND_FLARE) && g->flares == 5);   /* cheat_ammo preserves flares */
 
-    in.flare = 0; g->weapon = 2; g->clip = 5; in.fire = 1;
+    in.flare = 0; g->weapon = 2; g->gun_phase = 0; g->clip = 5; in.fire = 1;
     game_step(g, &in);
     int pb_arg = -1; for (int i = 0; i < g->n_events; i++) if (g->events[i].type == EV_FX_BRASS) pb_arg = g->events[i].arg;
     CHECK(g->clip == 4 && pb_arg == 1);
@@ -1812,7 +1813,7 @@ static void test_wave2b(void) {
     }
     {   /* D4: cannon barrel recoil along the model's +Z: 36, 72, 60, 48, 36, 24, 12, 0 on the ticks from the firing tick, nothing before or after (0x4155A0) */
         static const float RC[9] = { 36, 72, 60, 48, 36, 24, 12, 0, 0 };
-        Game *g = wave2b_game(5); g->weapon = 1; g->shells = 5; GameInput fire = { 0 }; fire.fire = 1;
+        Game *g = wave2b_game(5); g->weapon = 1; g->gun_phase = 0; g->shells = 5; GameInput fire = { 0 }; fire.fire = 1;
         CHECK(game_cannon_recoil(g) == 0);
         game_step(g, &fire); CHECK(g->shells == 4 && game_cannon_recoil(g) == RC[0]);
         for (int k = 1; k < 9; k++) { game_step(g, &in); CHECK(game_cannon_recoil(g) == RC[k]); }
@@ -2789,10 +2790,42 @@ static void test_a10_wpn_and_lvl23(void) {
     free(g);
 }
 
+/* A11: AUD-06 (missile launches at Y=800, ahead=0), AUD-09 (pistol/cannon share gun_phase; G keeps phase; pistol_held waits for shot). */
+static void test_a11_sound(void) {
+    /* 1. AUD-06: level-pitch missile spawns at Mount (Y=800, ahead=0) and stays unguided at Y=800 */
+    Game *g = mk("Ammo 400 5 10 2\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
+    GameInput in = { 0 };
+    g->yaw = 180.0f; g->pitch = 0.0f;
+    in.missile = 1; game_step(g, &in); in.missile = 0;
+    GameEnt *m = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind == GK_MISSILE) m = &g->ents[i];
+    CHECK(m && fabsf(m->pos[1] - GAME_PLAYER_Y) < 1e-4f && fabsf(m->pos[0] - 100.0f) < 1e-3f && fabsf(m->pos[2] - 280.0f) < 1e-3f);
+    for (int t = 0; t < 10; t++) game_step(g, &in);
+    CHECK(fabsf(m->pos[1] - GAME_PLAYER_Y) < 1e-4f);
+    free(g);
+
+    /* 2. AUD-09: snd-l1-weapons sequence: Cannon -> Pistol with shared gun_phase (no Spacebar reset on G) */
+    g = mk("Ammo 400 5 10 2\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
+    in = (GameInput){ 0 };
+    g->weapon = 1; g->gun_phase = 0;
+    in.fire = 1; game_step(g, &in); in.fire = 0;   /* fires cannon: gun_phase 0 -> 1 -> 2 */
+    CHECK(g->shells == 4 && g->gun_phase == 2);
+    steps(g, &in, 6);                              /* 6 idle cannon ticks: gun_phase -> 8 */
+    CHECK(g->gun_phase == 8);
+    in.pistol = 1; game_step(g, &in); in.pistol = 0; /* G keeps gun_phase=8 -> ++9 > 3 -> 0 */
+    CHECK(g->weapon == 2 && g->gun_phase == 0);
+    steps(g, &in, 3);                              /* 3 idle pistol ticks: phase 1, 2, 3 */
+    CHECK(g->gun_phase == 3);
+    in.fire = 1; game_step(g, &in);                /* held on phase 3 -> skips & wraps to 0 without latching pistol_held */
+    CHECK(g->clip == 15 && g->pistol_held == 0 && g->gun_phase == 0);
+    game_step(g, &in);                             /* fires next tick on phase 0 */
+    CHECK(g->clip == 14 && g->pistol_held == 1 && count_ev(g, EV_SND_PISTOL) == 1);
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
-    test_a9_shot_down_fall(); test_a10_wpn_and_lvl23();
+    test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }

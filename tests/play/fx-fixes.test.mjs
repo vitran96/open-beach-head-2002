@@ -54,8 +54,8 @@ it('FX-43: cannon fire does not shake player.yaw and pistol emits fx_brass', asy
   assert.equal(typeof s1.player.yaw, 'number');
   assert.equal(s1.player.yaw, s0.player.yaw, 'cannon fire must not apply yaw shake');
   await g.call('input', { 'game.pistol': true, ticks: 1 });
-  await g.step(1);
-  await g.call('input', { 'game.fire': true, ticks: 1 });
+  await g.step(1);                                        /* G keeps gun_phase=2 from cannon -> advances to 3 */
+  await g.call('input', { 'game.fire': true, ticks: 2 }); /* tick 1: phase 3 skips & wraps 0; tick 2: phase 0 fires */
   await g.step(2);
   const ev = (await g.stats()).events;
   assert.ok(ev.snd_pistol > 0 && ev.fx_brass > 0, `expected snd_pistol & fx_brass in ${JSON.stringify(ev)}`);
