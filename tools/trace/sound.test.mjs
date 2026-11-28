@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   SOUND_MAGIC, SOUND_VERSION, SOUND_RECORD_SIZE, SOUND_OP, SOUND_SLOTS,
   slotInfo, origEventOf, oursWavOf, parseSoundBin, diffSoundEvents,
-  summarizeAudRows, formatSoundReport, parseArgs,
+  summarizeVoices, summarizeSetVol, summarizeAudRows, formatSoundReport, parseArgs, DEFAULT_SUITE,
 } from './sound.mjs';
 
 function makeSoundBin(records) {
@@ -146,4 +146,53 @@ test('parseArgs validates cli flags', () => {
   assert.deepEqual(p, { batch: false, level: 24, seed: 3, ticks: 300, input: undefined, run: 'r1', orig: undefined, out: undefined });
   assert.equal(parseArgs(['--out', 'spec/analysis/trace-sound.md']).batch, true);
   assert.throws(() => parseArgs(['--level', '0']), /invalid level/);
+});
+
+test('summarizeVoices, summarizeSetVol, and B4 AUD rows report variants, muted combat, P pause, and SetVolume', () => {
+  const recs = parseSoundBin(makeSoundBin([
+    { tick: 2, slot: 0, op: SOUND_OP.PLAY, flags: 0, caller: 0x41efa3 },
+    { tick: 3, slot: 1, op: SOUND_OP.PLAY, flags: 0, caller: 0x41efa3 },
+    { tick: 4, slot: 20, op: SOUND_OP.SETVOL, flags: 0, volume: -1200, caller: 0x424bfd },
+    { tick: 5, slot: 20, op: SOUND_OP.SETVOL, flags: 0, volume: -400, caller: 0x424bfd },
+    { tick: 6, slot: 62, op: SOUND_OP.SETVOL, flags: 0, volume: -184, caller: 0x40c1e1 },
+    { tick: 6, slot: 62, op: SOUND_OP.PLAY, flags: 0, volume: -184, caller: 0x40c1f8 },
+    { tick: 7, slot: 63, op: SOUND_OP.PLAY, flags: 0, volume: -1500, caller: 0x41666d },
+    { tick: 8, slot: 66, op: SOUND_OP.PLAY, flags: 0, volume: -500, caller: 0x4166b8 },
+    { tick: 9, slot: 20, op: SOUND_OP.STOP, flags: 0, caller: 0x40170a },
+  ])).records;
+  const v = summarizeVoices(recs);
+  assert.equal(v.observedTotal, 6);
+  assert.equal(v.totalSlots, 67);
+  assert.equal(v.groups.find((g) => g.wav === 'AntiAir.wav').observed, 2);
+
+  const sv = summarizeSetVol(recs);
+  assert.deepEqual(sv.setVols.find((x) => x.slot === 20), { slot: 20, wav: 'Tank.wav', count: 2, min: -1200, max: -400 });
+  assert.deepEqual(sv.setVols.find((x) => x.slot === 62), { slot: 62, wav: 'ExBig.wav', count: 1, min: -184, max: -184 });
+  assert.equal(sv.soldead.length, 2);
+
+  const oursSol = [
+    { tick: 2, type: 'snd_mg', arg: 0 },
+    { tick: 3, type: 'snd_mg', arg: 0 },
+    { tick: 6, type: 'snd_crash', arg: 0 },
+    { tick: 7, type: 'snd_soldead', arg: 0 },
+    { tick: 8, type: 'snd_soldead', arg: 3 },
+  ];
+  const mutedOrig = parseSoundBin(makeSoundBin([
+    { tick: 1, slot: 20, op: SOUND_OP.STOP, flags: 0, caller: 0x4017a4 },
+  ])).records;
+  const rows = summarizeAudRows([
+    { name: 'sol', level: 3, seed: 2, ticks: 20, origRecords: recs, oursEvents: oursSol, diff: diffSoundEvents(recs, oursSol) },
+    { name: 'snd-l4-combat-muted', level: 4, seed: 1, ticks: 1000, muted: true, origRecords: mutedOrig, oursEvents: [], origFinalRng: 12345, oursFinalRng: 12345, diff: diffSoundEvents(mutedOrig, []) },
+  ]);
+  assert.match(rows.find((r) => r.id === 'AUD-03').detail, /6\/67 slots.*AntiAir 2\/10/);
+  assert.equal(rows.find((r) => r.id === 'AUD-08').result, 'match');
+  assert.match(rows.find((r) => r.id === 'AUD-08').detail, /Soldead1:1\/1, Soldead4:1\/1/);
+  assert.equal(rows.find((r) => r.id === 'AUD-10').result, 'match');
+  assert.match(rows.find((r) => r.id === 'AUD-10').detail, /rng match/);
+  assert.equal(rows.find((r) => r.id === 'AUD-11').result, 'match');
+  assert.equal(rows.find((r) => r.id === 'AUD-12').result, 'match');
+  assert.match(rows.find((r) => r.id === 'AUD-15').detail, /ExBig\[-184\.\.-184\]x1.*Soldead1=-1500/);
+  assert.ok(DEFAULT_SUITE.some((r) => r.run === 'snd-l4-combat-muted' && r.muted));
+  assert.ok(DEFAULT_SUITE.some((r) => r.run === 'snd-l1-sp'));
+  assert.ok(DEFAULT_SUITE.some((r) => r.run === 'snd-l3-soldead'));
 });

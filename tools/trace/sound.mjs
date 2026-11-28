@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { launch } from '../../scripts/ctl-client.mjs';
 import { buildInputBin } from './input.mjs';
 import { ensureAssetDir } from './levels.mjs';
+import { TRACE_HEADER_SIZE } from './layout.mjs';
+import { parseTrace } from './decode.mjs';
 
 export const SOUND_MAGIC = 'BH2S';
 export const SOUND_VERSION = 1;
@@ -192,12 +194,11 @@ export async function recordOursSound({ level, seed = 1, ticks = 300, inputSpec 
   }
 
   const events = [];
-  let since = 0;
+  let since = 0, finalRng = null;
   try {
     await g.call('hello');
     await g.call('pause', { on: true });
-    await g.call('seed', { seed });
-    await g.call('level', { n: level });
+    await g.call('level', { n: level, seed });
     let prevAimNonZero = false;
     for (let t = 0; t < ticks; t++) {
       const inp = { ticks: 1 };
@@ -222,12 +223,44 @@ export async function recordOursSound({ level, seed = 1, ticks = 300, inputSpec 
         }
       }
     }
+    const st = await g.call('state').catch(() => null);
+    if (st && typeof st.rng === 'number') finalRng = st.rng >>> 0;
     await g.call('quit').catch(() => {});
   } finally {
     g.close();
     g.kill();
   }
-  return { level, seed, ticks, events };
+  return { level, seed, ticks, events, finalRng };
+}
+
+export function summarizeVoices(records) {
+  const seenBySlot = new Set(records.map((r) => r.slot));
+  const groups = SOUND_SLOTS.map((s) => {
+    const capacity = s.hi - s.lo + 1;
+    let observed = 0;
+    for (let slot = s.lo; slot <= s.hi; slot++) if (seenBySlot.has(slot)) observed++;
+    const plays = records.filter((r) => r.slot >= s.lo && r.slot <= s.hi && r.op === SOUND_OP.PLAY).length;
+    return { wav: s.wav, kind: s.kind, lo: s.lo, hi: s.hi, capacity, observed, plays };
+  });
+  return { observedTotal: seenBySlot.size, totalSlots: 67, groups };
+}
+
+export function summarizeSetVol(records) {
+  const bySlot = new Map();
+  for (const r of records) {
+    if (r.op !== SOUND_OP.SETVOL) continue;
+    const cur = bySlot.get(r.slot) ?? { slot: r.slot, wav: slotInfo(r.slot)?.wav ?? `slot_${r.slot}`, count: 0, min: r.volume, max: r.volume };
+    cur.count++;
+    if (r.volume < cur.min) cur.min = r.volume;
+    if (r.volume > cur.max) cur.max = r.volume;
+    bySlot.set(r.slot, cur);
+  }
+  const soldead = [];
+  for (const s of [0x3f, 0x40, 0x41, 0x42]) {
+    const plays = records.filter((r) => r.slot === s && r.op === SOUND_OP.PLAY);
+    if (plays.length) soldead.push({ slot: s, wav: slotInfo(s).wav, count: plays.length, volumes: [...new Set(plays.map((p) => p.volume))] });
+  }
+  return { setVols: [...bySlot.values()].sort((a, b) => a.slot - b.slot), soldead };
 }
 
 export function summarizeAudRows(runs) {
@@ -251,30 +284,56 @@ export function summarizeAudRows(runs) {
   const loopSlots = [...new Set(loops.map((r) => slotInfo(r.slot)?.wav))].filter(Boolean);
   const setVols = allOrig.filter((r) => r.op === SOUND_OP.SETVOL);
   const crashPlays = origOneShots(allOrig).filter((r) => r.event === 'snd_crash');
+  const voices = summarizeVoices(allOrig);
+  const voiceGroups = voices.groups.filter((g) => g.observed > 0 && g.capacity > 1).map((g) => `${g.wav.replace('.wav', '')} ${g.observed}/${g.capacity}`).join(', ');
+  const setVolSummary = summarizeSetVol(allOrig);
   const solDeads = origOneShots(allOrig).filter((r) => r.event === 'snd_soldead');
+  const oursSolDeads = runs.flatMap((r) => oursOneShots(r.oursEvents).filter((x) => x.event === 'snd_soldead'));
+  const solVariantStr = ['Soldead1.wav', 'Soldead2.wav', 'Soldead3.wav', 'Soldead4.wav']
+    .map((w) => {
+      const o = solDeads.filter((x) => x.wav === w).length;
+      const u = oursSolDeads.filter((x) => x.wav === w).length;
+      return o || u ? `${w.replace('.wav', '')}:${o}/${u}` : null;
+    })
+    .filter(Boolean)
+    .join(', ');
   const sStops = allOrig.filter((r) => r.op === SOUND_OP.STOP && r.caller >= 0x4017a1 && r.caller <= 0x401815);
   const pStops = allOrig.filter((r) => r.op === SOUND_OP.STOP && r.caller >= 0x401707 && r.caller <= 0x401775);
   const sRun = runs.find((r) => r.origRecords.some((x) => x.op === SOUND_OP.STOP && x.caller >= 0x4017a1 && x.caller <= 0x401815));
+  const pRun = runs.find((r) => r.origRecords.some((x) => x.op === SOUND_OP.STOP && x.caller >= 0x401707 && x.caller <= 0x401775));
+  const mutedRun = runs.find((r) => r.muted || /-muted$/.test(r.name));
+  const mutedDetail = mutedRun
+    ? `${mutedRun.name}: ${mutedRun.diff.origCount} orig / ${mutedRun.diff.oursCount} ours one-shots` +
+      (mutedRun.origFinalRng != null && mutedRun.oursFinalRng != null
+        ? `; rng ${mutedRun.origFinalRng === mutedRun.oursFinalRng ? 'match' : `diff (${mutedRun.origFinalRng} vs ${mutedRun.oursFinalRng})`}`
+        : '')
+    : 'requires sound-off combat run comparison';
+  const mutedOk = mutedRun && mutedRun.diff.origCount === 0 && mutedRun.diff.oursCount === 0 &&
+    (mutedRun.origFinalRng == null || mutedRun.oursFinalRng == null || mutedRun.origFinalRng === mutedRun.oursFinalRng);
   const sDiffDetail = sRun
     ? `orig Stop x${sStops.length} (0x4017a4..0x401810) and suppressed Play; ${sRun.diff.ok ? `ours matched ${sRun.diff.matchedCount}/${sRun.diff.origCount} (0 EV_SND_* while muted)` : `ours emitted ${sRun.diff.oursCount} EV_SND_* (${sRun.diff.origCount} orig)`}`
     : 'no S-key toggle in run';
+  const setVolDetail = [
+    ...setVolSummary.setVols.map((v) => `${v.wav.replace('.wav', '')}[${v.min}..${v.max}]x${v.count}`),
+    ...(setVolSummary.soldead.length ? [`Soldead(${setVolSummary.soldead.map((s) => `${s.wav.replace('.wav', '')}=${s.volumes.join(',')}`).join(' ')})`] : []),
+  ].join('; ') || 'none';
 
   return [
     { id: 'AUD-01', item: 'Front-end music (preludio.xm / Menu.xm)', result: 'not traced', detail: 'BH2002.exe only (BH2.exe has 0 music refs)' },
     { id: 'AUD-02', item: 'Menu.xm pattern loop 12..31', result: 'not traced', detail: 'BH2002.exe only' },
-    { id: 'AUD-03', item: 'Sound set and voice counts (slots 0..66)', result: 'traced (orig)', detail: `${new Set(allOrig.map((r) => r.slot)).size} active slots observed in sound.bin; 67 COM slots hooked` },
+    { id: 'AUD-03', item: 'Sound set and voice counts (slots 0..66)', result: 'traced (orig)', detail: `${voices.observedTotal}/${voices.totalSlots} slots observed${voiceGroups ? ` (${voiceGroups})` : ''}` },
     { id: 'AUD-04', item: 'Explosion sample by distance (ExClose/ExFar/ExMuffle)', result: diffSummary(['snd_exclose', 'snd_exfar', 'snd_exmuffle']), detail: ['snd_exclose', 'snd_exfar', 'snd_exmuffle'].map(fmtEv).join('; ') },
     { id: 'AUD-05', item: 'Engine loops with distance gain', result: loops.length ? 'traced (orig only)' : 'not triggered', detail: loops.length ? `${loopSlots.join(', ')}: ${loops.filter((r) => r.op === 1).length} Play(loop), ${loops.filter((r) => r.op === 2).length} SetVol, ${loops.filter((r) => r.op === 3).length} Stop (ours loops via eng_loops, no EV_SND_*)` : 'no vehicles entered loop radius' },
     { id: 'AUD-06', item: 'Kill sounds (ExFar instant kill, ExBig crash)', result: diffSummary(['snd_exfar', 'snd_crash']), detail: `${fmtEv('snd_exfar')}; ${fmtEv('snd_crash')}${crashPlays.length ? ` (vols: ${crashPlays.map((x) => x.volume).join(',')})` : ''}` },
     { id: 'AUD-07', item: 'Bullet on armour (ricochet pick)', result: diffSummary(['snd_armour']), detail: fmtEv('snd_armour') },
-    { id: 'AUD-08', item: 'Soldier death variants & AltGun sample', result: diffSummary(['snd_soldead', 'snd_mg']), detail: `${fmtEv('snd_mg')}; ${fmtEv('snd_soldead')}${solDeads.length ? ` (wavs: ${[...new Set(solDeads.map((x) => x.wav))].join(',')})` : ''}` },
+    { id: 'AUD-08', item: 'Soldier death variants & AltGun sample', result: diffSummary(['snd_soldead', 'snd_mg']), detail: `${fmtEv('snd_mg')}; ${fmtEv('snd_soldead')}${solVariantStr ? ` (${solVariantStr})` : ''}` },
     { id: 'AUD-09', item: 'Weapon sounds (MG, cannon, pistol, missile, flare)', result: diffSummary(['snd_mg', 'snd_cannon', 'snd_pistol', 'snd_missile', 'snd_flare', 'snd_cannonfar', 'snd_rifle']), detail: ['snd_mg', 'snd_cannon', 'snd_pistol', 'snd_missile', 'snd_flare', 'snd_cannonfar', 'snd_rifle'].filter((e) => { const s = mergeEv(e); return s.orig || s.ours; }).map(fmtEv).join('; ') || 'none triggered' },
-    { id: 'AUD-10', item: 'Sound-gated armour & soldier death rolls', result: 'not traced', detail: 'requires sound-off combat run comparison' },
-    { id: 'AUD-11', item: 'S key / Fx option stops all sound', result: sStops.length ? (sRun && !sRun.diff.ok ? 'DIFF' : 'traced (orig)') : 'not triggered', detail: sDiffDetail },
-    { id: 'AUD-12', item: 'P pause freezes playing sounds', result: pStops.length ? 'traced (orig)' : 'not triggered', detail: pStops.length ? `orig Stop x${pStops.length} on loops 0x14..0x1A (0x40170a..0x401770)` : 'no P-key pause in run' },
+    { id: 'AUD-10', item: 'Sound-gated armour & soldier death rolls', result: mutedRun ? (mutedOk ? 'match' : 'DIFF') : 'not traced', detail: mutedDetail },
+    { id: 'AUD-11', item: 'S key / Fx option stops all sound', result: sStops.length ? (sRun && !sRun.diff.ok ? 'DIFF' : 'match') : 'not triggered', detail: sDiffDetail },
+    { id: 'AUD-12', item: 'P pause freezes playing sounds', result: pStops.length ? (pRun && pRun.diff.ok ? 'match' : 'traced (orig)') : 'not triggered', detail: pStops.length ? `orig Stop x${pStops.length} on loops 0x14..0x1A (0x40170a..0x401770)${pRun ? `; ours ${pRun.diff.matchedCount}/${pRun.diff.origCount}` : ''}` : 'no P-key pause in run' },
     { id: 'AUD-13', item: 'Menu sounds (sonidos.dat 2/0/3)', result: 'not traced', detail: 'BH2002.exe only' },
     { id: 'AUD-14', item: 'Music during final card', result: 'not traced', detail: 'BH2002.exe only' },
-    { id: 'AUD-15', item: 'Per-sample trim & master volume', result: setVols.length || solDeads.length ? 'traced (orig)' : 'not triggered', detail: `Soldead vols logged: ${solDeads.map((x) => `${x.wav}=${x.volume}`).slice(0, 6).join(', ') || 'none'}; SetVol calls: ${setVols.length}` },
+    { id: 'AUD-15', item: 'Per-sample trim & master volume', result: setVols.length || solDeads.length ? 'traced (orig)' : 'not triggered', detail: setVolDetail },
   ];
 }
 
@@ -323,9 +382,22 @@ export const DEFAULT_SUITE = [
   { run: 'snd-l1-combat', level: 1, seed: 1, ticks: 1500, inputSpec: null },
   { run: 'snd-l4-combat', level: 4, seed: 1, ticks: 1000, inputSpec: null },
   {
+    run: 'snd-l4-combat-muted', level: 4, seed: 1, ticks: 1000, muted: true,
+    inputSpec: { ticks: 1000, events: [{ tick: 1, key: 's' }] },
+  },
+  {
     run: 'snd-l1-s', level: 1, seed: 1, ticks: 35,
     inputSpec: { ticks: 35, events: [{ tick: 5, lbutton: 1, duration: 5 }, { tick: 12, key: 's' }, { tick: 15, lbutton: 1, duration: 5 }, { tick: 25, key: 's' }, { tick: 28, lbutton: 1, duration: 5 }] },
   },
+  {
+    run: 'snd-l1-sp', level: 1, seed: 1, ticks: 39,
+    inputSpec: { ticks: 39, events: [{ tick: 5, lbutton: 1, duration: 5 }, { tick: 12, key: 's' }, { tick: 15, lbutton: 1, duration: 5 }, { tick: 25, key: 's' }, { tick: 28, lbutton: 1, duration: 5 }, { tick: 38, key: 'p' }] },
+  },
+  {
+    run: 'snd-l3-soldead', level: 3, seed: 2, ticks: 1700,
+    inputSpec: { ticks: 1700, events: [{ tick: 1550, dx: -10, dy: 110, lbutton: 1, duration: 15 }, { tick: 1565, dx: 20, dy: 110, lbutton: 1, duration: 130 }] },
+  },
+  { run: 'lvl-55-s3', level: 55, seed: 3, ticks: 1185, inputSpec: null },
 ];
 
 export function parseArgs(argv) {
@@ -370,9 +442,16 @@ export async function runSoundTrace(opts) {
   }
   if (!existsSync(soundBin)) throw new Error(`missing sound.bin: ${soundBin}`);
   const parsed = parseSoundBin(soundBin);
+  const ticksBin = path.join(path.dirname(soundBin), 'ticks.bin');
+  let origFinalRng = null;
+  if (existsSync(ticksBin)) {
+    const tbuf = readFileSync(ticksBin);
+    const hdr = parseTrace(tbuf);
+    if (hdr.tickCount > 0) origFinalRng = tbuf.readUInt32LE(TRACE_HEADER_SIZE + (hdr.tickCount - 1) * hdr.recordSize + 4);
+  }
   const ours = await recordOursSound({ level: opts.level, seed: opts.seed, ticks, inputSpec });
   const diff = diffSoundEvents(parsed.records, ours.events, { ticks });
-  return { name: opts.run, level: opts.level, seed: opts.seed, ticks, origRecords: parsed.records, oursEvents: ours.events, diff };
+  return { name: opts.run, level: opts.level, seed: opts.seed, ticks, muted: Boolean(opts.muted), origRecords: parsed.records, oursEvents: ours.events, origFinalRng, oursFinalRng: ours.finalRng, diff };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
