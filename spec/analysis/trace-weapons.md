@@ -40,3 +40,26 @@
   - Ours also shows `ebullet` rows from tick 296 (level 22) and 184 (level 24); no matching `shot` rows were seen in the original level-22 window.
   - Level 24 jets (the jet state numbers are shared): orig `{2,3,4,6,7,8,9,12,13,14}` first seen at `127,0,1,231,230,278,144,155,198,204`; ours `{1,2,3,4,5,6,7,8,9,12,13,14}` at `0,127,1,2,280,210,209,230,144,155,182,192` (an extra spawn state `1` at tick 0 and `5`@280; `2`, `9`, `12` line up exactly, `6/7/13/14` are 12..24 ticks earlier or later: `confirmed` difference, cause open).
 - Conclusion: the port matches the original's night/spotlight flags, unit counts and spawn ticks on levels 22 and 24, but APC1/APC2 timing and several jet state ticks differ (`confirmed` by this run; ground state numbers differ so they were not diffed one to one); the lockstep tool (`tools/trace/report.mjs`) is the place to localise it. Whether the original's `3 -> 6` jump (1 tick after spawn, then 57 ticks to `6`) is a numbering difference or an AI timing difference was not resolved here.
+
+## 5. Wave B2: `n2-burst` Lockstep & Gun Models (`WPN-02, 03, 04, VIS-05`, 2026-11-28)
+- **99-level gun-model inventory (`out/assets/BH2Game/Level_01..99`, uncommented directives):**
+  - `AltGun`: **75 levels** (`1..13, 15..23, 26..29, 31..37, 39, 41..44, 46..52, 54, 56, 59, 61, 62, 65..70, 74, 76..78, 80..82, 84, 85, 87..91, 93..95, 98, 99`).
+  - `AltGun2`: **17 levels** (`25, 30, 38, 40, 45, 55, 60, 63, 64, 71, 72, 73, 75, 83, 86, 92, 96`).
+  - `default` (twin gun, neither flag): **7 levels** (`14, 24, 53, 57, 58, 79, 97`).
+- **`n2-burst` (`Level_01`, `AltGun`, seed `42`, `100` ticks, `out/trace/burst.json` `lbutton=1` ticks `50..79`):**
+  - Original: `out/trace/n2-burst/extra.bin` (`altgun_mode = 1`). Port: `recordOurs` (`out/trace/n2-burst-ours/ours.json`, using `ensureAssetDir()`).
+  - Shot ticks & `bullets`: **exact match** on all 10 shots (`51, 54, 57, 60, 63, 66, 69, 72, 75, 78`; `ammo_bullets`: `400 -> 390` on both sides).
+  - Muzzle flash (`VIS-05`): original `POOL_FLASH[8..15]` activates on each shot tick (`t=51` slot `8`, `t=54` slot `9`, ...) at `(-8, 810, 81)` with scale `(0.15, 0.15)` and stays `active = 1` for **4 ticks** (`t=51..54`, deactivating at `t=55`). Port emits `fx_muzzle` on the exact same 10 ticks at `(-8, 810, 110)` (`src/engine/events.c:90` spawns `FX_EXPLODE_F` with `frames = 4`).
+  - `fx_muzzle` / bullet anchor (`WPN-04`): original spawns bullet at `(-8, 800, 81)` and flash at `(-8, 810, 81)`; port spawns `fx_muzzle` `+30` further ahead at `(-8, 810, 110)` (`src/game/game.c:348`, intentional per comment) plus `fx_brass` at `(0, 810, 45)` and `snd_mg`.
+- **Short 100-tick burst comparison across all three gun models (seed `42`, `burst.json` / `burst.bh2i`):**
+
+| Mode (Level) | `altgun_mode` | Orig shot ticks (`end bullets`) | Ours shot ticks (`end bullets`) | Orig muzzle / bullet pos (`t=first`) | Ours `fx_muzzle` pos (`t=first`) | Flash active ticks | Orig / Ours `rand()` steps per shot |
+|---|---|---|---|---|---|---|---|
+| `AltGun` (`Level_01`) | `1` | `51,54,57,60,63,66,69,72,75,78` (`390`) | `51,54,57,60,63,66,69,72,75,78` (`390`) | bullet `(-8,800,81)`, flash `(-8,810,81)` | `(-8,810,110)`, `fx_brass` | `4` (`51..54`) | `4` (brass `0x1D..0x22`) / `0` |
+| `AltGun2` (`Level_25`) | `2` | `51,54,57,60,63,66,69,72,75,78` (`290`) | `51,54,57,60,63,66,69,72,75,78` (`290`) | bullet `(-8,800,81)`, flash `(-8,810,81)` | `(-8,810,110)`, `fx_brass` | `4` (`51..54`) | `4` (`0x41f768, 0x41f8b6, 0x41f8e1, 0x41f90b`) / `3` (`0.02f` spread) |
+| `default` (`Level_14`) | `0` | `52,56,59,63,66,70,73,77` (`392`) | `52,56,59,63,66,70,73,77,80` (`391`) | alternating `(-30,800,221)` / `(30,800,221)` | alternating `(-30,800,250)` / `(30,800,250)`, no `fx_brass` | `4` (`52..55`) | `0` / `0` |
+
+- **Findings from the 3-mode comparison (`confirmed`):**
+  1. `WPN-02` (`AltGun` 3-tick period): confirmed **exact match** on both `AltGun` (`Level_01`) and `AltGun2` (`Level_25`).
+  2. `WPN-03` (`default` twin gun 2 shots per 7 ticks): original `Level_14` fires on `+4, +3` cadence (`52, 56, 59, 63, 66, 70, 73, 77`), matching `ours` phases (`0, 3` mod 7). The extra `t=80` shot in `ours` (`9` vs `8`) is an input-harness offset: `probe.c` holds `lbutton=1` on `t=50..79`, whereas `tools/trace/ours.mjs:41-43` injects `duration=30` starting at `t=51` (`t=51..80`), hitting one extra phase-3 tick at `t=80`.
+  3. `WPN-04` / `AltGun2` RNG & spread (`BH2.exe @ 0x41f6da..0x41f959`): in `Level_25` (`AltGun2`), all 10 shots spawn with identical velocity `(-0.000012, -0, 500)` (**zero random bullet spread**), and the 4 `rand()` calls (`0x41f763`, `0x41f8b1`, `0x41f8dc`, `0x41f906`) write the `0x1D..0x22` brass casing velocity/spin (`0x44ac48..0x44ac50`). In `ours` (`src/game/game.c:401`), `AltGun2` instead consumes `3` sim `rnd(g)` calls per shot for `0.02f` bullet spread and uses raylib `GetRandomValue` for brass spin.
