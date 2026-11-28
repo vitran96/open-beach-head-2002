@@ -6,7 +6,8 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { parseArgs, parseSize, resolveOutPaths, diffShotBuffers, diffShotFiles, root } from './shotpair.mjs';
+import { parseArgs, parseSize, resolveOutPaths, diffShotBuffers, diffShotFiles, normalizeBatchEntries, root } from './shotpair.mjs';
+import { compileInputSchedule } from './input.mjs';
 
 // Minimal 8-bit RGB/RGBA PNG encoder for synthetic pixel fixtures (matches scripts/png.mjs decodePng).
 const CRC_TAB = Uint32Array.from({ length: 256 }, (_, n) => {
@@ -145,4 +146,27 @@ test('probe and shotpair CLI reject invalid args without launching Wine or obh',
   assert.match(probeC, /shot\.ready/);
   assert.match(probeC, /shot\.done/);
   assert.match(runJs, /BH_PROBE_SHOT_TICK/);
+});
+
+test('parseArgs supports --input and --batch, and scripts/trace/shot-pairs.json covers B5 rows', () => {
+  const inp = parseArgs(['--level', '3', '--tick', '1600', '--input', 'scripts/trace/in.json']);
+  assert.equal(inp.input, 'scripts/trace/in.json');
+  const batch = parseArgs(['--batch', 'scripts/trace/shot-pairs.json', '--reuse-orig', '--out', 'out/trace/b5.json']);
+  assert.equal(batch.batch, 'scripts/trace/shot-pairs.json');
+  assert.equal(batch.reuseOrig, true);
+
+  const sched = compileInputSchedule(30, {
+    ticks: 30,
+    events: [{ tick: 10, lbutton: 1, dy: 70, duration: 3 }, { tick: 12, key: '=' }],
+  });
+  assert.deepEqual([...sched.fireTicks], [9, 10, 11]);
+  assert.deepEqual(sched.aimAtTick.get(9), { dx: 0, dy: 70 });
+  assert.deepEqual(sched.keysAtTick.get(11), ['clear_enemy']);
+
+  const raw = JSON.parse(readFileSync(path.join(root, 'scripts/trace/shot-pairs.json'), 'utf8'));
+  const entries = normalizeBatchEntries(raw, { reuseOrig: true });
+  const covered = new Set(entries.flatMap((e) => e.rows));
+  for (const row of ['VIS-05', 'VIS-06', 'VIS-07', 'VIS-08', 'VIS-09', 'VIS-10', 'VIS-11', 'VIS-12', 'VIS-13', 'VIS-16', 'VIS-18', 'VIS-19', 'VIS-21', 'VIS-22', 'VIS-24', 'NGT-05']) {
+    assert.ok(covered.has(row), `shot-pairs.json missing row ${row}`);
+  }
 });

@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Capture matched screenshot pairs (orig via bh2-probe, ours via control channel) under out/ and score with pngDiff.
-// Usage: node tools/trace/shotpair.mjs --level N [--seed S] [--tick T] [--size 800x600] [--dx N --dy N --aim-ticks K] [--ui SCREEN] [--orig-png FILE] [--out DIR] [--reuse-orig] [--timeout S]
+// Usage: node tools/trace/shotpair.mjs --level N [--seed S] [--tick T] [--size 800x600] [--dx N --dy N --aim-ticks K] [--input FILE.json] [--batch LIST.json] [--ui SCREEN] [--orig-png FILE] [--out DIR] [--reuse-orig] [--timeout S]
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launch } from '../../scripts/ctl-client.mjs';
 import { decodePng, pngDiff } from '../../scripts/png.mjs';
-import { buildInputBin } from './input.mjs';
+import { buildInputBin, compileInputSchedule } from './input.mjs';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -21,7 +21,7 @@ export function parseSize(s) {
 
 export function parseArgs(argv) {
   const vals = {}, flags = new Set();
-  const VALUE_OPTS = new Set(['level', 'seed', 'tick', 'size', 'dx', 'dy', 'aim-ticks', 'ui', 'orig-png', 'out', 'timeout']);
+  const VALUE_OPTS = new Set(['level', 'seed', 'tick', 'size', 'dx', 'dy', 'aim-ticks', 'input', 'batch', 'ui', 'orig-png', 'out', 'timeout']);
   const BOOL_OPTS = new Set(['reuse-orig']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -31,6 +31,12 @@ export function parseArgs(argv) {
     if (!VALUE_OPTS.has(k)) throw new Error(`unknown option: ${a}`);
     if (i + 1 >= argv.length) throw new Error(`missing value for ${a}`);
     vals[k] = argv[++i];
+  }
+  const batch = vals.batch ?? null;
+  if (batch) {
+    const timeout = vals.timeout !== undefined ? Number(vals.timeout) : 120;
+    if (!(timeout > 0)) throw new Error(`bad --timeout: ${vals.timeout}`);
+    return { batch, out: vals.out ?? null, reuseOrig: flags.has('reuse-orig'), timeout };
   }
   const int = (k, def, lo, hi) => {
     if (vals[k] === undefined) return def;
@@ -50,12 +56,13 @@ export function parseArgs(argv) {
   const aimTicks = int('aim-ticks', (dx !== 0 || dy !== 0) ? tick : 0, 0, tick);
   const timeout = vals.timeout !== undefined ? Number(vals.timeout) : 120;
   if (!(timeout > 0)) throw new Error(`bad --timeout: ${vals.timeout}`);
+  const input = vals.input ?? null;
   const origPng = vals['orig-png'] ?? null;
   if (!ui && !origPng && size.h !== Math.round(size.w * 3 / 4)) {
     throw new Error(`--size ${size.text} must be 4:3 when capturing orig via bh2-probe`);
   }
   const defaultOut = ui ? `out/shotpair/ui-${ui}` : `out/shotpair/lvl${level}-s${seed}-t${tick}`;
-  return { level, seed, tick, size, dx, dy, aimTicks, ui, origPng, out: vals.out ?? defaultOut, reuseOrig: flags.has('reuse-orig'), timeout };
+  return { level, seed, tick, size, dx, dy, aimTicks, input, inputSpec: null, ui, origPng, out: vals.out ?? defaultOut, reuseOrig: flags.has('reuse-orig'), timeout };
 }
 
 // Enforce all generated PNGs/artifacts stay inside <baseRoot>/out/ (never committed, ADR-0017).
@@ -93,7 +100,15 @@ export function diffShotFiles(origPath, oursPath) {
   return diffShotBuffers(readFileSync(origPath), readFileSync(oursPath));
 }
 
-async function captureOurs(opts, paths) {
+function loadInputSpec(opts) {
+  if (opts.inputSpec) return opts.inputSpec;
+  if (!opts.input) return null;
+  const p = path.resolve(root, opts.input);
+  if (!existsSync(p)) throw new Error(`missing --input: ${opts.input}`);
+  return JSON.parse(readFileSync(p, 'utf8'));
+}
+
+async function captureOurs(opts, paths, inputSpec) {
   const sock = `out/ctl/sp-${process.pid}.sock`;
   const logFile = path.join(paths.dirRel, 'ours.log');
   const g = await launch({ level: opts.level ?? 1, seed: opts.seed, ui: Boolean(opts.ui), size: opts.size.text, sock, logFile });
@@ -110,7 +125,26 @@ async function captureOurs(opts, paths) {
     } else {
       await call('level', { n: opts.level, seed: opts.seed });
       if (opts.tick > 0) {
-        if (opts.aimTicks > 0 && (opts.dx !== 0 || opts.dy !== 0)) {
+        if (inputSpec) {
+          const { fireTicks, aimAtTick, keysAtTick } = compileInputSchedule(opts.tick, inputSpec);
+          let prevAimNonZero = false;
+          for (let t = 0; t < opts.tick; t++) {
+            const inp = { ticks: 1 };
+            let hasInp = false;
+            if (fireTicks.has(t)) { inp['game.fire'] = true; hasInp = true; }
+            const aim = aimAtTick.get(t);
+            if (aim) {
+              inp['game.aim_x'] = aim.dx; inp['game.aim_y'] = aim.dy; hasInp = true;
+              prevAimNonZero = (aim.dx !== 0 || aim.dy !== 0);
+            } else if (prevAimNonZero) {
+              inp['game.aim_x'] = 0; inp['game.aim_y'] = 0; hasInp = true;
+              prevAimNonZero = false;
+            }
+            for (const k of keysAtTick.get(t) ?? []) { inp[`game.${k}`] = true; hasInp = true; }
+            if (hasInp) await call('input', inp);
+            await call('step', { n: 1 });
+          }
+        } else if (opts.aimTicks > 0 && (opts.dx !== 0 || opts.dy !== 0)) {
           await call('input', { 'game.aim_x': opts.dx, 'game.aim_y': opts.dy });
           await call('step', { n: opts.aimTicks });
           if (opts.aimTicks < opts.tick) {
@@ -131,7 +165,7 @@ async function captureOurs(opts, paths) {
   }
 }
 
-function captureOrig(opts, paths) {
+function captureOrig(opts, paths, inputSpec) {
   if (opts.reuseOrig && existsSync(paths.origPath)) return true;
   if (opts.origPng) {
     const src = path.resolve(root, opts.origPng);
@@ -152,7 +186,10 @@ function captureOrig(opts, paths) {
     '--run', runName,
     '--timeout', String(opts.timeout),
   ];
-  if (opts.dx !== 0 || opts.dy !== 0) {
+  if (inputSpec) {
+    writeFileSync(paths.inputPath, buildInputBin({ ...inputSpec, ticks: Math.max(opts.tick + 1, inputSpec.ticks ?? 0) }));
+    args.push('--input', paths.inputPath);
+  } else if (opts.dx !== 0 || opts.dy !== 0) {
     writeFileSync(paths.inputPath, buildInputBin({
       ticks: opts.tick + 1,
       events: [{ tick: 0, duration: opts.aimTicks, dx: opts.dx, dy: opts.dy }],
@@ -166,12 +203,15 @@ function captureOrig(opts, paths) {
 }
 
 export async function runShotPair(opts) {
+  const inputSpec = loadInputSpec(opts);
   const paths = resolveOutPaths(opts.out);
   mkdirSync(paths.dirAbs, { recursive: true });
-  const hasOrig = captureOrig(opts, paths);
-  await captureOurs(opts, paths);
+  const hasOrig = captureOrig(opts, paths, inputSpec);
+  await captureOurs(opts, paths, inputSpec);
   const comparison = hasOrig ? diffShotFiles(paths.origPath, paths.oursPath) : null;
   const summary = {
+    ...(opts.name ? { name: opts.name } : {}),
+    ...(opts.rows ? { rows: opts.rows } : {}),
     level: opts.level,
     seed: opts.seed,
     tick: opts.tick,
@@ -180,6 +220,7 @@ export async function runShotPair(opts) {
     dx: opts.dx,
     dy: opts.dy,
     aimTicks: opts.aimTicks,
+    hasInput: Boolean(inputSpec),
     orig: hasOrig ? path.relative(root, paths.origPath) : null,
     ours: paths.oursRel,
     comparison,
@@ -188,10 +229,59 @@ export async function runShotPair(opts) {
   return summary;
 }
 
+export function normalizeBatchEntries(raw, defaults = {}) {
+  const list = Array.isArray(raw) ? raw : raw?.pairs;
+  if (!Array.isArray(list) || !list.length) throw new Error('batch list must be a non-empty array or { pairs: [...] }');
+  return list.map((e, idx) => {
+    const size = parseSize(e.size ?? '800x600');
+    const ui = e.ui ?? null;
+    if (!ui && (!Number.isInteger(e.level) || e.level < 1 || e.level > 99)) throw new Error(`batch[${idx}] bad level: ${e.level}`);
+    const tick = e.tick ?? 60;
+    const dx = e.dx ?? 0, dy = e.dy ?? 0;
+    const aimTicks = e.aimTicks ?? ((dx !== 0 || dy !== 0) ? tick : 0);
+    const out = e.out ?? (ui ? `out/shotpair/ui-${ui}` : `out/shotpair/${e.name ?? `pair-${idx}`}`);
+    resolveOutPaths(out);
+    return {
+      name: e.name ?? `pair-${idx}`,
+      rows: e.rows ?? [],
+      level: ui ? null : e.level,
+      seed: e.seed ?? 1,
+      tick,
+      size,
+      dx,
+      dy,
+      aimTicks,
+      input: e.input ?? null,
+      inputSpec: e.inputSpec ?? null,
+      ui,
+      origPng: e.origPng ?? null,
+      out,
+      reuseOrig: e.reuseOrig ?? Boolean(defaults.reuseOrig),
+      timeout: e.timeout ?? defaults.timeout ?? 120,
+    };
+  });
+}
+
+async function runBatch(opts) {
+  const raw = JSON.parse(readFileSync(path.resolve(root, opts.batch), 'utf8'));
+  const entries = normalizeBatchEntries(raw, opts);
+  const results = [];
+  for (const entry of entries) results.push(await runShotPair(entry));
+  if (opts.out) {
+    const outAbs = path.resolve(root, opts.out);
+    const outBase = path.resolve(root, 'out');
+    const rel = path.relative(outBase, outAbs);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`--out must stay under out/: ${opts.out}`);
+    mkdirSync(path.dirname(outAbs), { recursive: true });
+    writeFileSync(outAbs, JSON.stringify(results, null, 2) + '\n');
+  }
+  return results;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const opts = parseArgs(process.argv.slice(2));
-    const res = await runShotPair(opts);
+    const res = opts.batch ? await runBatch(opts) : await runShotPair(opts);
     console.log(JSON.stringify(res, null, 2));
   } catch (e) {
     console.error(`shotpair.mjs: ${e.message}`);

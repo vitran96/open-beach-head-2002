@@ -6,6 +6,43 @@
 //   n_pokes * { u32 tick, u32 addr, u32 val } (12 bytes each).
 import { readFileSync, writeFileSync } from 'node:fs';
 
+export const KEY_TO_CTL = Object.freeze({
+  ' ': 'next_weapon',
+  g: 'pistol', G: 'pistol',
+  m: 'missile', M: 'missile',
+  f: 'flare', F: 'flare',
+  b: 'bomber', B: 'bomber',
+  s: 'sound_toggle', S: 'sound_toggle',
+  p: 'pause', P: 'pause',
+  '=': 'clear_enemy',
+  '1': 'cheat_ammo',
+  '2': 'cheat_shield',
+});
+
+// Map 0/1-based BH2I events onto ctl-client 0-based pre-step ticks (aligning with ctl.c post-step g->tick).
+export function compileInputSchedule(ticks, inputSpec) {
+  const fireTicks = new Set();
+  const aimAtTick = new Map();
+  const keysAtTick = new Map();
+  for (const ev of inputSpec?.events ?? []) {
+    const start = ev.tick | 0, dur = ev.duration ?? 1;
+    for (let t = start; t < start + dur && t < ticks; t++) {
+      const gt = Math.max(0, t - 1);
+      if (ev.lbutton) fireTicks.add(gt);
+      if (ev.dx !== undefined || ev.dy !== undefined) aimAtTick.set(gt, { dx: ev.dx ?? 0, dy: ev.dy ?? 0 });
+    }
+    if (ev.key !== undefined) {
+      const kName = KEY_TO_CTL[typeof ev.key === 'number' ? String.fromCharCode(ev.key) : ev.key];
+      if (kName) {
+        const kt = Math.max(0, start - 1);
+        if (!keysAtTick.has(kt)) keysAtTick.set(kt, []);
+        keysAtTick.get(kt).push(kName);
+      }
+    }
+  }
+  return { fireTicks, aimAtTick, keysAtTick };
+}
+
 export function buildInputBin(spec) {
   const nTicks = spec.ticks | 0;
   const pokes = spec.pokes ?? [];

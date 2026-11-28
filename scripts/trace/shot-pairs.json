@@ -1,0 +1,165 @@
+[
+  {
+    "name": "b5-fire-altgun",
+    "rows": ["VIS-05", "VIS-06", "VIS-19", "VIS-24"],
+    "level": 1,
+    "seed": 1,
+    "tick": 14,
+    "size": "800x600",
+    "inputSpec": { "ticks": 15, "events": [{ "tick": 10, "lbutton": 1, "duration": 5 }] },
+    "out": "out/trace/shot-b5-fire-altgun"
+  },
+  {
+    "name": "b5-fire-altgun2",
+    "rows": ["VIS-05", "VIS-06", "VIS-19"],
+    "level": 25,
+    "seed": 1,
+    "tick": 14,
+    "size": "800x600",
+    "inputSpec": { "ticks": 15, "events": [{ "tick": 10, "lbutton": 1, "duration": 5 }] },
+    "out": "out/trace/shot-b5-fire-altgun2"
+  },
+  {
+    "name": "b5-heli-shadow",
+    "rows": ["VIS-07"],
+    "level": 11,
+    "seed": 1,
+    "tick": 180,
+    "size": "800x600",
+    "inputSpec": { "ticks": 181, "events": [{ "tick": 120, "dy": 50, "duration": 61 }] },
+    "out": "out/trace/shot-b5-heli-shadow"
+  },
+  {
+    "name": "b5-ground-shadow",
+    "rows": ["VIS-08", "VIS-16", "VIS-18"],
+    "level": 4,
+    "seed": 1,
+    "tick": 120,
+    "size": "800x600",
+    "out": "out/trace/shot-b5-ground-shadow"
+  },
+  {
+    "name": "b5-day-sea",
+    "rows": ["VIS-16", "VIS-18"],
+    "level": 1,
+    "seed": 1,
+    "tick": 60,
+    "size": "800x600",
+    "inputSpec": { "ticks": 61, "events": [{ "tick": 1, "dx": -150, "duration": 40 }] },
+    "out": "out/trace/shot-b5-day-sea"
+  },
+  {
+    "name": "b5-soldiers",
+    "rows": ["VIS-09", "VIS-10"],
+    "level": 3,
+    "seed": 2,
+    "tick": 1600,
+    "size": "800x600",
+    "inputSpec": { "ticks": 1601, "events": [{ "tick": 1580, "dy": 110, "duration": 21 }] },
+    "out": "out/trace/shot-b5-soldiers"
+  },
+  {
+    "name": "b5-ramp",
+    "rows": ["VIS-11"],
+    "level": 3,
+    "seed": 2,
+    "tick": 475,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 476,
+      "events": [
+        { "tick": 445, "dx": 30, "dy": 85, "duration": 25 },
+        { "tick": 470, "dx": 0, "dy": 85, "duration": 6 }
+      ]
+    },
+    "out": "out/trace/shot-b5-ramp"
+  },
+  {
+    "name": "b5-explosion",
+    "rows": ["VIS-12", "VIS-24"],
+    "level": 1,
+    "seed": 1,
+    "tick": 26,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 27,
+      "events": [
+        { "tick": 12, "key": " " },
+        { "tick": 16, "dy": 70, "lbutton": 1, "duration": 3 },
+        { "tick": 19, "dy": 70, "duration": 8 }
+      ]
+    },
+    "out": "out/trace/shot-b5-explosion"
+  },
+  {
+    "name": "b5-anim-tex",
+    "rows": ["VIS-24"],
+    "level": 1,
+    "seed": 1,
+    "tick": 30,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 31,
+      "events": [
+        { "tick": 12, "key": " " },
+        { "tick": 16, "dy": 70, "lbutton": 1, "duration": 3 },
+        { "tick": 19, "dy": 70, "duration": 12 }
+      ]
+    },
+    "out": "out/trace/shot-b5-anim-tex"
+  },
+  {
+    "name": "b5-shatter",
+    "rows": ["VIS-13", "VIS-12"],
+    "level": 1,
+    "seed": 1,
+    "tick": 125,
+    "size": "800x600",
+    "inputSpec": { "ticks": 126, "events": [{ "tick": 80, "key": "b" }] },
+    "out": "out/trace/shot-b5-shatter"
+  },
+  {
+    "name": "b5-hit-taken",
+    "rows": ["VIS-21"],
+    "level": 4,
+    "seed": 1,
+    "tick": 325,
+    "size": "800x600",
+    "out": "out/trace/shot-b5-hit-taken"
+  },
+  {
+    "name": "b5-banner-gameover",
+    "rows": ["VIS-22"],
+    "level": 13,
+    "seed": 2,
+    "tick": 1560,
+    "size": "800x600",
+    "out": "out/trace/shot-b5-banner-gameover"
+  },
+  {
+    "name": "b5-banner-nextlevel",
+    "rows": ["VIS-22"],
+    "level": 1,
+    "seed": 1,
+    "tick": 30,
+    "size": "800x600",
+    "inputSpec": { "ticks": 31, "events": [{ "tick": 10, "key": "=" }] },
+    "out": "out/trace/shot-b5-banner-nextlevel"
+  },
+  {
+    "name": "b5-night-soldiers",
+    "rows": ["NGT-05"],
+    "level": 23,
+    "seed": 1,
+    "tick": 900,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 901,
+      "events": [
+        { "tick": 880, "key": "f" },
+        { "tick": 885, "dy": 90, "duration": 16 }
+      ]
+    },
+    "out": "out/trace/shot-b5-night-soldiers"
+  }
+]

@@ -57,7 +57,7 @@ The large day `diffPct` (~84.9%) is dominated by a vertical camera pitch offset 
 
 | Row | Status in pairs | What matches | What differs visually |
 |---|---|---|---|
-| `NGT-05` | Not observable | — | No soldiers or grenades are present in `shot-night-l22` (t120) or `shot-night-l24` (t60). |
+| `NGT-05` | Queued (`b5-night-soldiers`) | — | Queued in `scripts/trace/shot-pairs.json` (L23 s1 t900 + flare + `dy=90`). |
 | `NGT-06` | Observed (`shot-night-l22`, `shot-night-l24`, re-shot `1.02%` / `0.75%`) | Night sea sheen on the right horizon, star field, moonlit cloud patch at top-right, and dark foreground `FoliageNight` silhouettes all match `orig`. | None beyond minor HUD font glyph shape (`VIS-03`). |
 | `NGT-07` | Observed (`shot-night-l24`, re-shot `0.75%`) | Central spotlight cone brightness, Half-Lambert `(N.L + 1) * 0.5` terrain illumination, no `(1 - l/30000)` range fade, and crisp `cos 0.98` cone edge match `orig`. | None (`0.75%` full-frame diff dominated by HUD font). |
 | `NGT-08` | Observed (`shot-night-l22`, `shot-night-l24`, re-shot `1.02%` / `0.75%`) | Non-spotlight terrain and foliage are black in both `orig` and `ours`; in-view gun models remain shaded identically in both. | None. |
@@ -74,3 +74,28 @@ The large day `diffPct` (~84.9%) is dominated by a vertical camera pitch offset 
 | `UI-13` | `ours` only (`shot-ui-weapons`) | 3x3 vehicle thumbnail grid (`APC1..3`, `Tank`, `Bomber`, `Jet`, `CH53`, `C130`, `Cobra`) + `EXIT` rendered (`out/trace/shot-ui-weapons/ours.png`). | No `orig` pair (`BH2002.exe`). |
 | `UI-16` | Observed boundary | `ours` scales its `640x480` UI canvas cleanly to `800x600` (`shot-ui-main`, `options`, `weapons`, `overview`) and `640x480` (`shot-ui-title-640`). | Deliberate difference (`ADR-0011`): original `BH2002.exe` is fixed `640x480`. |
 | `UI-01`, `03`, `05`..`07`, `09`..`10`, `12`, `14`..`15`, `17` | Not observable | — | Not captured in these static `--ui` jumps (transitions, intro/final fade, save/load, high-score entry, credits, Esc path, and `BH2002.exe` comparison require live Wine `BH2002.exe` captures). |
+
+## Wave B5 batch list (`scripts/trace/shot-pairs.json`, queued)
+
+`tools/trace/shotpair.mjs` now supports `--input <file.json>` (shared `compileInputSchedule` with `tools/trace/input.mjs`) and `--batch <list.json>`. The 14-pair B5 list in `scripts/trace/shot-pairs.json` covers `VIS-05..13, 16, 18, 19, 21, 22, 24, NGT-05` (command queued in `out/session/RUN-QUEUE.md` because unsandboxed `obh`/`wine` runs are blocked by the 60s permission prompt):
+
+```sh
+node tools/trace/shotpair.mjs --batch scripts/trace/shot-pairs.json --out out/trace/shot-b5-summary.json
+```
+
+| Pair | Rows | Level / Seed / Tick | Input summary | Output (`out/trace/...`) |
+|---|---|---|---|---|
+| `b5-fire-altgun` | `VIS-05, 06, 19, 24` | L1 s1 t14 | `lbutton=1` t10..14 | `out/trace/shot-b5-fire-altgun` |
+| `b5-fire-altgun2` | `VIS-05, 06, 19` | L25 s1 t14 | `lbutton=1` t10..14 | `out/trace/shot-b5-fire-altgun2` |
+| `b5-heli-shadow` | `VIS-07` | L11 s1 t180 | `dy=50` t120..180 | `out/trace/shot-b5-heli-shadow` |
+| `b5-ground-shadow` | `VIS-08, 16, 18` | L4 s1 t120 | static | `out/trace/shot-b5-ground-shadow` |
+| `b5-day-sea` | `VIS-16, 18` | L1 s1 t60 | `dx=-150` t1..40 | `out/trace/shot-b5-day-sea` |
+| `b5-soldiers` | `VIS-09, 10` | L3 s2 t1600 | `dy=110` t1580..1600 | `out/trace/shot-b5-soldiers` |
+| `b5-ramp` | `VIS-11` | L3 s2 t475 | `dx=30, dy=85` t445..469, `dy=85` t470..475 | `out/trace/shot-b5-ramp` |
+| `b5-explosion` | `VIS-12, 24` | L1 s1 t26 | `Space` t12, `dy=70, lbutton=1` t16..18 | `out/trace/shot-b5-explosion` |
+| `b5-anim-tex` | `VIS-24` | L1 s1 t30 | `Space` t12, `dy=70, lbutton=1` t16..18 | `out/trace/shot-b5-anim-tex` |
+| `b5-shatter` | `VIS-13, 12` | L1 s1 t125 | `b` t80 (bomber) | `out/trace/shot-b5-shatter` |
+| `b5-hit-taken` | `VIS-21` | L4 s1 t325 | static (`player_shield` drops 5 at t324) | `out/trace/shot-b5-hit-taken` |
+| `b5-banner-gameover` | `VIS-22` | L13 s2 t1560 | static (`shield<=0` at t1528) | `out/trace/shot-b5-banner-gameover` |
+| `b5-banner-nextlevel` | `VIS-22` | L1 s1 t30 | `=` t10 (`ENEMY:=0`) | `out/trace/shot-b5-banner-nextlevel` |
+| `b5-night-soldiers` | `NGT-05` | L23 s1 t900 | `f` t880, `dy=90` t885..900 | `out/trace/shot-b5-night-soldiers` |
