@@ -24,3 +24,4 @@ Maintainer decision 2026-11-27: **v1.0 = the port is at least 90% faithful to th
 | 2026-11-27 | 41.4% | first card, 158 rows (112 checked), after proofread `out/verify/proof-scorecard.md`; every area below 75% |
 | 2026-11-27 | 42.0% | PLAN-FIDELITY-1 C1 (LVL-20 differ -> match), F1-d (evidence moved to `spec/analysis/wave-s3.md`), F1-c re-run from the committed `compare.mjs` (same 669,1500x4) |
 | 2026-11-27 | 48.4% | PLAN-FIDELITY-2 T1 level batch (15 level rows unchecked -> partial, LVL-25 match), T2 sound (AUD-07 match), T3 shot pairs + C2 night (NGT-02/03/06/09 partial, NGT-07/08 differ), AI-16 lockstep 1.0, VIS-15 differ (start pitch) |
+| 2026-11-28 | 53.9% | PLAN-FIDELITY-3 wave A (A1..A9): VIS-15, AUD-11, NGT-06/07/08/09, VIS-23 match; AI-10, AI-23, AI-26, WPN-16, AUD-08 partial; verify-all full pass, 90/90 lockstep unchanged, level states 3/21 |

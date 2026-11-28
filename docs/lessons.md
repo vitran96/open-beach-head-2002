@@ -290,3 +290,8 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** `tools/trace/compare.mjs` symlinks every file of `out/wine/game/BH2Game` into `out/trace/s1-scen`, then wrote `Level_<n>` with `writeFileSync`, which follows the symlink: 13 shipped levels (85..92, 95..99) in `out/wine/game` were replaced by short scenario files, against the tool's own "never out/wine/game" comment.
 - **Caught:** Antigravity's T1 level batch found `Level_85`/`Level_95` 53..94 bytes long next to the shipped copies in `out/assets` (sha256 compared).
 - **Prevention:** a tool that stages files next to symlinks removes the path before writing (`fs.rmSync(p, { force: true })`, as `report.mjs` already does); levels restored from `out/assets` after checking hashes.
+
+## L57 - `pkill -f wine` killed the verification run that called it (2026-11-28)
+- **What:** the verifier started `pkill -f out/build/obh; pkill -f wine; node scripts/verify-all.mjs ...` in one shell; `pkill -f wine` matched that shell's own command line (the log path and `verify-all` text) and the run exited with 144 at once.
+- **Caught:** the background task failed with exit code 144 before printing anything.
+- **Prevention:** let `verify-all` kill leftovers itself; by hand use `pkill -x obh` and `pkill -f wineserver`, never a bare `pkill -f wine` in a command that contains that word.
