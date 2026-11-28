@@ -2900,11 +2900,58 @@ static void test_c1_dead_soldier_pitch(void) {
     free(g);
 }
 
+static void test_c2_ownerless_shell(void) {
+    GameInput in = { 0 };
+    /* 1. Enemy tank shell destroys another enemy APC (< 750) and a low CH53 (< 750, tested before the y < 750 split) */
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject APC2\nEnd\n", shape_world(BIGV, 1), 1);
+    GameEnt *ap = &g->ents[0x4d]; ap->pos[0] = 0; ap->pos[1] = 100; ap->pos[2] = 1000; ap->hold = 1;
+    GameEnt *es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 100; es->pos[2] = 600; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
+    game_step(g, &in);
+    CHECK(ap->kind == GK_NONE && es->kind == GK_NONE);
+    free(g);
+
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject CH53\nEnd\n", shape_world(BIGV, 5), 1);
+    GameEnt *ch = &g->ents[0xb2]; ch->pos[0] = 0; ch->pos[1] = 200; ch->pos[2] = 1000; ch->hold = 1;
+    es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 200; es->pos[2] = 600; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
+    game_step(g, &in);
+    CHECK(ch->kind == GK_NONE && es->kind == GK_NONE);
+    free(g);
+
+    /* 2. Gun shell pool (0x476E00) never tests crates and uses the 640 bomber radius */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject BOMBER\nEnd\n", shape_world(BIGV, 3), 1);
+    GameEnt *cr = ent_alloc(g, GK_CRATE); cr->active = 1; cr->sub = PRIZE_SHELLS; cr->pos[0] = 0; cr->pos[1] = 2000; cr->pos[2] = 1000;
+    es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 2000; es->pos[2] = 600; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
+    game_step(g, &in);
+    CHECK(cr->kind == GK_CRATE && es->kind == GK_ESHELL);
+    GameEnt *bm = &g->ents[0x85]; bm->pos[0] = 0; bm->pos[1] = 2000; bm->pos[2] = 1000; bm->hold = 1;
+    es->pos[0] = 650; es->pos[1] = 2000; es->pos[2] = 600; es->vel[2] = 400;
+    game_step(g, &in);
+    CHECK(bm->kind == GK_BOMBER);
+    free(g);
+
+    /* 3. Terrain hit falls through (0x417ce5 -> 0x4181dd -> 0x41891a) to both entity hits and player < 250 */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", shape_world(BIGV, 0), 1);
+    GameEnt *tk = &g->ents[0x25]; tk->pos[0] = 0; tk->pos[1] = 100; tk->pos[2] = 1000; tk->hold = 1;
+    es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 95; es->pos[2] = 600; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
+    game_step(g, &in);
+    CHECK(tk->state == GU_WRECK && es->kind == GK_NONE && count_ev(g, EV_FX_DUST) > 0);
+    free(g);
+
+    GameWorld *hw = band_world(0);
+    memset(hw->hmap.v, 90, 1501 * 1501);   /* gh = 720 everywhere */
+    g = mk("Ammo 400 5 10 0\nDaytime\nEnd\n", hw, 1);
+    g->cheat_shield = 0; int sh0 = g->shield;
+    es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 700; es->pos[2] = 0; es->f[0] = 250; es->hp = 5;
+    game_step(g, &in);
+    CHECK(g->shield == sh0 - 5 && g->shake == 2.0f && es->kind == GK_NONE && count_ev(g, EV_FX_DUST) > 0);
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
-    test_c1_dead_soldier_pitch();
+    test_c1_dead_soldier_pitch(); test_c2_ownerless_shell();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
