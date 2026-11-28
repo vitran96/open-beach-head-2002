@@ -64,4 +64,5 @@ export const SCENARIOS = {
     input: { ticks: 1500, events: [{ tick: 10, key: 'B' }] },
   },
   sides: { name: 'sides', levelNo: 84, kind: 'tank', ticks: 300, text: `${head(false)}Object TANK\r\nNorth\r\nDelay 1\r\nObject APC1\r\nEast\r\nDelay 1\r\nEnd\r\n` },
+  'ch53-long': { name: 'ch53-long', levelNo: 82, kind: 'ch53', ticks: 1500, text: `${head(true)}Object CH53\r\nDelay 1\r\nEnd\r\n` },
 };
