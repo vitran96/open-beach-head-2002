@@ -99,3 +99,14 @@ node tools/trace/shotpair.mjs --batch scripts/trace/shot-pairs.json --out out/tr
 | `b5-banner-gameover` | `VIS-22` | L13 s2 t1560 | static (`shield<=0` at t1528) | `out/trace/shot-b5-banner-gameover` |
 | `b5-banner-nextlevel` | `VIS-22` | L1 s1 t30 | `=` t10 (`ENEMY:=0`) | `out/trace/shot-b5-banner-nextlevel` |
 | `b5-night-soldiers` | `NGT-05` | L23 s1 t900 | `f` t880, `dy=90` t885..900 | `out/trace/shot-b5-night-soldiers` |
+
+## Wave B6 front-end `BH2002.exe` pairs & audio note (queued)
+
+- **Capture tools inspected:** `tools/wine-ref/shot.mjs` (`niri msg --json windows` / `grim` single PNG) and `tools/wine-ref/record.mjs` (polls `niri` windows matching `/bh2/i`, saves deduplicated PNGs + silent `ffmpeg` MP4). Neither captures audio.
+- **`AUD-01, 02, 13, 14` (`BH2002.exe` / `bh2.ews` audio):** Not captured by `record.mjs` or `bh2-probe` (which hooks `BH2.exe` only). Static RE of `bh2.ews` (`spec/ui/frontend.md` `SPEC-UI-050`, `051`) and `C7` (`d7abdac6`, `Menu.xm` seek to order 12 row 31 + fade out) document `preludio.xm`, `Menu.xm`, `sonidos.dat` entries `2/0/3`, and `final.tga` 3 s fade; live Wine audio capture on `bh2.ews` remains unrecorded.
+- **Scripted `640x480` capture & pairing (queued in `out/session/RUN-QUEUE.md`):** `tools/wine-ref/menu-shots.mjs` launches `BH2002.exe` (copy under `out/trace/menu-copy`) in `640x480` Xvfb and steps `MENU_STEPS` with `xdotool` to capture 13 screens (`title`, `file`, `main`, `options`, `video`, `audio`, `controls`, `help`, `overview`, `weapons`, `scores`, `credits`, `final`) into `out/ref/menu-shots/`. `scripts/trace/ui-pairs.json` pairs all 13 with `shotpair.mjs --ui <screen> --size 640x480`:
+
+```sh
+node tools/wine-ref/menu-shots.mjs --out out/ref/menu-shots
+node tools/trace/shotpair.mjs --batch scripts/trace/ui-pairs.json --out out/trace/shot-b6-summary.json
+```

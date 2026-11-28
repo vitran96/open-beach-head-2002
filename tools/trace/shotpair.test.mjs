@@ -8,6 +8,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { parseArgs, parseSize, resolveOutPaths, diffShotBuffers, diffShotFiles, normalizeBatchEntries, root } from './shotpair.mjs';
 import { compileInputSchedule } from './input.mjs';
+import { MENU_STEPS } from '../wine-ref/menu-shots.mjs';
 
 // Minimal 8-bit RGB/RGBA PNG encoder for synthetic pixel fixtures (matches scripts/png.mjs decodePng).
 const CRC_TAB = Uint32Array.from({ length: 256 }, (_, n) => {
@@ -168,5 +169,17 @@ test('parseArgs supports --input and --batch, and scripts/trace/shot-pairs.json 
   const covered = new Set(entries.flatMap((e) => e.rows));
   for (const row of ['VIS-05', 'VIS-06', 'VIS-07', 'VIS-08', 'VIS-09', 'VIS-10', 'VIS-11', 'VIS-12', 'VIS-13', 'VIS-16', 'VIS-18', 'VIS-19', 'VIS-21', 'VIS-22', 'VIS-24', 'NGT-05']) {
     assert.ok(covered.has(row), `shot-pairs.json missing row ${row}`);
+  }
+});
+
+test('scripts/trace/ui-pairs.json aligns with MENU_STEPS front-end captures', () => {
+  const shots = new Set(MENU_STEPS.filter((s) => s.shot).map((s) => `out/ref/menu-shots/${s.shot}`));
+  const uiRaw = JSON.parse(readFileSync(path.join(root, 'scripts/trace/ui-pairs.json'), 'utf8'));
+  const uiEntries = normalizeBatchEntries(uiRaw);
+  assert.equal(uiEntries.length, 13);
+  for (const e of uiEntries) {
+    assert.ok(e.ui, `missing ui screen on ${e.name}`);
+    assert.equal(e.size.text, '640x480');
+    assert.ok(shots.has(e.origPng), `${e.origPng} not produced by MENU_STEPS`);
   }
 });

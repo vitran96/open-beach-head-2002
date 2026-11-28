@@ -1,0 +1,15 @@
+[
+  { "name": "ui-title",    "rows": ["UI-02"], "ui": "title",    "size": "640x480", "origPng": "out/ref/menu-shots/title.png",    "out": "out/trace/shot-b6-ui-title" },
+  { "name": "ui-file",     "rows": ["UI-05"], "ui": "file",     "size": "640x480", "origPng": "out/ref/menu-shots/file.png",     "out": "out/trace/shot-b6-ui-file" },
+  { "name": "ui-main",     "rows": ["UI-04"], "ui": "main",     "size": "640x480", "origPng": "out/ref/menu-shots/main.png",     "out": "out/trace/shot-b6-ui-main" },
+  { "name": "ui-options",  "rows": ["UI-04"], "ui": "options",  "size": "640x480", "origPng": "out/ref/menu-shots/options.png",  "out": "out/trace/shot-b6-ui-options" },
+  { "name": "ui-video",    "rows": ["UI-08"], "ui": "video",    "size": "640x480", "origPng": "out/ref/menu-shots/video.png",    "out": "out/trace/shot-b6-ui-video" },
+  { "name": "ui-audio",    "rows": ["UI-08"], "ui": "audio",    "size": "640x480", "origPng": "out/ref/menu-shots/audio.png",    "out": "out/trace/shot-b6-ui-audio" },
+  { "name": "ui-controls", "rows": ["UI-08"], "ui": "controls", "size": "640x480", "origPng": "out/ref/menu-shots/controls.png", "out": "out/trace/shot-b6-ui-controls" },
+  { "name": "ui-help",     "rows": ["UI-04"], "ui": "help",     "size": "640x480", "origPng": "out/ref/menu-shots/help.png",     "out": "out/trace/shot-b6-ui-help" },
+  { "name": "ui-overview", "rows": ["UI-11"], "ui": "overview", "size": "640x480", "origPng": "out/ref/menu-shots/overview.png", "out": "out/trace/shot-b6-ui-overview" },
+  { "name": "ui-weapons",  "rows": ["UI-13"], "ui": "weapons",  "size": "640x480", "origPng": "out/ref/menu-shots/weapons.png",  "out": "out/trace/shot-b6-ui-weapons" },
+  { "name": "ui-scores",   "rows": ["UI-10"], "ui": "scores",   "size": "640x480", "origPng": "out/ref/menu-shots/scores.png",   "out": "out/trace/shot-b6-ui-scores" },
+  { "name": "ui-credits",  "rows": ["UI-12"], "ui": "credits",  "size": "640x480", "origPng": "out/ref/menu-shots/credits.png",  "out": "out/trace/shot-b6-ui-credits" },
+  { "name": "ui-final",    "rows": ["UI-07"], "ui": "final",    "size": "640x480", "origPng": "out/ref/menu-shots/final.png",    "out": "out/trace/shot-b6-ui-final" }
+]
