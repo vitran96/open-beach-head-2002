@@ -184,7 +184,7 @@ int dev_action(Game *g, int id, const DevArgs *a, char *out, size_t n) {
     case D_level_skip:
         if (g->level == GAME_DEBUG_LEVEL) snprintf(out, n, "the debug room has no end");
         else if (g->state >= GS_END_LOST) snprintf(out, n, "run is over");
-        else { g->state = GS_WON_COUNT; g->countdown = 1; snprintf(out, n, "level %d won, next on the following tick", g->level); r = 0; }   /* the normal advance */
+        else { g->enemy = 0; g->state = GS_WON_COUNT; g->countdown = 1; snprintf(out, n, "level %d won, next on the following tick", g->level); r = 0; }   /* the normal advance */
         break;
     case D_force_game_over:
         g->cheat_shield = 0; g->shield = 0;

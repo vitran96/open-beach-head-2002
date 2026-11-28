@@ -94,7 +94,7 @@ static void test_kill_and_prize(void) {
     g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
     memset(&in, 0, sizeof in);
     g->enemy = 0; steps(g, &in, 31);
-    CHECK(g->state == GS_WON_COUNT && g->countdown == 120);
+    CHECK(g->state == GS_WON_COUNT && g->countdown == 119);
     c = &g->ents[GAME_LEVEL_ENTS]; memset(c, 0, sizeof *c);
     c->kind = GK_CRATE; c->active = 1; c->sub = PRIZE_SHELLS; c->pos[2] = 3000; c->pos[1] = 800; c->slot = -1;
     apply_hit(g, c, 0);
@@ -324,9 +324,10 @@ static void test_flow(void) {
     CHECK(g->state == GS_LOST_COUNT); steps(g, &in, 150);
     CHECK(g->state == GS_END_LOST && g->end_state == 0);
     free(g);
-    g = mk("Ammo 0 0 0 0\nDaytime\nObject TANK\nEnd\n", NULL, 1);   /* no ammo at all: pistol, then out */
-    g->clip = 0; game_step(g, &in); CHECK(g->state == GS_LOST_COUNT);
-    steps(g, &in, 70); CHECK(g->shield == 0);              /* shield forced to 0 when countdown hits 90 */
+    g = mk("Ammo 0 0 0 0\nDaytime\nObject TANK\nEnd\n", NULL, 1);   /* no ammo at all: pistol, then out (0x402070) */
+    g->clip = 0; game_step(g, &in); CHECK(g->state == GS_PLAY && g->countdown == 149);
+    steps(g, &in, 59); CHECK(g->shield == 0 && g->countdown == 90 && g->state == GS_LOST_COUNT);   /* shield forced to 0 when countdown hits 90 */
+    steps(g, &in, 90); CHECK(g->state == GS_END_LOST && g->end_state == 0);
     free(g);
     g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", NULL, 1);
     in.quit = 1; game_step(g, &in); CHECK(g->state == GS_END_QUIT && g->end_state == 1);
@@ -3000,11 +3001,60 @@ static void test_c4_global_wobble(void) {
     free(g);
 }
 
+static void test_c6_dual_countdown(void) {
+    GameInput in = { 0 };
+    /* 1. Win-only: decrements by 1/tick from 150, advances on 150th tick */
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 1);
+    g->enemy = 0;
+    game_step(g, &in);
+    CHECK(g->state == GS_WON_COUNT && g->countdown == 149);
+    steps(g, &in, 148);
+    CHECK(g->state == GS_WON_COUNT && g->countdown == 1);
+    game_step(g, &in);
+    CHECK(g->state == GS_END_WON || (g->state == GS_PLAY && g->level == 2));
+    free(g);
+
+    /* 2. Lose-only: decrements by 1/tick from 150, ends in GS_END_LOST on 150th tick */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 1);
+    g->shield = 0;
+    game_step(g, &in);
+    CHECK(g->state == GS_LOST_COUNT && g->countdown == 149);
+    steps(g, &in, 148);
+    CHECK(g->state == GS_LOST_COUNT && g->countdown == 1);
+    game_step(g, &in);
+    CHECK(g->state == GS_END_LOST && g->end_state == 0);
+    free(g);
+
+    /* 3. Both active together with even countdown (150): -2/tick -> tick 75 hits 2->1 (Win) then 1->0 (Lose) */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 1);
+    g->enemy = 0; g->shield = 0;
+    game_step(g, &in);
+    CHECK(g->countdown == 148);
+    steps(g, &in, 73);
+    CHECK(g->countdown == 2 && g->state == GS_LOST_COUNT);
+    game_step(g, &in);
+    CHECK(g->state == GS_END_LOST && g->end_state == 0 && g->countdown == 0);
+    free(g);
+
+    /* 4. Both active together with odd countdown (149): tick 75 hits 1->0 (Win) -> next level */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 1);
+    g->enemy = 0; game_step(g, &in);
+    CHECK(g->countdown == 149 && g->state == GS_WON_COUNT);
+    g->shield = 0;
+    steps(g, &in, 73);
+    CHECK(g->countdown == 3);
+    game_step(g, &in);
+    CHECK(g->countdown == 1);
+    game_step(g, &in);
+    CHECK(g->state == GS_END_WON || (g->state == GS_PLAY && g->level == 2));
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
-    test_c1_dead_soldier_pitch(); test_c2_ownerless_shell(); test_c3_rocket_ring_alternation(); test_c4_global_wobble();
+    test_c1_dead_soldier_pitch(); test_c2_ownerless_shell(); test_c3_rocket_ring_alternation(); test_c4_global_wobble(); test_c6_dual_countdown();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }

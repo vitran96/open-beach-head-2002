@@ -288,7 +288,7 @@ int slot_kind(int s) {
 static void load_level(Game *g, const ObhLevel *lv, int n) {
     memset(g->ents, 0, sizeof g->ents);
     memset(g->c130_left, 0, sizeof g->c130_left);
-    g->lv = *lv; g->level = n; g->state = GS_PLAY; g->countdown = 0;
+    g->lv = *lv; g->level = n; g->state = GS_PLAY; g->win_emitted = 0;
     g->shield = 100; g->enemy = g->enemy_total = lv->threat;
     g->bullets = lv->ammo[0]; g->shells = lv->ammo[1]; g->missiles = lv->ammo[2]; g->flares = lv->ammo[3];
     g->clip = 15; g->weapon = g->bullets > 0 ? 0 : 2; g->countdown = 150; g->msg_prize = -1;
@@ -623,21 +623,22 @@ void game_step(Game *g, const GameInput *in) {
     if (g->missiles > 20) g->missiles = 20; else if (g->missiles < 0) g->missiles = 0;
     if (g->flares > 20) g->flares = 20; else if (g->flares < 0) g->flares = 0;
 
-    switch (g->state) {
-    case GS_PLAY:
-        if (g->countdown > 0) g->countdown--;      /* prize message timer (shared counter) */
-        if (g->shield < 1) { g->state = GS_LOST_COUNT; g->countdown = 150; }
-        else if (g->level == GAME_DEBUG_LEVEL) break;   /* the debug room is neither won nor lost by ammo (SPEC-DEBUG-080) */
-        else if (g->enemy <= 0) { g->state = GS_WON_COUNT; g->countdown = 150; ev(g, EV_LEVEL_WON, NULL, g->level); }
-        else if (!g->cheat_ammo && !g->bullets && !g->shells && !g->missiles && !g->clip) { g->state = GS_LOST_COUNT; g->countdown = 150; }
-        break;
-    case GS_LOST_COUNT:
-        if (--g->countdown == 90) g->shield = 0;     /* out-of-ammo grace ends (SPEC: lose rule) */
-        if (g->countdown <= 0) { g->state = GS_END_LOST; g->end_state = 0; ev(g, EV_GAME_OVER, NULL, 0); }
-        break;
-    case GS_WON_COUNT:
-        if (--g->countdown <= 0) next_level(g);
-        break;
+    /* Win & lose checks run sequentially on shared countdown 0x447d24 (0x402978..0x402a18, SPEC-GAME-103) */
+    int won = g->level != GAME_DEBUG_LEVEL && g->enemy <= 0;
+    if (won) {
+        if (!g->win_emitted) { g->win_emitted = 1; ev(g, EV_LEVEL_WON, NULL, g->level); }
+        if (--g->countdown <= 0) { next_level(g); won = -1; }
+    }
+    if (won >= 0) {
+        if (g->shield <= 0) {
+            g->shield = 0;
+            if (--g->countdown <= 0) { g->state = GS_END_LOST; g->end_state = 0; ev(g, EV_GAME_OVER, NULL, 0); }
+        }
+        if (g->state < GS_END_LOST) {
+            if (g->level != GAME_DEBUG_LEVEL && !g->cheat_ammo && !g->bullets && !g->shells && !g->missiles && !g->clip)
+                if (g->countdown > 90 && --g->countdown == 90 && g->enemy > 0) g->shield = 0;   /* 0x402070..0x4020cf */
+            g->state = g->shield <= 0 ? GS_LOST_COUNT : (won ? GS_WON_COUNT : GS_PLAY);
+        }
     }
 
     static const float rot[4] = { 4.1f, 6.0f, 9.5f, 12.2f };

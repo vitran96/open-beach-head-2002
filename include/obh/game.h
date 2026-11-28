@@ -112,6 +112,7 @@ typedef struct {
     int weapon;                     /* 0 machine gun, 1 cannon, 2 pistol */
     int soldier_pct, ground_min, flash_pct;   /* [COMFORT] options, defaults 100 / 0 / 100 (SPEC-GAME-070..072) */
     int msg_prize;                  /* last prize message; its 150-tick timer is the shared countdown */
+    int win_emitted;                /* internal: EV_LEVEL_WON emitted for this level */
     int missiles_flying;            /* launcher slots busy (max 2) */
     int missile_rail;               /* next missile rail parity (0/1) when both rails are free */
     int bomber_ready;               /* level has Bombers and not used yet */
