@@ -33,7 +33,7 @@ static void panel(int x, int y, int w, int pct, Color c, const char *txt) {
     label(x, y, w, txt, (Color){ 232, 228, 232, 255 });
 }
 
-void hud_draw(const EngHud *h, int crosshair, const char *banner) {
+void hud_draw(const EngHud *h, int crosshair, int banners) {
     ViewFit vr = gfx_view_rect(); int k = vr.h / 600 > 1 ? vr.h / 600 : 1;   /* whole-number scale: 1 up to 1199 px high (SPEC-ENGINE-006/064), crisp icons */
     int W = vr.w / k, H = vr.h / k, dx = W - T_HUD_W, dy = H - T_HUD_H;
     rlDrawRenderBatchActive(); rlPushMatrix(); rlTranslatef((float)vr.x, (float)vr.y, 0); rlScalef((float)k, (float)k, 1);
@@ -62,10 +62,16 @@ void hud_draw(const EngHud *h, int crosshair, const char *banner) {
         for (int i = 0; i < h->missiles - loaded; i++) icon(56, 0, 7, 31, W / 2 + 32 + 12 * i, 446 + dy, 7, 31);   /* pips = stock beyond the loaded pair */
     }
     if (h->bomber) icon(63, 32, 63, 31, W / 2 - 96, 446 + dy, 63, 31);
-    if (banner && !strcmp(banner, "LEVEL COMPLETE")) icon(0, 64, 127, 31, W / 2 - 64, H / 2 - 16, 127, 31);
-    else if (banner && !strcmp(banner, "GAME OVER")) icon(0, 96, 127, 31, W / 2 - 128, H / 2 - 24, 255, 48);
-    else if (banner) { int w = MeasureText(banner, 32); DrawText(banner, (W - w) / 2, H / 2 - 16, 32, WHITE); }
+    if (banners & HUD_BANNER_WON) icon(0, 64, 127, 31, W / 2 - 64, H / 2 - 16, 127, 31);
+    if (banners & HUD_BANNER_LOST) icon(0, 96, 127, 31, W / 2 - 128, H / 2 - 24, 255, 48);
     rlDrawRenderBatchActive(); rlPopMatrix();
+}
+
+int eng_banners(const Game *g) {
+    int b = 0;
+    if ((g->level != GAME_DEBUG_LEVEL && g->enemy <= 0) || g->state == GS_WON_COUNT || g->state == GS_END_WON) b |= HUD_BANNER_WON;
+    if (g->shield <= 0 || g->state == GS_LOST_COUNT || g->state == GS_END_LOST) b |= HUD_BANNER_LOST;
+    return b;
 }
 
 void eng_hud(const Game *g, EngHud *h) {

@@ -60,5 +60,14 @@ int main(void) {
     tick(); eng_scene(G, &sc);
     CHECK(sc.nm == 1 && fabsf(M[0].y - 3038) < 1e-3f && fabsf(M[0].x - 100) <= 16 && fabsf(M[0].z - 200) <= 16);
     tick(); eng_scene(G, &sc); CHECK(fabsf(M[0].y - (3038 + 36)) < 1e-3f);
+
+    /* VIS-22: independent GAME OVER / NEXT LEVEL banner flags */
+    *G = (Game){ .level = 1, .state = GS_PLAY, .enemy = 10, .shield = 100 };
+    CHECK(eng_banners(G) == 0);
+    G->enemy = 0; CHECK(eng_banners(G) == HUD_BANNER_WON);
+    G->shield = 0; CHECK(eng_banners(G) == (HUD_BANNER_WON | HUD_BANNER_LOST));
+    G->enemy = 10; CHECK(eng_banners(G) == HUD_BANNER_LOST);
+    G->level = GAME_DEBUG_LEVEL; G->enemy = 0; G->shield = 100; CHECK(eng_banners(G) == 0);
+    G->shield = 0; CHECK(eng_banners(G) == HUD_BANNER_LOST);
     free(G); puts("scene fx ok"); return 0;
 }

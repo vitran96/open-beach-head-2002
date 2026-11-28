@@ -105,13 +105,6 @@ static int static_scene(int n, EngScene *sc) {
     return lv.daytime;
 }
 
-static const char *banner(void) {
-    if (static_mode) return NULL;
-    if (G.state == GS_WON_COUNT || G.state == GS_END_WON) return "LEVEL COMPLETE";
-    if (G.state == GS_LOST_COUNT || G.state == GS_END_LOST) return "GAME OVER";
-    return NULL;                                  /* P pause draws no text in the original */
-}
-
 /* One iteration of the main loop; returns 1 when the program should end. Desktop loops on it, the web build hands it to the browser (SPEC-PLAT-017). */
 static int frame(void) {
         double t0 = GetTime(), t1, t2, t3;
@@ -202,7 +195,7 @@ static int frame(void) {
 #ifdef OBH_DEV
         if (!(dev_overlay_hidden() & HIDE_HUD))
 #endif
-        hud_draw(&h, 1, banner());
+        hud_draw(&h, 1, static_mode ? 0 : eng_banners(&G));
 #ifdef OBH_DEV
         dev_overlay_draw();
 #endif

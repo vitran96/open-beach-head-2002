@@ -48,7 +48,9 @@ const GfxStats *gfx_stats(void);
 extern void (*gfx_overlay3d)(void);   /* dev: called inside the 3D pass after the scene (hitboxes, SPEC-DEBUG-013) */
 
 /* hud.c */
-void hud_draw(const EngHud *h, int crosshair, const char *banner);
+enum { HUD_BANNER_WON = 1, HUD_BANNER_LOST = 2 };
+void hud_draw(const EngHud *h, int crosshair, int banners);
+int  eng_banners(const Game *g);
 
 /* input.c: mouse + keys -> GameInput (SPEC-GAME-040..046). Mouse is relative, accumulated and clamped to the neutral-point offset. */
 typedef struct { float ox, oy, last_oy; GameInput in; } EngInput;
