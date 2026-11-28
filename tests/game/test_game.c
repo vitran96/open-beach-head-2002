@@ -12,6 +12,7 @@ GameEnt *soldier_grenade(Game *g, const float from[3], const float target[3], fl
 GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, float jitter, int dmg, float radius);
 int level_file(int n);
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -3050,11 +3051,52 @@ static void test_c6_dual_countdown(void) {
     free(g);
 }
 
+/* Wave Z (AI-12, SPEC-GAME-104): 0x4045AF double-product trig precision (-157.5f -> 0xBEC3EF16 / -0.382683456f),
+   C130 [-180, 180] yaw wrap (0x40A89C), and 0x409733 spawn math. */
+static void test_z_yaw_matrix(void) {
+    GameInput in = { 0 };
+    /* 1. Unit step at yaw 202.5 -> wrapped to -157.5f (0xC31D8000): fx = +0.382683456f (-0xBEC3EF16), fz = +0.923879504f (-0xBF6C835E) */
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject C130\nWest\ntroops1 1\nEnd\n", NULL, 1);
+    GameEnt *c = &g->ents[0xd2];
+    CHECK(c->yaw == -90.0f);   /* West (side 4): 270.0f wrapped to [-180, 180] on spawn tick */
+    c->pos[0] = 0; c->pos[1] = 4000; c->pos[2] = 0; c->yaw = 202.5f; c->speed = 1.0f; c->state = 2; c->i[0] = 0; c->i[1] = 2;
+    game_step(g, &in);
+    float neg_sx = -c->pos[0], neg_cz = -c->pos[2];
+    uint32_t sx_bits = 0, cz_bits = 0;
+    memcpy(&sx_bits, &neg_sx, 4); memcpy(&cz_bits, &neg_cz, 4);
+    CHECK(c->yaw == -157.5f && sx_bits == 0xBEC3EF16u && cz_bits == 0xBF6C835Eu);
+    free(g);
+
+    /* 2. squad-long s1 bit-exact trajectory from 0x409733 spawn x=-15794.3203125f, yaw=202.5->-157.5f, speed=140 */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject C130\nNorth\ntroops1 1\nEnd\n", NULL, 1);
+    c = &g->ents[0xd2];
+    c->pos[0] = -15794.3203125f; c->pos[1] = 4000; c->pos[2] = 0; c->yaw = 202.5f; c->speed = 140.0f; c->state = 2; c->i[0] = 0; c->i[1] = 2;
+    game_step(g, &in);
+    CHECK(c->yaw == -157.5f && fabsf(c->pos[0] - (-15740.744141f)) < 1e-5f);
+    steps(g, &in, 246);
+    CHECK(fabsf(c->pos[0] - (-2561.057617f)) < 1e-5f);
+
+    /* 3. C130 pass turnaround keeps yaw in [-180, 180] (90 + 180 -> -90, not 270) */
+    c->pos[0] = -47900.0f; c->pos[2] = 0; c->yaw = 90.0f; c->speed = 140.0f; c->state = 2; c->i[0] = 1; c->i[1] = 2;
+    game_step(g, &in);
+    CHECK(c->yaw == -90.0f);
+    free(g);
+
+    /* 4. C130 GU_SPAWN with side=0 wraps yaw to [-180, 180] and uses (float)(yaw * 0.0174532925) + double sin/cos */
+    for (unsigned seed = 1; seed <= 16; seed++) {
+        g = mk("Ammo 400 5 10 0\nDaytime\nObject C130\ntroops1 1\nEnd\n", NULL, seed);
+        c = &g->ents[0xd2];
+        CHECK(c->yaw >= -180.0f && c->yaw <= 180.0f);
+        free(g);
+    }
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
     test_c1_dead_soldier_pitch(); test_c2_ownerless_shell(); test_c3_rocket_ring_alternation(); test_c4_global_wobble(); test_c6_dual_countdown();
+    test_z_yaw_matrix();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }

@@ -5,7 +5,7 @@
 #include <math.h>
 #include <string.h>
 
-#define D2R(a) ((a) * 0.017453293f)
+#define D2R(a) ((double)(a) * (double)0.017453293f)   /* 0x4045AF: product stays wide before fsincos, then stored to float */
 #define R2D(a) ((a) * 57.295780f)
 
 /* C-runtime style LCG, 15 bits (deterministic; seeded in game_init). */
@@ -14,7 +14,7 @@ static inline int rnd(Game *g) { g->rng = g->rng * 214013u + 2531011u; return (g
 static inline float wrap180(float a) { while (a > 180) a -= 360; while (a < -180) a += 360; return a; }
 static inline float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 static inline float bearing(float dx, float dz) { return R2D(atan2f(-dx, -dz)); } /* heading facing (dx,dz) */
-static inline void fwd(float yaw, float *x, float *z) { *x = -sinf(D2R(yaw)); *z = -cosf(D2R(yaw)); }
+static inline void fwd(float yaw, float *x, float *z) { double r = D2R(yaw); *x = (float)-sin(r); *z = (float)-cos(r); }
 static inline float hdist(const GameEnt *e) { return sqrtf(e->pos[0] * e->pos[0] + e->pos[2] * e->pos[2]); }
 
 void ev(Game *g, int type, const float *pos, int arg);

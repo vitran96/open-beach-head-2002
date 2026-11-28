@@ -56,7 +56,7 @@ GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent
 /* ---- movement helpers ---- */
 static void move_fwd(GameEnt *e) { float x, z; fwd(e->yaw, &x, &z); e->pos[0] += x * e->speed; e->pos[2] += z * e->speed; }
 static void ent_axes(const GameEnt *e, float c0[3], float c1[3], float c2[3]) {
-    float cy = cosf(D2R(e->yaw)), sy = sinf(D2R(e->yaw)), cp = cosf(D2R(e->pitch)), sp = sinf(D2R(e->pitch)), cr = cosf(D2R(e->roll)), sr = sinf(D2R(e->roll));
+    float cy = (float)cos(D2R(e->yaw)), sy = (float)sin(D2R(e->yaw)), cp = (float)cos(D2R(e->pitch)), sp = (float)sin(D2R(e->pitch)), cr = (float)cos(D2R(e->roll)), sr = (float)sin(D2R(e->roll));
     c0[0] = cr * cy + sr * sp * sy; c0[1] = sr * cp; c0[2] = -cr * sy + sr * sp * cy;
     c1[0] = -sr * cy + cr * sp * sy; c1[1] = cr * cp; c1[2] = sr * sy + cr * sp * cy;
     c2[0] = cp * sy; c2[1] = -sp; c2[2] = cp * cy;
@@ -143,7 +143,7 @@ static void ground_fire(Game *g, GameEnt *e, int cmd) {
     if (e->kind == GK_APC3) {                               /* one rocket per volley, pod X = +-40 on shared 24-slot ring (0x44786c), -65 fwd; 280/tick, life 130 */
         int pod = (g->apc3_rocket_ring++ & 1) ? -1 : 1;
         if (g->apc3_rocket_ring > 23) g->apc3_rocket_ring = 0;
-        float y = D2R(e->yaw + e->turret_yaw), rx = cosf(y), rz = -sinf(y);
+        double y = D2R(e->yaw + e->turret_yaw); float rx = (float)cos(y), rz = (float)-sin(y);
         float p[3] = { org[0] - ax[0] * 65 + rx * 40 * pod, org[1] - ax[1] * 65, org[2] - ax[2] * 65 + rz * 40 * pod };
         fire_along(g, GK_EROCKET, p, ax, 280, 5, 300, 130); return;
     }
@@ -313,8 +313,9 @@ static void ai_ground(Game *g, GameEnt *e) {
     case G_START: if (!tank) e->i[1] = 400 + (rnd(g) >> 8); e->accel = 0.5f; e->state = G_DRIVE; break;   /* the APC rolls its lifetime here (0x406B38) */
     case G_DRIVE: ground_drive(g, e); break;
     case G_TURN:                                             /* held +-24 until heading . goal > 0.99, the tank returns its turret meanwhile */
-        { float d[2] = { e->f[0] - e->pos[0], e->f[1] - e->pos[2] }, l = sqrtf(d[0] * d[0] + d[1] * d[1]);
-          if ((-sinf(D2R(e->yaw)) * d[0] + -cosf(D2R(e->yaw)) * d[1]) / l > 0.99f) { e->f[3] = 0; e->state = G_HOME; } }
+        { float hx, hz, d[2] = { e->f[0] - e->pos[0], e->f[1] - e->pos[2] }, l = sqrtf(d[0] * d[0] + d[1] * d[1]);
+          fwd(e->yaw, &hx, &hz);
+          if ((hx * d[0] + hz * d[1]) / l > 0.99f) { e->f[3] = 0; e->state = G_HOME; } }
         if (tank) turret_return(e);
         break;
     case G_HOME: if (fabsf(e->pos[0]) < 10000 && e->pos[2] < 10000) e->state = G_DRIVE; break;   /* z without fabs, as the original (0x405A67, 0x4070C3) */
@@ -332,7 +333,7 @@ static void avoid_pass(Game *g, int tank) {
         GameEnt *e = &g->ents[s];
         if (!e->active || e->hold || (tank ? e->kind != GK_TANK : (e->kind < GK_APC1 || e->kind > GK_APC3))) continue;
         if (e->state != G_DRIVE && e->state != av) continue;
-        float min = 40000.0f, hx = -sinf(D2R(e->yaw)), hz = -cosf(D2R(e->yaw));
+        float min = 40000.0f, hx, hz; fwd(e->yaw, &hx, &hz);
         for (int block = 0; block < 3; block++) {
             int n = block == 2 ? 4 : GAME_LEVEL_ENTS;
             for (int j = 0; j < n; j++) {
@@ -605,7 +606,7 @@ static void ai_jet(Game *g, GameEnt *e) {
     case J_FACE: {
         float err = wrap180(toward(e, e->f[0], e->f[1]) - e->yaw);
         turn = (float)e->i[0];                                 /* sign rolled once at the turn-back (D7); leaving zeroes only the target rate */
-        if (cosf(D2R(err)) > 0.99f) { turn = 0; e->state = J_INBOUND; }
+        if ((float)cos(D2R(err)) > 0.99f) { turn = 0; e->state = J_INBOUND; }
         break; }
     case J_INBOUND:
         if (fabsf(e->pos[0]) < 25000 && fabsf(e->pos[2]) < 25000) { e->state = J_CRUISE; }
@@ -660,15 +661,15 @@ static void ai_jet(Game *g, GameEnt *e) {
     e->roll = 30 * e->f[3];
     e->yaw += e->f[3]; if (e->yaw > 180) e->yaw -= 360; if (e->yaw < -180) e->yaw += 360;   /* the original keeps yaw in [-180, 180]: the error tests wrap at the edge (jet-long seed 2 t1148) */
     JET_PR(e) = 0.92f * JET_PR(e) + 0.08f * JET_TPR(e);        /* shared tail for every state (0x40C1F8): rate = 0.92 rate + 0.08 target, pitch += rate, the nose vector moves the jet */
-    e->pitch += JET_PR(e); float hs = cosf(D2R(e->pitch));
-    e->pos[1] += e->speed * sinf(D2R(e->pitch));
+    e->pitch += JET_PR(e); float hs = (float)cos(D2R(e->pitch));
+    e->pos[1] += e->speed * (float)sin(D2R(e->pitch));
     { float sp = e->speed; e->speed = sp * hs; move_fwd(e); e->speed = sp; }
     if (e->state == J_CRUISE && (fabsf(e->pos[0]) > 25000 || fabsf(e->pos[2]) > 25000)) {   /* turn-back check after the move (0x40C48C): sign, goal x, goal z */
         e->state = J_FACE; JET_TPR(e) = 0; e->i[0] = rnd(g) > 0x4000 ? 2 : -2;
         e->f[0] = (float)(rnd(g) >> 2) - 4096; e->f[1] = (float)(rnd(g) >> 2) - 4096;
     }
     if (e->pos[1] < 2240 && e->state < J_AIM) {                /* low-altitude probe (0x40C595): look 4000 ahead, pull up when 8*cell + 200 > Y */
-        float fx, fz, cp = cosf(D2R(e->pitch)); fwd(e->yaw, &fx, &fz);
+        float fx, fz, cp = (float)cos(D2R(e->pitch)); fwd(e->yaw, &fx, &fz);
         float px = e->pos[0] + fx * cp * 4000, pz = e->pos[2] + fz * cp * 4000;
         float ground = fabsf(px) < 15000 && fabsf(pz) < 15000 ? game_ground_cell(g, px, pz) : 800;
         if (ground + 200 > e->pos[1]) { JET_TPR(e) = 1; e->tturn = 0; e->state = J_PULL; }   /* 0x40C702: target 1.0 and tturn 0 */
@@ -747,13 +748,13 @@ static void ai_cobra(Game *g, GameEnt *e) {
     float yaw0 = e->yaw; e->yaw += e->f[3]; if (e->yaw > 180) e->yaw -= 360; if (e->yaw < -180) e->yaw += 360;
     e->roll = (e->yaw - yaw0) * e->speed * 0.215f;              /* difference of the wrapped yaw, so the +-180 crossing tick is not wrapped (0x40E60F..) */
     hover_wobble(g, e, &e->pitch, 1.5f);                        /* below speed 30 (0x40E81F), no state guard */
-    float cp = cosf(D2R(e->pitch)), dx, dz; fwd(e->yaw, &dx, &dz); dx *= cp; dz *= cp;
+    float cp = (float)cos(D2R(e->pitch)), dx, dz; fwd(e->yaw, &dx, &dz); dx *= cp; dz *= cp;
     e->speed += e->accel;
     if (e->speed > 140) { e->speed = 140; e->accel = 0; }
     if (e->speed < 0) { e->speed = 0; e->accel = 0; }
     e->pos[0] += dx * e->speed;
     e->vy = e->vy * 0.9f + e->vyt * 0.1f;
-    e->pos[1] += sinf(D2R(e->pitch)) * e->vy;                   /* the height moves only through the vertical speed along the nose */
+    e->pos[1] += (float)sin(D2R(e->pitch)) * e->vy;                   /* the height moves only through the vertical speed along the nose */
     e->pos[2] += dz * e->speed;
     if (e->state == 2 && (fabsf(e->pos[0]) > 20000 || fabsf(e->pos[2]) > 20000)) {   /* turn-back (0x40EB99): sign, goal x, goal z */
         e->state = 3; e->tturn = rnd(g) > 0x4000 ? 2.0f : -2.0f;
@@ -844,7 +845,7 @@ static void ai_ch53(Game *g, GameEnt *e) {
     float yaw0 = e->yaw; e->yaw += e->f[3]; if (e->yaw > 180) e->yaw -= 360; if (e->yaw < -180) e->yaw += 360;
     e->roll = (e->yaw - yaw0) * 30;
     if (!(e->state >= 7 && e->state <= 9)) hover_wobble(g, e, &e->pitch, 1.0f);   /* below speed 30, never while the ramp works (0x410586, 0x41059C) */
-    float cp = cosf(D2R(e->pitch)), dx, dz; fwd(e->yaw, &dx, &dz);
+    float cp = (float)cos(D2R(e->pitch)), dx, dz; fwd(e->yaw, &dx, &dz);
     e->speed += e->accel;
     if (e->speed > 140) { e->speed = 140; e->accel = 0; }
     if (e->speed < 0) { e->speed = 0; e->accel = 0; }
@@ -920,8 +921,10 @@ static void ai_c130(Game *g, GameEnt *e) {
         float dist = 32000 + (rnd(g) >> 1);
         int lane = (rnd(g) >> 2) - 4096;
         if (c->far_flag) lane += lane < 0 ? -4096 : 4096;        /* 0x4096a9..0x409730: lane < 0 shifts -4096 (incl. -4096 -> -8192), else +4096 */
-        float r = D2R(yaw), sn = sinf(r), cs = cosf(r);
-        e->pos[0] = sn * dist + cs * lane; e->pos[2] = cs * dist - sn * lane;
+        float r = (float)((double)yaw * 0.0174532925);          /* 0x409733: double 0x43A130 truncated to float32 before CRT double sin/cos */
+        double sn = sin(r), cs = cos(r);
+        e->pos[0] = (float)(sn * (double)dist + cs * (double)lane);
+        e->pos[2] = (float)(cs * (double)dist - sn * (double)lane);
         e->yaw = yaw;
         e->state = 2; e->timer = 8; e->i[0] = 0; e->i[1] = c->passes;
     }
@@ -941,6 +944,7 @@ static void ai_c130(Game *g, GameEnt *e) {
         }
         else if (e->i[0] == 1 && --e->timer <= 0 && d > 800) { if (c130_drop(g, e, idx)) e->timer = 8; else e->i[0] = 2; }
     }
+    e->yaw = wrap180(e->yaw);                                      /* 0x40A89C..0x40A90D: [-180, 180] wrap before 0x4045AF yaw matrix & move */
     move_fwd(e);
     int *st = g->c130_left[idx];
     if (e->state && e->i[0] && (fabsf(e->pos[0]) > 48000 || fabsf(e->pos[2]) > 48000)) {
@@ -948,7 +952,7 @@ static void ai_c130(Game *g, GameEnt *e) {
             g->enemy -= st[4] + st[5]; if (g->enemy < 0) g->enemy = 0;   /* undelivered troops never land */
             st[4] = st[5] = 0; e->state = 0;
         } else {
-            e->yaw = fmodf(e->yaw + 180, 360); e->i[0] = 0;
+            e->yaw = wrap180(e->yaw + 180); e->i[0] = 0;
         }
     }
 }
