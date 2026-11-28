@@ -21,11 +21,11 @@ void audio_loop_fill(const unsigned char *src, size_t frames, size_t *pos, unsig
     }
 }
 
-/* bh2.ews linear XM fade: state 100 play fade (0x4038f3, 500ms: 64 - ms*2/25), state 90 final card (0x40398a, 3000ms: 64 - ms/50) */
+/* bh2.ews linear XM fade: state 100 play fade (0x4038f3, 500ms: 64 - ms/10), state 90 final card (0x40398a, 3000ms: 64 - ms/50) */
 float audio_music_fade(int mode, float elapsed_sec) {
     if ((mode != 1 && mode != 2) || elapsed_sec <= 0) return 1.0f;
     int ms = (int)(elapsed_sec * 1000.0f);
-    int v = 64 - (mode == 1 ? (ms * 2) / 25 : ms / 50);
+    int v = 64 - (mode == 1 ? ms / 10 : ms / 50);
     return v <= 0 ? 0.0f : v >= 64 ? 1.0f : v / 64.0f;
 }
 

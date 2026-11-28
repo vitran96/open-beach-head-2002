@@ -295,3 +295,18 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** the verifier started `pkill -f out/build/obh; pkill -f wine; node scripts/verify-all.mjs ...` in one shell; `pkill -f wine` matched that shell's own command line (the log path and `verify-all` text) and the run exited with 144 at once.
 - **Caught:** the background task failed with exit code 144 before printing anything.
 - **Prevention:** let `verify-all` kill leftovers itself; by hand use `pkill -x obh` and `pkill -f wineserver`, never a bare `pkill -f wine` in a command that contains that word.
+
+## L58 - magic-number division decoded without its shift (2026-11-28)
+- **What:** C7 read `imul 0x66666667` at `bh2.ews @ 0x4038f3` as `ms * 2 / 25` and missed the `sar edx, 2` after it; the real play fade is `64 - ms / 10` (14/64 at 500 ms, not 24/64). Code, two spec lines and the unit test all pinned the wrong value.
+- **Caught:** the verifier's byte check of part 4.
+- **Prevention:** a `mov eax, <magic>; imul; sar edx, n` division is `x * magic / 2^(32+n)`: always count the `sar`, and check one value by hand against the formula before writing the test.
+
+## L59 - state reset added at level load without a write in the level-start code (2026-11-28)
+- **What:** A12 added `memset(g->crate_ring, 0, ...)` to `load_level`; the original mdrop ring `0x447898` is only written at `0x40a12c` / `0x40a13a` (advance and wrap), never in the level start `0x429201`, so the "4th mdrop gives no missiles" slot shifted on level 2 and later.
+- **Caught:** the verifier's byte check of part 4 (all writes of the global listed with objdump).
+- **Prevention:** before resetting a ported global at level or game start, list every write to its address (`objdump ... | grep ds:<addr>`); reset only if one of them is in the start path.
+
+## L60 - pool loop read as "stops at the first hit" (2026-11-28)
+- **What:** C2 ported the ownerless shell pool `0x476E00` as one hit per shell per tick and skipped the player test for player shells; the bytes jump back into the target loop after a hit (`0x4184e8: jmp 0x4181e6`) and the player test at `0x41891a` has no owner check.
+- **Caught:** the verifier's byte check of part 4.
+- **Prevention:** for every hit loop, follow the branch after a hit to its target and write down whether it leaves the loop; an "ownerless" pool means every test applies to every shell.

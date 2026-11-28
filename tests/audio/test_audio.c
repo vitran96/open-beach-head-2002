@@ -26,8 +26,8 @@ int main(void) {
     /* C7: bh2.ews linear fade (500ms play fade, 3000ms final card fade) */
     CHECK(fabsf(audio_music_fade(0, 1.0f) - 1.0f) < 1e-6f);
     CHECK(fabsf(audio_music_fade(1, 0.0f) - 1.0f) < 1e-6f);
-    CHECK(fabsf(audio_music_fade(1, 0.25f) - 44.0f / 64.0f) < 1e-6f);
-    CHECK(fabsf(audio_music_fade(1, 0.50f) - 24.0f / 64.0f) < 1e-6f);
+    CHECK(fabsf(audio_music_fade(1, 0.25f) - 39.0f / 64.0f) < 1e-6f);
+    CHECK(fabsf(audio_music_fade(1, 0.50f) - 14.0f / 64.0f) < 1e-6f);
     CHECK(fabsf(audio_music_fade(1, 1.00f) - 0.0f) < 1e-6f);
     CHECK(fabsf(audio_music_fade(2, 0.0f) - 1.0f) < 1e-6f);
     CHECK(fabsf(audio_music_fade(2, 1.50f) - 34.0f / 64.0f) < 1e-6f);
