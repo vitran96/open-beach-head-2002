@@ -27,7 +27,7 @@ it('FX-30/33: tank kill emits fx_debris + snd_exfar and leaves GU_WRECK', async 
   await g.step(2);
   await g.call('input', { game: { next_weapon: true }, ticks: 1 });
   await g.step(1);
-  await g.call('input', { game: { aim_y: 50 }, ticks: 1 });
+  await g.call('input', { game: { aim_y: 72 }, ticks: 1 });   // pitch -14.4 deg -> hits tank hull Y=437..589 at z=1200 (no +100 Y shift)
   await g.step(1);
   await g.call('input', { game: { fire: true }, ticks: 2 });
   await g.step(12);

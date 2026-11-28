@@ -524,6 +524,8 @@ static void air_dead(Game *g, GameEnt *e) {
         if (e->kind == GK_JET || e->kind == GK_COBRA) {
             enemy_sub(g, 10);
             if (fabsf(e->pos[0]) < 300 && fabsf(e->pos[2]) < 300) { g->shield = g->shield > 5 ? g->shield - 5 : 0; g->shake = 2.0f; }   /* view shake and -5 only, no ExHit (BH2.exe @ 0x40C0B6) */
+        } else if (e->kind == GK_C130) {
+            int *st = g->c130_left[e->slot - 0xd2]; enemy_sub(g, st[4] + st[5]); st[4] = st[5] = 0;   /* 0x40a6be: crash ground impact subtracts undelivered troops */
         }
         drop_unit(g, e);
     }
@@ -855,8 +857,8 @@ void enemy_fire(Game *g) {
         if (e->kind >= GK_TANK && e->kind <= GK_APC3) { ground_fire(g, e, cmd); continue; }
         if (e->kind != GK_JET && e->kind != GK_COBRA) continue;
         float c0[3], c1[3], c2[3]; ent_axes(e, c0, c1, c2);
-        if (e->kind == GK_JET) {                                /* 800 ahead, 50 down; jitter -32..31 per axis */
-            float org[3] = { e->pos[0] - c2[0] * 800 - c1[0] * 50, e->pos[1] - c2[1] * 800 - c1[1] * 50, e->pos[2] - c2[2] * 800 - c1[2] * 50 };
+        if (e->kind == GK_JET) {                                /* 801 ahead (-800*Col2 - Col2 at 0x420f29), 50 down; jitter -32..31 per axis */
+            float org[3] = { e->pos[0] - c2[0] * 801 - c1[0] * 50, e->pos[1] - c2[1] * 801 - c1[1] * 50, e->pos[2] - c2[2] * 801 - c1[2] * 50 };
             fire_at_player(g, GK_EBULLET, org, 500, 32, 1, 300);
         } else if (cmd == 1) {                                  /* 600 ahead, 190 down, at the burst aim point; jitter -64..63 */
             float org[3] = { e->pos[0] - c2[0] * 600 - c1[0] * 190, e->pos[1] - c2[1] * 600 - c1[1] * 190, e->pos[2] - c2[2] * 600 - c1[2] * 190 };
@@ -910,7 +912,7 @@ static void ai_c130(Game *g, GameEnt *e) {
         float yaw = g->lv.side[6] == 0 ? (rnd(g) >> 7) * 1.40625f : c130_yaws[g->lv.side[6] <= 4 ? g->lv.side[6] : 0];
         float dist = 32000 + (rnd(g) >> 1);
         int lane = (rnd(g) >> 2) - 4096;
-        if (c->far_flag && abs(lane) < 4096) lane += lane >= 0 ? 4096 : -4096;   /* far planes fly beside the player's axis */
+        if (c->far_flag) lane += lane < 0 ? -4096 : 4096;        /* 0x4096a9..0x409730: lane < 0 shifts -4096 (incl. -4096 -> -8192), else +4096 */
         float r = D2R(yaw), sn = sinf(r), cs = cosf(r);
         e->pos[0] = sn * dist + cs * lane; e->pos[2] = cs * dist - sn * lane;
         e->yaw = yaw;

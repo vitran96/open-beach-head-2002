@@ -117,7 +117,7 @@ typedef struct {
     int bomber_ready;               /* level has Bombers and not used yet */
     int cheat_ammo, cheat_shield, sound_on, loose, invert;
     /* view */
-    float yaw, pitch, shake;        /* camera yaw = yaw + shake (SPEC-GAME-044) */
+    float yaw, pitch, shake, view_shake; /* camera yaw = yaw + view_shake (CamMatrix runs before AI/projectiles, SPEC-GAME-044) */
     int gun_phase, cannon_cd, pistol_held; /* weapon cadence internals */
     unsigned flare_serial;          /* internal: launch order of in-flight flares */
     unsigned grenade_serial;        /* internal: launch order of soldier grenades (a ring of 8 rows, SPEC-GAME-085) */

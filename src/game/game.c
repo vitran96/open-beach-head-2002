@@ -54,6 +54,10 @@ void game_view_dir(const Game *g, float o[3]) {
     float vy = D2R(g->yaw + g->shake), p = D2R(g->pitch);
     o[0] = -sinf(vy) * cosf(p); o[1] = sinf(p); o[2] = -cosf(vy) * cosf(p);
 }
+static void mount_dir(const Game *g, float o[3]) {   /* unshaken Mount 0x13 forward (0x401abf, 0x44b5c8..e0) */
+    float vy = D2R(g->yaw), p = D2R(g->pitch);
+    o[0] = -sinf(vy) * cosf(p); o[1] = sinf(p); o[2] = -cosf(vy) * cosf(p);
+}
 int game_is_hostile(int k) { return (k >= GK_TANK && k <= GK_C130) || k == GK_SOLDIER; }
 
 /* ---------------- entities / events ---------------- */
@@ -72,13 +76,6 @@ GameEnt *ent_alloc(Game *g, int kind) {
 }
 
 /* ---------------- geometry: segment tests ---------------- */
-static float seg_point_dist(const float a[3], const float b[3], const float p[3]) {
-    float d[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, w[3] = { p[0] - a[0], p[1] - a[1], p[2] - a[2] };
-    float l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-    float t = l2 > 0 ? clampf((w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / l2, 0, 1) : 0;
-    float q[3] = { w[0] - d[0] * t, w[1] - d[1] * t, w[2] - d[2] * t };
-    return sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
-}
 static int seg_tri(const float a[3], const float b[3], const float *v0, const float *v1, const float *v2) {
     float d[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
     float e1[3] = { v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2] }, e2[3] = { v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2] };
@@ -96,16 +93,17 @@ int shape_of(int k) {
     case GK_BOMBER: return 3; case GK_COBRA: return 4; case GK_CH53: return 5; case GK_C130: return 6; }
     return -1;
 }
-static float bound_radius(int k) {
+static float bound_radius(int k, int pk) {
     switch (k) { case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3: return 500; case GK_JET: return 670;
-    case GK_BOMBER: return 1100; case GK_COBRA: return 590; case GK_CH53: return 900; case GK_C130: return 1270; case GK_SOLDIER: return 500; }
-    return 300;   /* crate, others */
+    case GK_BOMBER: return pk == GK_PSHELL ? 640 : 1100; case GK_COBRA: return 590; case GK_CH53: return 900; case GK_C130: return 1270; case GK_SOLDIER: return 500; }
+    return 700;   /* carrier / crate (0x43a33c) */
 }
 
-/* Part index hit by segment a->b on entity e, or -1. Units are tested against their ShapeData
-   polygons in the 3D model frame (inverse Z -> X -> Y, BH2.exe @ 0x40347E / 0x423D9D). */
+/* Part index hit by segment a->b on entity e, or -1. Gate uses post-move endpoint b against c directly (BH2.exe @ 0x41670e, 0x418a36);
+   polygons are tested in the 3D model frame (inverse Z -> X -> Y, 0x40347E / 0x423D9D). */
 static int ent_hit_shape(const Game *g, const GameEnt *e, int si, const float c[3], float rad, const float a[3], const float b[3]) {
-    if (seg_point_dist(a, b, c) > rad) return -1;
+    float dx = b[0] - c[0], dy = b[1] - c[1], dz = b[2] - c[2];
+    if (sqrtf(dx * dx + dy * dy + dz * dz) > rad) return -1;
     if (si < 0 || !g->world || !g->world->have_shapes || si >= g->world->shapes.n_shapes) return 0;
     const ObhShapeData *sd = &g->world->shapes;
     float cy = cosf(D2R(e->yaw)), sy = sinf(D2R(e->yaw)),
@@ -127,9 +125,8 @@ static int ent_hit_shape(const Game *g, const GameEnt *e, int si, const float c[
     }
     return -1;
 }
-static int ent_hit(const Game *g, const GameEnt *e, const float a[3], const float b[3]) {
-    float c[3] = { e->pos[0], e->pos[1] + (e->kind <= GK_APC3 ? 100 : 0), e->pos[2] };
-    return ent_hit_shape(g, e, shape_of(e->kind), c, bound_radius(e->kind), a, b);
+static int ent_hit(const Game *g, const GameEnt *e, int pk, const float a[3], const float b[3]) {
+    return ent_hit_shape(g, e, shape_of(e->kind), e->pos, bound_radius(e->kind, pk), a, b);
 }
 static int targetable(const GameEnt *e) {
     if (!e->active) return 0;
@@ -190,7 +187,7 @@ static void destroy(Game *g, GameEnt *e, int instant) {
     case GK_APC1: w = e->i[2] ? 0 : 6; break;
     case GK_APC2: case GK_APC3: w = 5 + (e->i[2] ? 0 : 6); break;
     case GK_CH53: w = e->i[0] ? 0 : 6; break;
-    case GK_C130: { int *st = g->c130_left[e->slot - 0xd2]; w = st[4] + st[5]; st[4] = st[5] = 0; break; }
+    case GK_C130: if (instant) { int *st = g->c130_left[e->slot - 0xd2]; w = st[4] + st[5]; st[4] = st[5] = 0; } break;   /* crash entry subtracts at terrain impact (0x40a6be) */
     }
     enemy_sub(g, w);
     if (!instant) { e->state = GU_DEAD_FALL; e->vel[1] = 0; if (e->kind == GK_COBRA || e->kind == GK_CH53) e->i[3] = 1; return; }
@@ -227,9 +224,10 @@ void apply_hit(Game *g, GameEnt *e, int part) {
         e->kind = GK_NONE; e->active = 0;
         break;
     case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3: case GK_BOMBER: destroy(g, e, 1); break;
-    default:   /* aircraft: part 0 kills (instant shatter), body parts remove hit points */
+    default:   /* aircraft: part 0 kills (instant shatter), parts 1/2 remove 2/1 HP, >=3 deals 0 HP; non-fatal hits emit spark (0x416ca0, 0x417850) */
         if (part == 0) destroy(g, e, 1);
-        else { e->hp -= part == 1 ? 2 : 1; if (e->hp <= 0) destroy(g, e, 0); else ev(g, EV_FX_SMOKE, e->pos, e->kind); }
+        else if (part <= 2) { e->hp -= part == 1 ? 2 : 1; if (e->hp <= 0) destroy(g, e, 0); else ev(g, EV_FX_SPARK, e->pos, e->kind); }
+        else ev(g, EV_FX_SPARK, e->pos, e->kind);
     }
 }
 
@@ -312,8 +310,8 @@ static int cur_ammo(const Game *g, int w) { return w == 0 ? g->bullets : w == 1 
 /* flash = world size of the muzzle flash quad (0 = none), drawn `drop` below the eye line in the view frame: SPEC-ENGINE-072 */
 static GameEnt *pshot(Game *g, int kind, float speed, float ahead, float side, float spread, int flash, float drop) {
     GameEnt *b = ent_alloc(g, kind); if (!b) return NULL;
-    float f[3]; game_view_dir(g, f);
-    float vy = D2R(g->yaw + g->shake), r[3] = { cosf(vy), 0, -sinf(vy) };
+    float f[3]; mount_dir(g, f);
+    float vy = D2R(g->yaw), r[3] = { cosf(vy), 0, -sinf(vy) };
     float d[3];
     for (int i = 0; i < 3; i++) d[i] = f[i] + (spread ? (float)(rnd(g) - 16384) / 16384 * spread : 0);
     float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
@@ -351,7 +349,7 @@ static void fire_weapons(Game *g, const GameInput *in) {
         }
         if (live < 4) fl = ent_alloc(g, GK_FLARE);
         if (fl) {
-            float f[3], ap = fabsf(g->pitch); game_view_dir(g, f);
+            float f[3], ap = fabsf(g->pitch); mount_dir(g, f);
             float sp = ap >= 60 ? (80 - ap) * 10 : 200;   /* launch speed falls to 0 at 80 degrees pitch */
             memset(fl, 0, sizeof *fl); fl->kind = GK_FLARE; fl->slot = -1; fl->parent = -1; fl->active = 1;
             fl->pos[1] = 800; fl->i[2] = (int)++g->flare_serial;
@@ -379,8 +377,8 @@ static void fire_weapons(Game *g, const GameInput *in) {
             float side = alt ? 8 : (g->gun_phase == 1 ? -30 : 30);   /* barrels alternate */
             if (pshot(g, GK_PBULLET, 500, alt ? 80 : 220, side, alt == 2 ? 0.02f : 0, 30, alt ? 10 : 20)) {
                 g->bullets -= dec; ev(g, EV_SND_MG, NULL, alt);
-                if (alt) { float f[3], br[3]; game_view_dir(g, f);   /* brass: 45 ahead of the mount, height 810 */
-                    br[0] = f[0] * 45; br[1] = 810; br[2] = f[2] * 45; ev(g, EV_FX_BRASS, br, 0); g->events[g->n_events - 1].yaw = g->yaw + g->shake; }
+                if (alt) { float f[3], br[3]; mount_dir(g, f);   /* brass: 45 ahead of the mount, height 810 */
+                    br[0] = f[0] * 45; br[1] = 810; br[2] = f[2] * 45; ev(g, EV_FX_BRASS, br, 0); g->events[g->n_events - 1].yaw = g->yaw; }
             }
         }
     } else if (g->weapon == 1 && g->shells > 0 && in->fire && g->cannon_cd == 0) {
@@ -389,8 +387,8 @@ static void fire_weapons(Game *g, const GameInput *in) {
     } else if (g->weapon == 2 && g->clip > 0 && pistol_edge) {
         if (pshot(g, GK_PBULLET, 400, 100, 0, 0, 50, 16)) {
             g->clip--; ev(g, EV_SND_PISTOL, NULL, 0);   /* clip decrements even under cheat_ammo (0x4154B7) */
-            float f[3], br[3]; game_view_dir(g, f);
-            br[0] = f[0] * 45; br[1] = 810; br[2] = f[2] * 45; ev(g, EV_FX_BRASS, br, 1); g->events[g->n_events - 1].yaw = g->yaw + g->shake;
+            float f[3], br[3]; mount_dir(g, f);
+            br[0] = f[0] * 45; br[1] = 810; br[2] = f[2] * 45; ev(g, EV_FX_BRASS, br, 1); g->events[g->n_events - 1].yaw = g->yaw;
         }
     }
 }
@@ -398,7 +396,8 @@ static void fire_weapons(Game *g, const GameInput *in) {
 static void player_input(Game *g, const GameInput *in) {
     float x = clampf(in->mouse_x, -320, 319);
     g->yaw -= g->loose ? fabsf(x / 20) * x * 0.002f : x * 0.02f;
-    g->yaw = fmodf(g->yaw, 360); if (g->yaw < 0) g->yaw += 360;
+    while (g->yaw < 0) g->yaw += 360;
+    while (g->yaw > 360) g->yaw -= 360;   /* 360.0 exact stays 360.0 (0x401a9a) */
     g->pitch = clampf(g->pitch - (g->invert ? -in->mouse_dy : in->mouse_dy) * 0.2f, -25, 80);
     fire_weapons(g, in);
 }
@@ -406,14 +405,14 @@ static void player_input(Game *g, const GameInput *in) {
 /* ---------------- projectiles ---------------- */
 /* Ordnance impact (0x4154B7 loop A, SPEC-GAME-033): only live ground soldiers within 500 (horizontal) are killed; vehicles are not
    scanned by this routine. An impact within 300 (horizontal) of the player costs 5 shield and shakes the view (rockets and bomber ordnance share it). */
-static void bomb_blast(Game *g, const float p[3]) {
+static void bomb_blast(Game *g, const float p[3], int player_horiz) {
     explode_snd(g, p);
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) {
         GameEnt *t = &g->ents[i];
         if (t->kind != GK_SOLDIER || !targetable(t)) continue;
         if (hypotf(t->pos[0] - p[0], t->pos[2] - p[2]) < 500) soldier_blast(g, t, p);
     }
-    if (hypotf(p[0], p[2]) < 300) player_hurt(g, 5);
+    if (player_horiz && hypotf(p[0], p[2]) < 300) player_hurt(g, 5);
 }
 
 /* Player missile (0x4154B7, SPEC-GAME-032): 280 per tick, life 130. Guidance only above Y=800 and once the life counter is under
@@ -460,7 +459,7 @@ static int missile_hit(Game *g, GameEnt *b, const float prev[3], float ground) {
         if (!targetable(t)) continue;
         float d = sqrtf((t->pos[0] - b->pos[0]) * (t->pos[0] - b->pos[0]) + (t->pos[1] - b->pos[1]) * (t->pos[1] - b->pos[1]) + (t->pos[2] - b->pos[2]) * (t->pos[2] - b->pos[2]));
         int hit = 0;
-        if (b->pos[1] < 800) hit = ((t->kind <= GK_APC3 && d < 500) || (t->kind == GK_CH53 && d < 900)) && ent_hit(g, t, prev, b->pos) >= 0;
+        if (b->pos[1] < 800) hit = ((t->kind <= GK_APC3 && d < 500) || (t->kind == GK_CH53 && d < 900)) && ent_hit(g, t, GK_MISSILE, prev, b->pos) >= 0;
         else hit = is_aircraft(t->kind) && d < 300;
         if (hit) {
             if (t->kind == GK_TANK && t->state == GU_WRECK) { ev(g, EV_FX_SPARK, b->pos, GK_MISSILE); ev(g, EV_SND_EXFAR, b->pos, 0); }
@@ -508,44 +507,47 @@ static void update_projectiles(Game *g) {
         if (fabsf(b->pos[0]) > 25000 || fabsf(b->pos[2]) > 25000 || b->pos[1] > 10000) dead = 1;
         else if (!inbox && b->pos[1] < 0) dead = 1;                         /* outside 15000: only y < 0 frees silently (L49) */
         else if (k == GK_MISSILE) { dead = missile_hit(g, b, a, gh); }
-        else if (b->pos[1] < gh) {
-            dead = 1;
-            if (k == GK_BOMB || k == GK_EROCKET) {                          /* Cobra rockets/Bombs (0x41be90) & APC3 rockets (0x41c8fb): 30 debris rolls when sqrt(x^2+z^2) > 400, before soldier blast (L45) */
-                if (hypotf(b->pos[0], b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);
-                bomb_blast(g, b->pos);
-            }
-            else if (k == GK_GRENADE) ev(g, EV_FX_EXPLOSION, b->pos, 0);
-            else {
-                ev(g, EV_FX_DUST, b->pos, k);
-                if (k == GK_PSHELL || k == GK_ESHELL) {          /* one shell pool (0x476E00): ground hit = 6 debris particles of 5 rolls when |x| or |z| of the impact > 400 (per axis, 0x417DD7..0x417E4B), then the soldier loop within 400 (0x417F8C) */
-                    if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);
-                    ev(g, EV_FX_EXPLOSION, b->pos, 0); ev(g, EV_SND_EXMUFFLE, b->pos, 0);   /* 0x417d9e: unconditional ExMuffle */
-                    for (int j = GAME_LEVEL_ENTS; j < GAME_MAX_ENTS; j++) {
-                        GameEnt *t = &g->ents[j];
-                        if (t->kind == GK_SOLDIER && targetable(t) && hypotf(t->pos[0] - b->pos[0], t->pos[2] - b->pos[2]) < 400) soldier_blast(g, t, b->pos);
+        else {
+            if (b->pos[1] < gh) {
+                dead = 1;
+                if (k == GK_BOMB || k == GK_EROCKET) {                      /* Cobra rockets/Bombs (0x41be90) & APC3 rockets (0x41c8fb): 30 debris rolls when sqrt(x^2+z^2) > 400, before soldier blast (L45) */
+                    if (hypotf(b->pos[0], b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);
+                    bomb_blast(g, b->pos, !(k == GK_EROCKET && b->sub));    /* Cobra/Bomb check horizontal < 300; APC3 checks 3D < 300 below (0x41ce5d) */
+                }
+                else if (k == GK_GRENADE) ev(g, EV_FX_EXPLOSION, b->pos, 0);
+                else {
+                    ev(g, EV_FX_DUST, b->pos, k);
+                    if (k == GK_PSHELL || k == GK_ESHELL) {      /* one shell pool (0x476E00): ground hit = 6 debris particles of 5 rolls when |x| or |z| of the impact > 400 (per axis, 0x417DD7..0x417E4B), then the soldier loop within 400 (0x417F8C) */
+                        if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);
+                        ev(g, EV_FX_EXPLOSION, b->pos, 0); ev(g, EV_SND_EXMUFFLE, b->pos, 0);   /* 0x417d9e: unconditional ExMuffle */
+                        for (int j = GAME_LEVEL_ENTS; j < GAME_MAX_ENTS; j++) {
+                            GameEnt *t = &g->ents[j];
+                            if (t->kind == GK_SOLDIER && targetable(t) && hypotf(t->pos[0] - b->pos[0], t->pos[2] - b->pos[2]) < 400) soldier_blast(g, t, b->pos);
+                        }
                     }
                 }
             }
-        } else if (!dead && (k == GK_PBULLET || k == GK_PSHELL)) {
-            for (int j = 0; j < GAME_MAX_ENTS && !dead; j++) {
-                GameEnt *t = &g->ents[j];
-                if (j == i || !targetable(t)) continue;
-                int part;
-                if (t->kind == GK_SOLDIER && t->state == SO_FALL) {
-                    float pc[3] = { t->pos[0], t->pos[1] + 300, t->pos[2] };
-                    part = ent_hit_shape(g, t, 7, pc, 700, a, b->pos);   /* carrier Parachute shape 7 at +300 (SPEC-GAME-082) */
-                } else if (t->kind == GK_SOLDIER) part = k == GK_PBULLET && soldier_hit(t, b->pos, b->vel) ? 0 : -1;
-                else part = (k == GK_PSHELL && t->kind == GK_BOMBER && seg_point_dist(a, b->pos, t->pos) > 640) ? -1 : ent_hit(g, t, a, b->pos);
-                if (part >= 0 && projectile_hit(g, t, part, k, b->pos)) dead = 1;
-            }
-        } else if (!dead && k >= GK_EBULLET && k <= GK_GRENADE && k != GK_EROCKET) {      /* grenade: hits when it passes within 200 of the player (0x418950) */
-            float dd = k != GK_ESHELL && k != GK_GRENADE && k != GK_EBULLET ? seg_point_dist(a, b->pos, P) : sqrtf((b->pos[0] - P[0]) * (b->pos[0] - P[0]) + (b->pos[1] - P[1]) * (b->pos[1] - P[1]) + (b->pos[2] - P[2]) * (b->pos[2] - P[2]));   /* grenade, gun shell and pool bullet: the point after the move, not the segment (0x418950, 0x41891A, 0x416382: < 300 of (0,800,0)) */
-            if (dd < b->f[0]) { player_hurt(g, b->hp); dead = 1; }
-            if (k == GK_EBULLET)                                   /* the bullet pool has no owner: the soldier test of 0x416514 follows the player test and also runs after a player hit; an enemy bullet (APC2 gun) kills a soldier on its line below Y 750 (apcbox seed 4, tick 1752, 0x41662F) */
-                for (int j = GAME_LEVEL_ENTS; j < GAME_MAX_ENTS; j++) {
+            if (!dead && (k == GK_PBULLET || k == GK_PSHELL)) {
+                for (int j = 0; j < GAME_MAX_ENTS && !dead; j++) {
                     GameEnt *t = &g->ents[j];
-                    if (t->kind == GK_SOLDIER && targetable(t) && t->state != SO_FALL && b->pos[1] < 750 && soldier_hit(t, b->pos, b->vel)) { apply_hit(g, t, 0); dead = 1; break; }
+                    if (j == i || !targetable(t)) continue;
+                    int part;
+                    if (t->kind == GK_SOLDIER && t->state == SO_FALL) {
+                        float pc[3] = { t->pos[0], t->pos[1] + 300, t->pos[2] };
+                        part = ent_hit_shape(g, t, 7, pc, 700, a, b->pos);   /* carrier Parachute shape 7 at +300 (SPEC-GAME-082) */
+                    } else if (t->kind == GK_SOLDIER) part = k == GK_PBULLET && soldier_hit(t, b->pos, b->vel) ? 0 : -1;
+                    else part = ent_hit(g, t, k, a, b->pos);
+                    if (part >= 0 && projectile_hit(g, t, part, k, b->pos)) dead = 1;
                 }
+            } else if ((k == GK_EROCKET && b->sub) || (!dead && k >= GK_EBULLET && k <= GK_GRENADE && k != GK_EROCKET)) {   /* APC3 rocket (even after terrain step, 0x41ce5d), grenade, gun shell, and pool bullet: post-move 3D distance to (0,800,0) */
+                float dd = sqrtf((b->pos[0] - P[0]) * (b->pos[0] - P[0]) + (b->pos[1] - P[1]) * (b->pos[1] - P[1]) + (b->pos[2] - P[2]) * (b->pos[2] - P[2]));
+                if (dd < b->f[0]) { player_hurt(g, b->hp); dead = 1; }
+                if (k == GK_EBULLET)                               /* the bullet pool has no owner: the soldier test of 0x416514 follows the player test and also runs after a player hit */
+                    for (int j = GAME_LEVEL_ENTS; j < GAME_MAX_ENTS; j++) {
+                        GameEnt *t = &g->ents[j];
+                        if (t->kind == GK_SOLDIER && targetable(t) && t->state != SO_FALL && b->pos[1] < 750 && soldier_hit(t, b->pos, b->vel)) { apply_hit(g, t, 0); dead = 1; break; }
+                    }
+            }
         }
         if (dead) { if (k == GK_MISSILE) g->missiles_flying--; b->kind = GK_NONE; b->active = 0; }
     }
@@ -572,7 +574,7 @@ void game_step(Game *g, const GameInput *in) {
     if (in->cheat_shield) g->cheat_shield = !g->cheat_shield;
     if (in->clear_enemy) g->enemy = 0;
     if (g->state == GS_PLAY) player_input(g, in);
-    if (fabsf(g->shake) >= 0.1f) g->shake *= -0.85f; else g->shake = 0;
+    if (fabsf(g->shake) >= 0.1f) { g->view_shake = g->shake; g->shake *= -0.85f; } else g->view_shake = g->shake = 0;
     if (g->cheat_shield) g->shield = 100;
 
     for (int s = 0; s < GAME_LEVEL_ENTS; s++) {                     /* activation countdown before enemy_ai (0x4050F1, SPEC-GAME-004 / FT-32) */

@@ -470,7 +470,7 @@ static void test_bot_level1(void) {
     GameWorld w; game_world_load(&w);
     Game *g = malloc(sizeof *g);
     if (game_init(g, &w, 1, 12345) != 0) { printf("level 1 not available: skipping real-asset bot\n"); free(g); game_world_free(&w); return; }
-    int wins = 0, N = 5;   /* APCs no longer home on the player (wave 2b D6, bisected in L31: 17/20 -> 5/20). Over 20 seeds (out/verify/bot20.md) the crude bot wins 7 before S2 and 4 after (seeds 2, 13, 16, 19); the 7 -> 4 is not attributed (shell hit test, avoidance pass and gun origin ablated: still 4) and is within the noise of 20 seeds. This test rests on seed 2; if it drops to 0, widen to 20 seeds first. The sim must stay winnable */
+    int wins = 0, N = 20;   /* APCs no longer home on the player (wave 2b D6, L31); widened from 5 to 20 seeds after A10 endpoint gate & WPN-06 0-HP part>=3 */
     for (unsigned s = 0; s < (unsigned)N; s++) {
         game_init(g, &w, 1, 12345 + s);
         int t = run_bot(g, 60000);
@@ -1154,7 +1154,7 @@ static void test_fx42_ent_hit_bounds(void) {
 }
 
 
-/* VF-05 FX-42: bullet gate radii (Tank/APC 500, Jet 670, Cobra 590, CH53 900, C130 1270, Bomber bullet 1100): a shot 5 inside hits, 5 outside misses */
+/* VF-05 FX-42 / WPN-07: post-move endpoint gate radii against target->pos directly (no +100 Y offset): Tank/APC 500, Jet 670, Cobra 590, CH53 900, C130 1270, Bomber 1100 bullet / 640 shell, Crate 700 */
 static void test_fx42_gate_radii(void) {
     static const struct { int kind, slot; float rad; } T[] = { { GK_TANK, 0x25, 500 }, { GK_APC1, 0x3D, 500 }, { GK_APC2, 0x4D, 500 }, { GK_APC3, 0x5D, 500 },
         { GK_JET, 0x75, 670 }, { GK_BOMBER, 0x85, 1100 }, { GK_COBRA, 0x8E, 590 }, { GK_CH53, 0xB2, 900 }, { GK_C130, 0xD2, 1270 } };
@@ -1163,13 +1163,28 @@ static void test_fx42_gate_radii(void) {
         int ground = T[i].kind <= GK_APC3;
         for (int in_side = 1; in_side >= 0; in_side--) {
             GameEnt *e = spawn_unit(g, T[i].kind, T[i].slot, 0, ground ? 100 : 2000, 1000, 2); e->hp = 8; e->hold = 1;
-            float cy = e->pos[1] + (ground ? 100 : 0), x = T[i].rad + (in_side ? -5 : 5);
-            float a[3] = { x, cy, 700 }, b[3] = { x, cy, 1300 };
+            float cy = e->pos[1], x = T[i].rad + (in_side ? -5 : 5);
+            float a[3] = { x, cy, 500 }, b[3] = { x, cy, 1000 };
             fly(g, ground ? GK_PSHELL : GK_PBULLET, a, b);
             int killed = e->kind == GK_NONE || e->state == GU_WRECK;
             CHECK(killed == in_side);
             e->kind = GK_NONE; e->active = 0;
         }
+        /* segment crosses e->pos, but post-move endpoint is 5 outside rad -> endpoint gate rejects */
+        GameEnt *e = spawn_unit(g, T[i].kind, T[i].slot, 0, ground ? 100 : 2000, 1000, 2); e->hp = 8; e->hold = 1;
+        float a[3] = { 0, e->pos[1], 1000 + T[i].rad - 495 }, b[3] = { 0, e->pos[1], 1000 + T[i].rad + 5 };
+        fly(g, ground ? GK_PSHELL : GK_PBULLET, a, b);
+        CHECK(e->kind != GK_NONE && e->state != GU_WRECK);
+        e->kind = GK_NONE; e->active = 0;
+    }
+    /* Crate / Carrier gate = 700 (0x43a33c) */
+    for (int in_side = 1; in_side >= 0; in_side--) {
+        GameEnt *cr = ent_alloc(g, GK_CRATE); cr->active = 1; cr->sub = PRIZE_SHELLS; cr->pos[0] = 0; cr->pos[1] = 2000; cr->pos[2] = 1000;
+        float x = in_side ? 695.0f : 705.0f;
+        float a[3] = { x, 2000, 500 }, b[3] = { x, 2000, 1000 };
+        fly(g, GK_PBULLET, a, b);
+        CHECK((cr->kind == GK_NONE) == in_side);
+        cr->kind = GK_NONE; cr->active = 0;
     }
     free(g);
 }
@@ -1188,7 +1203,7 @@ static int plate_hit(float yaw, float pitch, float roll, int mode) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nEnd\n", shape_world(SMALLV, 0), 1);
     GameEnt *t = spawn_unit(g, GK_TANK, 0x25, 0, 1000, 1000, 2); t->hold = 1; t->yaw = yaw; t->pitch = pitch; t->roll = roll;
     float L[3] = { 300, 140, 0 }, n[3] = { 0, 0, 1 }; pose(mode, yaw, pitch, roll, L); pose(mode, yaw, pitch, roll, n);
-    float a[3] = { L[0] - 300 * n[0], 1100 + L[1] - 300 * n[1], 1000 + L[2] - 300 * n[2] }, b[3] = { L[0] + 300 * n[0], 1100 + L[1] + 300 * n[1], 1000 + L[2] + 300 * n[2] };
+    float a[3] = { L[0] - 400 * n[0], 1000 + L[1] - 400 * n[1], 1000 + L[2] - 400 * n[2] }, b[3] = { L[0] + 100 * n[0], 1000 + L[1] + 100 * n[1], 1000 + L[2] + 100 * n[2] };
     fly(g, GK_PSHELL, a, b);
     int hit = t->state == GU_WRECK; free(g); return hit;
 }
@@ -2692,10 +2707,92 @@ static void test_a9_shot_down_fall(void) {
     free(g);
 }
 
+/* A10: WPN-06 (part >= 3 deals 0 HP + spark, C130 crash subtracts troops at terrain), WPN-21 (360 wrap, unshaken shots, view_shake phase),
+   WPN-22 (jet bullet -801*Col2), WPN-23/24 (APC3 3D <300 vs Cobra ground <300), LVL-23 (far lane == -4096 shifts to -8192). */
+static void test_a10_wpn_and_lvl23(void) {
+    GameInput in = { 0 };
+
+    /* 1. WPN-06: part >= 3 deals 0 HP, emits EV_FX_SPARK and never EV_FX_SMOKE */
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nEnd\n", shape_world(BIGV, 3), 1);
+    GameEnt *jt = spawn_unit(g, GK_JET, 0x75, 0, 2000, 2000, 2); jt->hp = 4; jt->hold = 1;
+    { float a[3] = { 0, 2000, 1700 }, b[3] = { 0, 2000, 2300 }; fly(g, GK_PBULLET, a, b); }
+    CHECK(jt->hp == 4 && jt->state == 2 && count_ev(g, EV_FX_SPARK) == 1 && count_ev(g, EV_FX_SMOKE) == 0);
+    free(g);
+
+    /* WPN-06: C130 hp <= 0 crash keeps ENEMY until terrain impact (0x40a6be); part 0 shatters & subtracts immediately */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject C130\ntroops1 5\ntroops2 3\nEnd\n", shape_world(BIGV, 1), 1);
+    GameEnt *c1 = &g->ents[0xd2]; c1->pos[0] = 0; c1->pos[1] = 1350; c1->pos[2] = 2000; c1->yaw = 0; c1->speed = 0; c1->hp = 1; c1->hold = 1;
+    CHECK(g->enemy == 8);
+    { float a[3] = { 0, 1350, 1700 }, b[3] = { 0, 1350, 2300 }; fly(g, GK_PBULLET, a, b); }
+    CHECK(c1->state == GU_DEAD_FALL && g->enemy == 8 && g->c130_left[0][4] == 5 && g->c130_left[0][5] == 3);
+    c1->hold = 0; c1->pos[1] = 190; c1->vel[1] = -20;
+    game_step(g, &in);
+    CHECK(c1->kind == GK_NONE && g->enemy == 0 && count_ev(g, EV_SND_CRASH));
+    free(g);
+
+    /* 2. WPN-21: yaw == 360 stays 360, > 360 wraps; shots are unshaken; view_shake leads shake by one CamMatrix step */
+    g = so_game();
+    g->yaw = 358.0f; in.mouse_x = -100; game_step(g, &in);   /* 358 - (-100)*0.02 = 360.0 exact */
+    CHECK(g->yaw == 360.0f);
+    in.mouse_x = -50; game_step(g, &in);                    /* 360 + 1 -> wraps to 1.0 */
+    CHECK(fabsf(g->yaw - 1.0f) < 1e-4f);
+    in.mouse_x = 0; g->yaw = 180.0f; g->pitch = 0; g->shake = 2.0f; g->bullets = 100; in.fire = 1;
+    game_step(g, &in);                                      /* view_shake = 2.0, shake -> -1.7, bullet fires along unshaken yaw=180 (+Z) */
+    CHECK(fabsf(g->view_shake - 2.0f) < 1e-4f && fabsf(g->shake + 1.7f) < 1e-4f);
+    GameEnt *pb = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind == GK_PBULLET) pb = &g->ents[i];
+    CHECK(pb && fabsf(pb->vel[0]) < 1e-3f && pb->vel[2] > 499.0f);
+    in.fire = 0;
+    /* On hit tick: view_shake stays 0 for that frame's render, shake = 2.0; next tick view_shake = 2.0, shake = -1.7 */
+    g->shake = 0; g->view_shake = 0; g->shield = 100;
+    GameEnt *bm = ent_alloc(g, GK_BOMB); bm->active = 1; bm->pos[0] = 0; bm->pos[1] = 5; bm->pos[2] = 100; bm->vel[1] = -20;
+    game_step(g, &in);
+    CHECK(g->shield == 95 && g->shake == 2.0f && g->view_shake == 0.0f);
+    game_step(g, &in);
+    CHECK(fabsf(g->view_shake - 2.0f) < 1e-4f && fabsf(g->shake + 1.7f) < 1e-4f);
+    free(g);
+
+    /* 3. WPN-22: Jet bullet spawns at pos - 50*Col1 - 801*Col2 */
+    g = so_game();
+    GameEnt *j = spawn_unit(g, GK_JET, 0x75, 0, 2000, 5000, 13);
+    j->yaw = 0; j->pitch = 0; j->roll = 0; j->speed = 0; j->i[0] = 2; j->hold = 1;
+    j->cmd = 1; enemy_fire(g);
+    GameEnt *eb = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind == GK_EBULLET) eb = &g->ents[i];
+    CHECK(eb && fabsf(eb->pos[0]) < 1e-3f && fabsf(eb->pos[1] - 1950.0f) < 1e-3f && fabsf(eb->pos[2] - 4199.0f) < 1e-3f);
+    free(g);
+
+    /* 4. WPN-23/24: APC3 rocket tests 3D < 300 airborne (not ground < 300); Cobra rocket tests ground d_xz < 300 (not airborne) */
+    g = so_game(); g->shield = 100; g->shake = 0;
+    GameEnt *ar1 = ent_alloc(g, GK_EROCKET); ar1->active = 1; ar1->sub = 1; ar1->hp = 5; ar1->f[0] = 300; ar1->i[0] = 100;
+    ar1->pos[0] = 0; ar1->pos[1] = 800; ar1->pos[2] = 299; ar1->vel[2] = 0;
+    game_step(g, &in);
+    CHECK(ar1->kind == GK_NONE && g->shield == 95 && g->shake == 2.0f && count_ev(g, EV_SND_HITPLAYER));
+    g->shield = 100; g->shake = 0;
+    GameEnt *ar2 = ent_alloc(g, GK_EROCKET); ar2->active = 1; ar2->sub = 1; ar2->hp = 5; ar2->f[0] = 300; ar2->i[0] = 100;
+    ar2->pos[0] = 0; ar2->pos[1] = 50; ar2->pos[2] = 0; ar2->vel[1] = -20;   /* hits ground at (0, 30, 0): d_xz=0 but 3D dist to 800 is 770 >= 300 */
+    game_step(g, &in);
+    CHECK(ar2->kind == GK_NONE && g->shield == 100 && g->shake == 0.0f);
+    GameEnt *cr1 = ent_alloc(g, GK_EROCKET); cr1->active = 1; cr1->sub = 0; cr1->hp = 5; cr1->f[0] = 300; cr1->i[0] = 100;
+    cr1->pos[0] = 0; cr1->pos[1] = 800; cr1->pos[2] = 0;   /* airborne Cobra rocket never hurts player */
+    game_step(g, &in);
+    CHECK(cr1->kind == GK_EROCKET && g->shield == 100);
+    cr1->pos[0] = 299; cr1->pos[1] = 50; cr1->pos[2] = 0; cr1->vel[1] = -20;
+    game_step(g, &in);
+    CHECK(cr1->kind == GK_NONE && g->shield == 95 && g->shake == 2.0f);
+    free(g);
+
+    /* 5. LVL-23: C130 far with lane == -4096 (roll 3 >> 2 == 0) shifts by -4096 to -8192 */
+    unsigned far_seed = 0;
+    for (unsigned s = 1; s < 100000; s++) if ((roll_n(s, 3) >> 2) == 0) { far_seed = s; break; }
+    CHECK(far_seed > 0);
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject C130\nNorth\nfar\ntroops1 1\nEnd\n", NULL, far_seed);
+    CHECK(fabsf(g->ents[0xd2].pos[0] - 8192.0f) < 1.0f);   /* yaw 180 -> x = cos(180)*(-8192) = +8192 */
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
-    test_a9_shot_down_fall();
+    test_a9_shot_down_fall(); test_a10_wpn_and_lvl23();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
