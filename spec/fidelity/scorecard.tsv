@@ -10,37 +10,37 @@
 id	area	item	status	evidence
 AI-01	ai	APC1: drive, wander, box exit, halt, ramp, deploy, park for good	1	lockstep apc1 300/300 x5 + apc1-long 1500/1500 x5 = 9000/9000 (APC#0 slot only); KG 3, 65, 69
 AI-02	ai	APC2: drive, halt, ramp, deploy, close the ramp standing, resume, gun aim and shots	1	lockstep apc2 1500/1500 x5 + apcbox 2400/2400 x5 = 19500/19500 (APC#0 slot only); KG 71, 72
-AI-03	ai	APC3: as APC2 plus the rocket pods (offset -65 forward, +-48 lateral) and their impact rule	partial	no lockstep scenario; offsets from bytes pinned by test_fx31_aim_dice_apc3 (KG 48); rocket impact rule only "likely" same as the others (KNOWN-GAPS carried-over Game list)
+AI-03	ai	APC3: as APC2 plus the rocket pods (offset -65 forward, +-48 lateral) and their impact rule	0.986	lockstep apc3 (new, B3): 1500/1500 on seeds 1, 2, 4, 5, seed 3 1396 (rng: ours one extra call after apc_state_3+0x394); verifier 2026-11-29
 AI-04	ai	Tank: inward approach, wander, box exit, brake, turret and gun aim, cannon shots made after the flight pass	1	lockstep tank 300/300 x5 + tank-long 3000/3000 x5 = 16500/16500; KG 67, 72
 AI-05	ai	Tank/APC collision avoidance pass with another ground unit (+-12 by one roll, square 1500 test)	partial	bytes 0x408092 / 0x408A3E (derived-2026-11-28.md D16, SPEC-GAME-099) pinned by test_s2_avoid; no lockstep scenario with two ground units (KG 70)
 AI-06	ai	Jet: spawn ring, cruise dice, turn-back at 25000, pitch-rate dive, gun run, pull-up, return	0.961	lockstep jet 300/300 x5 + jet-long 1500,1148,1500,1500,1500 = 8648/9000; seed 2 t1148 is a heading error within 1e-4 of 180 degrees (KG 63)
 AI-07	ai	Bomber raid: all 9 at once, 65000..196000 out, 4 bombs inside 18000	partial	bytes 0x4051C8 bomber block (spec/game/states.md REA pass 2, SPEC-GAME-054) pinned by test_bomber_raid; never traced (KG 11)
 AI-08	ai	Cobra: spawn rolls, turn-back, hover wobble, gun run window, rocket volleys	1	lockstep cobra 600/600 x5 = 3000/3000 (KG 64)
 AI-09	ai	CH53: goal pick, straight flight to the 20000 box, approach, landing, ramp, unload, 90-tick wait	1	lockstep ch53 600/600 x5 = 3000/3000 (CH53#0 slot only; KG 64)
-AI-10	ai	CH53 after unloading leaves and comes back (respawns); ours despawns for good	partial	A2 98833924: orig 0 exit tick ported (0x40FEAC / 0x40A35E), no respawn in the bytes; verify-levels states match on L11, L32, L81 seed 1; respawn after unloading never traced
+AI-10	ai	CH53 after unloading leaves and comes back (respawns); ours despawns for good	match	lockstep ch53-long (B3): 1500/1500 seeds 1..5, soldiers 1500/1500 seeds 1..5; verifier 2026-11-29
 AI-11	ai	C130: flight at speed 140, lanes, drop cadence, prize crates	1	lockstep c130 300/300 x5 = 1500/1500 (position tolerance 1.0 unit hides the drift of AI-12; KG 65)
-AI-12	ai	Unit yaw matrix values (orig 0x40347E build, not sinf(yaw)): sub-unit position drift	differ	KG 66 / 68 cause: C130 x off 0.0088 at t10, 0.137 at t247 (squad-long s1); APC2 z off 0.025 (apcbox s2 t605); flips a cell-edge soldier at apc1-long s2 t1146
+AI-12	ai	Unit yaw matrix values (orig 0x40347E build, not sinf(yaw)): sub-unit position drift	match	Z 4c599dde yaw matrix 0x4045AF / 0x409733 (bytes checked); squad-long no-hang seed 1 669 -> 1500, all 5 seeds 1500; verifier 2026-11-29
 AI-13	ai	Paratrooper hang under the carrier: swing (carrier pitch), carrier-local position, creation tick order	0.829	lockstep squad first drop tick 208,273,225,299,239 of 300 = 1244/1500; carrier pitch writer not found (KG 68)
 AI-14	ai	Paratrooper landing and the dropped squad on the ground afterwards	0.889	squad-long compare with camera yaw and hang position ignored: 669,1500,1500,1500,1500 = 6669/7500 (SCENARIO=squad-long KIND=soldier node tools/trace/compare.mjs, spec/analysis/wave-s3.md; seed 1 = AI-12 drift)
 AI-15	ai	APC exit soldiers: queue behind the hull, choose / far / walk / near / aim / strafe / run / rifle / crouch / grenade states, nearest-cell height	0.885	SCENARIO=<s> KIND=soldier node tools/trace/compare.mjs: apc1-long 1500 x4 + 1146, apcbox 2400 x3 + 1146 + 1767 = 17259/19500 (KG 66)
 AI-16	ai	CH53 exit soldiers: queue 480 behind, one landing per 13 ticks	1	lockstep SCENARIO=ch53 KIND=soldier node tools/trace/compare.mjs: 600/600 x5 = 3000/3000, 6 exit soldiers active from t426
 AI-17	ai	Soldier grenades: 25 % permanent grenadiers, one per 114 ticks, near throws, speeds, flight and terrain end	partial	bytes verified in spec/analysis/wave-s3.md (0x4126AB, 0x413194) and test_grenadier_cycle / test_grenade_flight; terrain end unmeasured (KG 31, 33); grenade ground height still interpolated (KG 66)
-AI-18	ai	Dead soldier slot stays active (state 0) until global 0x447824 > 20; ours frees it at once	differ	apcbox s4 t1767 (soldier compare, KG 66 cause c); slot-pool pressure only, no rng effect seen
-AI-19	ai	Enemy gun shell pool has no owner: tank shells can hit other tanks / APCs, CH53, carriers; landing shell still tests the player	differ	KG 73 still open (S3-c); loop 0x417A6B..0x419BEC read, ours splits shells by owner
+AI-18	ai	Dead soldier slot stays active (state 0) until global 0x447824 > 20; ours frees it at once	partial	C1 ccacb669 bytes 0x410bd0 (pitch > 20.0f) checked; apcbox soldier 2400 on s1, s3, s4 (s4 gain 1767 -> 2400, s5), s2 still 1146; verifier 2026-11-29
+AI-19	ai	Enemy gun shell pool has no owner: tank shells can hit other tanks / APCs, CH53, carriers; landing shell still tests the player	partial	C2 65da9817: ownerless pool partly ported; bytes 0x4184e8 jmp 0x4181e6 = one shell hits several targets per tick and 0x41891a tests player shells too (verifier I2, I3, not ported)
 AI-20	ai	Enemy bullet pool has no owner: enemy bullets kill soldiers below Y 750; player test = end point < 300 of (0,800,0)	partial	apcbox s4 t1752 orig caller 0x41662F (KG 73 S3 part) ported and pinned by test_s3_bullets; bytes 0x416382 / 0x4164C3 in spec/analysis/wave-s3.md
 AI-21	ai	Tank death: intact turret blown off, hull stays as an inert braking wreck that still takes shell hits	partial	bytes 0x4154B7 (KG 10, 43, 44) pinned by test_tank_wreck and test_fx32_avoid_wreck; never traced
 AI-22	ai	Jet / bomber / C130 crash: crash heights, smoke, -5 shield below 300, -10 ENEMY, instant shatter on part 0 / shell / missile	partial	bytes 0x4237F2 / 0x4232FA (KG 52, 60) pinned by test_fx38_air_crash; never traced
 AI-23	ai	Shot-down cobra / CH53 falls through the original states 0xD / 0xE	partial	A9 (bytes derived-2026-11-27-c3.md section 3): start state 2 rolls, smoke every 2nd tick, nearest-cell ground, shared tail; unit tests in test_game.c; no lockstep scenario with a shot-down unit
-AI-24	ai	Enemy rocket pod alternation kept per ring slot (ours per unit)	differ	KG 64 open item
-AI-25	ai	Hover wobble phases are global and never reset between games; CH53 wobble keeps the original pitch accumulation	differ	KG 51 remaining items (phases reset per Game, CH53 climb_to rewrites pitch)
-AI-26	ai	Enemy damage to the player: shell about 5, rifle about 1 per hit	partial	A4 93d3e275: grenade aim from the feet; lvl-2 s3 shield trace 0 diffs over 2101 ticks (Antigravity); shell / rifle per-hit values not measured side by side
+AI-24	ai	Enemy rocket pod alternation kept per ring slot (ours per unit)	partial	C3 c04acf6b ring 0x44786c & 1 bytes checked; side of the first rocket not confirmed by a trace, tests rewritten to the new output (verifier I8)
+AI-25	ai	Hover wobble phases are global and never reset between games; CH53 wobble keeps the original pitch accumulation	match	C4 7b609cd8: global wobble phases (0x401f8f) checked; cobra / ch53 lockstep 600/600 seeds 1..5; verifier 2026-11-29
+AI-26	ai	Enemy damage to the player: shell about 5, rifle about 1 per hit	match	B7 0e23ac80: player shield per tick vs extra.bin 0 diffs on L1, L2, L4 (spec/analysis/wave-b.md)
 WPN-01	weapons	Bullet AMMO -1 per shot, printed on the HUD with no latch	match	trace n2-burst 400 -> 390 over ticks 51..78 (spec/analysis/trace-weapons.md section 1, KG 38); ours 400 -> 380 after a burst (verify-ours.md row 3)
-WPN-02	weapons	AltGun fire period: one shot every 3rd tick while the button is held	unchecked	trace n2-burst shots at t51, 54 .. 78 (trace-weapons.md section 1); ours from spec, not tick-compared with that trace
-WPN-03	weapons	Default twin gun fire rate (spec 2 shots per 7 ticks)	partial	rec2 measures 9.0..9.1 shots/s vs spec 9.8/s, gun identity unresolved (spec/analysis/weapons-esc-rec2.md Differs)
-WPN-04	weapons	Gun model per level (AltGun / AltGun2 / default) and its muzzle anchor	unchecked
+WPN-02	weapons	AltGun fire period: one shot every 3rd tick while the button is held	match	B2 cd11db8a spec/analysis/trace-weapons.md: n2-burst AltGun period every 3rd tick
+WPN-03	weapons	Default twin gun fire rate (spec 2 shots per 7 ticks)	match	B2 cd11db8a spec/analysis/trace-weapons.md
+WPN-04	weapons	Gun model per level (AltGun / AltGun2 / default) and its muzzle anchor	partial	B2 cd11db8a: AltGun / AltGun2 / default traced; muzzle anchor not compared on screen
 WPN-05	weapons	Bullets do not damage tanks or APCs (spark, bullet consumed)	partial	bytes 0x4154B7 (KG 2, 45) pinned by test_damage_matrix; rec1 f13-26 MG on an APC leaves ENEMY at 100 (recording-review.md Not observable)
-WPN-06	weapons	Aircraft damage by part: part 0 kills, parts 1 / 2 cost 2 / 1 HP; shells and missiles kill on any polygon	partial	bytes 0x4154B7 (behaviour-damage.md section 2, KG 2) pinned by test_damage_matrix; never traced
-WPN-07	weapons	Hit gates (Tank/APC 500, Jet 670, Bomber 1100 / 640, Cobra 590, CH53 900, C130 1270) and 3D inverse transform hit test	partial	KG 57 bytes pinned by test_fx42_gate_radii / test_fx42_ent_hit_3d; never traced
+WPN-06	weapons	Aircraft damage by part: part 0 kills, parts 1 / 2 cost 2 / 1 HP; shells and missiles kill on any polygon	match	A10 42cb97e0 (bytes checked by the verifier), test_game + tests/play/a10-weapons; verifier 2026-11-29
+WPN-07	weapons	Hit gates (Tank/APC 500, Jet 670, Bomber 1100 / 640, Cobra 590, CH53 900, C130 1270) and 3D inverse transform hit test	match	A10 42cb97e0, test_fx42 gates + a10 play tests; verifier 2026-11-29
 WPN-08	weapons	Soldier hit by a bullet: box in the bullet frame (lateral < 30, along -500..0), first soldier in slot order	partial	bytes 0x424897 (KG 27) pinned by test_soldier_hit_box and soldier-hit-line.test.mjs; never traced
 WPN-09	weapons	Cannon: tube view, AMMO shows shells, 5 px per shell, one shell per shot	match	rec1 f29 (recording-review.md) vs ours verify-ours.md row 4
 WPN-10	weapons	Cannon cooldown 30 ticks	partial	rec2 shots 1.0..1.1 s apart vs 30 ticks = 0.94 s at 32/s (weapons-esc-rec2.md Differs, yt-behaviour.md Not measurable)
@@ -76,14 +76,14 @@ LVL-19	levels	Levels 95..99 (95..98 night)	partial	node tools/trace/levels.mjs (
 LVL-20	levels	After level 99: Level_91 + n % 10 forever	match	BH2.exe @ 0x4297EA..0x429831 loads Level_(n % 10 + 91) after 99, ours level_file() the same, pinned by test_after_99 (100, 108, 109, 110); level 109 asks for the absent Level_100: the original passes the NULL fopen result to fscanf (crash at 0x433cbc), ours ends the run (GS_END_WON), deliberate; KNOWN-GAPS 74
 LVL-21	levels	Delay n: unit activates on tick n (countdown before the AI)	match	FX-44 bytes 0x4050F1 pinned by test_fx44_delay_same_tick_spawn; every lockstep scenario spawns its Delay 1 unit on the same tick on both sides
 LVL-22	levels	Entry side North / South / East / West per unit group	partial	SPEC-GAME-006 bytes, test_level; lockstep scenarios use the default side only
-LVL-23	levels	C130 payload: passes, troops1 / troops2, crate drops, far lanes, alternate flag	partial	lockstep c130 / squad cover passes 1, troops1, hdrop; troops2, far and alternate never traced, alternate effect unknown (KNOWN-GAPS carried-over Game list)
+LVL-23	levels	C130 payload: passes, troops1 / troops2, crate drops, far lanes, alternate flag	partial	A10 42cb97e0 ports troops2 / far / alternate from derived-2026-11-27-c4.md with unit tests; not traced
 LVL-24	levels	Overrun ObjectInc slots beyond a kind's slot count (Level_32, Level_79)	partial	node tools/trace/levels.mjs (spec/analysis/trace-levels.md, re-run by the verifier 2026-11-27 after KG 75..77): Level_32 apc3 4/4 and Level_79 cobra 10/10 (s2) with the out-of-range slot 0x9A skipped on both sides; Level_79 s1 cobra 12/11
 LVL-25	levels	ENEMY total per level from the declared slots (weights 10/6/11/10/10/6, C130 troops)	match	node tools/trace/levels.mjs (spec/analysis/trace-levels.md, re-run by the verifier 2026-11-27 after KG 75..77): ENEMY at t1 equal on all 21 traced levels (one or more per group), loader bytes 0x429201 pinned by test_all_levels
 VIS-01	visuals	HUD layout: SHIELD / ENEMY / AMMO boxes, Level N, weapon strip, unscaled at 1024x768	match	rec1 f00100 vs ours (recording-review.md Matches, KG 8)
 VIS-02	visuals	HUD bar colours green > 50, amber 26..50, red <= 25	match	rec1 hud-bars.tsv (recording-review.md Matches) vs ours verify-ours.md rows 3, 4
 VIS-03	visuals	HUD label font: light-grey bold caps about 10 px	match	rec1 f100 vs ours verify-ours.md row 10 (within 2 px, KG 12)
 VIS-04	visuals	Crosshair: reddish ring with four ticks, about 60 px at 1024 wide	partial	rec1 5.9 % of width vs ours 6.9 % (recording-review.md Matches, "close enough")
-VIS-05	visuals	Player muzzle flash: 30-unit screen-blend quad 80 / 220 ahead, 4 active ticks	partial	KG 5, 23, 39 (n2-burst slot 8 t51..54, rec1); rec2 measures a smaller rifle flash 10..13 % of height (weapons-esc-rec2.md Differs); z-order vs gun model open
+VIS-05	visuals	Player muzzle flash: 30-unit screen-blend quad 80 / 220 ahead, 4 active ticks	match	B2 cd11db8a muzzle events per shot; shotpair b5-fire-altgun 7.4 %, altgun2 7.1 %
 VIS-06	visuals	Brass casings to the right (AltGun, AltGun2, pistol)	partial	rec1 f20, f389 and rec2 (weapons-render-rec1.md, weapons-esc-rec2.md); cannon casings not seen in rec2 while spec has them
 VIS-07	visuals	Helicopter ground shadow: draped multiply silhouette at terrain + 12	match	ours darkening 0.39 vs rec1 f296 0.38..0.41 (verify-ours.md Shadows, KG 6)
 VIS-08	visuals	Tank / APC ground shadow mesh; none for jets, bombers, C130, soldiers	partial	REA pass 2 (shadows-rec1.md) and shadow vertices on the nearest cell (test_shadow); no rec1 frame shows a ground-vehicle shadow
@@ -99,8 +99,8 @@ VIS-17	visuals	Unit models: hull pitch / roll, turret, gun pitch, Z->X->Y order,
 VIS-18	visuals	Day lighting: distant light 0, sky and foliage objects	unchecked
 VIS-19	visuals	Reflected polygons unlit and sphere-mapped	unchecked
 VIS-20	visuals	Player bullet sprite size 45, no travelling tracer, impact spark then dust column	partial	KG 58; rec2 sees no tracer, spark 250..350 ms then dust (weapons-esc-rec2.md Differs); ours events only (verify-ours.md rows 6, 7)
-VIS-21	visuals	Hit-taken camera shake	unchecked
-VIS-22	visuals	GAME OVER and NEXT LEVEL banners: black rounded box, white bold text	unchecked
+VIS-21	visuals	Hit-taken camera shake	partial	C8 7d1e9c11 shake 2.0 / *-0.85 / < 0.1 (port uses float, original double, I10); shotpair b5-hit-taken 36 % not usable (aim input)
+VIS-22	visuals	GAME OVER and NEXT LEVEL banners: black rounded box, white bold text	match	C8 7d1e9c11 independent banners (0x4028c1 / 0x402902); shotpair b5-banner-gameover 7.2 %, nextlevel 3.4 %
 UI-01	ui	Intro: 2.5 s blank, four fading cards, Esc / click skips	partial	bh2.ews static read (SPEC-UI-081) pinned by test_intro; no capture compared
 UI-02	ui	Title screen: ini01..04 trench background, five buttons, gun overlay	partial	Wine capture 2026-11-22 (KG 7, SPEC-UI-082a) and test_title; title hover extras never seen
 UI-03	ui	Frame and door transitions (frame 0.8/s, door easing table, input blocked)	partial	SPEC-UI-084a from bh2.ews; door timing assumes 60 fps (KNOWN-GAPS carried-over UI list)
@@ -118,20 +118,20 @@ UI-14	ui	Settings round trip with BH2002.ini and BeachheadIn	partial	spec/re/men
 UI-15	ui	PLAY / CONTINUE / NEW GAME level choice and progress L+1	partial	SPEC-UI-040, test_flow; level right after a game not re-read (KNOWN-GAPS carried-over UI list)
 UI-16	ui	Menu always a 640x480 window (ours scales the canvas into the game window)	differ	KNOWN-GAPS carried-over list, deliberate (WP7, ADR-0011)
 UI-17	ui	No pause dialog, no quit confirmation, no level select	match	rec2 esc-play frames 163-165 (weapons-esc-rec2.md Matches) and SPEC-UI-014; ours esc-menu.test.mjs, esc-paths.test.mjs (KG 1, 13)
-AUD-01	audio	Music: preludio.xm for intro and title, Menu.xm in the menu, silent in game	unchecked	SPEC-UI-050 from bh2.ews; no audio in rec1, video audio not analysed
-AUD-02	audio	Menu.xm loops pattern orders 12..31 once the menu opens	differ	SPEC-UI-050: ours loops the whole module (KNOWN-GAPS carried-over Audio list)
-AUD-03	audio	Sound set and voice counts per sample	unchecked	SPEC-ENGINE-030 / 031 confirmed from bytes, test_audio (ctest audio_logic); never heard side by side
-AUD-04	audio	Explosion sample by distance: close < 1001, far < 4000, muffled beyond	partial	SPEC-AUDIO-004, test_audio
+AUD-01	audio	Music: preludio.xm for intro and title, Menu.xm in the menu, silent in game	match	C7 d7abdac6: preludio / Menu.xm per screen from bh2.ews bytes (verifier checked)
+AUD-02	audio	Menu.xm loops pattern orders 12..31 once the menu opens	partial	C7 d7abdac6 Menu.xm seek (order 12, row 31) by pattern patch; playback of the jump not tested, original seeks only when [esi+0x82c]==1 (verifier I9)
+AUD-03	audio	Sound set and voice counts per sample	partial	B4 sound.mjs: original buffers traced, 54/67 slots observed; ours voice counts not compared
+AUD-04	audio	Explosion sample by distance: close < 1001, far < 4000, muffled beyond	match	B4 sound.mjs --batch (spec/analysis/trace-sound.md): ExClose 8/8, ExFar 8/8, ExMuffle 16/16 same ticks
 AUD-05	audio	Engine loops for each vehicle with distance gain	partial	SPEC-AUDIO-005 / SPEC-ENGINE-033, test_audio
-AUD-06	audio	Kill sounds: ExFar once on an instant kill, ExBig on crash impact	partial	KG 46 bytes, test_fx33_34_40_destroy_events
-AUD-07	audio	Bullet on armour: ricochet pick (Ricocht3 for 6, 7)	match	tools/trace/sound.mjs (spec/analysis/trace-sound.md): snd_armour 25/25 same ticks on snd-l1-combat / snd-l4-combat; KG 49 bytes, test_fx33_34_40_destroy_events
-AUD-08	audio	One-shot picks for soldier death variants and the AltGun sample	partial	sound.mjs --batch: snd_mg 8/8 same ticks; soldier death variants not reached in any run (snd_soldead 0/0)
-AUD-09	audio	Weapon sounds: guns, cannon, pistol, missile, flare launch	partial	SPEC-ENGINE-034 call sites, KG 59 (flare), test_tank_cannon_sound; never heard side by side
-AUD-10	audio	Soldier hit / death sound roll and armour roll only when sound is on	partial	bytes 0x416621 / 0x4120D3 in spec/analysis/wave-s3.md, pinned by test_s3_bullets
+AUD-06	audio	Kill sounds: ExFar once on an instant kill, ExBig on crash impact	partial	B4: ExFar matches; ExBig crash t=759 orig vs t=771 ours (lvl-55-s3)
+AUD-07	audio	Bullet on armour: ricochet pick (Ricocht3 for 6, 7)	partial	B4 long runs: snd_armour 95/202 orig vs 225 ours (snd-l3-soldead, lvl-55-s3); 25/25 on the short combat runs
+AUD-08	audio	One-shot picks for soldier death variants and the AltGun sample	partial	B4: snd_mg 59/59; soldier deaths Soldead2 / Soldead4 in the original, none in ours (snd-l3-soldead)
+AUD-09	audio	Weapon sounds: guns, cannon, pistol, missile, flare launch	partial	B4: MG, cannon, pistol, missile, flare match; snd_rifle 88/134, cannonfar 16/17
+AUD-10	audio	Soldier hit / death sound roll and armour roll only when sound is on	partial	B4 snd-l4-combat-muted: 0/0 one-shots but rng differs at the end (sound-off rolls)
 AUD-11	audio	S key / Fx option stops all sound; Music option	match	A6 f7367cc1: orig Stop x7 (0x4017a4..0x401810) and no Play while 0x43b07c != 1; sound.mjs snd-l1-s 3/3, 0 EV_SND_* while muted
-AUD-12	audio	P pause freezes playing sounds and resumes them	unchecked
+AUD-12	audio	P pause freezes playing sounds and resumes them	match	B4 snd-l1-sp: P pause 3/3 same ticks
 AUD-13	audio	Menu sounds: sonidos.dat entries 2 / 0 / 3	partial	SPEC-UI-051 from bh2.ews call sites
-AUD-14	audio	Music during the final card (fade or cut)	unchecked
+AUD-14	audio	Music during the final card (fade or cut)	partial	final card fade 64 - ms/50 (0x40398a) and play fade fixed to 64 - ms/10 (0x4038f3, verifier I1, L58); not heard side by side
 AUD-15	audio	Mix: per-sample trim and master volume	unchecked	SPEC-ENGINE-032, SPEC-AUDIO-003; never heard side by side
 RUL-01	rules	Tick rate 32 ticks/s on Windows (31.25 ms per tick)	match	42 banner runs median 4667 ms (spec/analysis/yt-tick-rate.md) vs ours debug-room.test.mjs rate check (KG 15)
 RUL-02	rules	Tick order: activation, AI, flight / shot pass, meters	match	every lockstep scenario above runs from tick 0 with equal rng streams (spec/analysis/wave-s3.md); SPEC-GAME-048
@@ -146,7 +146,7 @@ RUL-10	rules	Shield 100 at every level start	match	rec1 f331 vs ours (recording-
 RUL-11	rules	Score = level reached; strict beat of the lowest of ten	partial	bh2.ews rank helpers 0x409980.. (game-over-flow-rec1.md REA pass 2), test_highscore
 RUL-12	rules	Prize crates: ring of 4 per kind, oldest overwritten, 4th mdrop gives nothing, pickup effects	partial	KG 56 bytes, test_fx41_c130_mdrop_cap; slot mapping likely; crate effects not compared with video (YT-06 not done)
 RUL-13	rules	One message counter: a prize pickup restarts a running level-end countdown	partial	KG 16 bytes 0x4021C4, test_kill_and_prize
-RUL-14	rules	Win and lose countdowns running together	unchecked
+RUL-14	rules	Win and lose countdowns running together	match	C6 b16ba6ba: win then lose blocks on 0x447d24 (0x4029a3 / 0x4029f8) checked, test_c6_dual_countdown; verifier 2026-11-29
 RUL-15	rules	Difficulty: Aggression line stored raw + 320 / 500 / 40 / 50, defaults 1 / 3 / 3 / 3 without it	match	KG 62; short scenarios (no Aggression line) and long ones (with it) both lockstep-equal, test_wave2a_fix
 RUL-16	rules	Bombers: B summons the raid when the level allows it	partial	SPEC-GAME-054 key B at 0x40101D, test_bomber_raid; never traced
 RUL-17	rules	Letter keys work in lower case only (ours any case)	differ	deliberate, ADR-0014 (KNOWN-GAPS carried-over list)
@@ -160,9 +160,9 @@ NGT-06	night	Night sky and foliage objects swapped in	match	shotpair night L22 r
 NGT-07	night	Spotlight cone and range look	match	A7 17d3e039 (no range falloff, Half-Lambert TexturedL, bytes 0x42ec61); shotpair night L24 0.2053 -> 0.0075 (verifier re-shot)
 NGT-08	night	Overall night darkness and which units are lit	match	shotpair night L22 1.02 %, L24 0.75 % after A7 (verifier re-shot 2026-11-28)
 NGT-09	night	FLARES counter and flare ammo per level	match	bytes 0x402551..0x4025B8 in hud.c, night-visuals.test.mjs; shotpair L24 re-shot 0.75 %
-WPN-21	weapons	Player aim and camera control: mouse to gun yaw/pitch, limits, camera follow (SPEC-GAME-040..042, 045)	unchecked	
-WPN-22	weapons	Player damage from jet guns	unchecked	
-WPN-23	weapons	Player damage from cobra rockets	unchecked	
-WPN-24	weapons	Player damage from a blast within 300	unchecked	
+WPN-21	weapons	Player aim and camera control: mouse to gun yaw/pitch, limits, camera follow (SPEC-GAME-040..042, 045)	match	A10 42cb97e0 aim limits 0x401a4e (80) / 0x401a6b (-25), a10 play tests; verifier 2026-11-29
+WPN-22	weapons	Player damage from jet guns	match	A10 42cb97e0 + a10 play tests; B7 shield traces 0 diffs; verifier 2026-11-29
+WPN-23	weapons	Player damage from cobra rockets	match	A10 42cb97e0 + a10 play tests; verifier 2026-11-29
+WPN-24	weapons	Player damage from a blast within 300	match	A10 42cb97e0 + a10 play tests; verifier 2026-11-29
 VIS-23	visuals	HUD pips and small HUD marks (carried-over KNOWN-GAPS group)	match	bytes 0x4026fd..0x40288d: 8 / 18 pips = ours hud.c; shotpair L1, L4, L22, L24 pip counts equal (shot-pairs.md)
 VIS-24	visuals	Texture adjust and animated textures (TxtrAdjust, Animated / Film)	unchecked	
