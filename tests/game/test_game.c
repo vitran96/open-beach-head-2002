@@ -1202,9 +1202,9 @@ static void pose(int mode, float yaw, float pitch, float roll, float v[3]) {
 }
 static int plate_hit(float yaw, float pitch, float roll, int mode) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nEnd\n", shape_world(SMALLV, 0), 1);
-    GameEnt *t = spawn_unit(g, GK_TANK, 0x25, 0, 1000, 1000, 2); t->hold = 1; t->yaw = yaw; t->pitch = pitch; t->roll = roll;
+    GameEnt *t = spawn_unit(g, GK_TANK, 0x25, 0, 400, 1000, 2); t->hold = 1; t->yaw = yaw; t->pitch = pitch; t->roll = roll;
     float L[3] = { 300, 140, 0 }, n[3] = { 0, 0, 1 }; pose(mode, yaw, pitch, roll, L); pose(mode, yaw, pitch, roll, n);
-    float a[3] = { L[0] - 400 * n[0], 1000 + L[1] - 400 * n[1], 1000 + L[2] - 400 * n[2] }, b[3] = { L[0] + 100 * n[0], 1000 + L[1] + 100 * n[1], 1000 + L[2] + 100 * n[2] };
+    float a[3] = { L[0] - 400 * n[0], 400 + L[1] - 400 * n[1], 1000 + L[2] - 400 * n[2] }, b[3] = { L[0] + 100 * n[0], 400 + L[1] + 100 * n[1], 1000 + L[2] + 100 * n[2] };
     fly(g, GK_PSHELL, a, b);
     int hit = t->state == GU_WRECK; free(g); return hit;
 }
@@ -2822,10 +2822,67 @@ static void test_a11_sound(void) {
     free(g);
 }
 
+/* A12: enemy_ai C130-before-Jet/Cobra pass order, dedicated 0x166..0x1C5 soldier ring, global 12-slot cobra rocket ring,
+   bare C130 mdrop carryover (Level_13), and shared shell/bullet collision pools (BH2.exe 0x4164C3, 0x4189CF). */
+static void test_a12_lvl_states(void) {
+    GameInput in = { 0 };
+
+    /* 1. C130 runs before Jet and Cobra in enemy_ai (0x4051C8): compare spawn RNG against C130-alone */
+    Game *g_both = mk("Ammo 400 5 10 0\nDaytime\nObject JET\nDelay 1\nObject C130\nDelay 1\nEnd\n", NULL, 77);
+    Game *g_c130 = mk("Ammo 400 5 10 0\nDaytime\nObject C130\nDelay 1\nEnd\n", NULL, 77);
+    game_step(g_both, &in); game_step(g_c130, &in);
+    CHECK(fabsf(g_both->ents[0xD2].pos[0] - g_c130->ents[0xD2].pos[0]) < 1e-3f &&
+          fabsf(g_both->ents[0xD2].pos[2] - g_c130->ents[0xD2].pos[2]) < 1e-3f);
+    free(g_both); free(g_c130);
+
+    /* 2. Dedicated soldier pool: freeing an earlier projectile slot does not insert new soldiers ahead of old ones */
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
+    GameEnt *p = ent_alloc(g, GK_EROCKET); CHECK(p != NULL);
+    int p_slot = (int)(p - g->ents);
+    CHECK(p_slot >= GAME_LEVEL_ENTS && p_slot < 0x166);
+    GameEnt *s1 = spawn_soldier(g, 0, 1000, 100, SO_WALK, -1);
+    p->kind = GK_NONE; p->active = 0;   /* free earlier projectile slot */
+    GameEnt *s2 = spawn_soldier(g, 100, 1000, 100, SO_WALK, -1);
+    int i1 = (int)(s1 - g->ents), i2 = (int)(s2 - g->ents);
+    CHECK(i1 == 0x166 && i2 == 0x167);
+    free(g);
+
+    /* 3. Cobra global rocket ring (0..11): two separate cobras alternate pods (+105*c0 then -105*c0) */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject COBRA\nObjectInc\nEnd\n", NULL, 1);
+    GameEnt *cb0 = &g->ents[0x8E], *cb1 = &g->ents[0x8F];
+    cb0->pos[0] = 0; cb0->pos[1] = 1500; cb0->pos[2] = 5000; cb0->yaw = cb0->pitch = cb0->roll = 0; cb0->hold = 1; cb0->cmd = 2;
+    cb1->pos[0] = 0; cb1->pos[1] = 1500; cb1->pos[2] = 5000; cb1->yaw = cb1->pitch = cb1->roll = 0; cb1->hold = 1; cb1->cmd = 2;
+    enemy_fire(g);
+    float rx[2] = { 0, 0 }; int rn = 0;
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS && rn < 2; i++)
+        if (g->ents[i].active && g->ents[i].kind == GK_EROCKET) rx[rn++] = g->ents[i].pos[0];
+    CHECK(rn == 2 && fabsf(rx[0] - 105.0f) < 1.0f && fabsf(rx[1] + 105.0f) < 1.0f && g->cobra_rocket_ring == 2);
+    free(g);
+
+    /* 4. Bare mdrop after troops1 6 yields mdrop=4 (Level_13, BH2.exe 0x429D5C) */
+    ObhLevel lv;
+    const char *txt = "Object C130\ntroops1 6\nmdrop\npasses 1\nEnd\n";
+    CHECK(obh_level_parse(txt, strlen(txt), &lv) == 0 && lv.c130[0].troops1 == 6 && lv.c130[0].mdrop == 4);
+
+    /* 5. Shared shell & bullet pools: enemy tank shell destroys another tank (< 750), enemy bullet damages jet (>= 750) */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", shape_world(BIGV, 0), 1);
+    GameEnt *tk = &g->ents[0x25]; tk->pos[0] = 0; tk->pos[1] = 100; tk->pos[2] = 1000; tk->hold = 1;
+    GameEnt *es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 100; es->pos[2] = 600; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
+    game_step(g, &in);
+    CHECK(tk->state == GU_WRECK && es->kind == GK_NONE);
+    free(g);
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject JET\nEnd\n", shape_world(BIGV, 1), 1);
+    GameEnt *jt = &g->ents[0x75]; jt->pos[0] = 0; jt->pos[1] = 1500; jt->pos[2] = 1000; jt->hp = 4; jt->hold = 1;
+    GameEnt *eb = ent_alloc(g, GK_EBULLET); eb->active = 1; eb->pos[0] = 0; eb->pos[1] = 1500; eb->pos[2] = 600; eb->vel[2] = 500; eb->f[0] = 300; eb->hp = 1;
+    game_step(g, &in);
+    CHECK(jt->hp == 2 && eb->kind == GK_NONE);
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
-    test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound();
+    test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }

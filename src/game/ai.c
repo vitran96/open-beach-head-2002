@@ -865,7 +865,8 @@ void enemy_fire(Game *g) {
             fire_at(g, GK_EBULLET, org, e->vel, 500, 64, 1, 300);
         } else {
             float dir[3] = { -c2[0], -c2[1], -c2[2] };
-            int pod = (e->i[1]++ & 1) ? -1 : 1;   /* shortcut: parity per unit, the original alternates per ring slot 0x1E0..0x1EB shared by all rockets; differs with two firing units, fix with the ring in S2 */                /* pods +-105 * Col 0 lateral, -165 * Col 1 local down (FX-39); the first rocket is on the -105 side of the ORIGINAL's Col 0, which is our -c0 (cobra seed 5 t221) */
+            int pod = (g->cobra_rocket_ring++ & 1) ? -1 : 1;   /* shared 12-slot ring 0..11 (0x447868, 0x42180B..0x4219FB) */
+            if (g->cobra_rocket_ring > 11) g->cobra_rocket_ring = 0;
             float p[3] = { e->pos[0] + c0[0] * 105 * pod - c1[0] * 165, e->pos[1] + c0[1] * 105 * pod - c1[1] * 165, e->pos[2] + c0[2] * 105 * pod - c1[2] * 165 };
             fire_along(g, GK_EROCKET, p, dir, 280, 5, 300, 100);
         }
@@ -996,18 +997,28 @@ void ai_unit(Game *g, GameEnt *e) {
     }
 }
 
-void enemy_ai(Game *g) {
-    for (int i = 0; i < GAME_MAX_ENTS; i++) {
-        if (i == 0x55) { avoid_pass(g, 1); avoid_pass(g, 0); }   /* after the tank and APC loops (slots 0x25..0x54) */
-        GameEnt *e = &g->ents[i];
-        if (!e->active) continue;
-        if (e->hold == 1) continue;                    /* dev hold (SPEC-DEBUG-103): the AI does not run, no rand calls */
-        if (e->hold == 2) {                            /* body frozen, turret/gun/timers still run */
-            float p[3] = { e->pos[0], e->pos[1], e->pos[2] }, yaw = e->yaw, pitch = e->pitch, roll = e->roll;
-            ai_unit(g, e);
-            memcpy(e->pos, p, sizeof p); e->yaw = yaw; e->pitch = pitch; e->roll = roll; e->speed = 0;
-            continue;
-        }
+static void ai_run(Game *g, GameEnt *e) {
+    if (!e->active || e->hold == 1) return;            /* dev hold (SPEC-DEBUG-103): AI does not run, no rand calls */
+    if (e->hold == 2) {                                /* body frozen, turret/gun/timers still run */
+        float p[3] = { e->pos[0], e->pos[1], e->pos[2] }, yaw = e->yaw, pitch = e->pitch, roll = e->roll;
         ai_unit(g, e);
+        memcpy(e->pos, p, sizeof p); e->yaw = yaw; e->pitch = pitch; e->roll = roll; e->speed = 0;
+        return;
     }
+    ai_unit(g, e);
+}
+static void ai_kind_range(Game *g, int lo, int hi, int k0, int k1) {
+    for (int i = lo; i < hi; i++)
+        if (g->ents[i].kind >= k0 && g->ents[i].kind <= k1) ai_run(g, &g->ents[i]);
+}
+void enemy_ai(Game *g) {   /* BH2.exe @ 0x4051C8 pass order: Tanks/APCs -> avoid -> C130 -> Jet/Bomber -> Cobra -> CH53 -> Crate -> Soldier */
+    ai_kind_range(g, 0, GAME_LEVEL_ENTS, GK_TANK, GK_APC3);
+    avoid_pass(g, 1); avoid_pass(g, 0);
+    ai_kind_range(g, 0, GAME_LEVEL_ENTS, GK_C130, GK_C130);
+    ai_kind_range(g, 0, GAME_LEVEL_ENTS, GK_JET, GK_JET);
+    ai_kind_range(g, 0, GAME_MAX_ENTS, GK_BOMBER, GK_BOMBER);
+    ai_kind_range(g, 0, GAME_LEVEL_ENTS, GK_COBRA, GK_COBRA);
+    ai_kind_range(g, 0, GAME_LEVEL_ENTS, GK_CH53, GK_CH53);
+    ai_kind_range(g, GAME_LEVEL_ENTS, GAME_MAX_ENTS, GK_CRATE, GK_CRATE);
+    ai_kind_range(g, GAME_LEVEL_ENTS, GAME_MAX_ENTS, GK_SOLDIER, GK_SOLDIER);
 }

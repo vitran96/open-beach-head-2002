@@ -99,7 +99,7 @@ static void test_level(void) {
     CHECK(obh_unit_exists(&l, 0x25) && l.units[0x25].delay == 100 && !obh_unit_exists(&l, 0x26) && obh_unit_exists(&l, 0x27));
     CHECK(l.side[0] == 2 && l.side[2] == 3 && l.side[1] == 0);       /* last side wins; side of an orphaned overrun slot is dropped */
     CHECK(l.units[0x75].class_code == 4 && l.units[0xd2].class_code == 8 && l.units[0x25].class_code == 0);
-    CHECK(l.c130[0].passes == 1 && l.c130[0].troops1 == 16 && l.c130[0].troops2 == 3 && l.c130[0].mdrop == 0 && l.c130[0].hdrop == 2);
+    CHECK(l.c130[0].passes == 1 && l.c130[0].troops1 == 16 && l.c130[0].troops2 == 3 && l.c130[0].mdrop == 3 && l.c130[0].hdrop == 2);   /* bare mdrop keeps prior [ebp-0x50]=3 (BH2.exe @ 0x429D5C) */
     CHECK(l.c130[1].passes == 127 && l.c130[1].far_flag == 1);       /* misspelt "pasess" ignored */
     CHECK(l.units[0x56].active == 1 && !obh_unit_exists(&l, 0x25 + 12));  /* APC3 run overruns into next kind's slots */
     CHECK(l.threat == 20 + 20 + 19 + 44);                             /* orphan APC3 slots add nothing */
