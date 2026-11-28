@@ -44,6 +44,7 @@ export const STATE_MAP = {
   },
   c130: { 0: ['0', [0]], 1: ['GU_SPAWN', [1]], 2: ['2', [2, 3, 4]], 99: ['GU_DEAD_FALL', [5, 6]] },
   soldier: {
+    0: ['SO_DEAD', [0]],
     1: ['SO_FALL', [1]], 2: ['SO_WALK', [0x13]], 3: ['SO_IDLE', [0x24]],
     4: ['SO_RIFLE', [0x1D, 0x1E, 0x1F, 0x25, 0x26]], 5: ['SO_CROUCH', [0x20, 0x21, 0x22, 0x27, 0x28]],
     6: ['SO_GRENADE', [0x23, 0x29]], 7: ['SO_DYING', range(0x32, 0x45)], 8: ['SO_BLAST', range(0x32, 0x4A)],

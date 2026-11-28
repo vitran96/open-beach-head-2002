@@ -148,7 +148,7 @@ static int ent_hit(const Game *g, const GameEnt *e, int pk, const float a[3], co
 static int targetable(const GameEnt *e) {
     if (!e->active) return 0;
     if (e->kind >= GK_TANK && e->kind <= GK_BOMBER) return e->state != GU_SPAWN && e->state != GU_DEAD_FALL;
-    if (e->kind == GK_SOLDIER) return e->state != SO_DYING && e->state != SO_BLAST;
+    if (e->kind == GK_SOLDIER) return e->state != SO_DEAD && e->state != SO_DYING && e->state != SO_BLAST;
     return e->kind == GK_CRATE;
 }
 

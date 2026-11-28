@@ -66,6 +66,7 @@ Crates (`GK_CRATE`), projectiles and flares have no original state field to comp
 Orig numbers below are from `object-soldier.md`, `behaviour-enemies.md` A..D and SPEC-GAME-082..085 (existing, read earlier); **only the height guard is re-read in R2** (D17).
 | ours | orig | height rule (`soldier_common_move_and_height` 0x413F7C) |
 |---|---|---|
+| `SO_DEAD` (0) | orig 0 (`0x410BD0`) | not run (`state <= 1`); stays `active = 1` until `pitch > 20.0f` (`0x447824`), then freed |
 | `SO_FALL` (1) | orig 1 (hanging under a carrier) | not run (state <= 1): placed by the carrier |
 | `SO_LAND` (10) | orig 2 (touchdown frames 231..239) | moves, **no** nearest-cell height (`< 0x11`) |
 | `SO_EXIT` (9) | orig 9 (APC) and orig 5 (CH53) vehicle exit | moves, no cell height; the exit state sinks the soldier itself |

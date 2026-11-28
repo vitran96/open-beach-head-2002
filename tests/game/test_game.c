@@ -427,7 +427,7 @@ static GameInput bot_think(Game *g, Bot *b) {
     for (int i = 0; i < GAME_MAX_ENTS; i++) {
         const GameEnt *e = &g->ents[i];
         int ok = e->active && ((e->kind >= GK_TANK && e->kind <= GK_C130 && e->state != GU_SPAWN && e->state != GU_DEAD_FALL) ||
-                              (e->kind == GK_SOLDIER && e->state != SO_DYING) || e->kind == GK_CRATE);
+                              (e->kind == GK_SOLDIER && e->state != SO_DEAD && e->state != SO_DYING) || e->kind == GK_CRATE);
         if (!ok) continue;
         float d = hypotf(e->pos[0], e->pos[2]) + (e->kind == GK_CRATE && g->shield < 50 ? -5000 : 0);
         if (e->kind == GK_COBRA || e->kind == GK_JET) d -= 3000;   /* shooters first */
@@ -2324,8 +2324,8 @@ static void test_s3_bullets(void) {
         unsigned r0 = g->rng; game_step(g, &in);
         int want = m < 4 ? (m & 1 ? 5 : 4) : m == 4 ? 3 : -1;
         if (want >= 0) CHECK(g->rng == r0 && sd->sub == want); else CHECK(rolls_between(r0, g->rng) == 1 && sd->sub >= 0 && sd->sub <= 2);
-        int t = 0; while (sd->kind == GK_SOLDIER && t < 40) { game_step(g, &in); t++; }
-        CHECK(t == 14);
+        int t = 0; while (sd->state == SO_DYING && t < 40) { game_step(g, &in); t++; }
+        CHECK(t == 14 && sd->state == SO_DEAD && sd->kind == GK_SOLDIER && sd->active == 1);
         free(g);
     }
     /* the random pose: rand >> 13 of 0 or 1 -> 0, 2 -> 1, 3 -> 2 */
@@ -2879,10 +2879,32 @@ static void test_a12_lvl_states(void) {
     free(g);
 }
 
+static void test_c1_dead_soldier_pitch(void) {
+    GameInput in = { 0 };
+    Game *g = s3_game(NULL);
+    g->enemy = 5;
+    GameEnt *sd = s3_sol(g, 0, 2000, SO_IDLE, 0, 0, 80);
+    sd->pos[1] = 100;
+    apply_hit(g, sd, 0);
+    for (int t = 0; t < 15; t++) game_step(g, &in);   /* 1 dispatch tick + 14 dying ticks -> SO_DEAD */
+    CHECK(sd->kind == GK_SOLDIER && sd->active == 1 && sd->state == SO_DEAD && g->enemy == 4);
+    float px = sd->pos[0], py = sd->pos[1], pz = sd->pos[2];
+    g->pitch = 20.0f;
+    GameEnt *b = ent_alloc(g, GK_PBULLET); b->active = 1; b->pos[0] = 0; b->pos[1] = 150; b->pos[2] = 2250; b->vel[2] = -500; b->hp = 1; b->f[0] = 10;
+    for (int t = 0; t < 5; t++) game_step(g, &in);
+    CHECK(sd->kind == GK_SOLDIER && sd->active == 1 && sd->state == SO_DEAD && g->enemy == 4 &&
+          sd->pos[0] == px && sd->pos[1] == py && sd->pos[2] == pz);
+    g->pitch = 20.1f;
+    game_step(g, &in);
+    CHECK(sd->kind == GK_NONE && sd->active == 0);
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
+    test_c1_dead_soldier_pitch();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }

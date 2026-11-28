@@ -412,7 +412,7 @@ static void so_launch(Game *g, GameEnt *s, int settled) {
 /* common step (0x413F7C, D17), after the body with the state it left: slide along the heading, then the nearest cell height (states >= 0x11) */
 /* shortcut: SoldierSpeed (soldier_pct, port-only comfort option) also scales the move of the tick on which an exit soldier lands (its state is already CHOOSE there); exact at the default 100, upgrade if the option needs the original's tick split. */
 static void so_common(Game *g, GameEnt *s) {
-    if (s->state == SO_FALL || s->state == SO_BLAST) return;
+    if (s->state <= SO_FALL || s->state == SO_BLAST) return;
     if (s->state != SO_DYING && s->state != SO_LAND) {
         float v = s->speed * (s->state == SO_EXIT ? 100 : g->soldier_pct) / 100;
         s->pos[0] = (float)((double)s->pos[0] + (double)s->vel[0] * v); s->pos[2] = (float)((double)s->pos[2] + (double)s->vel[2] * v);   /* x87 keeps the product wide before the store */
@@ -422,6 +422,9 @@ static void so_common(Game *g, GameEnt *s) {
 
 static void ai_soldier(Game *g, GameEnt *s) {
     switch (s->state) {
+    case SO_DEAD:
+        if (g->pitch > 20.0f) { s->kind = GK_NONE; s->active = 0; }
+        break;
     case SO_FALL:                                                /* the hanging soldier sits 300 below its carrier, which falls 10 per tick with 0.992 damping (SPEC-GAME-082, FX-36) */
         s->anim++;
         s->pos[1] -= 10;                                         /* the carrier falls at fixed x, z (trace slot 0x126, KNOWN-GAPS 68); the swing is the hang's render offset, not the landing point */
@@ -505,7 +508,7 @@ static void ai_soldier(Game *g, GameEnt *s) {
     case SO_DYING:
         s->anim++;
         if (s->i[2]) { s->i[2] = 0; if (s->i[3] < 0) { int r = rnd(g) >> 13; s->i[3] = r < 2 ? 0 : r - 1; } s->sub = s->i[3]; break; }   /* the dispatch tick (orig 0x3C): pose A / B / C by rand>>13 or by the state at the hit */
-        if (--s->timer <= 0) { s->kind = GK_NONE; s->active = 0; }
+        if (--s->timer <= 0) s->state = SO_DEAD;                 /* BH2.exe @ 0x410BD0: corpse stays active in orig 0 until pitch > 20.0f */
         break;
     }
     if (s->kind == GK_SOLDIER) so_common(g, s);
