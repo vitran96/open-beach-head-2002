@@ -124,8 +124,14 @@ static void deploy_soldiers(Game *g, GameEnt *e) {
 }
 
 /* Shot along the gun axis (no aim noise: the unit only fires once the axis is within dot >= 0.9996 of the player, states 0x9/0xE). */
-static GameEnt *fire_along(Game *g, int kind, const float from[3], const float ax[3], float speed, int dmg, float radius, int life) {
-    GameEnt *b = ent_alloc(g, kind); if (!b) return NULL;
+static GameEnt *fire_along(Game *g, int slot, int kind, const float from[3], const float ax[3], float speed, int dmg, float radius, int life) {
+    GameEnt *b;
+    if (slot < 0) b = ent_alloc(g, kind);
+    else {                                                  /* fixed slot (APC3 pods): overwrites the occupant, a player missile drops its count (as the soldier overflow does) */
+        b = &g->ents[slot]; if (b->kind == GK_MISSILE) g->missiles_flying--;
+        memset(b, 0, sizeof *b); b->kind = kind; b->slot = -1; b->parent = -1;
+    }
+    if (!b) return NULL;
     for (int i = 0; i < 3; i++) { b->pos[i] = from[i]; b->vel[i] = ax[i] * speed; }
     b->hp = dmg; b->f[0] = radius; b->i[0] = life; b->sub = life == 130; b->active = 1;   /* sub 1 = APC3 pod rocket (draws the MISSILE object) */
     return b;
@@ -138,12 +144,12 @@ static void ground_fire(Game *g, GameEnt *e, int cmd) {
     float ax[3], org[3], right[3]; gun_fwd(e, ax, org, right);   /* org = render position of the gun child (0x420600, 0x420913, 0x420B1B) */
     if (e->kind == GK_APC2) {                               /* bullet 200 ahead of the mount, 500/tick, along the axis */
         float p[3] = { org[0] + ax[0] * 201, org[1] + ax[1] * 201, org[2] + ax[2] * 201 };   /* -200 * col 2 plus the heading vector (0x4209AF) */
-        fire_along(g, GK_EBULLET, p, ax, 500, 1, 300, 0); return;
+        fire_along(g, -1, GK_EBULLET, p, ax, 500, 1, 300, 0); return;
     }
     if (e->kind == GK_APC3) {                               /* BH2.exe @ 0x420aeb..0x420e0c: 1st volley (ammo!=0) -48*Col0 + 65*Col2, 2nd (ammo==0) +48*Col0 + 65*Col2; 280/tick, life 130 */
         float lat = e->i[3] ? -48.0f : 48.0f;
         float p[3] = { org[0] - ax[0] * 65 + right[0] * lat, org[1] - ax[1] * 65 + right[1] * lat, org[2] - ax[2] * 65 + right[2] * lat };
-        fire_along(g, GK_EROCKET, p, ax, 280, 5, 300, 130); return;
+        fire_along(g, e->i[3] ? 0x1d8 : 0x1dc, GK_EROCKET, p, ax, 280, 5, 300, 130); return;   /* fixed pod slots, see SPEC-GAME-105 */
     }
     GameEnt *s = ent_alloc(g, GK_ESHELL); if (!s) return;
     for (int i = 0; i < 3; i++) { s->pos[i] = org[i] + ax[i] * 241; s->vel[i] = ax[i] * 500;   /* -240 * col 2 plus the heading vector (0x4206A2) */ }
@@ -894,7 +900,7 @@ void enemy_fire(Game *g) {
             int pod = (g->cobra_rocket_ring++ & 1) ? -1 : 1;   /* shared 12-slot ring 0..11 (0x447868, 0x42180B..0x4219FB) */
             if (g->cobra_rocket_ring > 11) g->cobra_rocket_ring = 0;
             float p[3] = { e->pos[0] + c0[0] * 105 * pod - c1[0] * 165, e->pos[1] + c0[1] * 105 * pod - c1[1] * 165, e->pos[2] + c0[2] * 105 * pod - c1[2] * 165 };
-            fire_along(g, GK_EROCKET, p, dir, 280, 5, 300, 100);
+            fire_along(g, -1, GK_EROCKET, p, dir, 280, 5, 300, 100);
         }
     }
 }

@@ -2042,7 +2042,7 @@ static void test_s2_apc(void) {
     /* orig 0xF: cmd at the new timer 20, 18, 16, 14 only */
     for (int t = 23; t >= 12; t--) { s2_put(e, 15, 0, 5000, 180, 0); e->timer = t; s2_roll(g, e, 5); int nt = t - 1; CHECK(e->cmd == (nt == 20 || nt == 18 || nt == 16 || nt == 14) && e->state == 15); }
     s2_put(e, 15, 0, 5000, 180, 0); e->timer = 1; s2_roll(g, e, 5); CHECK(e->state == 16);
-    /* orig 0x12: at the new timer 20 the volley counter drops and cmd = 2 is raised (pod parity comes from global apc3_rocket_ring); at 0 state 0x10 */
+    /* orig 0x12: at the new timer 20 the volley counter drops and cmd = 2 is raised (pod slot comes from i[3]); at 0 state 0x10 */
     s2_put(a3, 18, 0, 5000, 180, 0); a3->i[3] = 2; a3->timer = 21; s2_roll(g, a3, 5); CHECK(a3->cmd == 2 && a3->i[3] == 1);
     s2_put(a3, 18, 0, 5000, 180, 0); a3->i[3] = 1; a3->timer = 21; s2_roll(g, a3, 5); CHECK(a3->cmd == 2 && a3->i[3] == 0);
     s2_put(a3, 18, 0, 5000, 180, 0); a3->i[3] = 2; a3->timer = 22; s2_roll(g, a3, 5); CHECK(a3->cmd == 0 && a3->i[3] == 2);
@@ -3065,11 +3065,26 @@ static void test_c3_rocket_ring_alternation(void) {
     float want_y = (float)(a0->pos[1] + 192.0 * cos(r10) + 48.0 * sin(r10));
     CHECK(last && fabsf(last->pos[0] - want_x) < 1e-2f && fabsf(last->pos[1] - want_y) < 1e-2f);
 
-    /* 3. Neither apc3_rocket_ring nor cobra_rocket_ring resets on level advance (0x429201) */
-    g->apc3_rocket_ring = 5; g->cobra_rocket_ring = 3;
+    /* 3. cobra_rocket_ring does not reset on level advance (0x429201) */
+    g->cobra_rocket_ring = 3;
     in.clear_enemy = 1; game_step(g, &in); in.clear_enemy = 0;
     steps(g, &in, 150);
-    CHECK(g->state == GS_PLAY && g->level == 2 && g->apc3_rocket_ring == 5 && g->cobra_rocket_ring == 3);
+    CHECK(g->state == GS_PLAY && g->level == 2 && g->cobra_rocket_ring == 3);
+    free(g);
+}
+
+/* F6-c: APC3 pod rockets go to fixed slots 0x1d8 (ammo != 0) / 0x1dc (ammo == 0), life 0x82, and overwrite a player missile there (BH2.exe 0x420aeb..0x420b72) */
+static void test_f6c_apc3_fixed_slots(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject APC3\nObjectInc\nEnd\n", NULL, 1);
+    GameEnt *a0 = &g->ents[0x51];
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) { g->ents[i].active = 0; g->ents[i].kind = GK_NONE; }
+    s2_put(a0, 18, 0, 3000, 0, 0); a0->timer = 21; a0->i[3] = 1; a0->cmd = 2;
+    g->ents[0x1d8].kind = GK_MISSILE; g->ents[0x1d8].active = 1; g->missiles_flying = 1;   /* a player missile in the first pod slot */
+    enemy_fire(g);
+    CHECK(g->ents[0x1d8].kind == GK_EROCKET && g->ents[0x1d8].active && g->ents[0x1d8].i[0] == 0x82 && g->missiles_flying == 0);
+    a0->state = 18; a0->timer = 21; a0->i[3] = 0; a0->cmd = 2;
+    enemy_fire(g);
+    CHECK(g->ents[0x1dc].kind == GK_EROCKET && g->ents[0x1dc].active && g->ents[0x1dc].i[0] == 0x82);
     free(g);
 }
 
@@ -3304,7 +3319,7 @@ int main(void) {
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_f7_jet_crash(); test_f7_bullet_fallthrough_and_y();
     /* lane-G tests */
-    /* ---- */
+    test_f6c_apc3_fixed_slots();
     /* ---- */
     /* lane-A tests */
     test_f7_debris_rolls(); test_f7_jet_rrate();
