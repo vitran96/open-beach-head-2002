@@ -1465,20 +1465,21 @@ static void test_wave2a_fix(void) {
 
 /* wave S1 guards (derived-2026-11-27 D8..D10, SPEC-GAME-053/055/056/088): one assertion per guard the lockstep scenarios do not reach (L32) */
 static void test_s1_air(void) {
+    /* jets sit at z = 16384 below: 1/16384 is exact in float, so the bearing acos argument is exactly 1 (0x4306D1: |x| = 1 is fine, 1.0000000475 would be NaN as in the original) */
     GameInput in = { 0 };
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 3);
-    GameEnt *j = spawn_unit(g, GK_JET, 0x75, 0, 3000, 16000, 9); j->hp = 4; j->speed = 100;
+    GameEnt *j = spawn_unit(g, GK_JET, 0x75, 0, 3000, 16384, 9); j->hp = 4; j->speed = 100;
     /* orig 9: aligning tick makes exactly one discarded roll and hands over to 12 with both rates 0 (0x40B7D9) */
-    j->yaw = 0.2f; j->i[0] = 50; j->tturn = 2; g->rng = 77; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j);
+    j->yaw = 0.2f; j->i[0] = 50; j->tturn = 2; g->rng = 77; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16384 : j->pos[2]; ai_unit(g, j);
     CHECK(g->rng == adv(77, 1) && j->state == 12 && j->tturn == 0 && j->prate == 0);
     /* the +-2 target is held from entry: a large error of the other sign does not flip it; inside 32 degrees the current rate is err / 16 */
-    j->state = 9; j->yaw = 100; j->tturn = 2; j->f[3] = 0; j->i[0] = 50; g->rng = 77; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j);
+    j->state = 9; j->yaw = 100; j->tturn = 2; j->f[3] = 0; j->i[0] = 50; g->rng = 77; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16384 : j->pos[2]; ai_unit(g, j);
     CHECK(j->tturn == 2 && fabsf(j->f[3] - 0.08f * 2) < 1e-5f && g->rng == 77);
-    j->state = 9; j->yaw = 10; j->f[3] = 0; j->i[0] = 50; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j);
+    j->state = 9; j->yaw = 10; j->f[3] = 0; j->i[0] = 50; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16384 : j->pos[2]; ai_unit(g, j);
     CHECK(fabsf(j->f[3] - (0.92f * (-10 * 0.0625f) + 0.08f * 2)) < 1e-5f);
-    j->state = 9; j->yaw = 31.9f; j->i[0] = 50; j->f[3] = 0; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(fabsf(j->f[3] - (0.92f * (-31.9f * 0.0625f) + 0.16f)) < 1e-4f);
-    j->state = 9; j->yaw = 33; j->i[0] = 50; j->f[3] = 0; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(fabsf(j->f[3] - 0.16f) < 1e-5f);   /* outside 32: only the tail pulls toward the target */
-    j->state = 9; j->yaw = 100; j->i[0] = 1; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 2 && j->tturn == 0);          /* timer 0: back to cruise, target 0 */
+    j->state = 9; j->yaw = 31.9f; j->i[0] = 50; j->f[3] = 0; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16384 : j->pos[2]; ai_unit(g, j); CHECK(fabsf(j->f[3] - (0.92f * (-31.9f * 0.0625f) + 0.16f)) < 1e-4f);
+    j->state = 9; j->yaw = 33; j->i[0] = 50; j->f[3] = 0; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16384 : j->pos[2]; ai_unit(g, j); CHECK(fabsf(j->f[3] - 0.16f) < 1e-5f);   /* outside 32: only the tail pulls toward the target */
+    j->state = 9; j->yaw = 100; j->i[0] = 1; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16384 : j->pos[2]; ai_unit(g, j); CHECK(j->state == 2 && j->tturn == 0);          /* timer 0: back to cruise, target 0 */
     /* orig 12: target rate = -|asin(dy/len)| - 0.05; exits: pitch error < 0.5 (strict), len < 6000, y < 1800; the two together give prate 0, target 1.5 */
     j->state = 12; j->pos[0] = 0; j->pos[1] = 4000; j->pos[2] = 16000; j->pitch = 0; j->prate = j->tprate = 0; j->f[3] = 0; j->yaw = 0; j->pos[0] = 0; j->pos[2] = j->pos[2] > 15000 || j->pos[2] < 0 ? 16000 : j->pos[2]; ai_unit(g, j);
     CHECK(j->state == 12 && fabsf(j->tprate + (0.19606f + 0.05f)) < 2e-3f);   /* asin(3200 / 16319) = 0.19735? */
@@ -3321,6 +3322,31 @@ static void test_f8h_ch53_tmp(void) {
     free(g);
 }
 
+/* F8-f: the state-9 entry sign at a heading error of exactly 180 (0x40B0A0: the > 180 test sees the unrounded difference) and the
+   shared jet tail in doubles (0x40C20A) with the nose-vector move rounded once (0x40C3F9..0x40C480); numbers are L24/L25 s1 */
+static void test_f8f_jet_tail_and_sign(void) {
+    GameInput in = { 0 };
+    static const float C[2][4] = { { 1747.06591796875f, 2596.444f, 22691.896484375f, -175.59744262695312f },
+                                   { 17181.072265625f, 3582.585f, -707.0896606445312f, -87.64331817626953f } };
+    for (int c = 0; c < 2; c++) {
+        Game *g = mk("Ammo 400 5 10 0\nAggression 300 300 300 3\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 11);
+        GameEnt *j = spawn_unit(g, GK_JET, 0x75, C[c][0], C[c][1], C[c][2], 2); j->hp = 4; j->speed = 185; j->yaw = C[c][3];
+        int hit = 0;
+        for (int n = 0; n < 3000 && !hit; n++) {
+            if (j->state != 9) { j->state = 2; j->pos[0] = C[c][0]; j->pos[1] = C[c][1]; j->pos[2] = C[c][2]; j->yaw = C[c][3]; j->f[3] = 0; j->tturn = 0; j->prate = j->tprate = 0; }
+            game_step(g, &in);
+            if (j->state == 9) hit = 1;
+        }
+        CHECK(hit && j->tturn == -2.0f);   /* old code: +2 (180.0 is not > 180) */
+        free(g);
+    }
+    Game *g = flat_game();
+    GameEnt *j = spawn_unit(g, GK_JET, 0x76, -14228.5f, 3245, 162.49275207519531f, 2); j->hp = 4; j->speed = 160; j->yaw = 116.37961578369141f; j->f[3] = 1.4561198949813843f;
+    ai_unit(g, j);
+    CHECK(j->state == 2 && j->pos[0] == -14370.1376953125f && j->pos[2] == 236.91505432128906f && j->yaw == 117.71924591064453f && j->f[3] == 1.3396302461624146f);
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
@@ -3333,6 +3359,7 @@ int main(void) {
     test_f6c_apc3_fixed_slots();
     /* ---- */
     /* lane-A tests */
+    test_f8f_jet_tail_and_sign();
     test_f7_debris_rolls(); test_f7_jet_rrate(); test_f8h_ch53_tmp();
     /* ---- */
     /* ---- */

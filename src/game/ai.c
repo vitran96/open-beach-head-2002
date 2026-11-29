@@ -583,6 +583,20 @@ static void crash_step(Game *g, GameEnt *e, float h_off) {
 #define J_AIM 12
 #define J_FIRE 13
 #define J_PULL 14
+/* Heading to the (0,0) goal the original way (0x40B001..0x40B0FF): acos of the normalised -dz in double, sign from dx.
+   round_dz = 1 reads dz*inv through a stored float (the snap, 0x40B826); the state-9 tests use the unrounded product (0x40B077). */
+static float home_bearing(const GameEnt *e, int round_dz) {
+    float dx = 0 - e->pos[0], dz = 0 - e->pos[2], inv = (float)(1.0 / sqrt((double)dx * dx + (double)dz * dz));
+    double n = round_dz ? (double)(float)(dz * (double)inv) : dz * (double)inv;
+    float b = (float)(acos(-n) * 57.29577951308232); return dx > 0 ? -b : b;
+}
+/* Heading error to (0,0): the > 180 test sees the unrounded difference, the subtraction the stored float (0x40B0A0..0x40B0FF). */
+static float home_err(const GameEnt *e) {
+    double d = (double)home_bearing(e, 0) - e->yaw; float s = (float)d;
+    if (d > 180) s = (float)((double)s - 360);
+    if (s < -180) s = (float)((double)s + 360);
+    return s;
+}
 #define JET_PR(e) ((e)->prate)
 #define JET_TPR(e) ((e)->tprate)
 static void ai_jet(Game *g, GameEnt *e) {
@@ -605,7 +619,7 @@ static void ai_jet(Game *g, GameEnt *e) {
             if (e->pos[1] < 4000) JET_TPR(e) = 1;
         } else if (r6 == 400) { tgt = 2000 + (rnd(g) >> 4); JET_TPR(e) = tgt > e->pos[1] ? 1 : -1; e->state = J_ALT; }   /* 0x40AECB */
         else if (r6 >= 500 && r6 <= aggr && out16) {           /* orig 9 entry (0x40B105): the +-2 target is set once from the sign of the heading error to (0,0), 0 counts as positive */
-            turn = e->tturn = wrap180(toward(e, 0, 0) - e->yaw) < 0 ? -2 : 2; e->i[0] = 180; e->state = J_RETURN;
+            turn = e->tturn = home_err(e) < 0 ? -2 : 2; e->i[0] = 180; e->state = J_RETURN;
         }
         break; }
     case J_FACE: {
@@ -637,10 +651,10 @@ static void ai_jet(Game *g, GameEnt *e) {
         if (fabsf(e->pitch) < 5) { e->pitch *= 0.75f; JET_PR(e) = JET_TPR(e) = 0; }
         break;
     case J_RETURN: {                                           /* orig 9 (0x40B635): the target stays +-2 (set on entry); 180 ticks at most */
-        float err = wrap180(toward(e, 0, 0) - e->yaw);
+        float err = home_err(e);
         if (--e->i[0] <= 0) { turn = e->tturn = 0; e->state = J_CRUISE; break; }
         if (fabsf(err) < 0.5f) {                               /* aligned: one roll, always discarded for jets (ammo 0, 0x40B7D9), then snap onto the bearing */
-            turn = e->tturn = 0; e->f[3] = 0; (void)rnd(g); e->yaw = toward(e, 0, 0); e->state = J_AIM;
+            turn = e->tturn = 0; e->f[3] = 0; (void)rnd(g); e->yaw = home_bearing(e, 1); e->state = J_AIM;
         } else if (fabsf(err) < 32) e->f[3] = err * 0.0625f;   /* inside 32 deg the current rate is written directly (0x40B92A) */
         break; }
     case J_AIM: {                                              /* orig 12 (0x40BA47): dive on the pitch-rate model, no timer write */
@@ -682,13 +696,18 @@ static void ai_jet(Game *g, GameEnt *e) {
         }
         break;
     }
-    e->f[3] = 0.08f * turn + 0.92f * e->f[3]; e->f[2] = tgt;
+    e->f[3] = (float)(0.92 * e->f[3] + 0.08 * turn); e->f[2] = tgt;   /* shared tail (0x40C1F8): double 0.92 / 0.08 (0x43A230/0x43A238), one rounding to float */
     e->roll = 30 * e->f[3] + e->rrate;   /* rrate is 0 until a jet crash entry sets it */
     e->yaw += e->f[3]; if (e->yaw > 180) e->yaw -= 360; if (e->yaw < -180) e->yaw += 360;   /* the original keeps yaw in [-180, 180]: the error tests wrap at the edge (jet-long seed 2 t1148) */
-    JET_PR(e) = 0.92f * JET_PR(e) + 0.08f * JET_TPR(e);        /* shared tail for every state (0x40C1F8): rate = 0.92 rate + 0.08 target, pitch += rate, the nose vector moves the jet */
-    e->pitch += JET_PR(e); float hs = (float)cos(D2R(e->pitch));
-    e->pos[1] += e->speed * (float)sin(D2R(e->pitch));
-    { float sp = e->speed; e->speed = sp * hs; move_fwd(e); e->speed = sp; }
+    JET_PR(e) = (float)(0.92 * JET_PR(e) + 0.08 * JET_TPR(e));
+    e->pitch += JET_PR(e);
+    {   /* nose = -(matrix column 2) as floats; pos += nose * speed as one wide multiply-add rounded once (0x40C381..0x40C480) */
+        float sp = (float)sin(D2R(e->pitch)), cp = (float)cos(D2R(e->pitch)), sy = (float)sin(D2R(e->yaw)), cy = (float)cos(D2R(e->yaw));
+        float nx = -(cp * sy), nz = -(cp * cy);
+        e->pos[0] = (float)(e->pos[0] + (double)nx * e->speed);
+        e->pos[1] = (float)(e->pos[1] + (double)sp * e->speed);
+        e->pos[2] = (float)(e->pos[2] + (double)nz * e->speed);
+    }
     if (e->state == J_CRUISE && (fabsf(e->pos[0]) > 25000 || fabsf(e->pos[2]) > 25000)) {   /* turn-back check after the move (0x40C48C): sign, goal x, goal z */
         e->state = J_FACE; JET_TPR(e) = 0; e->i[0] = rnd(g) > 0x4000 ? 2 : -2;
         e->f[0] = (float)(rnd(g) >> 2) - 4096; e->f[1] = (float)(rnd(g) >> 2) - 4096;
