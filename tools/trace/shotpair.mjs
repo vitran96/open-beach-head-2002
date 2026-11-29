@@ -108,6 +108,27 @@ function loadInputSpec(opts) {
   return JSON.parse(readFileSync(p, 'utf8'));
 }
 
+export async function applyInputSchedule(call, ticks, inputSpec) {
+  const { fireTicks, aimAtTick, keysAtTick } = compileInputSchedule(ticks, inputSpec);
+  let prevAimNonZero = false;
+  for (let t = 0; t < ticks; t++) {
+    const inp = { ticks: 1 };
+    let hasInp = false;
+    if (fireTicks.has(t)) { inp['game.fire'] = true; hasInp = true; }
+    const aim = aimAtTick.get(t);
+    if (aim) {
+      inp['game.aim_x'] = aim.dx; inp['game.aim_y'] = aim.dy; hasInp = true;
+      prevAimNonZero = (aim.dx !== 0 || aim.dy !== 0);
+    } else if (prevAimNonZero) {
+      inp['game.aim_x'] = 0; inp['game.aim_y'] = 0; hasInp = true;
+      prevAimNonZero = false;
+    }
+    for (const k of keysAtTick.get(t) ?? []) { inp[`game.${k}`] = true; hasInp = true; }
+    if (hasInp) await call('input', inp);
+    await call('step', { n: 1 });
+  }
+}
+
 async function captureOurs(opts, paths, inputSpec) {
   const sock = `out/ctl/sp-${process.pid}.sock`;
   const logFile = path.join(paths.dirRel, 'ours.log');
@@ -126,24 +147,7 @@ async function captureOurs(opts, paths, inputSpec) {
       await call('level', { n: opts.level, seed: opts.seed });
       if (opts.tick > 0) {
         if (inputSpec) {
-          const { fireTicks, aimAtTick, keysAtTick } = compileInputSchedule(opts.tick, inputSpec);
-          let prevAimNonZero = false;
-          for (let t = 0; t < opts.tick; t++) {
-            const inp = { ticks: 1 };
-            let hasInp = false;
-            if (fireTicks.has(t)) { inp['game.fire'] = true; hasInp = true; }
-            const aim = aimAtTick.get(t);
-            if (aim) {
-              inp['game.aim_x'] = aim.dx; inp['game.aim_y'] = aim.dy; hasInp = true;
-              prevAimNonZero = (aim.dx !== 0 || aim.dy !== 0);
-            } else if (prevAimNonZero) {
-              inp['game.aim_x'] = 0; inp['game.aim_y'] = 0; hasInp = true;
-              prevAimNonZero = false;
-            }
-            for (const k of keysAtTick.get(t) ?? []) { inp[`game.${k}`] = true; hasInp = true; }
-            if (hasInp) await call('input', inp);
-            await call('step', { n: 1 });
-          }
+          await applyInputSchedule(call, opts.tick, inputSpec);
         } else if (opts.aimTicks > 0 && (opts.dx !== 0 || opts.dy !== 0)) {
           await call('input', { 'game.aim_x': opts.dx, 'game.aim_y': opts.dy });
           await call('step', { n: opts.aimTicks });

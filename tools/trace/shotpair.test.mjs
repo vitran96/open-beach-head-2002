@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { parseArgs, parseSize, resolveOutPaths, diffShotBuffers, diffShotFiles, normalizeBatchEntries, root } from './shotpair.mjs';
+import { parseArgs, parseSize, resolveOutPaths, diffShotBuffers, diffShotFiles, normalizeBatchEntries, applyInputSchedule, root } from './shotpair.mjs';
 import { compileInputSchedule } from './input.mjs';
 import { MENU_STEPS } from '../wine-ref/menu-shots.mjs';
 
@@ -160,9 +160,9 @@ test('parseArgs supports --input and --batch, and scripts/trace/shot-pairs.json 
     ticks: 30,
     events: [{ tick: 10, lbutton: 1, dy: 70, duration: 3 }, { tick: 12, key: '=' }],
   });
-  assert.deepEqual([...sched.fireTicks], [9, 10, 11]);
-  assert.deepEqual(sched.aimAtTick.get(9), { dx: 0, dy: 70 });
-  assert.deepEqual(sched.keysAtTick.get(11), ['clear_enemy']);
+  assert.deepEqual([...sched.fireTicks], [10, 11, 12]);
+  assert.deepEqual(sched.aimAtTick.get(10), { dx: 0, dy: 70 });
+  assert.deepEqual(sched.keysAtTick.get(12), ['clear_enemy']);
 
   const raw = JSON.parse(readFileSync(path.join(root, 'scripts/trace/shot-pairs.json'), 'utf8'));
   const entries = normalizeBatchEntries(raw, { reuseOrig: true });
@@ -170,6 +170,27 @@ test('parseArgs supports --input and --batch, and scripts/trace/shot-pairs.json 
   for (const row of ['VIS-05', 'VIS-06', 'VIS-07', 'VIS-08', 'VIS-09', 'VIS-10', 'VIS-11', 'VIS-12', 'VIS-13', 'VIS-16', 'VIS-18', 'VIS-19', 'VIS-21', 'VIS-22', 'VIS-24', 'NGT-05']) {
     assert.ok(covered.has(row), `shot-pairs.json missing row ${row}`);
   }
+});
+
+test('applyInputSchedule holds dy through final tick so pitch moves -dy*0.2 deg like BH2.exe', async () => {
+  // Simulates BH2.exe (0x401a05, 0x43a018 = 0.2) and src/engine/input.c:70 + src/game/game.c:428.
+  let oy = 0, lastOy = 0, pitch = 0;
+  const calls = [];
+  const call = async (cmd, args) => {
+    calls.push({ cmd, args });
+    if (cmd === 'input' && args['game.aim_y'] !== undefined) oy = args['game.aim_y'];
+    if (cmd === 'step') {
+      const dy = oy - lastOy;
+      lastOy = oy;
+      pitch = Math.max(-25, Math.min(80, pitch - dy * 0.2));
+    }
+  };
+  await applyInputSchedule(call, 20, { ticks: 21, events: [{ tick: 0, dy: 110, duration: 21 }] });
+  assert.equal(pitch, -22);
+  assert.equal(calls.filter((c) => c.cmd === 'step').length, 20);
+  // Zero-duration tail must not emit a reset to 0 on tick 19.
+  const lastInput = calls.filter((c) => c.cmd === 'input').at(-1);
+  assert.equal(lastInput.args['game.aim_y'], 110);
 });
 
 test('scripts/trace/ui-pairs.json aligns with MENU_STEPS front-end captures', () => {

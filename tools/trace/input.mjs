@@ -19,7 +19,7 @@ export const KEY_TO_CTL = Object.freeze({
   '2': 'cheat_shield',
 });
 
-// Map 0/1-based BH2I events onto ctl-client 0-based pre-step ticks (aligning with ctl.c post-step g->tick).
+// Map 0-based BH2I events onto ctl-client 0-based pre-step ticks (matching ours.mjs and probe.c).
 export function compileInputSchedule(ticks, inputSpec) {
   const fireTicks = new Set();
   const aimAtTick = new Map();
@@ -27,16 +27,15 @@ export function compileInputSchedule(ticks, inputSpec) {
   for (const ev of inputSpec?.events ?? []) {
     const start = ev.tick | 0, dur = ev.duration ?? 1;
     for (let t = start; t < start + dur && t < ticks; t++) {
-      const gt = Math.max(0, t - 1);
-      if (ev.lbutton) fireTicks.add(gt);
-      if (ev.dx !== undefined || ev.dy !== undefined) aimAtTick.set(gt, { dx: ev.dx ?? 0, dy: ev.dy ?? 0 });
+      if (t < 0) continue;
+      if (ev.lbutton) fireTicks.add(t);
+      if (ev.dx !== undefined || ev.dy !== undefined) aimAtTick.set(t, { dx: ev.dx ?? 0, dy: ev.dy ?? 0 });
     }
     if (ev.key !== undefined) {
       const kName = KEY_TO_CTL[typeof ev.key === 'number' ? String.fromCharCode(ev.key) : ev.key];
-      if (kName) {
-        const kt = Math.max(0, start - 1);
-        if (!keysAtTick.has(kt)) keysAtTick.set(kt, []);
-        keysAtTick.get(kt).push(kName);
+      if (kName && start >= 0 && start < ticks) {
+        if (!keysAtTick.has(start)) keysAtTick.set(start, []);
+        keysAtTick.get(start).push(kName);
       }
     }
   }
