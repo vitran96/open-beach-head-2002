@@ -2947,6 +2947,43 @@ static void test_c2_ownerless_shell(void) {
     game_step(g, &in);
     CHECK(g->shield == sh0 - 5 && g->shake == 2.0f && es->kind == GK_NONE && count_ev(g, EV_FX_DUST) > 0);
     free(g);
+
+    /* 4. F1 (AI-19): one shell hits multiple targets in the same tick without stopping (CH53 -> carrier -> y<750 Tank+APC / y>=750 Jet+Bomber+Cobra+C130) */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject CH53\nObject TANK\nObject APC2\nEnd\n", shape_world(BIGV, 0), 1);
+    ch = &g->ents[0xb2]; ch->pos[0] = 0; ch->pos[1] = 600; ch->pos[2] = 1000; ch->yaw = 0; ch->hold = 1;
+    GameEnt *sf = spawn_soldier(g, 0, 1000, 300, SO_FALL, -1); sf->yaw = 0; sf->hold = 1;
+    tk = &g->ents[0x25]; tk->pos[0] = 0; tk->pos[1] = 600; tk->pos[2] = 1000; tk->yaw = 0; tk->hold = 1;
+    ap = &g->ents[0x4d]; ap->pos[0] = 0; ap->pos[1] = 600; ap->pos[2] = 1000; ap->yaw = 0; ap->hold = 1;
+    GameEnt *ps = ent_alloc(g, GK_PSHELL); ps->active = 1; ps->pos[0] = 0; ps->pos[1] = 600; ps->pos[2] = 800; ps->vel[2] = 400;
+    game_step(g, &in);
+    CHECK(ch->kind == GK_NONE && sf->kind == GK_NONE && tk->state == GU_WRECK && ap->kind == GK_NONE && ps->kind == GK_NONE);
+    free(g);
+
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject JET\nObject BOMBER\nObject COBRA\nObject C130\nEnd\n", shape_world(BIGV, 0), 1);
+    GameEnt *jt = &g->ents[0x75]; jt->pos[0] = 0; jt->pos[1] = 1500; jt->pos[2] = 1000; jt->yaw = 0; jt->hold = 1;
+    bm = &g->ents[0x85]; bm->pos[0] = 0; bm->pos[1] = 1500; bm->pos[2] = 1000; bm->yaw = 0; bm->hold = 1;
+    GameEnt *cb = &g->ents[0x8e]; cb->pos[0] = 0; cb->pos[1] = 1500; cb->pos[2] = 1000; cb->yaw = 0; cb->hold = 1;
+    GameEnt *c1 = &g->ents[0xd2]; c1->pos[0] = 0; c1->pos[1] = 1500; c1->pos[2] = 1000; c1->yaw = 0; c1->hold = 1;
+    es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 1500; es->pos[2] = 800; es->vel[2] = 400;
+    game_step(g, &in);
+    CHECK(jt->kind == GK_NONE && bm->kind == GK_NONE && cb->kind == GK_NONE && c1->kind == GK_NONE && es->kind == GK_NONE);
+    free(g);
+
+    /* 5. F1 (AI-19): GK_PSHELL hits player < 250 of (0,800,0) with no owner check and continues to hit targets; >= 10000 bounds hit still tests CH53 */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject CH53\nEnd\n", shape_world(BIGV, 5), 1);
+    g->cheat_shield = 0; sh0 = g->shield;
+    ch = &g->ents[0xb2]; ch->pos[0] = 0; ch->pos[1] = 800; ch->pos[2] = 0; ch->yaw = 0; ch->hold = 1;
+    ps = ent_alloc(g, GK_PSHELL); ps->active = 1; ps->pos[0] = 0; ps->pos[1] = 800; ps->pos[2] = -200; ps->vel[2] = 400;
+    game_step(g, &in);
+    CHECK(g->shield == sh0 - 5 && g->shake == 2.0f && ch->kind == GK_NONE && ps->kind == GK_NONE);
+    free(g);
+
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject CH53\nEnd\n", shape_world(BIGV, 5), 1);
+    ch = &g->ents[0xb2]; ch->pos[0] = 0; ch->pos[1] = 9950; ch->pos[2] = 1000; ch->yaw = 0; ch->hold = 1;
+    ps = ent_alloc(g, GK_PSHELL); ps->active = 1; ps->pos[0] = 0; ps->pos[1] = 10005; ps->pos[2] = 800; ps->vel[2] = 400;
+    game_step(g, &in);
+    CHECK(ch->kind == GK_NONE && ps->kind == GK_NONE);
+    free(g);
 }
 
 static void test_c3_rocket_ring_alternation(void) {

@@ -509,6 +509,23 @@ static void flare_step(Game *g, GameEnt *f) {
     if (dead) { f->kind = GK_NONE; f->active = 0; }
 }
 
+static void shell_pass(Game *g, GameEnt *b, const float a[3], int kind_lo, int kind_hi, int carrier, int *dead) {
+    for (int j = 0; j < GAME_MAX_ENTS; j++) {
+        GameEnt *t = &g->ents[j];
+        if (!targetable(t)) continue;
+        int part;
+        if (carrier) {
+            if (t->kind != GK_SOLDIER || t->state != SO_FALL) continue;
+            float pc[3] = { t->pos[0], t->pos[1] + 300, t->pos[2] };
+            part = ent_hit_shape(g, t, 7, pc, 700, a, b->pos);   /* carrier Parachute shape 7 at +300 (SPEC-GAME-082) */
+        } else {
+            if (t->kind < kind_lo || t->kind > kind_hi) continue;
+            part = ent_hit(g, t, b->kind, a, b->pos);
+        }
+        if (part >= 0 && projectile_hit(g, t, part, b->kind, b->pos)) *dead = 1;
+    }
+}
+
 static void update_projectiles(Game *g) {
     static const float P[3] = { 0, GAME_PLAYER_Y, 0 };
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) {
@@ -527,11 +544,37 @@ static void update_projectiles(Game *g) {
             for (int c = 0; c < 3; c++) b->pos[c] += b->vel[c];
         }
         if (k != GK_EROCKET && k != GK_MISSILE && k != GK_BOMB && k != GK_GRENADE) b->vel[1] -= 0.16f;
-        int dead = 0;
+        int dead = 0, is_shell = k == GK_PSHELL || k == GK_ESHELL;
         int inbox = fabsf(b->pos[0]) < 15000 && fabsf(b->pos[2]) < 15000;
         float gh = inbox ? game_ground_cell(g, b->pos[0], b->pos[2]) : 0;   /* all projectile pools test nearest-cell height inside |x|,|z| < 15000 (derived-2026-11-27-a.md §2) */
         if (k == GK_EROCKET && --b->i[0] <= 0) dead = 1;                    /* expiry clears active and falls through to bounds & terrain checks (0x41bae9, 0x41c654) */
-        if (fabsf(b->pos[0]) > 25000 || fabsf(b->pos[2]) > 25000 || b->pos[1] > 10000) dead = 1;
+        if (is_shell) {                                                     /* ownerless shell pool (0x476E00, 0x417a6b..0x419bf1): active tested once, bounds/terrain fall through to all passes without stopping on hit */
+            if (b->pos[0] < -25000 || b->pos[0] >= 25000 || b->pos[2] < -25000 || b->pos[2] >= 25000 || b->pos[1] >= 10000) dead = 1;
+            else if (!inbox) { if (b->pos[1] < 0) dead = 1; }
+            else if (b->pos[1] < gh) {
+                dead = 1;
+                ev(g, EV_FX_DUST, b->pos, k);
+                if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);
+                ev(g, EV_FX_EXPLOSION, b->pos, 0); ev(g, EV_SND_EXMUFFLE, b->pos, 0);
+                for (int j = GAME_LEVEL_ENTS; j < GAME_MAX_ENTS; j++) {
+                    GameEnt *t = &g->ents[j];
+                    if (t->kind == GK_SOLDIER && targetable(t) && hypotf(t->pos[0] - b->pos[0], t->pos[2] - b->pos[2]) < 400) soldier_blast(g, t, b->pos);
+                }
+            }
+            shell_pass(g, b, a, GK_CH53, GK_CH53, 0, &dead);
+            shell_pass(g, b, a, 0, 0, 1, &dead);
+            float dd = sqrtf((b->pos[0] - P[0]) * (b->pos[0] - P[0]) + (b->pos[1] - P[1]) * (b->pos[1] - P[1]) + (b->pos[2] - P[2]) * (b->pos[2] - P[2]));
+            if (dd < 250.0f) { player_hurt(g, 5); dead = 1; }
+            if (b->pos[1] < 750.0f) {
+                shell_pass(g, b, a, GK_TANK, GK_TANK, 0, &dead);
+                shell_pass(g, b, a, GK_APC1, GK_APC3, 0, &dead);
+            } else {
+                shell_pass(g, b, a, GK_JET, GK_JET, 0, &dead);
+                shell_pass(g, b, a, GK_BOMBER, GK_BOMBER, 0, &dead);
+                shell_pass(g, b, a, GK_COBRA, GK_COBRA, 0, &dead);
+                shell_pass(g, b, a, GK_C130, GK_C130, 0, &dead);
+            }
+        } else if (fabsf(b->pos[0]) > 25000 || fabsf(b->pos[2]) > 25000 || b->pos[1] > 10000) dead = 1;
         else if (!inbox && b->pos[1] < 0) dead = 1;                         /* outside 15000: only y < 0 frees silently (L49) */
         else if (k == GK_MISSILE) { dead = missile_hit(g, b, a, gh); }
         else {
@@ -542,34 +585,22 @@ static void update_projectiles(Game *g) {
                     bomb_blast(g, b->pos, !(k == GK_EROCKET && b->sub));    /* Cobra/Bomb check horizontal < 300; APC3 checks 3D < 300 below (0x41ce5d) */
                 }
                 else if (k == GK_GRENADE) ev(g, EV_FX_EXPLOSION, b->pos, 0);
-                else {
-                    ev(g, EV_FX_DUST, b->pos, k);
-                    if (k == GK_PSHELL || k == GK_ESHELL) {      /* one shell pool (0x476E00): ground hit = 6 debris particles of 5 rolls when |x| or |z| of the impact > 400 (per axis, 0x417DD7..0x417E4B), then the soldier loop within 400 (0x417F8C) */
-                        if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);
-                        ev(g, EV_FX_EXPLOSION, b->pos, 0); ev(g, EV_SND_EXMUFFLE, b->pos, 0);   /* 0x417d9e: unconditional ExMuffle */
-                        for (int j = GAME_LEVEL_ENTS; j < GAME_MAX_ENTS; j++) {
-                            GameEnt *t = &g->ents[j];
-                            if (t->kind == GK_SOLDIER && targetable(t) && hypotf(t->pos[0] - b->pos[0], t->pos[2] - b->pos[2]) < 400) soldier_blast(g, t, b->pos);
-                        }
-                    }
-                }
+                else ev(g, EV_FX_DUST, b->pos, k);
             }
-            int is_shell = k == GK_PSHELL || k == GK_ESHELL;
-            if (k == GK_ESHELL || (k == GK_EROCKET && b->sub) || (!dead && k >= GK_EBULLET && k <= GK_GRENADE && k != GK_EROCKET)) {
+            if ((k == GK_EROCKET && b->sub) || (!dead && k >= GK_EBULLET && k <= GK_GRENADE && k != GK_EROCKET)) {
                 float dd = sqrtf((b->pos[0] - P[0]) * (b->pos[0] - P[0]) + (b->pos[1] - P[1]) * (b->pos[1] - P[1]) + (b->pos[2] - P[2]) * (b->pos[2] - P[2]));
                 if (dd < b->f[0]) { player_hurt(g, b->hp); dead = 1; }
             }
-            if (is_shell || ((!dead || k == GK_EBULLET) && (k == GK_PBULLET || k == GK_EBULLET) && b->pos[1] >= gh)) {   /* shared bullet (0x462260) & shell (0x476E00) pools: fall through after terrain/player hit (0x417CE5 -> 0x4181DD) */
+            if ((!dead || k == GK_EBULLET) && (k == GK_PBULLET || k == GK_EBULLET) && b->pos[1] >= gh) {   /* shared bullet (0x462260) pool: fall through after player hit */
                 int hit = 0;
                 for (int j = 0; j < GAME_MAX_ENTS && !hit; j++) {
                     GameEnt *t = &g->ents[j];
                     if (j == i || !targetable(t)) continue;
-                    if (is_shell && t->kind == GK_CRATE) continue;   /* 0x476E00 never tests crates (0x1C6..0x1D5) */
                     int part;
                     if (t->kind == GK_SOLDIER && t->state == SO_FALL) {
                         float pc[3] = { t->pos[0], t->pos[1] + 300, t->pos[2] };
                         part = ent_hit_shape(g, t, 7, pc, 700, a, b->pos);   /* carrier Parachute shape 7 at +300 (SPEC-GAME-082) */
-                    } else if (t->kind == GK_SOLDIER) part = (k == GK_PBULLET || k == GK_EBULLET) && soldier_hit(t, b->pos, b->vel) ? 0 : -1;
+                    } else if (t->kind == GK_SOLDIER) part = soldier_hit(t, b->pos, b->vel) ? 0 : -1;
                     else part = ent_hit(g, t, k, a, b->pos);
                     if (part >= 0 && projectile_hit(g, t, part, k, b->pos)) hit = 1;
                 }
