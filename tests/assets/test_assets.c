@@ -103,6 +103,11 @@ static void test_level(void) {
     CHECK(l.c130[1].passes == 127 && l.c130[1].far_flag == 1);       /* misspelt "pasess" ignored */
     CHECK(l.units[0x56].active == 1 && !obh_unit_exists(&l, 0x25 + 12));  /* APC3 run overruns into next kind's slots */
     CHECK(l.threat == 20 + 20 + 19 + 44);                             /* orphan APC3 slots add nothing */
+    /* F5: unsigned C130 field clamps (BH2.exe @ 0x429adc..0x429da8: jae/jbe) */
+    ObhLevel lu;
+    CHECK(PARSE(obh_level_parse, "Object C130 passes -1 troops1 -5 troops2 -2 hdrop -1 adrop -3 pdrop -4 mdrop -9 End", &lu) == 0);
+    CHECK(lu.c130[0].passes == 127 && lu.c130[0].troops1 == 16 && lu.c130[0].troops2 == 16 &&
+          lu.c130[0].hdrop == 4 && lu.c130[0].adrop == 4 && lu.c130[0].pdrop == 4 && lu.c130[0].mdrop == 4);
 }
 
 static void test_misc(void) {

@@ -2753,6 +2753,27 @@ static void test_a10_wpn_and_lvl23(void) {
     CHECK(g->shield == 95 && g->shake == 2.0f && g->view_shake == 0.0f);
     game_step(g, &in);
     CHECK(fabsf(g->view_shake - 2.0f) < 1e-4f && fabsf(g->shake + 1.7f) < 1e-4f);
+    /* F5 (VIS-21): shake decay uses double constants -0.85 (0x43a138) and 0.1 (0x43a010) */
+    g->shake = 2.0f; float dref = 2.0f, fref = 2.0f;
+    for (int t = 0; t < 18; t++) { game_step(g, &in); dref = (float)((double)dref * -0.85); fref *= -0.85f; }
+    CHECK(g->shake == dref && g->shake != fref);
+    g->shake = 0.09999999f; game_step(g, &in); CHECK(g->shake == 0.0f && g->view_shake == 0.0f);
+    free(g);
+
+    /* F5: carrier pass (0x4108ff) updates pitch swing (45 -> 0.992/0.008) & y -= 10 before crates & soldiers, crate lands on nearest cell */
+    g = so_game();
+    GameEnt *c130 = spawn_unit(g, GK_C130, 0xD2, 8999, 365, 0, 3);
+    c130->speed = 0; c130->timer = 1; c130->i[0] = 1;
+    g->c130_left[0][0] = 1; g->c130_left[0][4] = 0; g->rng = 0;   /* rnd>>12 == 0 -> health crate (hdrop) */
+    g->world = band_world(40);                                    /* cell 6 = 0, cell 7 (x>=9000) = 320; bilinear at 8999 is ~318 */
+    game_step(g, &in);                                            /* spawns at y=365-250=115, carrier drops to 105: 105-50=55 >= 0 (survives) */
+    GameEnt *cr = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_CRATE) cr = &g->ents[i];
+    CHECK(cr && fabsf(cr->pos[1] - 105.0f) < 1e-4f && fabsf(cr->prate - (-45.0f * 0.008f)) < 1e-5f && fabsf(cr->pitch - (45.0f - 45.0f * 0.008f)) < 1e-4f);
+    c130->active = 0;
+    cr->pos[0] = 9001; cr->pos[1] = 375;   /* drops to 365: 365-50=315 < nearest cell 320 -> lands/clears */
+    game_step(g, &in);
+    CHECK(cr->kind == GK_NONE);
+    g->world = NULL;
     free(g);
 
     /* 3. WPN-22: Jet bullet spawns at pos - 50*Col1 - 801*Col2 */

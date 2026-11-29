@@ -12,6 +12,7 @@ static const struct { const char *name; int first, cap, group, threat; } KIND[OB
 #define C130_FIRST 0xd2
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+static int clampu(int v, unsigned lo, unsigned hi) { unsigned u = (unsigned)v; return (int)(u < lo ? lo : u > hi ? hi : u); }
 static int kind_of_slot(int s) {
     for (int k = 0; k < OBH_KIND_COUNT; k++) if (s >= KIND[k].first && s < KIND[k].first + KIND[k].cap) return k;
     return -1;
@@ -70,13 +71,13 @@ int obh_level_parse(const char *buf, size_t len, ObhLevel *l) {
         }
         else if (cur >= C130_FIRST && cur < C130_FIRST + 8) {
             ObhC130 *c = &l->c130[cur - C130_FIRST];
-            if (!strcmp(w, "passes")) { tok_int(&t, &last_c130_v); c->passes = last_c130_v == 0 ? 1 : clampi(last_c130_v, 0, 127); }
-            else if (!strcmp(w, "troops1")) { tok_int(&t, &last_c130_v); c->troops1 = clampi(last_c130_v, 0, 16); }
-            else if (!strcmp(w, "troops2")) { tok_int(&t, &last_c130_v); c->troops2 = clampi(last_c130_v, 0, 16); }
-            else if (!strcmp(w, "hdrop")) { tok_int(&t, &last_c130_v); c->hdrop = clampi(last_c130_v, 0, 4); }
-            else if (!strcmp(w, "adrop")) { tok_int(&t, &last_c130_v); c->adrop = clampi(last_c130_v, 0, 4); }
-            else if (!strcmp(w, "pdrop")) { tok_int(&t, &last_c130_v); c->pdrop = clampi(last_c130_v, 0, 4); }
-            else if (!strcmp(w, "mdrop")) { tok_int(&t, &last_c130_v); c->mdrop = clampi(last_c130_v, 0, 4); }
+            if (!strcmp(w, "passes")) { tok_int(&t, &last_c130_v); c->passes = clampu(last_c130_v, 1, 127); }
+            else if (!strcmp(w, "troops1")) { tok_int(&t, &last_c130_v); c->troops1 = clampu(last_c130_v, 0, 16); }
+            else if (!strcmp(w, "troops2")) { tok_int(&t, &last_c130_v); c->troops2 = clampu(last_c130_v, 0, 16); }
+            else if (!strcmp(w, "hdrop")) { tok_int(&t, &last_c130_v); c->hdrop = clampu(last_c130_v, 0, 4); }
+            else if (!strcmp(w, "adrop")) { tok_int(&t, &last_c130_v); c->adrop = clampu(last_c130_v, 0, 4); }
+            else if (!strcmp(w, "pdrop")) { tok_int(&t, &last_c130_v); c->pdrop = clampu(last_c130_v, 0, 4); }
+            else if (!strcmp(w, "mdrop")) { tok_int(&t, &last_c130_v); c->mdrop = clampu(last_c130_v, 0, 4); }
             else if (!strcmp(w, "alternate")) c->alternate = 1;
             else if (!strcmp(w, "far")) c->far_flag = 1;
         }

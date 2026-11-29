@@ -627,7 +627,7 @@ void game_step(Game *g, const GameInput *in) {
     if (in->cheat_shield) g->cheat_shield = !g->cheat_shield;
     if (in->clear_enemy) g->enemy = 0;
     if (g->state == GS_PLAY) player_input(g, in);
-    if (fabsf(g->shake) >= 0.1f) { g->view_shake = g->shake; g->shake *= -0.85f; } else g->view_shake = g->shake = 0;
+    if (fabs((double)g->shake) >= 0.1) { g->view_shake = g->shake; g->shake = (float)((double)g->shake * -0.85); } else g->view_shake = g->shake = 0;   /* 0x403d6b..0x403dac: double 0.1 (0x43a010) & -0.85 (0x43a138) */
     if (g->cheat_shield) g->shield = 100;
 
     for (int s = 0; s < GAME_LEVEL_ENTS; s++) {                     /* activation countdown before enemy_ai (0x4050F1, SPEC-GAME-004 / FT-32) */
