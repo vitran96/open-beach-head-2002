@@ -195,6 +195,13 @@ void ev_unit(Game *g, int type, const GameEnt *e) {
     ev(g, type, e->pos, e->kind);
     if (g->n_events && g->events[g->n_events - 1].type == type) { g->events[g->n_events - 1].slot = e->slot; g->events[g->n_events - 1].yaw = e->yaw; }
 }
+/* orig 0x4232fa / 0x4237f2: 6 rolls per debris piece; pieces = ceil(display-list records / chunk) of the hull (SPEC-GAME-105). Values are not kept. */
+/* shortcut: piece counts are constants read from Geometry.3D, upgrade if meshes ever become data-driven. */
+void shatter_rolls(Game *g, int kind) {
+    int n = kind == GK_JET || kind == GK_C130 ? 9 : kind == GK_BOMBER ? 10 : kind == GK_COBRA ? 12
+          : kind == GK_CH53 ? 15 : kind == GK_APC1 || kind == GK_APC2 || kind == GK_APC3 ? 13 : 0;
+    for (int i = 0; i < 6 * n; i++) rnd(g);
+}
 static void destroy(Game *g, GameEnt *e, int instant) {
     int w = 0;
     switch (e->kind) {
@@ -207,6 +214,7 @@ static void destroy(Game *g, GameEnt *e, int instant) {
     }
     enemy_sub(g, w);
     if (!instant) { e->state = GU_DEAD_FALL; e->vel[1] = 0; if (e->kind == GK_JET || e->kind == GK_COBRA || e->kind == GK_CH53) e->i[3] = 1; return; }
+    shatter_rolls(g, e->kind);
     ev(g, EV_SND_EXFAR, e->pos, 0);
     if (e->kind == GK_TANK) {                       /* the turret is blown off, the hull stays as an inert wreck (SPEC-GAME-015) */
         ev(g, EV_FX_EXPLOSION, e->pos, 0);

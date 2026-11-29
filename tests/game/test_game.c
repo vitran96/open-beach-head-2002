@@ -3168,6 +3168,43 @@ static void test_z_yaw_matrix(void) {
 }
 
 /* F7: Jet crash states 0xF/0x10 (0x40BD69..0x40C1F8) and shared bullet pool fall-through + Y=800 spawn */
+/* F7-deb (SPEC-GAME-105): a crash burns 6 rolls per debris piece; the delta between a crash tick and a flying tick is the table. */
+static unsigned f7_crash_rolls(int kind, int slot, float y) {
+    Game *g = so_game(); GameInput in = { 0 };
+    g->cheat_shield = 0; g->shield = 100; g->enemy = 50; g->rng = 4242;
+    GameEnt *e = spawn_unit(g, kind, slot, 0, 500, 0, 0);
+    e->state = GU_DEAD_FALL; e->i[3] = 0; e->pos[0] = 0; e->pos[1] = y; e->pos[2] = 0; e->vel[1] = 0; e->pitch = -30;
+    unsigned r0 = g->rng; game_step(g, &in); unsigned r1 = g->rng; free(g);
+    return rolls_between(r0, r1);
+}
+static void test_f7_debris_rolls(void) {
+    static const struct { int kind, slot, pieces; } k[] = { { GK_JET, 0x75, 9 }, { GK_COBRA, 0x80, 12 }, { GK_CH53, 0x90, 15 }, { GK_C130, 0xd2, 9 } };
+    for (int i = 0; i < 4; i++) {
+        int crash = (int)f7_crash_rolls(k[i].kind, k[i].slot, -500), fly = (int)f7_crash_rolls(k[i].kind, k[i].slot, 5000);
+        CHECK(crash - fly == 6 * k[i].pieces);   /* ground crash (0x4237f2 / ground tests) */
+    }
+    /* instant kill (0x4232fa): apply_hit part 0 on each kind */
+    static const struct { int kind, slot, rolls; } inst[] = { { GK_JET, 0x75, 54 }, { GK_BOMBER, 0x85, 60 }, { GK_COBRA, 0x80, 72 }, { GK_CH53, 0x90, 90 }, { GK_APC1, 0x49, 78 }, { GK_TANK, 0x25, 0 } };
+    for (int i = 0; i < 6; i++) {
+        Game *g = so_game(); g->cheat_shield = 0; g->shield = 100; g->enemy = 50; g->rng = 4242;
+        GameEnt *e = spawn_unit(g, inst[i].kind, inst[i].slot, 0, 500, 0, 0); e->hp = 1; e->state = 2;
+        unsigned r0 = g->rng; apply_hit(g, e, 0);
+        CHECK(rolls_between(r0, g->rng) == inst[i].rolls);
+        free(g);
+    }
+}
+/* F7-i (SPEC-GAME-105): the jet crash entry sets the roll rate from its third roll. */
+static void test_f7_jet_rrate(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    g->cheat_shield = 0; g->shield = 100; g->enemy = 50;
+    GameEnt *j = spawn_unit(g, GK_JET, 0x75, 0, 500, 0, 0);
+    j->state = GU_DEAD_FALL; j->i[3] = 1; j->pos[1] = 3000; j->speed = 0; j->rrate = 99;
+    unsigned seed = 555; g->rng = seed; game_step(g, &in);
+    CHECK(j->rrate == (float)(roll_n(seed, 3) >> 11) - 7.5f && j->rrate != 99);
+    CHECK(fabsf(j->roll - (30 * j->f[3] + j->rrate)) < 1e-4f);
+    free(g);
+}
+
 static void test_f7_jet_crash(void) {
     Game *g = so_game(); GameInput in = { 0 };
     g->cheat_shield = 0; g->shield = 100; g->enemy = 10;
@@ -3256,6 +3293,7 @@ int main(void) {
     /* ---- */
     /* ---- */
     /* lane-A tests */
+    test_f7_debris_rolls(); test_f7_jet_rrate();
     /* ---- */
     /* ---- */
     /* lane-N tests */

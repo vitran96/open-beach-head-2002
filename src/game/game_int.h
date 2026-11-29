@@ -22,6 +22,7 @@ void ev_unit(Game *g, int type, const GameEnt *e);   /* unit destroyed: carries 
 GameEnt *ent_alloc(Game *g, int kind);
 void player_hurt(Game *g, int amount);
 void enemy_sub(Game *g, int w);
+void shatter_rolls(Game *g, int kind);           /* 6 rolls per debris piece of a shattered unit (SPEC-GAME-105) */
 void apply_hit(Game *g, GameEnt *e, int part);       /* player weapon hit on e (part index from shape) */
 int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]);   /* 1 = projectile consumed */
 void enemy_fire(Game *g);                            /* cmd shots of jets and cobras, after the projectile pass */

@@ -57,6 +57,7 @@ typedef struct {
     float pos[3], yaw, pitch, roll;
     float vel[3], speed;
     float tturn, prate, tprate;     /* aircraft: held target turn rate, pitch rate and its target (derived-2026-11-27.md D8.1); vel[] stays the aim vector / crash fall speed */
+    float rrate;                    /* jet crash roll spin (orig +0x70), added to roll every tick after the crash entry */
     int cmd;                        /* aircraft shot request set by the AI body (1 gun, 2 rocket), consumed by enemy_fire after the flight pass */
     float vy, vyt, accel;           /* cobra / CH53: vertical speed, its target, speed change per tick */
     float turret_yaw, gun_pitch;    /* tank/APC turret+gun yaw/pitch */

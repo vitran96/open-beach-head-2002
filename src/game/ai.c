@@ -525,6 +525,7 @@ static void air_dead(Game *g, GameEnt *e) {
       float sp[3] = { e->pos[0] + sx, e->pos[1] + sy, e->pos[2] + sz }; ev(g, EV_FX_SMOKE, sp, e->kind); }
     float h_off = e->kind == GK_COBRA ? 200 : e->kind == GK_CH53 ? 300 : 100;
     if (e->pos[1] < game_ground(g, e->pos[0], e->pos[2]) + h_off) {
+        shatter_rolls(g, e->kind);
         ev_unit(g, EV_FX_EXPLOSION, e); ev(g, EV_SND_CRASH, e->pos, e->kind);
         if (e->kind == GK_JET || e->kind == GK_COBRA) {
             enemy_sub(g, 10);
@@ -552,6 +553,7 @@ static void crash_step(Game *g, GameEnt *e, float h_off) {
     e->vel[1] -= 1; e->pos[1] += e->vel[1];
     float ground = fabsf(e->pos[0]) < 15000 && fabsf(e->pos[2]) < 15000 ? game_ground_cell(g, e->pos[0], e->pos[2]) : 0;
     if (e->pos[1] < ground + h_off) {
+        shatter_rolls(g, e->kind);
         if (e->kind == GK_COBRA && fabsf(e->pos[0]) < 300 && fabsf(e->pos[2]) < 300) {
             g->shield = g->shield > 5 ? g->shield - 5 : 0; g->shake = 2.0f;
         }
@@ -656,7 +658,7 @@ static void ai_jet(Game *g, GameEnt *e) {
     case GU_DEAD_FALL:                                         /* orig 0xF/0x10 (0x40BD69/0x40BDF2): fall & smoke every 2nd frame, crash at ground + 100 */
         if (e->i[3]) {
             e->i[3] = 0; turn = e->tturn = (float)(rnd(g) >> 13) - 1.5f;
-            JET_TPR(e) = -(float)((rnd(g) >> 14) + 1); (void)rnd(g);
+            JET_TPR(e) = -(float)((rnd(g) >> 14) + 1); e->rrate = (float)(rnd(g) >> 11) - 7.5f;
         } else {
             if (g->tick & 1) {                                 /* 0x44789C == 0 */
                 float sx = jit(g, 64), sy = jit(g, 32), sz = jit(g, 64);
@@ -666,6 +668,7 @@ static void ai_jet(Game *g, GameEnt *e) {
             if (e->pitch < -20.0f) JET_TPR(e) = 0;
             float ground = fabsf(e->pos[0]) < 15000 && fabsf(e->pos[2]) < 15000 ? game_ground_cell(g, e->pos[0], e->pos[2]) : 0;
             if (e->pos[1] < ground + 100.0f) {
+                shatter_rolls(g, e->kind);
                 if (fabsf(e->pos[0]) < 300 && fabsf(e->pos[2]) < 300) { g->shield = g->shield > 5 ? g->shield - 5 : 0; g->shake = 2.0f; }
                 ev_unit(g, EV_FX_EXPLOSION, e); ev(g, EV_SND_CRASH, e->pos, e->kind);
                 enemy_sub(g, 10); drop_unit(g, e);
@@ -674,7 +677,7 @@ static void ai_jet(Game *g, GameEnt *e) {
         break;
     }
     e->f[3] = 0.08f * turn + 0.92f * e->f[3]; e->f[2] = tgt;
-    e->roll = 30 * e->f[3];
+    e->roll = 30 * e->f[3] + e->rrate;   /* rrate is 0 until a jet crash entry sets it */
     e->yaw += e->f[3]; if (e->yaw > 180) e->yaw -= 360; if (e->yaw < -180) e->yaw += 360;   /* the original keeps yaw in [-180, 180]: the error tests wrap at the edge (jet-long seed 2 t1148) */
     JET_PR(e) = 0.92f * JET_PR(e) + 0.08f * JET_TPR(e);        /* shared tail for every state (0x40C1F8): rate = 0.92 rate + 0.08 target, pitch += rate, the nose vector moves the jet */
     e->pitch += JET_PR(e); float hs = (float)cos(D2R(e->pitch));
