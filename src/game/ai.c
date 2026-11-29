@@ -131,20 +131,18 @@ static GameEnt *fire_along(Game *g, int kind, const float from[3], const float a
     return b;
 }
 
-static void gun_fwd(const GameEnt *e, float ax[3], float org[3]);
+static void gun_fwd(const GameEnt *e, float ax[3], float org[3], float *right);
 /* Ground shot of a cmd request (tank 1; APC2 1; APC3 2), made by enemy_fire after the flight pass from the post-move pose. */
 static void ground_fire(Game *g, GameEnt *e, int cmd) {
     (void)cmd;
-    float ax[3], org[3]; gun_fwd(e, ax, org);   /* org = render position of the gun child (0x420600, 0x420913, 0x420B1B) */
+    float ax[3], org[3], right[3]; gun_fwd(e, ax, org, right);   /* org = render position of the gun child (0x420600, 0x420913, 0x420B1B) */
     if (e->kind == GK_APC2) {                               /* bullet 200 ahead of the mount, 500/tick, along the axis */
         float p[3] = { org[0] + ax[0] * 201, org[1] + ax[1] * 201, org[2] + ax[2] * 201 };   /* -200 * col 2 plus the heading vector (0x4209AF) */
         fire_along(g, GK_EBULLET, p, ax, 500, 1, 300, 0); return;
     }
-    if (e->kind == GK_APC3) {                               /* one rocket per volley, pod X = +-40 on shared 24-slot ring (0x44786c), -65 fwd; 280/tick, life 130 */
-        int pod = (g->apc3_rocket_ring++ & 1) ? -1 : 1;
-        if (g->apc3_rocket_ring > 23) g->apc3_rocket_ring = 0;
-        double y = D2R(e->yaw + e->turret_yaw); float rx = (float)cos(y), rz = (float)-sin(y);
-        float p[3] = { org[0] - ax[0] * 65 + rx * 40 * pod, org[1] - ax[1] * 65, org[2] - ax[2] * 65 + rz * 40 * pod };
+    if (e->kind == GK_APC3) {                               /* BH2.exe @ 0x420aeb..0x420e0c: 1st volley (ammo!=0) -48*Col0 + 65*Col2, 2nd (ammo==0) +48*Col0 + 65*Col2; 280/tick, life 130 */
+        float lat = e->i[3] ? -48.0f : 48.0f;
+        float p[3] = { org[0] - ax[0] * 65 + right[0] * lat, org[1] - ax[1] * 65 + right[1] * lat, org[2] - ax[2] * 65 + right[2] * lat };
         fire_along(g, GK_EROCKET, p, ax, 280, 5, 300, 130); return;
     }
     GameEnt *s = ent_alloc(g, GK_ESHELL); if (!s) return;
@@ -190,8 +188,8 @@ static void hover_wobble(const Game *g, GameEnt *e, float *pitch, float pitch_k)
     e->pos[2] += (s[1] + s[2]) * k * 2.0f;
 }
 
-/* Gun axis (forward = -column 2 of hull * turret * gun) and the gun's render origin. */
-static void gun_fwd(const GameEnt *e, float ax[3], float org[3]) {
+/* Gun axis (forward = -column 2 of hull * turret * gun), optional right (column 0), and the gun's render origin. */
+static void gun_fwd(const GameEnt *e, float ax[3], float org[3], float *right) {
     float h0[3], h1[3], h2[3], t0[3], t1[3], t2[3], q0[3], q1[3], q2[3], v[3];
     GameEnt t = { 0 }, q = { 0 }; t.yaw = e->turret_yaw; q.pitch = e->gun_pitch;
     ent_axes(e, h0, h1, h2); ent_axes(&t, t0, t1, t2); ent_axes(&q, q0, q1, q2);
@@ -201,6 +199,7 @@ static void gun_fwd(const GameEnt *e, float ax[3], float org[3]) {
     for (int i = 0; i < 3; i++) lo[i] = ly * t1[i] + lz * t2[i];
     for (int i = 0; i < 3; i++) {
         ax[i] = -(h0[i] * v[0] + h1[i] * v[1] + h2[i] * v[2]);
+        if (right) right[i] = h0[i] * t0[0] + h1[i] * t0[1] + h2[i] * t0[2];
         org[i] = e->pos[i] + h0[i] * lo[0] + h1[i] * lo[1] + h2[i] * lo[2];
     }
 }
@@ -221,7 +220,7 @@ static void aim_turret(GameEnt *e, int next) {
 /* Gun aim (tank orig 9, APC orig 0xE): step +-0.5 by dir.y against fwd.y until the axis is within 0.9996 of the goal direction, or until the first step that
    reverses the direction (unsigned timer compare: the timer counts steps up and down, the very first step never ends it). */
 static void aim_gun(GameEnt *e, float goal_y, int wait, int next) {
-    float ax[3], org[3], d[3]; gun_fwd(e, ax, org);
+    float ax[3], org[3], d[3]; gun_fwd(e, ax, org, NULL);
     d[0] = e->f[0] - org[0]; d[1] = goal_y - org[1]; d[2] = e->f[1] - org[2];
     float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
     for (int i = 0; i < 3; i++) d[i] /= l;
@@ -287,7 +286,7 @@ static void apc_body(Game *g, GameEnt *e) {
         if (e->timer <= 20 && e->timer >= 14 && !(e->timer & 1)) e->cmd = 1;
         if (e->timer <= 0) e->state = A_RESUME;
         break;
-    case A_VOLLEY:                                               /* one rocket per volley at 20; pod parity comes from apc3_rocket_ring */
+    case A_VOLLEY:                                               /* one rocket per volley at 20; ammo!=0 -> -48*Col0, ammo==0 -> +48*Col0 */
         if (--e->timer == 20) { e->i[3]--; e->cmd = 2; }
         if (e->timer <= 0) e->state = A_RESUME;
         break;
