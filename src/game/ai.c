@@ -623,7 +623,7 @@ static void ai_jet(Game *g, GameEnt *e) {
             if (e->pos[1] < 4000) JET_TPR(e) = 1;
         } else if (r6 == 400) { tgt = 2000 + (rnd(g) >> 4); JET_TPR(e) = tgt > e->pos[1] ? 1 : -1; e->state = J_ALT; }   /* 0x40AECB */
         else if (r6 >= 500 && r6 <= aggr && out16) {           /* orig 9 entry (0x40B105): the +-2 target is set once from the sign of the heading error to (0,0), 0 counts as positive */
-            { float he = home_err(e); g->frame_tmp = he; turn = e->tturn = he < 0 ? -2 : 2; } e->i[0] = 180; e->state = J_RETURN;
+            { float he = home_err(e); g->frame_tmp = he; turn = e->tturn = he >= 0 ? 2 : -2; }   /* fcomp / test ah,1 / je (0x40B11D): NaN falls into the negative branch */ e->i[0] = 180; e->state = J_RETURN;
         }
         break; }
     case J_FACE: {
@@ -658,7 +658,7 @@ static void ai_jet(Game *g, GameEnt *e) {
         float err = home_err(e);
         if (--e->i[0] <= 0) { turn = e->tturn = 0; e->state = J_CRUISE; break; }
         g->frame_tmp = err;                                    /* 0x40B794 (last write of the bearing sequence from 0x40B6F4) */
-        if (fabsf(err) < 0.5f) {                               /* aligned: one roll, always discarded for jets (ammo 0, 0x40B7D9), then snap onto the bearing */
+        if (!(fabsf(err) >= 0.5f)) {                           /* NaN counts as aligned (0x40B7B3); aligned: one roll, always discarded for jets (ammo 0, 0x40B7D9), then snap onto the bearing */
             turn = e->tturn = 0; e->f[3] = 0; (void)rnd(g); e->yaw = home_bearing(e, 1); e->state = J_AIM;
         } else if (fabsf(err) < 32) e->f[3] = err * 0.0625f;   /* inside 32 deg the current rate is written directly (0x40B92A) */
         break; }
@@ -766,11 +766,11 @@ static void ai_cobra(Game *g, GameEnt *e) {
         if (R == 30) { e->f[2] = 1000 + (rnd(g) >> 5); e->vyt = e->f[2] > e->pos[1] ? 1.0f : -1.0f; e->state = 6; }
         if (R >= 40 && R <= gA && zone && e->speed >= 130) {   /* gun run: face the origin, +-2 by the sign of the error (0x40D2E4..0x40D458) */
             e->vel[0] = e->vel[2] = 0; err = cobra_err(e, 0, 0); g->frame_tmp = err;   /* 0x40D3FF */
-            e->tturn = err < 0 ? -2.0f : 2.0f; e->tprate = 25.0f; e->accel = -2.0f; e->state = 11;
+            e->tturn = err >= 0 ? 2.0f : -2.0f;   /* NaN: -2 (0x40D420, 0x40D633) */ e->tprate = 25.0f; e->accel = -2.0f; e->state = 11;
         }
         if (R >= 50 && R <= 53 && (ax > 10000 || az > 10000) && e->speed >= 130) {   /* rocket run (0x40D4F7..0x40D65B) */
             e->vel[0] = e->vel[2] = 0; err = cobra_err(e, 0, 0); g->frame_tmp = err;   /* 0x40D612 */
-            e->tturn = err < 0 ? -2.0f : 2.0f; e->timer = 150; e->state = 9;
+            e->tturn = err >= 0 ? 2.0f : -2.0f;   /* NaN: -2 (0x40D420, 0x40D633) */ e->timer = 150; e->state = 9;
         }
         break; }
     case 3: {                                                   /* orig 3 (0x40D66A): the heading is the direction stored by last tick's tail */
@@ -784,7 +784,7 @@ static void ai_cobra(Game *g, GameEnt *e) {
     case 11: case 9: {                                          /* face the goal: aligned -> next state, inside 32 deg the current rate is err/16 */
         if (e->state == 9 && --e->timer <= 0) { e->tturn = 0; e->state = 2; break; }
         g->frame_tmp = err;                                     /* 0x40DAF9 (state 9), 0x40DDEE (state 11), after the timer test */
-        if (fabsf(err) < 0.5f) {
+        if (!(fabsf(err) >= 0.5f)) {                            /* NaN counts as aligned (0x40DB18, 0x40DE0D) */
             e->tturn = 0; e->f[3] = 0; e->yaw = cobra_snap(e, e->vel[0], e->vel[2]);
             if (e->state == 11) { e->timer = (rnd(g) >> 9) + 60; e->state = 12; }          /* hold 60..123 ticks */
             else { e->timer = 34; e->state = 10; }

@@ -1607,7 +1607,7 @@ static void test_s1_air(void) {
 static Game *flat_game(void) { return mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 3); }
 static void test_s1_air2(void) {
     Game *g = flat_game();
-    GameEnt *j = spawn_unit(g, GK_JET, 0x75, 0, 3000, 16000, 9); j->hp = 4; j->speed = 100;
+    GameEnt *j = spawn_unit(g, GK_JET, 0x75, 0, 3000, 16384, 9); j->hp = 4; j->speed = 100;
     j->yaw = 32.5f; j->tturn = 2; j->i[0] = 50; j->f[3] = 0; ai_unit(g, j); CHECK(fabsf(j->f[3] - 0.16f) < 1e-5f);   /* |err| 32.5: outside 32, no err/16 step */
     j->state = 13; j->i[0] = 50; j->pos[1] = 5500; j->pitch = -26; ai_unit(g, j); CHECK(j->state == 13);            /* y < 5000 is the bound, not 6000 */
     j->state = 13; j->i[0] = 50; j->pos[1] = 4990; j->pitch = -26; ai_unit(g, j); CHECK(j->state == 14);
@@ -3354,6 +3354,30 @@ static void test_f8h_frame_local_writers(void) {
     free(g);
 }
 
+/* B1-04: a NaN heading error (axis-aligned goal whose acos argument rounds above 1, 1/16001 * 16001) is "negative" at the state-9 entry
+   (fcomp / test ah,1 / je: 0x40B11D, 0x40D420, 0x40D633) and "aligned" in the state bodies (0x40B7B3, 0x40DB18, 0x40DE0D). */
+static void test_f8h_nan_heading_error(void) {
+    GameInput in = { 0 };
+    Game *g = mk("Ammo 400 5 10 0\nAggression 300 1023 300 3\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 11);
+    GameEnt *j = spawn_unit(g, GK_JET, 0x75, 0, 3000, 16001, 2); j->hp = 4; j->speed = 160;
+    int hit = 0;
+    for (int n = 0; n < 4000 && !hit; n++) {
+        if (j->state != 9) { j->state = 2; j->pos[0] = 0; j->pos[1] = 3000; j->pos[2] = 16001; j->yaw = 0; j->f[3] = 0; j->tturn = 0; j->prate = j->tprate = 0; }
+        game_step(g, &in);
+        if (j->state == 9) hit = 1;
+    }
+    CHECK(hit && j->tturn == -2.0f);                  /* old: NaN < 0 is false, +2 */
+    free(g);
+    g = flat_game();
+    j = spawn_unit(g, GK_JET, 0x75, 0, 3000, 16001, 9); j->hp = 4; j->speed = 160; j->i[0] = 100;
+    enemy_ai(g); CHECK(j->state == 12);               /* NaN error counts as aligned */
+    free(g);
+    g = flat_game();
+    GameEnt *k = spawn_unit(g, GK_COBRA, 0x8E, 0, 1500, 8000, 9); k->hp = 8; k->speed = 140; k->timer = 50;
+    enemy_ai(g); CHECK(k->state == 10);
+    free(g);
+}
+
 /* F8-f: the state-9 entry sign at a heading error of exactly 180 (0x40B0A0: the > 180 test sees the unrounded difference) and the
    shared jet tail in doubles (0x40C20A) with the nose-vector move rounded once (0x40C3F9..0x40C480); numbers are L24/L25 s1 */
 static void test_f8f_jet_tail_and_sign(void) {
@@ -3426,7 +3450,7 @@ int main(void) {
     /* ---- */
     /* lane-A tests */
     test_f8f_jet_tail_and_sign(); test_f8e_cobra_bearing_and_blast(); test_f8e_air_spawn_angle();
-    test_f7_debris_rolls(); test_f7_jet_rrate(); test_f8h_ch53_tmp(); test_f8h_frame_local_writers();
+    test_f7_debris_rolls(); test_f7_jet_rrate(); test_f8h_ch53_tmp(); test_f8h_frame_local_writers(); test_f8h_nan_heading_error();
     /* ---- */
     /* ---- */
     /* lane-N tests */

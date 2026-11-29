@@ -355,3 +355,8 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** the jet bearing used 180/pi (57.29577951308232) where `0x40B08D/0x40B725/0x40B842` multiply by the double at `0x43A170`, 57.2957795; the 2.3e-10 relative gap flips the float rounding of some bearings (the cobra and CH53 already had the right one).
 - **Caught:** proof-read B1 (B1-03).
 - **Prevention:** decode every constant operand from `.rdata` (struct unpack of the address in the `fmul`/`fcomp`) and write the decoded number; never type 180/pi or pi/180 by hand. The test pins a bearing where the two constants round differently.
+
+## L70 - an x87 compare was ported as the C comparison that treats NaN the other way (F8-f, F8-e) (2026-11-30)
+- **What:** `fcomp; test ah,0x1; je` jumps unless the first operand is below; an unordered (NaN) result sets C0, so it falls into the "below" path. The port wrote `err < 0 ? -2 : 2` and `fabsf(err) < 0.5f`, which treat NaN the opposite way, although the spec itself says axis-aligned goals give a NaN bearing.
+- **Caught:** proof-read B1 (B1-04).
+- **Prevention:** port `fcomp; test ah,1; je` as `!(x >= k)` for the taken-when-below path (and `test ah,0x41` as `!(x > k)`, `test ah,0x40` as `x == k` false for NaN), name the unordered outcome in the spec, and add a NaN case to the test (`test_f8h_nan_heading_error`).
