@@ -521,7 +521,7 @@ static void flare_step(Game *g, GameEnt *f) {
 static void proj_pass(Game *g, GameEnt *b, const float a[3], int kind_lo, int kind_hi, int mode, int *dead) {
     for (int j = 0; j < GAME_MAX_ENTS; j++) {
         GameEnt *t = &g->ents[j];
-        if (!targetable(t)) continue;
+        if (mode != 2 && !targetable(t)) continue;   /* mode 2 has its own gate: dying and blasted soldiers stop bullets too (SPEC-GAME-086) */
         int part;
         if (mode == 1) {
             if (t->kind == GK_CRATE) {   /* the carrier slot's parachute is tested (0x415f2b, 0x4186b4), the crate hangs 250 below it (0x40a0e5); bullets and shells alike */
@@ -532,8 +532,9 @@ static void proj_pass(Game *g, GameEnt *b, const float a[3], int kind_lo, int ki
                 part = ent_hit_shape(g, t, 7, pc, 700, a, b->pos);   /* carrier Parachute shape 7 at +300 (SPEC-GAME-082) */
             } else continue;
         } else if (mode == 2) {
-            if (t->kind != GK_SOLDIER || t->state == SO_FALL) continue;
+            if (!t->active || t->kind != GK_SOLDIER || t->state == SO_DEAD || t->state == SO_FALL) continue;   /* state >= 2 (0x4249e9) */
             part = soldier_hit(t, b->pos, b->vel) ? 0 : -1;
+            if (part >= 0 && (t->state == SO_DYING || t->state == SO_BLAST)) { *dead = 1; break; }   /* 0x41652f, 0x416546..0x416559: bullet cleared, no kill */
         } else {
             if (t->kind < kind_lo || t->kind > kind_hi) continue;
             part = ent_hit(g, t, b->kind, a, b->pos);

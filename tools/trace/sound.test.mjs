@@ -3,8 +3,13 @@ import assert from 'node:assert/strict';
 import {
   SOUND_MAGIC, SOUND_VERSION, SOUND_RECORD_SIZE, SOUND_OP, SOUND_SLOTS,
   slotInfo, origEventOf, oursWavOf, parseSoundBin, diffSoundEvents,
-  summarizeVoices, summarizeSetVol, summarizeAudRows, formatSoundReport, parseArgs, DEFAULT_SUITE,
+  summarizeVoices, summarizeSetVol, summarizeAudRows, formatSoundReport, parseArgs, DEFAULT_SUITE, finalRngStep,
 } from './sound.mjs';
+
+test('finalRngStep reads rng after ticks-1 steps, like the last ticks.bin record', () => {
+  assert.equal(finalRngStep(120), 119);
+  assert.equal(finalRngStep(1), 0);
+});
 
 function makeSoundBin(records) {
   const buf = Buffer.alloc(8 + records.length * SOUND_RECORD_SIZE);

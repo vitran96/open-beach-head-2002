@@ -636,6 +636,20 @@ static void test_soldier_hit_box(void) {
     free(g);
 }
 
+/* F7-h / SPEC-GAME-086: a dying or blasted soldier (state >= 2) stops the bullet, is not killed again, and hides the soldier behind it */
+static void test_f7h_dying_stops_bullet(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 5);
+    int states[2] = { SO_DYING, SO_BLAST };
+    for (int k = 0; k < 2; k++) {
+        float x = 3000 + 100 * k;
+        GameEnt *front = idle_soldier(g, x, -800), *behind = idle_soldier(g, x, -800);   /* front has the lower slot */
+        front->state = states[k]; front->timer = 14; front->speed = 0; front->vel[0] = front->vel[1] = front->vel[2] = 0;
+        shoot(g, x, 180, -1000, 0);
+        CHECK(front->state == states[k] && behind->state == SO_IDLE);
+    }
+    free(g);
+}
+
 /* SPEC-GAME-080/081: soldiers queue out of the rear door and land one by one in the same spot */
 static void queue_check(Game *g, const GameEnt *h, int first, int gap, float behind, int cap_ticks) {
     GameInput in = { 0 }; int land[6] = { 0 }, nl = 0; float lx[6], lz[6];
@@ -3297,6 +3311,7 @@ int main(void) {
     /* ---- */
     /* ---- */
     /* lane-N tests */
+    test_f7h_dying_stops_bullet();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();

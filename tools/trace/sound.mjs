@@ -186,7 +186,7 @@ export async function recordOursSound({ level, seed = 1, ticks = 300, inputSpec 
       }
       for (const k of keysAtTick.get(t) ?? []) { inp[`game.${k}`] = true; hasInp = true; }
       if (hasInp) await g.call('input', inp);
-      if (t === ticks - 1) {
+      if (t === finalRngStep(ticks)) {
         const st = await g.call('state').catch(() => null);
         if (st && typeof st.rng === 'number') finalRng = st.rng >>> 0;
       }
@@ -389,6 +389,9 @@ export function parseArgs(argv) {
   if (!Number.isInteger(ticks) || ticks < 1) throw new Error(`invalid ticks: ${ticks}`);
   return { batch, level, seed, ticks, input, run, orig, out };
 }
+
+/* The loop steps once per tick from t = 0, so the state read at iteration ticks-1 is after ticks-1 steps: the probe's last ticks.bin record (taken before each tick, record k = after k ticks). */
+export function finalRngStep(ticks) { return ticks - 1; }
 
 export async function runSoundTrace(opts) {
   const inputSpec = opts.inputSpec ?? (opts.input ? JSON.parse(readFileSync(opts.input, 'utf8')) : null);
