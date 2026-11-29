@@ -94,7 +94,7 @@ static void music_update(void) {
     else if (F.trans == TR_PLAY || F.trans == TR_TITLE_PLAY) fade = audio_music_fade(1, F.tt);
     audio_music_enable(C.music);
     audio_music_volume(fade);
-    audio_music(F.screen == US_PLAYING ? -1 : F.screen == US_INTRO || F.screen == US_TITLE ? 0 : 1);
+    audio_music(ui_flow_music(&F));
     audio_update();
 }
 

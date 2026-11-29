@@ -58,6 +58,7 @@ void ui_flow_game_over(UiFlow *f, UiConfig *c, int level, int died);
 float ui_flow_frame(const UiFlow *f);
 float ui_flow_door(const UiFlow *f);
 int  ui_flow_in_game_ui(const UiFlow *f);                   /* 1 when the camo frame is on screen */
+int  ui_flow_music(const UiFlow *f);                        /* -1 none, 0 preludio, 1 Menu.xm (0,0), 2 Menu.xm (12,31) */
 
 const char *ui_sheet(const UiFlow *f, int *x, int *y);      /* label sheet (256x256) under Fichas/, canvas origin; NULL if none */
 extern const char *const UI_DECKS[DECK_COUNT][6];           /* NULL terminated page names "<dir>/<name>" (tiles NN appended) */

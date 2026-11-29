@@ -131,7 +131,7 @@ static UiEvent press(UiFlow *f, UiConfig *c, int id) {
     if (id >= TITLE_BASE && id < TITLE_BASE + 5) {
         switch (id - TITLE_BASE) {
         case 0: f->deck = DECK_CREDITS; after_title(f, 0, US_SLIDES); break;
-        case 1: f->screen = US_FINAL; f->tt = 0; break;
+        case 1: f->prev = US_TITLE; f->screen = US_FINAL; f->tt = 0; break;
         case 2: after_title(f, DD_HELP, 0); break;
         case 3: f->trans = TR_TITLE_PLAY; f->tt = 0; f->start_level = c->progress; break;
         default: after_title(f, DD_FILE, 0);
@@ -277,6 +277,12 @@ float ui_flow_door(const UiFlow *f) {
     }
 }
 int ui_flow_in_game_ui(const UiFlow *f) { return ui_flow_frame(f) > 0; }
+int ui_flow_music(const UiFlow *f) {
+    if (f->screen == US_PLAYING) return -1;
+    if (f->screen == US_INTRO || (f->screen == US_TITLE && f->trans != TR_TITLE_PLAY)) return 0;
+    if (f->trans == TR_TITLE_PLAY || (f->screen == US_FINAL && f->prev == US_TITLE)) return 1;
+    return 2;
+}
 
 UiEvent ui_flow_tick(UiFlow *f, float dt) {
     UiEvent none = ev(UA_NONE, 0, SND_NONE);
@@ -303,7 +309,7 @@ UiEvent ui_flow_tick(UiFlow *f, float dt) {
     case TR_OPEN: if (f->tt >= .5f / DOOR_RATE) f->trans = TR_NONE; break;
     case TR_CLOSE: if (f->tt >= .5f / DOOR_RATE) f->trans = TR_NONE; break;
     case TR_PLAY: if (f->tt >= .5f / DOOR_RATE + .2f / FRAME_RATE) { f->trans = TR_NONE; f->screen = US_PLAYING; return ev(UA_START, f->start_level, SND_NONE); } break;
-    case TR_QUIT: if (f->tt >= .5f / DOOR_RATE + .2f / FRAME_RATE) { f->trans = TR_NONE; f->screen = US_FINAL; f->tt = 0; } break;
+    case TR_QUIT: if (f->tt >= .5f / DOOR_RATE + .2f / FRAME_RATE) { f->prev = US_MAIN; f->trans = TR_NONE; f->screen = US_FINAL; f->tt = 0; } break;
     case TR_TITLE_PLAY: if (f->tt >= TITLE_PLAY_SECS) { f->trans = TR_NONE; f->screen = US_PLAYING; return ev(UA_START, f->start_level, SND_NONE); } break;
     }
     return none;

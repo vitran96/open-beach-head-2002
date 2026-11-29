@@ -15,7 +15,7 @@ void audio_pause(int on);                        /* P pause: freeze/resume one-s
 void audio_fx(int on);                           /* sound-effects option */
 int  audio_fx_on(void);
 void audio_bank_play(int entry);                 /* sonidos.dat entry (UI sounds), honours the fx option */
-void audio_music(int track);                     /* -1 off, 0 intro (preludio.xm), 1 menu (Menu.xm) */
+void audio_music(int track);                     /* -1 off, 0 intro (preludio.xm), 1 menu unseeked (Menu.xm), 2 menu seeked (12,31) */
 void audio_music_enable(int on);                 /* music option */
 void audio_music_volume(float v);                /* 0..1 multiplier on menu/intro music volume (fade-out) */
 void audio_master(float v);                      /* 0..1 */

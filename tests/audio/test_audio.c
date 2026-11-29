@@ -1,5 +1,6 @@
-/* Headless audio logic tests (SPEC-AUDIO-004..006). */
+/* Headless audio logic tests (SPEC-AUDIO-004..006, 009, 012). */
 #include "audio.h"
+#include <raylib.h>
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -52,5 +53,36 @@ int main(void) {
     CHECK(xm[351] == 0x80 && xm[360] == 0x80);
     CHECK(audio_xm_seek_patch(xm, 100, 12, 31) == 0);
     xm[0] = 'X'; CHECK(audio_xm_seek_patch(xm, sizeof xm, 12, 31) == 0);
+
+    /* F4 (AUD-02): render patched XM through raylib jar_xm to prove playback jumps to (order 12, row 31) */
+    SetTraceLogLevel(LOG_WARNING);
+    InitAudioDevice();
+    CHECK(IsAudioDeviceReady());
+    unsigned char xm_play[600];
+    memset(xm_play, 0, sizeof xm_play);
+    memcpy(xm_play, "Extended Module: ", 17);
+    xm_play[37] = 0x1a; xm_play[58] = 0x04; xm_play[59] = 0x01;   /* XM v0x0104 */
+    xm_play[60] = 20; xm_play[61] = 1;                              /* hdr_size = 276 */
+    xm_play[64] = 16; xm_play[68] = 2; xm_play[70] = 2; xm_play[72] = 1;   /* 16 orders, 2 ch, 2 pats, 1 inst */
+    xm_play[76] = 6; xm_play[78] = 125;                             /* tempo 6, bpm 125 -> 0.12 s/row */
+    for (int i = 0; i < 16; i++) xm_play[80 + i] = 1;
+    xm_play[336] = 9; xm_play[336 + 5] = 4; xm_play[336 + 7] = 16;   /* pat 0 unused, 4 rows */
+    memset(xm_play + 336 + 9, 0x80, 16);
+    size_t p1 = 336 + 9 + 16;
+    xm_play[p1] = 9; xm_play[p1 + 5] = 64; xm_play[p1 + 7] = 128;   /* pat 1: 64 rows */
+    memset(xm_play + p1 + 9, 0x80, 128);
+    xm_play[p1 + 9 + 128] = 29;                                     /* minimal 1-inst header */
+    size_t xm_len = p1 + 9 + 128 + 29;
+    Music m0 = LoadMusicStreamFromMemory(".xm", xm_play, (int)xm_len);
+    CHECK(audio_xm_seek_patch(xm_play, xm_len, 12, 31) == 1);
+    Music m1 = LoadMusicStreamFromMemory(".xm", xm_play, (int)xm_len);
+    m0.looping = false; m1.looping = false;
+    /* unpatched: 16 * 64 = 1024 rows (5898240 frames); patched: 1 + (64 - 31) + 3 * 64 = 226 rows (1301760 frames) */
+    CHECK(IsMusicValid(m0) && IsMusicValid(m1) && m0.frameCount == 5898240u && m1.frameCount == 1301760u);
+    PlayMusicStream(m1);
+    for (int i = 0; i < 5; i++) UpdateMusicStream(m1);
+    CHECK(GetMusicTimePlayed(m1) > 0.0f);
+    UnloadMusicStream(m0); UnloadMusicStream(m1);
+    CloseAudioDevice();
     return fails ? 1 : 0;
 }

@@ -28,7 +28,7 @@ static Sound V[S_COUNT][10];
 static int NV[S_COUNT], next[S_COUNT], fx_on = 1, ok;
 static struct { Wave w; AudioStream st; size_t pos; int live; } LP[7];
 static Sound BANK[BANK_MAX]; static int bank_ok[BANK_MAX];
-static Music MU[2]; static int mu_ok[2], mu_cur = -1, mu_on = 1;
+static Music MU[3]; static int mu_ok[3], mu_cur = -1, mu_on = 1;
 static float mu_vol = 1.0f;
 
 static float db_lin(float db) { return powf(10.0f, db / 20.0f); }
@@ -36,9 +36,9 @@ static float db_lin(float db) { return powf(10.0f, db / 20.0f); }
 int audio_loop_snd_index(int g) { return g >= 0 && g < 7 ? LOOP_SND[g] : -1; }
 
 static void load_music(void) {
-    static const char *const MF[2] = { "sfx/preludio.xm", "sfx/Menu.xm" }; char p[512];
-    for (int i = 0; i < 2; i++) {
-        if (i == 1) {   /* bh2.ews @ 0x4023cf -> 0x40e500(12, 31): start Menu.xm at order 12, row 31 */
+    static const char *const MF[3] = { "sfx/preludio.xm", "sfx/Menu.xm", "sfx/Menu.xm" }; char p[512];
+    for (int i = 0; i < 3; i++) {
+        if (i == 2) {   /* bh2.ews @ 0x402351 [esi+0x82c]==1 -> 0x40e500(12, 31): start Menu.xm at order 12, row 31 */
             size_t len = 0; unsigned char *buf = obh_asset_read(MF[i], &len);
             if (buf) { audio_xm_seek_patch(buf, len, 12, 31); MU[i] = LoadMusicStreamFromMemory(".xm", buf, (int)len); free(buf); }
         } else if (!obh_asset_find(MF[i], p, sizeof p)) {
@@ -82,7 +82,7 @@ void audio_shutdown(void) {
     for (int s = 0; s < S_COUNT; s++) for (int i = NV[s] - 1; i >= 0; i--) { if (i) UnloadSoundAlias(V[s][i]); else UnloadSound(V[s][0]); }
     for (int g = 0; g < 7; g++) if (LP[g].w.frameCount) { UnloadAudioStream(LP[g].st); UnloadWave(LP[g].w); }
     for (int i = 0; i < BANK_MAX; i++) if (bank_ok[i]) UnloadSound(BANK[i]);
-    for (int i = 0; i < 2; i++) if (mu_ok[i]) UnloadMusicStream(MU[i]);
+    for (int i = 0; i < 3; i++) if (mu_ok[i]) UnloadMusicStream(MU[i]);
     CloseAudioDevice(); ok = 0;
 }
 
@@ -125,7 +125,7 @@ void audio_bank_play(int e) { if (ok && fx_on && e >= 0 && e < BANK_MAX && bank_
 
 static void music_apply(void) {
     int want = mu_on ? mu_cur : -1;
-    for (int i = 0; i < 2; i++) if (mu_ok[i]) {
+    for (int i = 0; i < 3; i++) if (mu_ok[i]) {
         int pl = IsMusicStreamPlaying(MU[i]);
         if (i == want && !pl) PlayMusicStream(MU[i]);
         else if (i != want && pl) StopMusicStream(MU[i]);
@@ -135,7 +135,7 @@ void audio_music(int t) { mu_cur = t; music_apply(); }
 void audio_music_enable(int on) { mu_on = on != 0; music_apply(); }
 void audio_music_volume(float v) {
     mu_vol = v < 0 ? 0 : v > 1 ? 1 : v;
-    for (int i = 0; i < 2; i++) if (mu_ok[i]) SetMusicVolume(MU[i], 0.6f * mu_vol);
+    for (int i = 0; i < 3; i++) if (mu_ok[i]) SetMusicVolume(MU[i], 0.6f * mu_vol);
 }
 
 void audio_update(void) {
@@ -148,5 +148,5 @@ void audio_update(void) {
             UpdateAudioStream(LP[g].st, buf, CHUNK);
         }
     }
-    for (int i = 0; i < 2; i++) if (mu_ok[i] && IsMusicStreamPlaying(MU[i])) UpdateMusicStream(MU[i]);
+    for (int i = 0; i < 3; i++) if (mu_ok[i] && IsMusicStreamPlaying(MU[i])) UpdateMusicStream(MU[i]);
 }
