@@ -3339,6 +3339,11 @@ static void test_f8h_frame_local_writers(void) {
     GameEnt *j = spawn_unit(g, GK_JET, 0x75, -20000, 3000, 0, 9); j->hp = 4; j->speed = 160; j->i[0] = 100;
     enemy_ai(g); CHECK(fabsf(g->frame_tmp + 90) < 0.01f);
     free(g);
+    /* B1-03: the jet degree constant is the double 57.2957795 at 0x43A170; 180/pi rounds this bearing to ...8602 instead of ...7839 */
+    g = flat_game();
+    j = spawn_unit(g, GK_JET, 0x75, 28272.451171875f, 3000, -7058.80126953125f, 9); j->hp = 4; j->speed = 160; j->i[0] = 100;
+    enemy_ai(g); CHECK(g->frame_tmp == 104.01847839355469f);
+    free(g);
     g = flat_game();
     GameEnt *k = spawn_unit(g, GK_COBRA, 0x8E, -20000, 1500, 0, 9); k->hp = 8; k->speed = 140; k->timer = 50;
     enemy_ai(g); CHECK(fabsf(g->frame_tmp + 90) < 0.01f);

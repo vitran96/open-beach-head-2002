@@ -350,3 +350,8 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** F8-h wrote "the local `[ebp-0x48]` is written by earlier CH53 slots" and zeroed it before the CH53 pass; the same function (`0x4051C8..0x4154B7`) writes it about 150 times in the tank, C130, jet, cobra and CH53-spawn code before the CH53 bodies, and nothing zeroes it.
 - **Caught:** proof-read B1 (B1-01, B1-02).
 - **Prevention:** a shared frame local's writers are listed across the whole function (`objdump | grep 'ebp-0x48\]'` with a `fstp`/`mov` filter and the function's address range) before the model is written; a zeroing the bytes do not show is a deviation, labelled `shortcut:` with its scope, never a model (`test_f8h_frame_local_writers`).
+
+## L69 - a degree constant was typed by hand instead of read from `.rdata` (F8-f) (2026-11-30)
+- **What:** the jet bearing used 180/pi (57.29577951308232) where `0x40B08D/0x40B725/0x40B842` multiply by the double at `0x43A170`, 57.2957795; the 2.3e-10 relative gap flips the float rounding of some bearings (the cobra and CH53 already had the right one).
+- **Caught:** proof-read B1 (B1-03).
+- **Prevention:** decode every constant operand from `.rdata` (struct unpack of the address in the `fmul`/`fcomp`) and write the decoded number; never type 180/pi or pi/180 by hand. The test pins a bearing where the two constants round differently.

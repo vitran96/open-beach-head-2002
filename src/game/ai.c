@@ -592,7 +592,7 @@ static void crash_step(Game *g, GameEnt *e, float h_off) {
 static float home_bearing(const GameEnt *e, int round_dz) {
     float dx = 0 - e->pos[0], dz = 0 - e->pos[2], inv = (float)(1.0 / sqrt((double)dx * dx + (double)dz * dz));
     double n = round_dz ? (double)(float)(dz * (double)inv) : dz * (double)inv;
-    float b = (float)(acos(-n) * 57.29577951308232); return dx > 0 ? -b : b;
+    float b = (float)(acos(-n) * 57.2957795);   /* double constant 0x43A170 (not 180/pi), as the cobra and CH53 */ return dx > 0 ? -b : b;
 }
 /* Heading error to (0,0): the > 180 test sees the unrounded difference, the subtraction the stored float (0x40B0A0..0x40B0FF). */
 static float home_err(const GameEnt *e) {
