@@ -822,10 +822,18 @@ static void ai_ch53(Game *g, GameEnt *e) {
         break; }
     case 3: if (fabsf(x) < 20000 && fabsf(z) < 20000) e->state = 4; break;
     case 4:
-        if (fabsf(e->f[0] - x) < 4800 || fabsf(e->f[1] - z) < 4800) { e->tturn = -2.0f; e->timer = 1; e->state = 5; }   /* shortcut: 0x40F313 divides by the last value written to a frame temp of the shared loop function (0 in every CH53-only trace, so the bearing is NaN and lands in the negative branch); with other units the temp may differ and the sign may too */
+        if (fabsf(e->f[0] - x) < 4800 || fabsf(e->f[1] - z) < 4800) {
+            /* 0x40F313 divides by the frame local [ebp-0x48] that earlier CH53 slots of this pass left; a NaN bearing takes the -2 branch */
+            float dzz = e->f[1] - z, dxx = e->f[0] - x;
+            float v = (float)(acos(-(dzz / g->ch53_tmp)) * 57.2957795); if (dxx > 0) v = -v;
+            v -= e->yaw; if (v > 180) v -= 360; if (v < -180) v += 360;
+            g->ch53_tmp = v; e->tturn = v >= 0 ? 2.0f : -2.0f; e->timer = 1; e->state = 5;
+        }
         break;
     case 5: case 6:
+        g->ch53_tmp = d;                                       /* 0x40F45D / 0x40F90C */
         if (d < 4830) {
+            if (e->state == 6) g->ch53_tmp = h;                    /* 0x40FA6B */
             if (e->timer == 1) { e->accel = -2; e->tprate = 25; e->vyt = -2.3f; e->timer = 0; }   /* descent starts once: brake, nose up, sink */
             if (e->state == 5 && h < 700) { e->vyt = -0.25f; e->tturn = e->f[3] = 0; e->state = 6; break; }
             if (e->state == 6) {
@@ -835,6 +843,7 @@ static void ai_ch53(Game *g, GameEnt *e) {
             }
         }
         if (e->state == 5) {
+            g->ch53_tmp = fabsf(err) >= 0.5f && fabsf(err) < 32 ? err * 0.0625f : err;   /* 0x40F636..0x40F808 */
             if (fabsf(err) < 0.5f) { e->tturn = e->f[3] = 0; e->state = 6; e->yaw = toward(e, e->f[0], e->f[1]); }
             else if (fabsf(err) < 32) {                        /* turn rate chases err/16, at most 0.125 per tick */
                 float want = err * 0.0625f, df = want - e->f[3];
@@ -869,7 +878,10 @@ static void ai_ch53(Game *g, GameEnt *e) {
     e->pitch = e->speed * -0.05f + e->prate;
     float yaw0 = e->yaw; e->yaw += e->f[3]; if (e->yaw > 180) e->yaw -= 360; if (e->yaw < -180) e->yaw += 360;
     e->roll = (e->yaw - yaw0) * 30;
-    if (!(e->state >= 7 && e->state <= 9)) hover_wobble(g, e, &e->pitch, 1.0f);   /* below speed 30, never while the ramp works (0x410586, 0x41059C) */
+    if (!(e->state >= 7 && e->state <= 9)) {
+        if (e->speed < 30) g->ch53_tmp = (float)(1.0 / (e->speed + 1.0f));   /* 0x41062E; crash-state writes (0x410112, 0x4101F9) left out: shortcut, only matters if a shot-down CH53 precedes a turning one in the same tick */
+        hover_wobble(g, e, &e->pitch, 1.0f);
+    }   /* below speed 30, never while the ramp works (0x410586, 0x41059C) */
     float cp = (float)cos(D2R(e->pitch)), dx, dz; fwd(e->yaw, &dx, &dz);
     e->speed += e->accel;
     if (e->speed > 140) { e->speed = 140; e->accel = 0; }
@@ -1065,6 +1077,7 @@ void enemy_ai(Game *g) {   /* BH2.exe @ 0x4051C8 pass order: Tanks/APCs -> avoid
     ai_kind_range(g, 0, GAME_LEVEL_ENTS, GK_JET, GK_JET);
     ai_kind_range(g, 0, GAME_MAX_ENTS, GK_BOMBER, GK_BOMBER);
     ai_kind_range(g, 0, GAME_LEVEL_ENTS, GK_COBRA, GK_COBRA);
+    g->ch53_tmp = 0;   /* shortcut: the original keeps what earlier code of the pass left; 34/34 traced cases without an earlier CH53 act as 0 */
     ai_kind_range(g, 0, GAME_LEVEL_ENTS, GK_CH53, GK_CH53);
     carrier_pass(g);
     ai_kind_range(g, GAME_LEVEL_ENTS, GAME_MAX_ENTS, GK_CRATE, GK_CRATE);

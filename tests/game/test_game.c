@@ -6,6 +6,7 @@ int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]);
 GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent);
 GameEnt *ent_alloc(Game *g, int kind);
 void ai_unit(Game *g, GameEnt *e);
+void enemy_ai(Game *g);
 void enemy_fire(Game *g);
 void soldier_blast(Game *g, GameEnt *t, const float p[3]);
 GameEnt *soldier_grenade(Game *g, const float from[3], const float target[3], float speed);
@@ -1565,7 +1566,7 @@ static void test_s1_air(void) {
     CHECK(fabsf(c->vy - 9) < 1e-4f && fabsf(c->pos[1] - (1500 + sinf(c->pitch * 0.0174532925f) * 9)) < 1e-2f);
     free(g);
 
-    /* CH53 orig 3: strict box on both axes; orig 4: either axis within 4800 (strict) fires, turn target -2 (stale-temp quirk), timer 1 */
+    /* CH53 orig 3: strict box on both axes; orig 4: either axis within 4800 (strict) fires, turn target -2 (local 0 -> NaN bearing), timer 1 */
     g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 3);
     GameEnt *h = spawn_unit(g, GK_CH53, 0xB2, 20000, 2500, 0, 3); h->hp = 8; h->speed = 140; h->f[0] = 5000; h->f[1] = 5000;
     ai_unit(g, h); CHECK(h->state == 3);
@@ -1574,7 +1575,7 @@ static void test_s1_air(void) {
     h->pos[0] = -9800; h->pos[2] = -20000; h->f[0] = -5000; h->f[1] = 10000; ai_unit(g, h); CHECK(h->state == 4);   /* |gx - x| = 4800: not strictly inside */
     h->pos[0] = -9799; ai_unit(g, h); CHECK(h->state == 5 && h->tturn == -2 && h->timer == 1);
     h->state = 4; h->pos[0] = -15000; h->pos[2] = 5300; h->f[0] = 5000; h->f[1] = 9000; ai_unit(g, h); CHECK(h->state == 5);   /* z alone fires */
-    h->state = 4; h->pos[0] = 15000; h->pos[2] = 5300; h->f[0] = -5000; h->f[1] = 9000; h->yaw = 0; h->tturn = 0; ai_unit(g, h); CHECK(h->state == 5 && h->tturn == -2);   /* error +100 degrees, still -2 (the stale-temp quirk) */
+    h->state = 4; h->pos[0] = 15000; h->pos[2] = 5300; h->f[0] = -5000; h->f[1] = 9000; h->yaw = 0; h->tturn = 0; ai_unit(g, h); CHECK(h->state == 5 && h->tturn == -2);   /* error +100 degrees, still -2 (local 0) */
     /* wobble gate: speed < 30 and not orig 7..9; orig 10 wobbles (speed 0), orig 8 does not; the vertical speed law vy = 0.9 vy + vyt */
     for (int st = 7; st <= 10; st++) {
         h->state = st; h->speed = 0; h->pos[0] = 0; h->pos[1] = 1000; h->pos[2] = 0; h->pitch = 0; h->vy = 0; h->vyt = 0; h->accel = 0; h->timer = 50; h->ramp = 10; h->tturn = 0; h->f[3] = 0; h->prate = h->tprate = 0;
@@ -3310,6 +3311,16 @@ static void test_f7_bullet_fallthrough_and_y(void) {
     free(g);
 }
 
+/* F8-h: CH53 orig 4 divides by the frame local the previous CH53 slot left (0x40F313); L40 s1 t297 slots 6 and 7 */
+static void test_f8h_ch53_tmp(void) {
+    Game *g = flat_game();
+    GameEnt *a = spawn_unit(g, GK_CH53, 0xB8, -13220.998f, 2839, -2107.286f, 6); a->hp = 8; a->speed = 140; a->yaw = -79.321f; a->timer = 1; a->f[0] = -6260; a->f[1] = -3420;
+    GameEnt *b = spawn_unit(g, GK_CH53, 0xB9, 811, 2971, 17102.359f, 4); b->hp = 8; b->speed = 140; b->yaw = 0; b->f[0] = -7180; b->f[1] = 12380;
+    enemy_ai(g); CHECK(b->state == 5 && b->tturn == 2.0f && b->timer == 1);   /* slot 6 left its distance 7083 in the local: acos(0.667) = 48 deg, turn right */
+    b->state = 4; b->pos[2] = 17102.359f; b->tturn = 0; a->active = 0; a->kind = GK_NONE; enemy_ai(g); CHECK(b->state == 5 && b->tturn == -2.0f);   /* alone: local 0 -> NaN -> -2 */
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
@@ -3322,7 +3333,7 @@ int main(void) {
     test_f6c_apc3_fixed_slots();
     /* ---- */
     /* lane-A tests */
-    test_f7_debris_rolls(); test_f7_jet_rrate();
+    test_f7_debris_rolls(); test_f7_jet_rrate(); test_f8h_ch53_tmp();
     /* ---- */
     /* ---- */
     /* lane-N tests */
