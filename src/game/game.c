@@ -439,15 +439,19 @@ static void player_input(Game *g, const GameInput *in) {
 
 /* ---------------- projectiles ---------------- */
 /* Ordnance impact (0x4154B7 loop A, SPEC-GAME-033): only live ground soldiers within 500 (horizontal) are killed; vehicles are not
-   scanned by this routine. An impact within 300 (horizontal) of the player costs 5 shield and shakes the view (rockets and bomber ordnance share it). */
+   scanned by this routine. An impact costs 5 shield and shakes the view when the shared distance local is under 300: that local is the
+   horizontal distance to the player, overwritten by the distance to every soldier in states 2..0x29 (slot order), so the last one decides. */
 static void bomb_blast(Game *g, const float p[3], int player_horiz) {
     explode_snd(g, p);
+    float d = (float)sqrt((double)p[0] * p[0] + (double)p[2] * p[2]);   /* 0x41BDEA..0x41BE0C: horizontal distance to the player */
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) {
         GameEnt *t = &g->ents[i];
-        if (t->kind != GK_SOLDIER || !targetable(t)) continue;
-        if (hypotf(t->pos[0] - p[0], t->pos[2] - p[2]) < 500) soldier_blast(g, t, p);
+        if (t->kind != GK_SOLDIER || t->state == SO_FALL || !targetable(t)) continue;   /* orig states 2..0x29 (0x41C05E, 0x41C071) */
+        float dx = t->pos[0] - p[0], dz = t->pos[2] - p[2];
+        d = (float)sqrt((double)dx * dx + (double)dz * dz);             /* 0x41C0C7 stores into the same local before the < 500 test: the player test below reads the LAST such soldier (L66) */
+        if (d < 500) soldier_blast(g, t, p);
     }
-    if (player_horiz && hypotf(p[0], p[2]) < 300) player_hurt(g, 5);
+    if (player_horiz && d < 300) player_hurt(g, 5);                     /* 0x41C3EE */
 }
 
 /* Player missile (0x4154B7, SPEC-GAME-032): 280 per tick, life 130. Guidance only above Y=800 and once the life counter is under

@@ -1075,9 +1075,10 @@ static void test_fx37_39_air_smoothing_geometry(void) {
     jp->state = 2; jp->pos[0] = 24999; game_step(g, &in); CHECK(jp->state != 3);
     jp->state = 2; jp->pos[0] = 0; jp->pos[2] = -25001; game_step(g, &in); CHECK(jp->state == 3);
     jp->kind = GK_NONE; jp->active = 0;
+    /* the cobra sits at z = 8192: 1/8192 is exact, so the acos argument is exactly 1 (0x4306D1 accepts 1; 8000 would give 1.0000000x = NaN as in the original) */
 
     /* Cobra 0xB 0.0625*err & <30 4-axis hover wobble */
-    GameEnt *cb = spawn_unit(g, GK_COBRA, 0x8E, 0, 1500, 8000, 0);
+    GameEnt *cb = spawn_unit(g, GK_COBRA, 0x8E, 0, 1500, 8192, 0);
     cb->state = 11; cb->yaw = 10; cb->f[3] = 0; cb->speed = 140;
     game_step(g, &in);
     CHECK(fabsf(cb->f[3] - 0.95f * (0.0625f * -10.0f)) < 1e-3f);   /* the current rate is written err/16, then the tail smooths it (0.95) */
@@ -3347,6 +3348,40 @@ static void test_f8f_jet_tail_and_sign(void) {
     free(g);
 }
 
+/* F8-e: cobra heading error and snap precision (0x40D9E9..0x40DAFC, 0x40DB5E; L12 s1 slots 0x8E t187 and 0x8F t290), and the ordnance
+   impact shield test reading the distance of the last qualifying soldier (0x41C0C7 / 0x41C3EE; L66 s1 t1799) */
+static void test_f8e_cobra_bearing_and_blast(void) {
+    GameInput in = { 0 };
+    Game *g = so_game();
+    GameEnt *c = spawn_unit(g, GK_COBRA, 0x8E, 1040.75745f, 1501, 16129.8887f, 9); c->hp = 8; c->speed = 140; c->yaw = 0.100000001f; c->tturn = 2; c->f[3] = 0.1f; c->f[2] = 1501; c->timer = 150;
+    ai_unit(g, c);
+    CHECK(fabsf(c->yaw - 0.413261682f) < 5e-7f);   /* old atan2f form: 0.413263649 */
+    c->state = 9; c->timer = 110; c->pos[0] = 5165.71191f; c->pos[1] = 1858; c->pos[2] = 13705.7959f; c->yaw = 20.1554260f; c->tturn = 2; c->f[3] = 0.1373269f; c->f[2] = 1858;
+    ai_unit(g, c);
+    CHECK(c->state == 10 && fabsf(c->yaw - 20.6514206f) < 1e-6f);   /* old 20.6514168 */
+    free(g);
+    for (int k = 0; k < 2; k++) {
+        g = so_game(); g->shield = 100; g->cheat_shield = 0;
+        if (k) { GameEnt *s = spawn_unit(g, GK_SOLDIER, GAME_LEVEL_ENTS, 5000, 0, 0, SO_WALK); s->hp = 1; }
+        GameEnt *r = ent_alloc(g, GK_EROCKET); r->active = 1; r->i[0] = 50; r->pos[0] = 200; r->pos[1] = 5; r->pos[2] = 0; r->vel[1] = -50;
+        game_step(g, &in);
+        CHECK(r->kind == GK_NONE && g->shield == (k ? 100 : 95));   /* a far soldier leaves the stale distance at 5000: old code hurt in both */
+        free(g);
+    }
+}
+
+/* F8-e: an air spawn stores yaw * 0.0174532925 as a float before sin/cos (0x40CFF3): a 90 / 270 degree side leaves the lateral z about 0.002 off the round value */
+static void test_f8e_air_spawn_angle(void) {
+    int seen = 0;
+    for (unsigned seed = 1; seed <= 60; seed++) {
+        Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject COBRA\nObjectInc\nDelay 30\nEnd\n", NULL, seed);
+        const GameEnt *c = &g->ents[0x8E];
+        if (c->active && (c->yaw == 90 || c->yaw == 270) && fabsf(c->pos[2]) > 2000) { seen++; CHECK(fabsf(c->pos[2] - roundf(c->pos[2])) > 5e-4f); }
+        free(g);
+    }
+    CHECK(seen > 3);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
@@ -3359,7 +3394,7 @@ int main(void) {
     test_f6c_apc3_fixed_slots();
     /* ---- */
     /* lane-A tests */
-    test_f8f_jet_tail_and_sign();
+    test_f8f_jet_tail_and_sign(); test_f8e_cobra_bearing_and_blast(); test_f8e_air_spawn_angle();
     test_f7_debris_rolls(); test_f7_jet_rrate(); test_f8h_ch53_tmp();
     /* ---- */
     /* ---- */

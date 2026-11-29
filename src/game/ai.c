@@ -177,7 +177,7 @@ static void air_ring(Game *g, GameEnt *e, int group) {
     float lat = (float)(rnd(g) >> 1) - 8192;
     float dist = (float)(rnd(g) >> 1) + 32000;
     e->yaw = YAW[side_of(g, group) - 1];
-    double r = (double)e->yaw * 0.0174532925, sn = sin(r), cs = cos(r);
+    double r = (float)((double)e->yaw * 0.0174532925), sn = sin(r), cs = cos(r);   /* the angle is stored as a float before sin/cos (0x40CFF3, 0x40AC1F, 0x40EF53, 0x40973F, 0x40C873) */
     e->pos[0] = (float)(sn * dist + cs * lat); e->pos[2] = (float)(cs * dist - sn * lat);
 }
 
@@ -724,6 +724,23 @@ static void ai_jet(Game *g, GameEnt *e) {
    5 hover turn, 6 altitude change (always one tick), 9 rocket-run face, 10 (0xA) rocket volley, 11 (0xB) gun-run face, 12 (0xC) hold, 13 (0xD) burst, 8 exit run.
    State numbers here are the original's. Dice R = rand>>7 per tick in the cruise state. Turn target, pitch-rate target, acceleration and vertical target are held fields
    (tturn, tprate, accel, vyt) that a state writes once; the shared tail below runs after every body. The goal is vel[0] / vel[2] (x, z); vel[1] is the burst aim height. */
+/* Cobra bearing as BH2.exe computes it (0x40D9E9..0x40DAFC, snap 0x40DB5E): 1/len rounded to float, acos in double of -dz/len (unrounded
+   for the error, float-rounded for the snap), * 57.2957795, negated when dx > 0; the > 180 test sees the unrounded difference. */
+static float cobra_err(const GameEnt *e, float gx, float gz) {
+    float dx = gx - e->pos[0], dz = gz - e->pos[2], inv = (float)(1.0 / sqrt((double)dx * dx + (double)dz * dz));
+    float a = (float)(acos(-((double)dz * inv)) * 57.2957795); if (dx > 0) a = -a;
+    double d = (double)a - e->yaw; float err = (float)d;
+    if (d > 180) err -= 360;
+    if (err < -180) err += 360;
+    return err;
+}
+static float cobra_snap(const GameEnt *e, float gx, float gz) {
+    float dx = gx - e->pos[0], dz = gz - e->pos[2], inv = (float)(1.0 / sqrt((double)dx * dx + (double)dz * dz));
+    float y = (float)(acos(-(double)(float)(dz * inv)) * 57.2957795); if (dx * inv > 0) y = -y;
+    if (y > 180) y -= 360;
+    if (y < -180) y += 360;
+    return y;
+}
 static void ai_cobra(Game *g, GameEnt *e) {
     int gA = g->lv.aggression[2];
     int spawned = e->state == GU_SPAWN;                         /* the spawn tick runs the (turn-back) tail only (0x40D0B8 -> 0x40E60F) */
@@ -735,7 +752,7 @@ static void ai_cobra(Game *g, GameEnt *e) {
     }
     int in15 = fabsf(e->pos[0]) < 15000 && fabsf(e->pos[2]) < 15000;
     float ax = fabsf(e->pos[0]), az = fabsf(e->pos[2]);
-    float err = wrap180(toward(e, e->vel[0], e->vel[2]) - e->yaw);   /* heading error to the goal (states 9, 11) */
+    float err = cobra_err(e, e->vel[0], e->vel[2]);   /* heading error to the goal (states 9, 11) */
     switch (spawned ? 0 : e->state) {
     case 2: {
         int R = rnd(g) >> 7;
@@ -743,11 +760,11 @@ static void ai_cobra(Game *g, GameEnt *e) {
         if (R == 20 && in15) { e->tturn = (float)(rnd(g) >> 13) - 1.5f; e->timer = (rnd(g) >> 7) + 30; e->state = 5; }
         if (R == 30) { e->f[2] = 1000 + (rnd(g) >> 5); e->vyt = e->f[2] > e->pos[1] ? 1.0f : -1.0f; e->state = 6; }
         if (R >= 40 && R <= gA && zone && e->speed >= 130) {   /* gun run: face the origin, +-2 by the sign of the error (0x40D2E4..0x40D458) */
-            e->vel[0] = e->vel[2] = 0; err = wrap180(toward(e, 0, 0) - e->yaw);
+            e->vel[0] = e->vel[2] = 0; err = cobra_err(e, 0, 0);
             e->tturn = err < 0 ? -2.0f : 2.0f; e->tprate = 25.0f; e->accel = -2.0f; e->state = 11;
         }
         if (R >= 50 && R <= 53 && (ax > 10000 || az > 10000) && e->speed >= 130) {   /* rocket run (0x40D4F7..0x40D65B) */
-            e->vel[0] = e->vel[2] = 0; err = wrap180(toward(e, 0, 0) - e->yaw);
+            e->vel[0] = e->vel[2] = 0; err = cobra_err(e, 0, 0);
             e->tturn = err < 0 ? -2.0f : 2.0f; e->timer = 150; e->state = 9;
         }
         break; }
@@ -762,7 +779,7 @@ static void ai_cobra(Game *g, GameEnt *e) {
     case 11: case 9: {                                          /* face the goal: aligned -> next state, inside 32 deg the current rate is err/16 */
         if (e->state == 9 && --e->timer <= 0) { e->tturn = 0; e->state = 2; break; }
         if (fabsf(err) < 0.5f) {
-            e->tturn = 0; e->f[3] = 0; e->yaw = toward(e, e->vel[0], e->vel[2]);
+            e->tturn = 0; e->f[3] = 0; e->yaw = cobra_snap(e, e->vel[0], e->vel[2]);
             if (e->state == 11) { e->timer = (rnd(g) >> 9) + 60; e->state = 12; }          /* hold 60..123 ticks */
             else { e->timer = 34; e->state = 10; }
         } else if (fabsf(err) < 32.0f) e->f[3] = 0.0625f * err;
@@ -785,21 +802,21 @@ static void ai_cobra(Game *g, GameEnt *e) {
     case GU_DEAD_FALL: crash_step(g, e, 200); break;
     }
     /* shared tail (0x40E60F): smoothing, pitch rewritten from the speed, yaw, wobble, move, then the turn-back check */
-    e->f[3] = 0.95f * e->f[3] + 0.05f * e->tturn;
-    e->prate = 0.95f * e->prate + 0.05f * e->tprate;
+    e->f[3] = (float)(0.95 * e->f[3] + 0.05 * e->tturn);          /* doubles 0.95 / 0.05 (0x43A1E0 / 0x43A150), one rounding (0x40E621) */
+    e->prate = (float)(0.95 * e->prate + 0.05 * e->tprate);
     if (!(e->state >= 9 && e->state <= 10) && fabsf(e->prate) > 22) e->tprate = 0;
     e->pitch = e->speed * -0.05f + e->prate;
     float yaw0 = e->yaw; e->yaw += e->f[3]; if (e->yaw > 180) e->yaw -= 360; if (e->yaw < -180) e->yaw += 360;
-    e->roll = (e->yaw - yaw0) * e->speed * 0.215f;              /* difference of the wrapped yaw, so the +-180 crossing tick is not wrapped (0x40E60F..) */
+    e->roll = (float)(((double)e->yaw - yaw0) * e->speed * 0.215);   /* wide product, one rounding (0x40E7C6..0x40E7FC, 0x43A320) */              /* difference of the wrapped yaw, so the +-180 crossing tick is not wrapped (0x40E60F..) */
     hover_wobble(g, e, &e->pitch, 1.5f);                        /* below speed 30 (0x40E81F), no state guard */
     float cp = (float)cos(D2R(e->pitch)), dx, dz; fwd(e->yaw, &dx, &dz); dx *= cp; dz *= cp;
     e->speed += e->accel;
     if (e->speed > 140) { e->speed = 140; e->accel = 0; }
     if (e->speed < 0) { e->speed = 0; e->accel = 0; }
-    e->pos[0] += dx * e->speed;
-    e->vy = e->vy * 0.9f + e->vyt * 0.1f;
-    e->pos[1] += (float)sin(D2R(e->pitch)) * e->vy;                   /* the height moves only through the vertical speed along the nose */
-    e->pos[2] += dz * e->speed;
+    e->pos[0] = (float)(e->pos[0] + (double)dx * e->speed);            /* nose * speed + pos in one wide step (0x40EAD4..0x40EB7E) */
+    e->vy = (float)(0.9 * e->vy + 0.1 * e->vyt);                       /* doubles 0.9 / 0.1 (0x43A1B0 / 0x43A010) */
+    e->pos[1] = (float)(e->pos[1] + (double)(float)sin(D2R(e->pitch)) * e->vy);   /* the height moves only through the vertical speed along the nose */
+    e->pos[2] = (float)(e->pos[2] + (double)dz * e->speed);
     if (e->state == 2 && (fabsf(e->pos[0]) > 20000 || fabsf(e->pos[2]) > 20000)) {   /* turn-back (0x40EB99): sign, goal x, goal z */
         e->state = 3; e->tturn = rnd(g) > 0x4000 ? 2.0f : -2.0f;
         e->vel[0] = (float)(rnd(g) >> 4) - 1024; e->vel[2] = (float)(rnd(g) >> 4) - 1024;
