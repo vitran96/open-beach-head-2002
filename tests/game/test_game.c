@@ -3029,7 +3029,7 @@ static void test_c3_rocket_ring_alternation(void) {
     g->apc3_rocket_ring = 5; g->cobra_rocket_ring = 3;
     in.clear_enemy = 1; game_step(g, &in); in.clear_enemy = 0;
     steps(g, &in, 150);
-    CHECK(g->state == GS_END_WON || (g->state == GS_PLAY && g->level == 2 && g->apc3_rocket_ring == 5 && g->cobra_rocket_ring == 3));
+    CHECK(g->state == GS_PLAY && g->level == 2 && g->apc3_rocket_ring == 5 && g->cobra_rocket_ring == 3);
     free(g);
 }
 
@@ -3048,7 +3048,7 @@ static void test_c4_global_wobble(void) {
     float w0 = g->wob[0], w3 = g->wob[3];
     in.clear_enemy = 1; game_step(g, &in); in.clear_enemy = 0;
     steps(g, &in, 150);
-    CHECK(g->state == GS_END_WON || (g->state == GS_PLAY && g->level == 2 && g->wob[0] > w0 && g->wob[3] != w3));
+    CHECK(g->state == GS_PLAY && g->level == 2 && g->wob[0] > w0 && g->wob[3] != w3);
     free(g);
 }
 
@@ -3062,7 +3062,7 @@ static void test_c6_dual_countdown(void) {
     steps(g, &in, 148);
     CHECK(g->state == GS_WON_COUNT && g->countdown == 1);
     game_step(g, &in);
-    CHECK(g->state == GS_END_WON || (g->state == GS_PLAY && g->level == 2));
+    CHECK(g->state == GS_PLAY && g->level == 2);
     free(g);
 
     /* 2. Lose-only: decrements by 1/tick from 150, ends in GS_END_LOST on 150th tick */
@@ -3097,7 +3097,7 @@ static void test_c6_dual_countdown(void) {
     game_step(g, &in);
     CHECK(g->countdown == 1);
     game_step(g, &in);
-    CHECK(g->state == GS_END_WON || (g->state == GS_PLAY && g->level == 2));
+    CHECK(g->state == GS_PLAY && g->level == 2);
     free(g);
 }
 
