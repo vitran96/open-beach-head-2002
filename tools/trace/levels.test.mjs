@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { diffProperties } from './diff.mjs';
 import { TRACE_HEADER_SIZE, TICK_PREFIX_SIZE, ENTITY_COUNT, ENTITY_STRIDE, ENTITY_FIELDS, STATE_FIELDS, TRACE_MAGIC, tickRecordSize, slotsOfKind } from './layout.mjs';
-import { DEFAULT_LEVELS, DEFAULT_SEEDS, DEFAULT_TICKS, formatLevelsReport, parseArgs, summarizeLevel } from './levels.mjs';
+import { DEFAULT_LEVELS, DEFAULT_SEEDS, DEFAULT_TICKS, formatLevelsReport, parseArgs, runLevelBatch, summarizeLevel } from './levels.mjs';
+import { parseArgs as parseProbeArgs, slotPaths } from '../bh2-probe/run.mjs';
 
 const off = (name) => ENTITY_FIELDS.find((f) => f.name === name).off;
 const stOff = STATE_FIELDS.find((f) => f.name === 'state').off;
@@ -40,11 +45,15 @@ test('parseArgs handles defaults, --all, --levels, --seeds, --ticks, --out', () 
   assert.equal(all.ticks, 500);
   assert.equal(all.out, 'out/x.md');
 
-  const custom = parseArgs(['--levels', '1, 22, 24']);
+  const custom = parseArgs(['--levels', '1, 22, 24', '--jobs', '3']);
   assert.deepEqual(custom.levels, [1, 22, 24]);
+  assert.equal(custom.jobs, 3);
+  assert.equal(def.jobs, 1);
 
   assert.throws(() => parseArgs(['--levels', '100']), /invalid levels/);
   assert.throws(() => parseArgs(['--ticks', '1']), /invalid ticks/);
+  assert.throws(() => parseArgs(['--jobs', '0']), /invalid jobs/);
+  assert.throws(() => parseArgs(['--jobs', 'abc']), /invalid jobs/);
 });
 
 test('summarizeLevel and formatLevelsReport on matching and mismatching synthetic traces', () => {
@@ -110,4 +119,78 @@ test('summarizeLevel and formatLevelsReport on matching and mismatching syntheti
   assert.match(md, /\| Level \| Seeds \| Ticks \| ENEMY \(t1\) \| Spotlight \| Counts \(orig\/ours\) \| Spawn ticks \| Mapped state sequence \|/);
   assert.match(md, /\| 22 \| 1,2 \| 4 \| 10 \| true \(match\) \| tank 1\/1; soldier 2\/2 \| match \(tank 0; soldier 1x2\) \| match \|/);
   assert.match(md, /\| 24 \| 1,2,3 \| 4 \| 96 \|/);
+});
+
+test('bh2-probe --slot isolates game-copy, Wine prefix, and Xvfb display per slot', () => {
+  assert.deepEqual(slotPaths(undefined, '/r'), {
+    copy: '/r/out/trace/game-copy',
+    prefix: '/r/out/wine/prefix',
+    displayStart: 90,
+  });
+  assert.deepEqual(slotPaths(1, '/r'), {
+    copy: '/r/out/trace/game-copy-1',
+    prefix: '/r/out/wine/prefix-1',
+    displayStart: 90,
+  });
+  assert.deepEqual(slotPaths(3, '/r'), {
+    copy: '/r/out/trace/game-copy-3',
+    prefix: '/r/out/wine/prefix-3',
+    displayStart: 110,
+  });
+  const p = parseProbeArgs(['--level', '1', '--ticks', '10', '--slot', '2', '--no-build']);
+  assert.equal(p.slot, 2);
+  assert.equal(p.noBuild, true);
+
+  assert.throws(() => parseProbeArgs(['--level', '1', '--ticks', '10', '--slot', '0']), /usage:/);
+  assert.throws(() => parseProbeArgs(['--level', '1', '--ticks', '10', '--run', 'game-copy-2']), /game-copy/);
+  const cliBad = spawnSync(process.execPath, ['tools/bh2-probe/run.mjs', '--level', '1', '--ticks', '10', '--slot', '0'], { encoding: 'utf8' });
+  assert.equal(cliBad.status, 2);
+});
+
+test('runLevelBatch --jobs N parallelizes across slots 1..N and preserves deterministic row order', async () => {
+  const tmp = mkdtempSync(path.join(tmpdir(), 'levels-jobs-'));
+  try {
+    const origBuf = makeSyntheticOrig(2, [[[slotsOfKind('tank')[0], 1]], [[slotsOfKind('tank')[0], 3]]]);
+    const activeSlots = new Set();
+    let maxConc = 0;
+    const seen = [];
+    const rows = await runLevelBatch({
+      levels: [1, 2],
+      seeds: [1, 2],
+      ticks: 2,
+      jobs: 2,
+      outRoot: tmp,
+      assetDir: tmp,
+      out: path.join(tmp, 'report.md'),
+      probeRunner: async ({ level, seed, runName, slot, noBuild }) => {
+        assert.ok(slot === 1 || slot === 2, `unexpected slot ${slot}`);
+        assert.equal(noBuild, true);
+        assert.equal(activeSlots.has(slot), false, `slot ${slot} used concurrently`);
+        activeSlots.add(slot);
+        maxConc = Math.max(maxConc, activeSlots.size);
+        // Make level 1 seed 1 slower so level 2 finishes first if out-of-order, testing row sorting.
+        await new Promise((r) => setTimeout(r, level === 1 && seed === 1 ? 40 : 10));
+        mkdirSync(path.join(tmp, runName), { recursive: true });
+        writeFileSync(path.join(tmp, runName, 'ticks.bin'), origBuf);
+        seen.push(`${level}:${seed}:slot${slot}`);
+        activeSlots.delete(slot);
+      },
+      oursRecorder: async () => ({
+        header: { t1: { spotlight: false, enemy_total: 10 } },
+        trace: [
+          { tick: 0, rng: 1, entities: [{ slot: slotsOfKind('tank')[0], kind: 'tank', active: true, state: 1, parent: -1 }] },
+          { tick: 1, rng: 1, entities: [{ slot: slotsOfKind('tank')[0], kind: 'tank', active: true, state: 3, parent: -1 }] },
+        ],
+      }),
+    });
+    assert.equal(maxConc, 2);
+    assert.equal(seen.length, 4);
+    assert.deepEqual(rows.map((r) => r.level), [1, 2]);
+    assert.deepEqual(rows.map((r) => r.seeds), ['1,2', '1,2']);
+    const md = readFileSync(path.join(tmp, 'report.md'), 'utf8');
+    assert.match(md, /\| 1 \| 1,2 \|/);
+    assert.match(md, /\| 2 \| 1,2 \|/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });

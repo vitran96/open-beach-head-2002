@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Batch level comparison: reuse or run bh2-probe (out/trace/lvl-<N>-s<S>/ticks.bin) + recordOurs + diffProperties -> spec/analysis/trace-levels.md.
-// CLI: node tools/trace/levels.mjs [--all] [--levels 1,2,22] [--seeds 1,2,3] [--ticks 3000] [--out spec/analysis/trace-levels.md]
-import { execFileSync } from 'node:child_process';
+// CLI: node tools/trace/levels.mjs [--all] [--levels 1,2,22] [--seeds 1,2,3] [--ticks 3000] [--jobs N] [--out spec/analysis/trace-levels.md]
+import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -139,33 +139,85 @@ export function parseArgs(argv) {
   const seedsArg = opt('seeds');
   const seeds = seedsArg ? numList(seedsArg) : DEFAULT_SEEDS;
   const ticks = Number(opt('ticks') ?? DEFAULT_TICKS);
+  const jobsArg = opt('jobs');
+  const jobs = jobsArg !== undefined ? Number(jobsArg) : 1;
   const out = opt('out') ?? DEFAULT_OUT;
   if (!levels.length || levels.some((n) => !Number.isInteger(n) || n < 1 || n > 99)) throw new Error(`invalid levels: ${lvArg}`);
   if (!seeds.length || seeds.some((s) => !Number.isInteger(s) || s < 0)) throw new Error(`invalid seeds: ${seedsArg}`);
   if (!Number.isInteger(ticks) || ticks < 2) throw new Error(`invalid ticks: ${ticks}`);
-  return { levels, seeds, ticks, out };
+  if (!Number.isInteger(jobs) || jobs < 1) throw new Error(`invalid jobs: ${jobsArg}`);
+  return { levels, seeds, ticks, jobs, out };
+}
+
+function defaultProbeRunner({ level, seed, ticks, runName, timeout, slot, noBuild }) {
+  const args = [
+    'tools/bh2-probe/run.mjs',
+    '--level', String(level),
+    '--seed', String(seed),
+    '--ticks', String(ticks),
+    '--run', runName,
+    '--timeout', String(timeout),
+    ...(slot !== undefined ? ['--slot', String(slot)] : []),
+    ...(noBuild ? ['--no-build'] : []),
+  ];
+  return new Promise((res, rej) => {
+    const p = spawn(process.execPath, args, { stdio: 'inherit' });
+    p.on('error', rej);
+    p.on('exit', (code) => (code === 0 ? res() : rej(new Error(`bh2-probe exited ${code} for ${runName}`))));
+  });
 }
 
 export async function runLevelBatch(opts) {
   const { levels, seeds, ticks, out } = opts;
-  const assetDir = ensureAssetDir();
-  const rows = [];
-  for (const level of levels) {
-    const seedRuns = [];
-    for (const seed of seeds) {
+  const jobs = opts.jobs ?? 1;
+  const outRoot = path.resolve(opts.outRoot ?? 'out/trace');
+  const assetDir = opts.assetDir ?? ensureAssetDir();
+  const runProbe = opts.probeRunner ?? defaultProbeRunner;
+  const oursRecorder = opts.oursRecorder ?? recordOurs;
+
+  const tasks = [];
+  const perLevel = levels.map(() => new Array(seeds.length));
+  const doneCount = new Array(levels.length).fill(0);
+  let needBuild = false;
+  for (let li = 0; li < levels.length; li++) {
+    for (let si = 0; si < seeds.length; si++) {
+      const level = levels[li], seed = seeds[si];
       const runName = `lvl-${level}-s${seed}`;
-      const ticksBin = path.resolve('out/trace', runName, 'ticks.bin');
-      if (!existsSync(ticksBin)) {
-        execFileSync(process.execPath, [
-          'tools/bh2-probe/run.mjs',
-          '--level', String(level),
-          '--seed', String(seed),
-          '--ticks', String(ticks),
-          '--run', runName,
-          '--timeout', String(Math.max(120, Math.ceil(ticks / 4))),
-        ], { stdio: 'inherit' });
+      const ticksBin = path.join(outRoot, runName, 'ticks.bin');
+      if (!existsSync(ticksBin)) needBuild = true;
+      tasks.push({ li, si, level, seed, runName, ticksBin });
+    }
+  }
+  if (jobs > 1 && needBuild && !opts.probeRunner) {
+    execFileSync(process.execPath, ['tools/bh2-probe/build.mjs'], { stdio: 'inherit' });
+  }
+
+  const rowsByLevel = new Array(levels.length);
+  const writeProgress = () => {
+    if (!out) return;
+    const ready = rowsByLevel.filter(Boolean);
+    if (!ready.length) return;
+    mkdirSync(path.dirname(out), { recursive: true });
+    writeFileSync(out, formatLevelsReport(ready, { ticks, seeds }));
+  };
+
+  let next = 0;
+  const workerCount = Math.min(jobs, tasks.length);
+  const worker = async (slot) => {
+    while (next < tasks.length) {
+      const t = tasks[next++];
+      if (!existsSync(t.ticksBin)) {
+        await runProbe({
+          level: t.level,
+          seed: t.seed,
+          ticks,
+          runName: t.runName,
+          timeout: Math.max(120, Math.ceil(ticks / 4)),
+          slot: jobs > 1 ? slot : undefined,
+          noBuild: jobs > 1,
+        });
       }
-      const fd = openSync(ticksBin, 'r');
+      const fd = openSync(t.ticksBin, 'r');
       let origTicks = ticks;
       try {
         const head = Buffer.alloc(TRACE_HEADER_SIZE);
@@ -173,19 +225,18 @@ export async function runLevelBatch(opts) {
         origTicks = parseTrace(head, fstatSync(fd).size).tickCount;
       } finally { closeSync(fd); }
       const runTicks = Math.min(ticks, origTicks);
-      const ours = await recordOurs({ level, seed, ticks: runTicks, assetDir, outDir: path.dirname(ticksBin) });
-      const diff = diffProperties(ticksBin, ours);
-      seedRuns.push({ seed, enemyTotal: ours.header?.t1?.enemy_total ?? null, diff });
-      console.log(`level ${level} s${seed}: n=${diff.n} enemy=${ours.header?.t1?.enemy_total} ok=${diff.ok}${diff.diffs.length ? ' -> ' + diff.diffs[0] : ''}`);
+      const ours = await oursRecorder({ level: t.level, seed: t.seed, ticks: runTicks, assetDir, outDir: path.dirname(t.ticksBin) });
+      const diff = diffProperties(t.ticksBin, ours);
+      perLevel[t.li][t.si] = { seed: t.seed, enemyTotal: ours.header?.t1?.enemy_total ?? null, diff };
+      console.log(`level ${t.level} s${t.seed}: n=${diff.n} enemy=${ours.header?.t1?.enemy_total} ok=${diff.ok}${diff.diffs.length ? ' -> ' + diff.diffs[0] : ''}`);
+      if (++doneCount[t.li] === seeds.length) {
+        rowsByLevel[t.li] = summarizeLevel(t.level, perLevel[t.li]);
+        writeProgress();
+      }
     }
-    const row = summarizeLevel(level, seedRuns);
-    rows.push(row);
-    if (out) {
-      mkdirSync(path.dirname(out), { recursive: true });
-      writeFileSync(out, formatLevelsReport(rows, { ticks, seeds }));
-    }
-  }
-  return rows;
+  };
+  await Promise.all(Array.from({ length: workerCount }, (_, i) => worker(i + 1)));
+  return rowsByLevel;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

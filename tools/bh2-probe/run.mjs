@@ -1,51 +1,84 @@
 #!/usr/bin/env node
 // Run a COPY of the original BH2.exe under Wine with probe.dll injected: per-tick trace in out/trace/<run>/ticks.bin.
-//   node tools/bh2-probe/run.mjs --level N [--ticks T] [--seed S] [--run NAME] [--shot [TICK] | --shot-tick TICK] [--width W] [--recopy] [--timeout SECONDS]
-// out/wine/game is hashed before and after and never run. The game runs from out/trace/game-copy (Xvfb on a private display, as video.mjs).
+//   node tools/bh2-probe/run.mjs --level N [--ticks T] [--seed S] [--run NAME] [--shot [TICK] | --shot-tick TICK] [--width W] [--slot N] [--recopy] [--no-build] [--timeout SECONDS]
+// out/wine/game is hashed before and after and never run. The game runs from out/trace/game-copy (or game-copy-N with --slot N).
 // --shot TICK / --shot-tick TICK writes shot.png at exact tick TICK; bare --shot writes shot.png at half the timeout.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { has, SOFT_GPU } from '../../scripts/lib.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const orig = `${root}/out/wine/game/BH2Game/BH2.exe`;
-const copy = `${root}/out/trace/game-copy`, copyExe = `${copy}/BH2Game/BH2.exe`;
-const prefix = `${root}/out/wine/prefix`, probeDir = `${root}/out/bh2-probe`;
+export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const winPath = (p) => `Z:${p.replaceAll('/', '\\')}`;
 const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const argv = process.argv.slice(2);
-const opt = (n) => { const i = argv.indexOf(`--${n}`); return i < 0 ? undefined : argv[i + 1]; };
-const flag = (n) => argv.includes(`--${n}`);
-const shotArg = opt('shot-tick') ?? opt('shot');
-const shotTick = shotArg !== undefined && !shotArg.startsWith('--') ? shotArg : undefined;
-const shotHalf = shotTick === undefined && flag('shot');
-const level = opt('level'), ticks = opt('ticks') ?? (shotTick !== undefined ? String(Number(shotTick) + 1) : undefined);
-const seed = opt('seed') ?? '0', name = opt('run'), inputFile = opt('input'), widthArg = opt('width');
-const timeoutS = Number(opt('timeout') ?? 120), traceVersion = opt('trace-version');   // 1 = old trace without rand callers (compat checks)
-if (!/^\d+$/.test(level ?? '') || !/^\d+$/.test(ticks ?? '') || !/^\d+$/.test(seed) || !(timeoutS > 0)
-  || (shotTick !== undefined && (!/^\d+$/.test(shotTick) || Number(shotTick) >= Number(ticks)))
-  || (widthArg !== undefined && (!/^\d+$/.test(widthArg) || Number(widthArg) < 320))
-  || (traceVersion !== undefined && !/^[12]$/.test(traceVersion))) {
-  console.error('usage: node tools/bh2-probe/run.mjs --level N [--ticks T] [--seed S] [--input FILE] [--trace-version 1|2] [--run NAME] [--shot [TICK] | --shot-tick TICK] [--width W] [--recopy] [--timeout SECONDS]');
-  process.exit(2);
+export function slotPaths(slot, baseRoot = root) {
+  if (slot === undefined) {
+    return {
+      copy: `${baseRoot}/out/trace/game-copy`,
+      prefix: `${baseRoot}/out/wine/prefix`,
+      displayStart: 90,
+    };
+  }
+  return {
+    copy: `${baseRoot}/out/trace/game-copy-${slot}`,
+    prefix: `${baseRoot}/out/wine/prefix-${slot}`,
+    displayStart: 90 + (slot - 1) * 10,
+  };
 }
-if (name !== undefined && !/^[\w.-]+$/.test(name)) { console.error('--run must match [A-Za-z0-9_.-]+'); process.exit(2); }
-if (name === 'game-copy') { console.error('--run game-copy is the game copy, not a run dir'); process.exit(2); }
 
-async function main() {
+export function parseArgs(argv) {
+  const opt = (n) => { const i = argv.indexOf(`--${n}`); return i < 0 ? undefined : argv[i + 1]; };
+  const flag = (n) => argv.includes(`--${n}`);
+  const shotArg = opt('shot-tick') ?? opt('shot');
+  const shotTick = shotArg !== undefined && !shotArg.startsWith('--') ? shotArg : undefined;
+  const shotHalf = shotTick === undefined && flag('shot');
+  const level = opt('level'), ticks = opt('ticks') ?? (shotTick !== undefined ? String(Number(shotTick) + 1) : undefined);
+  const seed = opt('seed') ?? '0', name = opt('run'), inputFile = opt('input'), widthArg = opt('width');
+  const slotArg = opt('slot');
+  const timeoutS = Number(opt('timeout') ?? 120), traceVersion = opt('trace-version');   // 1 = old trace without rand callers (compat checks)
+  if (!/^\d+$/.test(level ?? '') || !/^\d+$/.test(ticks ?? '') || !/^\d+$/.test(seed) || !(timeoutS > 0)
+    || (shotTick !== undefined && (!/^\d+$/.test(shotTick) || Number(shotTick) >= Number(ticks)))
+    || (widthArg !== undefined && (!/^\d+$/.test(widthArg) || Number(widthArg) < 320))
+    || (slotArg !== undefined && (!/^\d+$/.test(slotArg) || Number(slotArg) < 1))
+    || (traceVersion !== undefined && !/^[12]$/.test(traceVersion))) {
+    throw new Error('usage: node tools/bh2-probe/run.mjs --level N [--ticks T] [--seed S] [--input FILE] [--trace-version 1|2] [--run NAME] [--shot [TICK] | --shot-tick TICK] [--width W] [--slot N] [--recopy] [--no-build] [--timeout SECONDS]');
+  }
+  if (name !== undefined && !/^[\w.-]+$/.test(name)) throw new Error('--run must match [A-Za-z0-9_.-]+');
+  if (name === 'game-copy' || /^game-copy-\d+$/.test(name ?? '')) throw new Error('--run game-copy is the game copy, not a run dir');
+  return {
+    level, ticks, seed, name, inputFile, widthArg, shotTick, shotHalf, timeoutS, traceVersion,
+    slot: slotArg !== undefined ? Number(slotArg) : undefined,
+    recopy: flag('recopy'),
+    noBuild: flag('no-build'),
+  };
+}
+
+async function main(argv = process.argv.slice(2)) {
+  let opts;
+  try { opts = parseArgs(argv); } catch (e) { console.error(e.message); process.exit(2); }
+  const { level, ticks, seed, name, inputFile, widthArg, shotTick, shotHalf, timeoutS, traceVersion, slot, recopy, noBuild } = opts;
+  const orig = `${root}/out/wine/game/BH2Game/BH2.exe`;
+  const { copy, prefix, displayStart } = slotPaths(slot);
+  const copyExe = `${copy}/BH2Game/BH2.exe`;
+  const probeDir = `${root}/out/bh2-probe`;
+
   // 1. fresh copy of the game for running; the original must not change
   const hash0 = sha(orig);
-  if (flag('recopy') || !existsSync(copyExe)) {
+  if (recopy || !existsSync(copyExe)) {
     rmSync(copy, { recursive: true, force: true });
     mkdirSync(path.dirname(copy), { recursive: true });
     cpSync(`${root}/out/wine/game`, copy, { recursive: true });
   }
   if (sha(orig) !== hash0) throw new Error('original BH2.exe changed');
+  const defaultPrefix = `${root}/out/wine/prefix`;
+  if (prefix !== defaultPrefix && !existsSync(prefix)) {
+    if (existsSync(defaultPrefix)) cpSync(defaultPrefix, prefix, { recursive: true, verbatimSymlinks: true });
+    else mkdirSync(prefix, { recursive: true });
+  }
   const ini = `${copy}/BH2Game/BeachheadIn`;
   let W = widthArg ? Number(widthArg) : 1024;
   if (widthArg) {
@@ -59,8 +92,10 @@ async function main() {
   const H = Math.round(W * 3 / 4);
 
   // 2. probe build (launch.exe, probe.dll)
-  const b = spawnSync(process.execPath, [`${root}/tools/bh2-probe/build.mjs`], { cwd: root, stdio: 'inherit' });
-  if (b.status !== 0) throw new Error('tools/bh2-probe/build.mjs failed');
+  if (!noBuild || !existsSync(`${probeDir}/launch.exe`) || !existsSync(`${probeDir}/probe.dll`)) {
+    const b = spawnSync(process.execPath, [`${root}/tools/bh2-probe/build.mjs`], { cwd: root, stdio: 'inherit' });
+    if (b.status !== 0) throw new Error('tools/bh2-probe/build.mjs failed');
+  }
   for (const f of ['launch.exe', 'probe.dll']) if (!existsSync(`${probeDir}/${f}`)) throw new Error(`missing ${f} after build`);
 
   // 3. run dir (overwritten when it exists)
@@ -77,7 +112,7 @@ async function main() {
   if (traceVersion) ours.BH_PROBE_TRACE_VERSION = traceVersion;
   if (inputFile) ours.BH_PROBE_INPUT = winPath(path.resolve(inputFile));
   if (shotTick !== undefined) ours.BH_PROBE_SHOT_TICK = shotTick;
-  let n = 90; while (existsSync(`/tmp/.X11-unix/X${n}`)) n++;
+  let n = displayStart; while (existsSync(`/tmp/.X11-unix/X${n}`)) n++;
   const D = `:${n}`;
   ours.DISPLAY = D;
   const env = { ...process.env, ...ours };
@@ -147,4 +182,6 @@ async function main() {
   if (shotTick !== undefined && !existsSync(`${runDir}/shot.png`)) throw new Error(`missing ${runDir}/shot.png (see ${runDir}/run.log)`);
 }
 
-main().catch((e) => { console.error(`run.mjs: ${e.message}`); process.exitCode = 1; });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((e) => { console.error(`run.mjs: ${e.message}`); process.exitCode = 1; });
+}

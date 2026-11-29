@@ -13,6 +13,8 @@ export function levelHeader(dir, level) {
   return { level, file, sha256: createHash('sha256').update(readFileSync(file)).digest('hex') };
 }
 
+let launchSeq = 0;
+
 export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out/wine/game/BH2Game', outDir, input }) {
   const header = levelHeader(assetDir, level);   // read before launch: this is the text the game loads from BH_ASSET_DIR
   const spec = typeof input === 'string' ? JSON.parse(readFileSync(input, 'utf8')) : input;
@@ -24,7 +26,7 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
   }
   const prevAsset = process.env.BH_ASSET_DIR;
   process.env.BH_ASSET_DIR = path.resolve(assetDir);
-  const tag = `ours-${process.pid}-${Date.now()}`;
+  const tag = `ours-${process.pid}-${Date.now()}-${++launchSeq}`;
   const g = await launch({ level, seed, sock: `out/ctl/${tag}.sock`, logFile: `out/trace/${tag}.log` });
   if (prevAsset === undefined) delete process.env.BH_ASSET_DIR;
   else process.env.BH_ASSET_DIR = prevAsset;
