@@ -3323,6 +3323,32 @@ static void test_f8h_ch53_tmp(void) {
     free(g);
 }
 
+/* F8-h review (B1-01/02): units before the CH53 pass write the same frame local [ebp-0x48] (tank turret return 0x40593a / 0x4059d1, jet state 9
+   0x40B794, cobra state 9 0x40DAF9, air spawn angle 0x40AC25 / 0x40CFF9 / 0x40EF59), and nothing zeroes it between them and the CH53 code. */
+static void test_f8h_frame_local_writers(void) {
+    for (int c = 0; c < 2; c++) {
+        Game *g = flat_game();
+        GameEnt *t = spawn_unit(g, GK_TANK, 0x10, 0, 800, 0, 4); t->hp = 4; t->turret_yaw = 10; t->gun_pitch = c ? 0.6f : 0; t->f[0] = 3000; t->f[1] = 0;
+        GameEnt *b = spawn_unit(g, GK_CH53, 0xB9, 0, 2971, 0, 4); b->hp = 8; b->speed = 140; b->yaw = 0; b->f[0] = -3000; b->f[1] = -1;
+        enemy_ai(g);
+        /* yaw return leaves 1.5: acos(1/1.5) = 48 deg, +2; with a tilted gun the pitch return writes 0.6 last: 1/0.6 > 1 -> NaN -> -2 */
+        CHECK(b->state == 5 && b->tturn == (c ? -2.0f : 2.0f));   /* zeroed local (old): -2 in both cases */
+        free(g);
+    }
+    Game *g = flat_game();
+    GameEnt *j = spawn_unit(g, GK_JET, 0x75, -20000, 3000, 0, 9); j->hp = 4; j->speed = 160; j->i[0] = 100;
+    enemy_ai(g); CHECK(fabsf(g->frame_tmp + 90) < 0.01f);
+    free(g);
+    g = flat_game();
+    GameEnt *k = spawn_unit(g, GK_COBRA, 0x8E, -20000, 1500, 0, 9); k->hp = 8; k->speed = 140; k->timer = 50;
+    enemy_ai(g); CHECK(fabsf(g->frame_tmp + 90) < 0.01f);
+    free(g);
+    g = flat_game(); g->frame_tmp = 99;
+    GameEnt *s = spawn_unit(g, GK_JET, 0x75, 0, 0, 0, GU_SPAWN); s->hp = 4;
+    enemy_ai(g); CHECK(g->frame_tmp != 99 && g->frame_tmp < 4.8f && g->frame_tmp >= 0);   /* spawn angle in radians */
+    free(g);
+}
+
 /* F8-f: the state-9 entry sign at a heading error of exactly 180 (0x40B0A0: the > 180 test sees the unrounded difference) and the
    shared jet tail in doubles (0x40C20A) with the nose-vector move rounded once (0x40C3F9..0x40C480); numbers are L24/L25 s1 */
 static void test_f8f_jet_tail_and_sign(void) {
@@ -3395,7 +3421,7 @@ int main(void) {
     /* ---- */
     /* lane-A tests */
     test_f8f_jet_tail_and_sign(); test_f8e_cobra_bearing_and_blast(); test_f8e_air_spawn_angle();
-    test_f7_debris_rolls(); test_f7_jet_rrate(); test_f8h_ch53_tmp();
+    test_f7_debris_rolls(); test_f7_jet_rrate(); test_f8h_ch53_tmp(); test_f8h_frame_local_writers();
     /* ---- */
     /* ---- */
     /* lane-N tests */

@@ -345,3 +345,8 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** `verify-all`'s `killLeftovers()` runs `pkill -f wine`; a shell command whose text contained the word (`grep ...wine...`) was killed mid-run, but the node child kept going. I started it again, so two runs shared the game processes: one play test and the levels step failed with "connection closed" for no code reason.
 - **Caught:** two summary tables in one log.
 - **Prevention:** start `verify-all` from a wrapper script file (no "wine" in the command line), check `ps` for a leftover `verify-all` first, and when the log shows two summaries, rerun the failed step alone.
+
+## L68 - a shared frame local's writers were searched in the unit's own code only (F8-h) (2026-11-30)
+- **What:** F8-h wrote "the local `[ebp-0x48]` is written by earlier CH53 slots" and zeroed it before the CH53 pass; the same function (`0x4051C8..0x4154B7`) writes it about 150 times in the tank, C130, jet, cobra and CH53-spawn code before the CH53 bodies, and nothing zeroes it.
+- **Caught:** proof-read B1 (B1-01, B1-02).
+- **Prevention:** a shared frame local's writers are listed across the whole function (`objdump | grep 'ebp-0x48\]'` with a `fstp`/`mov` filter and the function's address range) before the model is written; a zeroing the bytes do not show is a deviation, labelled `shortcut:` with its scope, never a model (`test_f8h_frame_local_writers`).

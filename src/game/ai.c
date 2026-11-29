@@ -86,8 +86,11 @@ enum { G_START = 2, G_DRIVE, G_TURN, G_HOME, G_WANDER,
 #define GOAL_Y_APC3 840.0f
 
 /* Turret and gun return one step toward 0 (tail e, and the body of orig 4): yaw by clamp(yaw, +-1.5), pitch by itself when |pitch| <= 1, else by 0.5. */
-static void turret_return(GameEnt *e) {
+static void turret_return(Game *g, GameEnt *e) {
+    /* a non-zero angle goes through the frame local first (0x40593a, 0x4064b3, 0x407f9e copies; pitch 0x4059d1, 0x40654a, 0x408035) */
+    if (e->turret_yaw != 0) g->frame_tmp = clampf(e->turret_yaw, -1.5f, 1.5f);
     e->turret_yaw -= clampf(e->turret_yaw, -1.5f, 1.5f);
+    if (e->gun_pitch != 0) g->frame_tmp = fabsf(e->gun_pitch) <= 1.0f ? e->gun_pitch : (e->gun_pitch > 0 ? 0.5f : -0.5f);
     e->gun_pitch -= fabsf(e->gun_pitch) <= 1.0f ? e->gun_pitch : (e->gun_pitch > 0 ? 0.5f : -0.5f);
 }
 
@@ -101,7 +104,7 @@ static void ground_tail(Game *g, GameEnt *e) {
     if (e->speed > 20) { e->speed = 20; e->accel = 0; }
     if (e->speed < 0) { e->speed = 0; e->accel = 0; }
     move_fwd(e);
-    if (e->state == G_DRIVE && e->kind != GK_APC1) turret_return(e);
+    if (e->state == G_DRIVE && e->kind != GK_APC1) turret_return(g, e);
     ground_align(g, e);
 }
 
@@ -179,6 +182,7 @@ static void air_ring(Game *g, GameEnt *e, int group) {
     e->yaw = YAW[side_of(g, group) - 1];
     double r = (float)((double)e->yaw * 0.0174532925), sn = sin(r), cs = cos(r);   /* the angle is stored as a float before sin/cos (0x40CFF3, 0x40AC1F, 0x40EF53, 0x40973F, 0x40C873) */
     e->pos[0] = (float)(sn * dist + cs * lat); e->pos[2] = (float)(cs * dist - sn * lat);
+    g->frame_tmp = (float)r;                                   /* the same float local [ebp-0x48] (0x40AC25, 0x40CFF9, 0x40EF59) */
 }
 
 /* Hover wobble below speed 30 (cobra 0x40E81F, CH53 0x4105A2): five sums of the four shared phases scaled by 1/(speed+1); yaw untouched.
@@ -321,7 +325,7 @@ static void ai_ground(Game *g, GameEnt *e) {
         { float hx, hz, d[2] = { e->f[0] - e->pos[0], e->f[1] - e->pos[2] }, l = sqrtf(d[0] * d[0] + d[1] * d[1]);
           fwd(e->yaw, &hx, &hz);
           if ((hx * d[0] + hz * d[1]) / l > 0.99f) { e->f[3] = 0; e->state = G_HOME; } }
-        if (tank) turret_return(e);
+        if (tank) turret_return(g, e);
         break;
     case G_HOME: if (fabsf(e->pos[0]) < 10000 && e->pos[2] < 10000) e->state = G_DRIVE; break;   /* z without fabs, as the original (0x405A67, 0x4070C3) */
     case G_WANDER: if (--e->timer <= 0) { e->f[3] = 0; e->state = G_DRIVE; } break;
@@ -619,7 +623,7 @@ static void ai_jet(Game *g, GameEnt *e) {
             if (e->pos[1] < 4000) JET_TPR(e) = 1;
         } else if (r6 == 400) { tgt = 2000 + (rnd(g) >> 4); JET_TPR(e) = tgt > e->pos[1] ? 1 : -1; e->state = J_ALT; }   /* 0x40AECB */
         else if (r6 >= 500 && r6 <= aggr && out16) {           /* orig 9 entry (0x40B105): the +-2 target is set once from the sign of the heading error to (0,0), 0 counts as positive */
-            turn = e->tturn = home_err(e) < 0 ? -2 : 2; e->i[0] = 180; e->state = J_RETURN;
+            { float he = home_err(e); g->frame_tmp = he; turn = e->tturn = he < 0 ? -2 : 2; } e->i[0] = 180; e->state = J_RETURN;
         }
         break; }
     case J_FACE: {
@@ -653,6 +657,7 @@ static void ai_jet(Game *g, GameEnt *e) {
     case J_RETURN: {                                           /* orig 9 (0x40B635): the target stays +-2 (set on entry); 180 ticks at most */
         float err = home_err(e);
         if (--e->i[0] <= 0) { turn = e->tturn = 0; e->state = J_CRUISE; break; }
+        g->frame_tmp = err;                                    /* 0x40B794 (last write of the bearing sequence from 0x40B6F4) */
         if (fabsf(err) < 0.5f) {                               /* aligned: one roll, always discarded for jets (ammo 0, 0x40B7D9), then snap onto the bearing */
             turn = e->tturn = 0; e->f[3] = 0; (void)rnd(g); e->yaw = home_bearing(e, 1); e->state = J_AIM;
         } else if (fabsf(err) < 32) e->f[3] = err * 0.0625f;   /* inside 32 deg the current rate is written directly (0x40B92A) */
@@ -760,11 +765,11 @@ static void ai_cobra(Game *g, GameEnt *e) {
         if (R == 20 && in15) { e->tturn = (float)(rnd(g) >> 13) - 1.5f; e->timer = (rnd(g) >> 7) + 30; e->state = 5; }
         if (R == 30) { e->f[2] = 1000 + (rnd(g) >> 5); e->vyt = e->f[2] > e->pos[1] ? 1.0f : -1.0f; e->state = 6; }
         if (R >= 40 && R <= gA && zone && e->speed >= 130) {   /* gun run: face the origin, +-2 by the sign of the error (0x40D2E4..0x40D458) */
-            e->vel[0] = e->vel[2] = 0; err = cobra_err(e, 0, 0);
+            e->vel[0] = e->vel[2] = 0; err = cobra_err(e, 0, 0); g->frame_tmp = err;   /* 0x40D3FF */
             e->tturn = err < 0 ? -2.0f : 2.0f; e->tprate = 25.0f; e->accel = -2.0f; e->state = 11;
         }
         if (R >= 50 && R <= 53 && (ax > 10000 || az > 10000) && e->speed >= 130) {   /* rocket run (0x40D4F7..0x40D65B) */
-            e->vel[0] = e->vel[2] = 0; err = cobra_err(e, 0, 0);
+            e->vel[0] = e->vel[2] = 0; err = cobra_err(e, 0, 0); g->frame_tmp = err;   /* 0x40D612 */
             e->tturn = err < 0 ? -2.0f : 2.0f; e->timer = 150; e->state = 9;
         }
         break; }
@@ -778,6 +783,7 @@ static void ai_cobra(Game *g, GameEnt *e) {
     case 6: e->vyt = 0; e->state = 2; break;                    /* both height tests of 0x40D872 / 0x40D8B4 hold for every height: one tick */
     case 11: case 9: {                                          /* face the goal: aligned -> next state, inside 32 deg the current rate is err/16 */
         if (e->state == 9 && --e->timer <= 0) { e->tturn = 0; e->state = 2; break; }
+        g->frame_tmp = err;                                     /* 0x40DAF9 (state 9), 0x40DDEE (state 11), after the timer test */
         if (fabsf(err) < 0.5f) {
             e->tturn = 0; e->f[3] = 0; e->yaw = cobra_snap(e, e->vel[0], e->vel[2]);
             if (e->state == 11) { e->timer = (rnd(g) >> 9) + 60; e->state = 12; }          /* hold 60..123 ticks */
@@ -861,15 +867,15 @@ static void ai_ch53(Game *g, GameEnt *e) {
         if (fabsf(e->f[0] - x) < 4800 || fabsf(e->f[1] - z) < 4800) {
             /* 0x40F313 divides by the frame local [ebp-0x48] that earlier CH53 slots of this pass left; a NaN bearing takes the -2 branch */
             float dzz = e->f[1] - z, dxx = e->f[0] - x;
-            float v = (float)(acos(-(dzz / g->ch53_tmp)) * 57.2957795); if (dxx > 0) v = -v;
+            float v = (float)(acos(-(dzz / g->frame_tmp)) * 57.2957795); if (dxx > 0) v = -v;
             v -= e->yaw; if (v > 180) v -= 360; if (v < -180) v += 360;
-            g->ch53_tmp = v; e->tturn = v >= 0 ? 2.0f : -2.0f; e->timer = 1; e->state = 5;
+            g->frame_tmp = v; e->tturn = v >= 0 ? 2.0f : -2.0f; e->timer = 1; e->state = 5;
         }
         break;
     case 5: case 6:
-        g->ch53_tmp = d;                                       /* 0x40F45D / 0x40F90C */
+        g->frame_tmp = d;                                       /* 0x40F45D / 0x40F90C */
         if (d < 4830) {
-            if (e->state == 6) g->ch53_tmp = h;                    /* 0x40FA6B */
+            if (e->state == 6) g->frame_tmp = h;                    /* 0x40FA6B */
             if (e->timer == 1) { e->accel = -2; e->tprate = 25; e->vyt = -2.3f; e->timer = 0; }   /* descent starts once: brake, nose up, sink */
             if (e->state == 5 && h < 700) { e->vyt = -0.25f; e->tturn = e->f[3] = 0; e->state = 6; break; }
             if (e->state == 6) {
@@ -879,7 +885,7 @@ static void ai_ch53(Game *g, GameEnt *e) {
             }
         }
         if (e->state == 5) {
-            g->ch53_tmp = fabsf(err) >= 0.5f && fabsf(err) < 32 ? err * 0.0625f : err;   /* 0x40F636..0x40F808 */
+            g->frame_tmp = fabsf(err) >= 0.5f && fabsf(err) < 32 ? err * 0.0625f : err;   /* 0x40F636..0x40F808 */
             if (fabsf(err) < 0.5f) { e->tturn = e->f[3] = 0; e->state = 6; e->yaw = toward(e, e->f[0], e->f[1]); }
             else if (fabsf(err) < 32) {                        /* turn rate chases err/16, at most 0.125 per tick */
                 float want = err * 0.0625f, df = want - e->f[3];
@@ -915,7 +921,7 @@ static void ai_ch53(Game *g, GameEnt *e) {
     float yaw0 = e->yaw; e->yaw += e->f[3]; if (e->yaw > 180) e->yaw -= 360; if (e->yaw < -180) e->yaw += 360;
     e->roll = (e->yaw - yaw0) * 30;
     if (!(e->state >= 7 && e->state <= 9)) {
-        if (e->speed < 30) g->ch53_tmp = (float)(1.0 / (e->speed + 1.0f));   /* 0x41062E; crash-state writes (0x410112, 0x4101F9) left out: shortcut, only matters if a shot-down CH53 precedes a turning one in the same tick */
+        if (e->speed < 30) g->frame_tmp = (float)(1.0 / (e->speed + 1.0f));   /* 0x41062E; crash-state writes (0x410112, 0x4101F9) left out: shortcut, only matters if a shot-down CH53 precedes a turning one in the same tick */
         hover_wobble(g, e, &e->pitch, 1.0f);
     }   /* below speed 30, never while the ramp works (0x410586, 0x41059C) */
     float cp = (float)cos(D2R(e->pitch)), dx, dz; fwd(e->yaw, &dx, &dz);
@@ -997,6 +1003,7 @@ static void ai_c130(Game *g, GameEnt *e) {
         int lane = (rnd(g) >> 2) - 4096;
         if (c->far_flag) lane += lane < 0 ? -4096 : 4096;        /* 0x4096a9..0x409730: lane < 0 shifts -4096 (incl. -4096 -> -8192), else +4096 */
         float r = (float)((double)yaw * 0.0174532925);          /* 0x409733: double 0x43A130 truncated to float32 before CRT double sin/cos */
+        g->frame_tmp = r;                                       /* 0x409745 */
         double sn = sin(r), cs = cos(r);
         e->pos[0] = (float)(sn * (double)dist + cs * (double)lane);
         e->pos[2] = (float)(cs * (double)dist - sn * (double)lane);
@@ -1113,7 +1120,6 @@ void enemy_ai(Game *g) {   /* BH2.exe @ 0x4051C8 pass order: Tanks/APCs -> avoid
     ai_kind_range(g, 0, GAME_LEVEL_ENTS, GK_JET, GK_JET);
     ai_kind_range(g, 0, GAME_MAX_ENTS, GK_BOMBER, GK_BOMBER);
     ai_kind_range(g, 0, GAME_LEVEL_ENTS, GK_COBRA, GK_COBRA);
-    g->ch53_tmp = 0;   /* shortcut: the original keeps what earlier code of the pass left; 34/34 traced cases without an earlier CH53 act as 0 */
     ai_kind_range(g, 0, GAME_LEVEL_ENTS, GK_CH53, GK_CH53);
     carrier_pass(g);
     ai_kind_range(g, GAME_LEVEL_ENTS, GAME_MAX_ENTS, GK_CRATE, GK_CRATE);
