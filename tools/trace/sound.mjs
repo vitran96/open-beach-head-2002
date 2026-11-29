@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch } from '../../scripts/ctl-client.mjs';
-import { buildInputBin } from './input.mjs';
+import { buildInputBin, compileInputSchedule } from './input.mjs';
 import { ensureAssetDir } from './levels.mjs';
 import { TRACE_HEADER_SIZE } from './layout.mjs';
 import { parseTrace } from './decode.mjs';
@@ -154,16 +154,6 @@ export function diffSoundEvents(origRecordsOrParsed, oursEvents) {
   return { origCount: oShots.length, oursCount: uShots.length, matchedCount, diffs, byEvent, ok: diffs.length === 0 };
 }
 
-const KEY_TO_CTL = {
-  ' ': 'next_weapon',
-  g: 'pistol', G: 'pistol',
-  m: 'missile', M: 'missile',
-  f: 'flare', F: 'flare',
-  b: 'bomber', B: 'bomber',
-  s: 'sound_toggle', S: 'sound_toggle',
-  p: 'pause', P: 'pause',
-};
-
 export async function recordOursSound({ level, seed = 1, ticks = 300, inputSpec = null, assetDir }) {
   const resolvedAssets = assetDir ?? ensureAssetDir();
   const prevAsset = process.env.BH_ASSET_DIR;
@@ -173,25 +163,7 @@ export async function recordOursSound({ level, seed = 1, ticks = 300, inputSpec 
   if (prevAsset === undefined) delete process.env.BH_ASSET_DIR;
   else process.env.BH_ASSET_DIR = prevAsset;
 
-  const fireTicks = new Set();
-  const aimAtTick = new Map();
-  const keysAtTick = new Map();
-  for (const ev of inputSpec?.events ?? []) {
-    const start = ev.tick | 0, dur = ev.duration ?? 1;
-    for (let t = start; t < start + dur && t < ticks; t++) {
-      const gt = Math.max(0, t - 1);   // align 0-based probe.c:295 input tick with ctl.c:455 post-step g->tick
-      if (ev.lbutton) fireTicks.add(gt);
-      if (ev.dx !== undefined || ev.dy !== undefined) aimAtTick.set(gt, { dx: ev.dx ?? 0, dy: ev.dy ?? 0 });
-    }
-    if (ev.key !== undefined) {
-      const kName = KEY_TO_CTL[typeof ev.key === 'number' ? String.fromCharCode(ev.key) : ev.key];
-      if (kName) {
-        const kt = Math.max(0, start - 1);
-        if (!keysAtTick.has(kt)) keysAtTick.set(kt, []);
-        keysAtTick.get(kt).push(kName);
-      }
-    }
-  }
+  const { fireTicks, aimAtTick, keysAtTick } = compileInputSchedule(ticks, inputSpec, { tickOffset: -1 });
 
   const events = [];
   let since = 0, finalRng = null;
@@ -214,6 +186,10 @@ export async function recordOursSound({ level, seed = 1, ticks = 300, inputSpec 
       }
       for (const k of keysAtTick.get(t) ?? []) { inp[`game.${k}`] = true; hasInp = true; }
       if (hasInp) await g.call('input', inp);
+      if (t === ticks - 1) {
+        const st = await g.call('state').catch(() => null);
+        if (st && typeof st.rng === 'number') finalRng = st.rng >>> 0;
+      }
       await g.call('step', { n: 1 });
       if ((t + 1) % 100 === 0 || t + 1 === ticks) {
         const res = await g.call('events', { since });
@@ -223,8 +199,6 @@ export async function recordOursSound({ level, seed = 1, ticks = 300, inputSpec 
         }
       }
     }
-    const st = await g.call('state').catch(() => null);
-    if (st && typeof st.rng === 'number') finalRng = st.rng >>> 0;
     await g.call('quit').catch(() => {});
   } finally {
     g.close();
