@@ -340,3 +340,8 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** past soldier slot `0x1C5` the original overwrites that slot (`0x4072d6`, `0x4073d5`); the port returned NULL and did not even advance the cursor, and the spec called it "safe".
 - **Caught:** proof-read A2 (P5-06), verifier A3 (V-08).
 - **Prevention:** a deliberate deviation from the original is labelled `shortcut:` in the code with its limit, and the observable part of the original (cursor counts on, the occupant of the slot is gone) is still matched and tested (`test_a12_lvl_states`).
+
+## L67 - verify-all started from a command line containing "wine" killed itself and left a second run behind (2026-11-29)
+- **What:** `verify-all`'s `killLeftovers()` runs `pkill -f wine`; a shell command whose text contained the word (`grep ...wine...`) was killed mid-run, but the node child kept going. I started it again, so two runs shared the game processes: one play test and the levels step failed with "connection closed" for no code reason.
+- **Caught:** two summary tables in one log.
+- **Prevention:** start `verify-all` from a wrapper script file (no "wine" in the command line), check `ps` for a leftover `verify-all` first, and when the log shows two summaries, rerun the failed step alone.
