@@ -3252,6 +3252,15 @@ int main(void) {
     test_z_yaw_matrix();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_f7_jet_crash(); test_f7_bullet_fallthrough_and_y();
+    /* lane-G tests */
+    /* ---- */
+    /* ---- */
+    /* lane-A tests */
+    /* ---- */
+    /* ---- */
+    /* lane-N tests */
+    /* ---- */
+    /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;
