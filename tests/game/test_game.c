@@ -2879,6 +2879,8 @@ static void test_a12_lvl_states(void) {
     CHECK(g->soldier_ring == 96);
     s97 = spawn_soldier(g, 0, 1000, 100, SO_WALK, -1);
     CHECK(s97 == NULL && s1->kind == GK_NONE && g->soldier_ring == 97 && cz->kind == GK_NONE);   /* the spawn overwrote slot 0x1c6 (0x4072d6) and never ran as a soldier */
+    GameEnt *ms = &g->ents[0x1c7]; ms->kind = GK_MISSILE; ms->active = 1; g->missiles_flying = 1;   /* review P6A: a wiped missile must free its flying count */
+    CHECK(spawn_soldier(g, 0, 1000, 100, SO_WALK, -1) == NULL && ms->kind == GK_NONE && g->missiles_flying == 0);
     in.clear_enemy = 1; game_step(g, &in); in.clear_enemy = 0;
     steps(g, &in, 150);
     CHECK(g->state == GS_PLAY && g->level == 2 && g->soldier_ring == 0);

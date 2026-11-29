@@ -81,7 +81,7 @@ GameEnt *ent_alloc(Game *g, int kind) {
         if (s < SLOT_SOLDIER_BASE + SLOT_SOLDIER_RING) return alloc_slot(g, s, kind);
         /* past 0x1C5 the original writes the spawn into whatever lives in that slot (0x4072d6, 0x4073d5); every soldier loop stops at 0x1C5, so it never
            runs as a soldier. shortcut: the port removes the occupant (crate/missile/rocket) and returns NULL; upgrade if a level ever needs >96 soldiers */
-        if (s < GAME_MAX_ENTS) { g->ents[s].kind = GK_NONE; g->ents[s].active = 0; }
+        if (s < GAME_MAX_ENTS) { if (g->ents[s].kind == GK_MISSILE) g->missiles_flying--; g->ents[s].kind = GK_NONE; g->ents[s].active = 0; }
         return NULL;
     }
     for (int i = GAME_LEVEL_ENTS; i < SLOT_SOLDIER_BASE; i++)
