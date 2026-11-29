@@ -76,14 +76,9 @@ static GameEnt *alloc_slot(Game *g, int i, int kind) {
     return e;
 }
 GameEnt *ent_alloc(Game *g, int kind) {
-    if (kind == GK_SOLDIER) {   /* dedicated 0x166..0x1C5 ring (0x447D20), never mixed with projectiles */
-        for (int n = 0; n < SLOT_SOLDIER_RING; n++) {
-            int i = SLOT_SOLDIER_BASE + (g->soldier_ring + n) % SLOT_SOLDIER_RING;
-            if (g->ents[i].kind == GK_NONE) { g->soldier_ring = (g->soldier_ring + n + 1) % SLOT_SOLDIER_RING; return alloc_slot(g, i, kind); }
-        }
-        for (int i = SLOT_SOLDIER_BASE + SLOT_SOLDIER_RING; i < GAME_MAX_ENTS; i++)
-            if (g->ents[i].kind == GK_NONE) return alloc_slot(g, i, kind);
-        return NULL;
+    if (kind == GK_SOLDIER) {   /* linear non-wrapping cursor 0x166..0x1C5 (0x447D20, reset at 0x4292db): drop spawns past slot 0x1C5 instead of wrapping or corrupting 0x1C6+ */
+        if (g->soldier_ring >= SLOT_SOLDIER_RING) return NULL;
+        return alloc_slot(g, SLOT_SOLDIER_BASE + g->soldier_ring++, kind);
     }
     for (int i = GAME_LEVEL_ENTS; i < SLOT_SOLDIER_BASE; i++)
         if (g->ents[i].kind == GK_NONE) return alloc_slot(g, i, kind);

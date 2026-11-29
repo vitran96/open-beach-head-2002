@@ -393,6 +393,7 @@ static void test_sounds_and_grenade(void) {
     g->n_events = 0; player_hurt(g, 5); CHECK(count_ev(g, EV_SND_HITPLAYER) == 1 && count_ev(g, EV_SND_ARMOUR) == 0);
     int voiced = 0, N = 800;                                 /* kills: Soldead 1..4 each 1/8, odd rand>>12 silent */
     for (int i = 0; i < N; i++) {
+        g->soldier_ring = 0;
         GameEnt *s = spawn_soldier(g, 3000, 0, 0, SO_IDLE, -1); g->n_events = 0;
         apply_hit(g, s, 0);
         int n; const GameEvent *e = game_events(g, &n);
@@ -2837,7 +2838,7 @@ static void test_a12_lvl_states(void) {
           fabsf(g_both->ents[0xD2].pos[2] - g_c130->ents[0xD2].pos[2]) < 1e-3f);
     free(g_both); free(g_c130);
 
-    /* 2. Dedicated soldier pool: freeing an earlier projectile slot does not insert new soldiers ahead of old ones */
+    /* 2. F2: linear non-wrapping soldier cursor 0x166..0x1C5 (0x447d20): never mixes with projectiles, never wraps/scans freed slots, drops past 96, resets on level load */
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
     GameEnt *p = ent_alloc(g, GK_EROCKET); CHECK(p != NULL);
     int p_slot = (int)(p - g->ents);
@@ -2847,6 +2848,18 @@ static void test_a12_lvl_states(void) {
     GameEnt *s2 = spawn_soldier(g, 100, 1000, 100, SO_WALK, -1);
     int i1 = (int)(s1 - g->ents), i2 = (int)(s2 - g->ents);
     CHECK(i1 == 0x166 && i2 == 0x167);
+    s1->kind = GK_NONE; s1->active = 0;   /* freeing slot 0x166 must not wrap or reuse it */
+    for (int k = 2; k < 96; k++) {
+        GameEnt *sk = spawn_soldier(g, 0, 1000, 100, SO_WALK, -1);
+        CHECK(sk && (int)(sk - g->ents) == 0x166 + k);
+    }
+    GameEnt *s97 = spawn_soldier(g, 0, 1000, 100, SO_WALK, -1);
+    CHECK(s97 == NULL && s1->kind == GK_NONE && g->soldier_ring == 96);
+    in.clear_enemy = 1; game_step(g, &in); in.clear_enemy = 0;
+    steps(g, &in, 150);
+    CHECK(g->state == GS_PLAY && g->level == 2 && g->soldier_ring == 0);
+    GameEnt *s_next = spawn_soldier(g, 0, 1000, 100, SO_WALK, -1);
+    CHECK(s_next && (int)(s_next - g->ents) == 0x166);
     free(g);
 
     /* 3. Cobra global rocket ring (0..11): two separate cobras alternate pods (+105*c0 then -105*c0) */
