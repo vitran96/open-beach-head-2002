@@ -121,18 +121,22 @@ static void test_title(void) {
     f.screen = US_TITLE;
     CHECK(ui_flow_music(&f) == 0);
     UiBtn b[16]; int n = ui_buttons(&f, &c, b, 16); CHECK(n == 6 && b[3].id == TITLE_BASE + 3 && b[5].id == TITLE_BASE + 3 && b[5].w > 100);
-    click_id(&f, &c, TITLE_BASE + 4, &e); CHECK(f.trans == TR_IN && f.post_dd == DD_FILE && ui_flow_music(&f) == 2);   /* load game -> main (seeked Menu.xm) */
-    settle(&f, &c); CHECK(f.screen == US_MAIN && f.dd == DD_FILE && f.trans == TR_NONE && ui_flow_music(&f) == 2);
-    ui_flow_init(&f); f.screen = US_TITLE; click_id(&f, &c, TITLE_BASE + 2, &e); CHECK(ui_flow_music(&f) == 2); settle(&f, &c); CHECK(f.dd == DD_HELP);
-    ui_flow_init(&f); f.screen = US_TITLE; click_id(&f, &c, TITLE_BASE + 0, &e); CHECK(ui_flow_music(&f) == 2); settle(&f, &c); CHECK(f.screen == US_SLIDES && f.deck == DECK_CREDITS);
-    ui_flow_init(&f); f.screen = US_TITLE; click_id(&f, &c, TITLE_BASE + 1, &e); CHECK(f.screen == US_FINAL && ui_flow_music(&f) == 1);   /* title QUIT -> unseeked Menu.xm */
+    click_id(&f, &c, TITLE_BASE + 4, &e); CHECK(f.trans == TR_IN && f.post_dd == DD_FILE && ui_flow_music(&f) == 1);   /* load game: no seek on a title event (0x402351 runs once at Run entry) */
+    settle(&f, &c); CHECK(f.screen == US_MAIN && f.dd == DD_FILE && f.trans == TR_NONE && ui_flow_music(&f) == 1);   /* main menu from the title: Menu.xm unseeked */
+    ui_flow_init(&f); f.screen = US_TITLE; click_id(&f, &c, TITLE_BASE + 2, &e); CHECK(ui_flow_music(&f) == 1); settle(&f, &c); CHECK(f.dd == DD_HELP);
+    ui_flow_init(&f); f.screen = US_TITLE; click_id(&f, &c, TITLE_BASE + 0, &e); CHECK(ui_flow_music(&f) == 1); settle(&f, &c); CHECK(f.screen == US_SLIDES && f.deck == DECK_CREDITS);
+    ui_flow_init(&f); f.screen = US_TITLE; click_id(&f, &c, TITLE_BASE + 1, &e); CHECK(f.screen == US_FINAL && ui_flow_music(&f) == 1);   /* title QUIT -> Menu.xm (0,0) */
     CHECK(ui_flow_tick(&f, 2.9f).act == UA_NONE && ui_flow_tick(&f, 0.2f).act == UA_QUIT);                  /* 'final' art for 3 s, then exit code 0 */
     ui_flow_init(&f); f.screen = US_TITLE; c.progress = 7;
     UiBtn *g = b; n = ui_buttons(&f, &c, b, 16); (void)g;
     e = ui_flow_click(&f, &c, 330, 300); CHECK(f.trans == TR_TITLE_PLAY && ui_flow_music(&f) == 1);           /* title PLAY -> unseeked Menu.xm */
     CHECK(ui_flow_tick(&f, 0.4f).act == UA_NONE); e = ui_flow_tick(&f, 0.2f); CHECK(e.act == UA_START && e.arg == 7 && f.screen == US_PLAYING && ui_flow_music(&f) == -1);
-    ui_flow_init(&f); f.screen = US_MAIN; click_id(&f, &c, B_QUIT, &e); CHECK(f.trans == TR_QUIT && ui_flow_music(&f) == 2);
-    settle(&f, &c); CHECK(f.screen == US_FINAL && ui_flow_music(&f) == 2);                                    /* main QUIT keeps seeked Menu.xm */
+    ui_flow_init(&f); f.screen = US_MAIN; click_id(&f, &c, B_QUIT, &e); CHECK(f.trans == TR_QUIT && ui_flow_music(&f) == 1);
+    settle(&f, &c); CHECK(f.screen == US_FINAL && ui_flow_music(&f) == 1);                                    /* main QUIT without a prior run: unseeked */
+    /* back from a run = launch without "intro": the one seek to (12,31) (bh2.ews 0x402351), kept until the front-end ends */
+    ui_flow_init(&f); ui_flow_game_over(&f, &c, 2, 0); CHECK(ui_flow_music(&f) == 2);
+    settle(&f, &c); CHECK(f.screen == US_MAIN && ui_flow_music(&f) == 2);
+    click_id(&f, &c, B_QUIT, &e); settle(&f, &c); CHECK(f.screen == US_FINAL && ui_flow_music(&f) == 2);
 }
 
 static void test_flow(void) {

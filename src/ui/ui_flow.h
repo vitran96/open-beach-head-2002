@@ -43,6 +43,7 @@ typedef struct {
     int vehicle, tab;                                       /* VEHDATA: 0..8 list cell, tab 0 data 1 testimonials 2 schematic */
     int sub_page;                                           /* controls help (rat key joy) / interface help (interface gamescreen) */
     int start_level;
+    int seek;                                               /* 1 after a run: Menu.xm was started seeked to (12,31) at Run entry (bh2.ews 0x402351) */
 } UiFlow;
 
 void ui_flow_init(UiFlow *f);

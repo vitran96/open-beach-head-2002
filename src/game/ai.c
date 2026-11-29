@@ -517,7 +517,7 @@ static void ai_soldier(Game *g, GameEnt *s) {
 }
 
 /* ---- aircraft ---- */
-/* shortcut: the port's own crash fall for jet and C130; cobra (orig 0xE/0xF) and CH53 (orig 0xD/0xE) use crash_step + their shared tails */
+/* shortcut: the port's own crash fall for C130; jet (orig 0xF/0x10), cobra (orig 0xE/0xF), and CH53 (orig 0xD/0xE) use their shared tails */
 static void air_dead(Game *g, GameEnt *e) {
     e->vel[1] -= 1; e->pos[1] += e->vel[1]; e->speed *= 0.99f; move_fwd(e);
     e->roll += rr(g, 6); e->pitch = clampf(e->pitch - 0.5f, -60, 0);
@@ -579,7 +579,6 @@ static void crash_step(Game *g, GameEnt *e, float h_off) {
 #define JET_TPR(e) ((e)->tprate)
 static void ai_jet(Game *g, GameEnt *e) {
     int aggr = g->lv.aggression[1];
-    if (e->state == GU_DEAD_FALL) { air_dead(g, e); return; }
     int spawned = e->state == GU_SPAWN;                        /* the spawn tick runs the shared tail only, no state body (0x40ACF4 -> 0x40C1F8) */
     if (spawned) {
         e->pos[1] = 2000 + (rnd(g) >> 3); e->speed = 160 + (rnd(g) >> 10);
@@ -587,7 +586,7 @@ static void ai_jet(Game *g, GameEnt *e) {
         e->f[2] = e->pos[1]; e->f[3] = 0; e->i[0] = 0; e->state = J_CRUISE; e->hp = 4; JET_PR(e) = JET_TPR(e) = e->tturn = 0;
     }
     int out20 = fabsf(e->pos[0]) > 20000 || fabsf(e->pos[2]) > 20000, out16 = fabsf(e->pos[0]) > 16000 || fabsf(e->pos[2]) > 16000;
-    float turn = (e->state == J_TURN || e->state == J_CLIMB || e->state == J_RETURN) ? e->tturn : 0, tgt = e->f[2];   /* tturn is held until a state writes it (+-2 on entry to orig 9) */
+    float turn = (e->state == J_TURN || e->state == J_CLIMB || e->state == J_RETURN || e->state == GU_DEAD_FALL) ? e->tturn : 0, tgt = e->f[2];   /* tturn is held until a state writes it (+-2 on entry to orig 9) */
     switch (spawned ? 0 : e->state) {
     case J_CRUISE: {
         int r6 = rnd(g) >> 6;
@@ -653,6 +652,25 @@ static void ai_jet(Game *g, GameEnt *e) {
     case J_PULL:                                               /* orig 14 (0x40BCFC): pitch up until > 15 deg, hand over to orig 7 above Y 2200; no timer write (orig 7 runs on the stale one) */
         if (e->pitch > 15.0f) JET_TPR(e) = 0;
         if (e->pos[1] > 2200) { JET_TPR(e) = 0; e->state = J_CLIMB; }
+        break;
+    case GU_DEAD_FALL:                                         /* orig 0xF/0x10 (0x40BD69/0x40BDF2): fall & smoke every 2nd frame, crash at ground + 100 */
+        if (e->i[3]) {
+            e->i[3] = 0; turn = e->tturn = (float)(rnd(g) >> 13) - 1.5f;
+            JET_TPR(e) = -(float)((rnd(g) >> 14) + 1); (void)rnd(g);
+        } else {
+            if (g->tick & 1) {                                 /* 0x44789C == 0 */
+                float sx = jit(g, 64), sy = jit(g, 32), sz = jit(g, 64);
+                float sp[3] = { e->pos[0] + sx, e->pos[1] + sy, e->pos[2] + sz };
+                ev(g, EV_FX_SMOKE, sp, e->kind);
+            }
+            if (e->pitch < -20.0f) JET_TPR(e) = 0;
+            float ground = fabsf(e->pos[0]) < 15000 && fabsf(e->pos[2]) < 15000 ? game_ground_cell(g, e->pos[0], e->pos[2]) : 0;
+            if (e->pos[1] < ground + 100.0f) {
+                if (fabsf(e->pos[0]) < 300 && fabsf(e->pos[2]) < 300) { g->shield = g->shield > 5 ? g->shield - 5 : 0; g->shake = 2.0f; }
+                ev_unit(g, EV_FX_EXPLOSION, e); ev(g, EV_SND_CRASH, e->pos, e->kind);
+                enemy_sub(g, 10); drop_unit(g, e);
+            }
+        }
         break;
     }
     e->f[3] = 0.08f * turn + 0.92f * e->f[3]; e->f[2] = tgt;

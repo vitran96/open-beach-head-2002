@@ -310,3 +310,33 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** C2 ported the ownerless shell pool `0x476E00` as one hit per shell per tick and skipped the player test for player shells; the bytes jump back into the target loop after a hit (`0x4184e8: jmp 0x4181e6`) and the player test at `0x41891a` has no owner check.
 - **Caught:** the verifier's byte check of part 4.
 - **Prevention:** for every hit loop, follow the branch after a hit to its target and write down whether it leaves the loop; an "ownerless" pool means every test applies to every shell.
+
+## L61 - a one-time entry test read as "on every screen entry" (F4) (2026-11-29)
+- **What:** F4 seeked `Menu.xm` to (12, 31) on every title -> main-menu transition, and the test pinned it. The bytes test `[esi+0x82c] == 1` once at Run entry (`0x402351`); the loop back-edge (`0x403a3d jmp 0x4023de`) lies after it and the title buttons that write the flag are inside the loop, so only a launch without "intro" (back from a run) seeks. The same RE note also claimed "preludio plays until a title button, then `0x401fbf` stops it" (impossible order: `0x403ed0` is a resource loader and `0x401fbf` runs in the ctor).
+- **Caught:** proof-read A2 (`proof-p5-bytes.md` P5-01, P5-02).
+- **Prevention:** for a flag test at a function head, find the loop back-edge and every writer of the flag; a writer after the back-edge target never reaches the test. A behaviour the bytes do not prove is written in the spec as an open question and the code keeps the older, smaller behaviour (`ui_flow_music` + `test_title`: the seek only after a run).
+
+## L62 - a spec sentence survived next to RE that disproves it, and the test pinned the sentence (F1) (2026-11-29)
+- **What:** the F1 RE note says shells that hit a carrier "grant the crate prize" (`0x41871a..0x41884c`), but SPEC-GAME-036 still said crates are never tested by shells and `test_c2_ownerless_shell` asserted it. The crate hit was also centred on the cargo instead of the parachute (250 higher, `0x415f2b`, `0x40a0e5`).
+- **Caught:** proof-read A1 (B-1, B-2) and A2 (P5-03).
+- **Prevention:** when a card rewrites a spec item, re-read every old sentence of that item against the new RE doc; each branch the RE doc lists gets a test, and for a linked slot (parachute -> cargo) the test hits the parachute and misses the cargo (`test_f7_bullet_fallthrough_and_y`).
+
+## L63 - a test kept a fallback that accepts the failure it should catch (F3) (2026-11-29)
+- **What:** F3 removed `GS_END_WON` as a pass in three tests but `test_flow` kept `GS_END_WON || (GS_PLAY && level == 2)`; the fix was limited to the lines the card named.
+- **Caught:** verifier A3 (V-01).
+- **Prevention:** after removing a bad pattern, grep the whole tree for it and paste the grep into the proof (`grep -n "GS_END_WON ||" tests/` must be empty). A pass condition has one outcome, not "A or the failure".
+
+## L64 - a test measured a number that cannot tell the cases apart (F4) (2026-11-29)
+- **What:** the XM test compared jar_xm's computed song length (it does pin order 12 row 31, but is not playback) and then only checked "time played > 0".
+- **Caught:** verifier A3 (V-09).
+- **Prevention:** a playback test listens to what is played (`AttachAudioStreamProcessor` on the stream; the first non-silent frame arrives within a row for the seeked song, 3.7 s later for the plain one). Beware: raylib's `jar_xm_reset` keeps the last note ringing, so the test song cuts its note (`C00`). raylib's `GetTime`/`WaitTime` spin without a window: use `nanosleep`.
+
+## L65 - a base constant was changed while offsets tuned against it stayed (F7) (2026-11-29)
+- **What:** the shot start moved from the 820 eye line to the Mount's 800, but the muzzle flash is placed from the shot position with a `drop` tuned from 820, so every flash sank 20 (rec1-calibrated SPEC-ENGINE-072 heights broken). Also a constant was copied from the sibling pool (shell radius 250 into the bullet pool's player test, real 300 at `0x416385`) and "+0x70 unused" was written without listing its readers (`0x41e89c` adds it to the roll every frame).
+- **Caught:** proof-read A1 (B-3, B-4, A-1).
+- **Prevention:** when a base value changes, grep every consumer and re-derive calibrated offsets in the same change, with a test on the derived number (`test_muzzle_flash` flash heights). Every constant in a spec line names its own address; before tagging a field unused, grep every read of `+off` (`objdump | grep 0x<base+off>]`), including the per-frame integrators in `0x4154b7`.
+
+## L66 - an overflow the original has was replaced by a drop without matching it (F2) (2026-11-29)
+- **What:** past soldier slot `0x1C5` the original overwrites that slot (`0x4072d6`, `0x4073d5`); the port returned NULL and did not even advance the cursor, and the spec called it "safe".
+- **Caught:** proof-read A2 (P5-06), verifier A3 (V-08).
+- **Prevention:** a deliberate deviation from the original is labelled `shortcut:` in the code with its limit, and the observable part of the original (cursor counts on, the occupant of the slot is gone) is still matched and tested (`test_a12_lvl_states`).

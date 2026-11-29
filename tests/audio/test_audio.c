@@ -4,8 +4,16 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <time.h>
 static int fails;
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
+
+static volatile long long probe_frames, probe_onset = -1;   /* written on the audio thread */
+static void probe_cb(void *buf, unsigned n) {                 /* float stereo; first non-silent frame */
+    const float *f = buf;
+    for (unsigned i = 0; i < n; i++) if (probe_onset < 0 && (fabsf(f[2 * i]) > 0.01f || fabsf(f[2 * i + 1]) > 0.01f)) probe_onset = probe_frames + i;
+    probe_frames += n;
+}
 
 int main(void) {
     CHECK(audio_explosion_pick(0) == 0 && audio_explosion_pick(-1000) == 0 && audio_explosion_pick(1001) == 1
@@ -54,11 +62,12 @@ int main(void) {
     CHECK(audio_xm_seek_patch(xm, 100, 12, 31) == 0);
     xm[0] = 'X'; CHECK(audio_xm_seek_patch(xm, sizeof xm, 12, 31) == 0);
 
-    /* F4 (AUD-02): render patched XM through raylib jar_xm to prove playback jumps to (order 12, row 31) */
+    /* F4 (AUD-02): play the patched XM through raylib's jar_xm and listen for WHEN the first row with a note sounds.
+       pattern 1 is silent except a note at row 31: unpatched it starts 31 rows (3.7 s) in, patched (jump to order 12 row 31) within ~1 row. */
     SetTraceLogLevel(LOG_WARNING);
     InitAudioDevice();
-    CHECK(IsAudioDeviceReady());
-    unsigned char xm_play[600];
+    if (!IsAudioDeviceReady()) { puts("audio_logic: no audio device, XM playback check skipped"); return fails ? 1 : 0; }
+    unsigned char xm_play[1000];
     memset(xm_play, 0, sizeof xm_play);
     memcpy(xm_play, "Extended Module: ", 17);
     xm_play[37] = 0x1a; xm_play[58] = 0x04; xm_play[59] = 0x01;   /* XM v0x0104 */
@@ -69,19 +78,28 @@ int main(void) {
     xm_play[336] = 9; xm_play[336 + 5] = 4; xm_play[336 + 7] = 16;   /* pat 0 unused, 4 rows */
     memset(xm_play + 336 + 9, 0x80, 16);
     size_t p1 = 336 + 9 + 16;
-    xm_play[p1] = 9; xm_play[p1 + 5] = 64; xm_play[p1 + 7] = 128;   /* pat 1: 64 rows */
-    memset(xm_play + p1 + 9, 0x80, 128);
-    xm_play[p1 + 9 + 128] = 29;                                     /* minimal 1-inst header */
-    size_t xm_len = p1 + 9 + 128 + 29;
+    xm_play[p1] = 9; xm_play[p1 + 5] = 64; xm_play[p1 + 7] = 132;   /* pat 1: 64 rows x 2 ch, packed */
+    memset(xm_play + p1 + 9, 0x80, 132);
+    size_t note = p1 + 9 + 62;                                      /* slot 62 = row 31, channel 0: note C-4 + instrument 1; slot 64 = row 32 */
+    xm_play[note] = 0x83; xm_play[note + 1] = 49; xm_play[note + 2] = 1;
+    xm_play[note + 4] = 0x98; xm_play[note + 5] = 0x0C; xm_play[note + 6] = 0;   /* row 32: C00 cuts it (raylib's jar_xm_reset keeps the last note ringing, which would hide the start) */
+    size_t in = p1 + 9 + 132;                                       /* instrument: one 8-sample forward-looped DC sample (delta coded 100, 0, ...) */
+    xm_play[in] = 7; xm_play[in + 1] = 1;   /* 263 = 0x107 */ xm_play[in + 27] = 1; xm_play[in + 29] = 40;   /* header size 263, 1 sample, sample header 40 */
+    size_t sh = in + 263;
+    xm_play[sh] = 8; xm_play[sh + 8] = 8; xm_play[sh + 12] = 64; xm_play[sh + 14] = 1; xm_play[sh + 15] = 128;
+    xm_play[sh + 40] = 100;
+    size_t xm_len = sh + 40 + 8;
     Music m0 = LoadMusicStreamFromMemory(".xm", xm_play, (int)xm_len);
     CHECK(audio_xm_seek_patch(xm_play, xm_len, 12, 31) == 1);
     Music m1 = LoadMusicStreamFromMemory(".xm", xm_play, (int)xm_len);
     m0.looping = false; m1.looping = false;
     /* unpatched: 16 * 64 = 1024 rows (5898240 frames); patched: 1 + (64 - 31) + 3 * 64 = 226 rows (1301760 frames) */
     CHECK(IsMusicValid(m0) && IsMusicValid(m1) && m0.frameCount == 5898240u && m1.frameCount == 1301760u);
+    AttachAudioStreamProcessor(m1.stream, probe_cb);
     PlayMusicStream(m1);
-    for (int i = 0; i < 5; i++) UpdateMusicStream(m1);
-    CHECK(GetMusicTimePlayed(m1) > 0.0f);
+    for (int n = 0; probe_onset < 0 && n < 300; n++) { UpdateMusicStream(m1); nanosleep(&(struct timespec){ 0, 5000000 }, NULL); }   /* <= 1.5 s (raylib's GetTime/WaitTime need a window) */
+    DetachAudioStreamProcessor(m1.stream, probe_cb);
+    CHECK(probe_onset >= 0 && probe_onset < (long long)(0.5 * m1.stream.sampleRate));   /* ~1 row; the unpatched file is silent for 3.7 s */
     UnloadMusicStream(m0); UnloadMusicStream(m1);
     CloseAudioDevice();
     return fails ? 1 : 0;

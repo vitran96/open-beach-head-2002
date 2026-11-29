@@ -318,7 +318,7 @@ static void test_flow(void) {
     in.clear_enemy = 1; game_step(g, &in); in.clear_enemy = 0;
     CHECK(g->state == GS_WON_COUNT && g->enemy == 0);
     steps(g, &in, 150);                                    /* next level (real file or end) */
-    CHECK(g->state == GS_END_WON || (g->state == GS_PLAY && g->level == 2));
+    CHECK(g->state == GS_PLAY && g->level == 2);
     free(g);
     g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", NULL, 1);
     g->shield = 0; game_step(g, &in);
@@ -354,13 +354,14 @@ static void test_damage_sources(void) {
 /* SPEC-ENGINE-072: flash size per weapon in the event, brass only for AltGun, none for the missile */
 static void test_muzzle_flash(void) {
     int want[3] = { 30, 120, 50 };
+    float wy[3] = { 810, 810, 804 };   /* flash height at pitch 0: the 820 eye line minus the tuned drop (10 AltGun / 10 cannon / 16 pistol); the shot itself starts at 800 */
     for (int w = 0; w < 3; w++) {
         Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
         GameInput in = { 0 }; g->weapon = w; g->gun_phase = 0; g->lv.altgun = w == 0; in.fire = 1;
-        int flash = 0, brass = 0, n; const GameEvent *e;
+        int flash = 0, brass = 0, n; const GameEvent *e; float fy = 0; g->pitch = 0;
         game_step(g, &in); e = game_events(g, &n);
-        for (int i = 0; i < n; i++) { if (e[i].type == EV_FX_MUZZLE) flash = e[i].arg; brass += e[i].type == EV_FX_BRASS; }
-        CHECK(flash == want[w]); CHECK(brass == (w == 0 || w == 2));
+        for (int i = 0; i < n; i++) { if (e[i].type == EV_FX_MUZZLE) { flash = e[i].arg; fy = e[i].pos[1]; } brass += e[i].type == EV_FX_BRASS; }
+        CHECK(flash == want[w]); CHECK(brass == (w == 0 || w == 2)); CHECK(fabsf(fy - wy[w]) < 0.5f);
         free(g);
     }
 }
@@ -1180,11 +1181,11 @@ static void test_fx42_gate_radii(void) {
         CHECK(e->kind != GK_NONE && e->state != GU_WRECK);
         e->kind = GK_NONE; e->active = 0;
     }
-    /* Crate / Carrier gate = 700 (0x43a33c) */
+    /* Crate / Carrier gate = 700 (0x43a33c) around the parachute, 250 above the crate */
     for (int in_side = 1; in_side >= 0; in_side--) {
         GameEnt *cr = ent_alloc(g, GK_CRATE); cr->active = 1; cr->sub = PRIZE_SHELLS; cr->pos[0] = 0; cr->pos[1] = 2000; cr->pos[2] = 1000;
         float x = in_side ? 695.0f : 705.0f;
-        float a[3] = { x, 2000, 500 }, b[3] = { x, 2000, 1000 };
+        float a[3] = { x, 2250, 500 }, b[3] = { x, 2250, 1000 };
         fly(g, GK_PBULLET, a, b);
         CHECK((cr->kind == GK_NONE) == in_side);
         cr->kind = GK_NONE; cr->active = 0;
@@ -2873,8 +2874,11 @@ static void test_a12_lvl_states(void) {
         GameEnt *sk = spawn_soldier(g, 0, 1000, 100, SO_WALK, -1);
         CHECK(sk && (int)(sk - g->ents) == 0x166 + k);
     }
-    GameEnt *s97 = spawn_soldier(g, 0, 1000, 100, SO_WALK, -1);
-    CHECK(s97 == NULL && s1->kind == GK_NONE && g->soldier_ring == 96);
+    GameEnt *s97;
+    GameEnt *cz = &g->ents[0x1c6]; cz->kind = GK_CRATE; cz->active = 1;   /* a crate lives in the first slot past the soldier pool */
+    CHECK(g->soldier_ring == 96);
+    s97 = spawn_soldier(g, 0, 1000, 100, SO_WALK, -1);
+    CHECK(s97 == NULL && s1->kind == GK_NONE && g->soldier_ring == 97 && cz->kind == GK_NONE);   /* the spawn overwrote slot 0x1c6 (0x4072d6) and never ran as a soldier */
     in.clear_enemy = 1; game_step(g, &in); in.clear_enemy = 0;
     steps(g, &in, 150);
     CHECK(g->state == GS_PLAY && g->level == 2 && g->soldier_ring == 0);
@@ -2952,14 +2956,14 @@ static void test_c2_ownerless_shell(void) {
     CHECK(ch->kind == GK_NONE && es->kind == GK_NONE);
     free(g);
 
-    /* 2. Gun shell pool (0x476E00) never tests crates and uses the 640 bomber radius */
+    /* 2. Gun shell pool (0x476E00) tests a crate through its carrier parachute (0x4184ed.., prize at 0x41871a) and uses the 640 bomber radius */
     g = mk("Ammo 400 5 10 0\nDaytime\nObject BOMBER\nEnd\n", shape_world(BIGV, 3), 1);
     GameEnt *cr = ent_alloc(g, GK_CRATE); cr->active = 1; cr->sub = PRIZE_SHELLS; cr->pos[0] = 0; cr->pos[1] = 2000; cr->pos[2] = 1000;
     es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 2000; es->pos[2] = 600; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
     game_step(g, &in);
-    CHECK(cr->kind == GK_CRATE && es->kind == GK_ESHELL);
+    CHECK(cr->kind == GK_NONE && es->kind == GK_NONE && g->shells == 9);   /* owner-less: an enemy shell gives the prize too */
     GameEnt *bm = &g->ents[0x85]; bm->pos[0] = 0; bm->pos[1] = 2000; bm->pos[2] = 1000; bm->hold = 1;
-    es->pos[0] = 650; es->pos[1] = 2000; es->pos[2] = 600; es->vel[2] = 400;
+    es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 650; es->pos[1] = 2000; es->pos[2] = 600; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
     game_step(g, &in);
     CHECK(bm->kind == GK_BOMBER);
     free(g);
@@ -3161,6 +3165,83 @@ static void test_z_yaw_matrix(void) {
     }
 }
 
+/* F7: Jet crash states 0xF/0x10 (0x40BD69..0x40C1F8) and shared bullet pool fall-through + Y=800 spawn */
+static void test_f7_jet_crash(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    g->cheat_shield = 0; g->shield = 100; g->enemy = 10;
+    GameEnt *j = spawn_unit(g, GK_JET, 0x75, 0, 500, 0, 0);
+    j->state = 2; j->hp = 1; j->speed = 160; j->pitch = 0; j->yaw = 0;
+    apply_hit(g, j, 1);
+    CHECK(j->state == GU_DEAD_FALL && j->i[3] == 1 && g->enemy == 10);
+
+    unsigned r0 = g->rng;
+    game_step(g, &in);   /* g->tick 0 -> 1: orig 0xF rolls 3 times, clears i[3], runs tail */
+    CHECK(j->i[3] == 0 && rolls_between(r0, g->rng) == 3);
+
+    r0 = g->rng;
+    game_step(g, &in);   /* g->tick 1 -> 2: orig 0x10 odd g->tick emits smoke (3 rolls) */
+    CHECK(rolls_between(r0, g->rng) == 3 && count_ev(g, EV_FX_SMOKE) == 1);
+
+    r0 = g->rng;
+    game_step(g, &in);   /* g->tick 2 -> 3: even g->tick -> 0 smoke, 0 rolls */
+    CHECK(rolls_between(r0, g->rng) == 0 && count_ev(g, EV_FX_SMOKE) == 0);
+
+    j->pitch = -20.1f; j->tprate = -1.0f;
+    game_step(g, &in);
+    CHECK(j->tprate == 0.0f);
+
+    j->pos[0] = 0; j->pos[1] = 90; j->pos[2] = 0;
+    game_step(g, &in);
+    CHECK(j->kind == GK_NONE && g->enemy == 0 && g->shield == 95 && count_ev(g, EV_SND_CRASH));
+    free(g);
+}
+
+static void test_f7_bullet_fallthrough_and_y(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 1);
+    GameInput in = { 0 }; g->pitch = 0; g->gun_phase = 0; in.fire = 1;
+    game_step(g, &in);
+    GameEnt *pb = NULL;
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++)
+        if (g->ents[i].active && g->ents[i].kind == GK_PBULLET) pb = &g->ents[i];
+    CHECK(pb && fabsf(pb->pos[1] - GAME_PLAYER_Y) < 1.0f);
+    free(g);
+
+    GameWorld *hw = band_world(0);
+    memset(hw->hmap.v, 40, 1501 * 1501);   /* terrain height = 320 everywhere */
+    g = s3_game(hw);
+    GameEnt *sd = s3_sol(g, 0, 250, SO_IDLE, 0, 0, 80); sd->pos[1] = 100; sd->hold = 1;
+    GameEnt *b = ent_alloc(g, GK_PBULLET); b->active = 1; b->pos[0] = 0; b->pos[1] = 150; b->pos[2] = 500; b->vel[2] = -500;
+    game_step(g, &(GameInput){ 0 });
+    CHECK(b->kind == GK_NONE && sd->state == SO_DYING && count_ev(g, EV_FX_DUST) == 1);
+    free(g);
+
+    /* crates are hit through the parachute, centred 250 above the crate (0x415f2b, 0x4186b4, hang 0x40a0e5), by bullets and shells alike */
+    int kinds[2] = { GK_PBULLET, GK_PSHELL };
+    for (int k = 0; k < 2; k++) {
+        g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 1);
+        GameEnt *cr = ent_alloc(g, GK_CRATE); cr->active = 1; cr->sub = PRIZE_SHELLS; cr->pos[0] = 0; cr->pos[1] = 2000; cr->pos[2] = 1000;
+        GameEnt *pr = ent_alloc(g, kinds[k]); pr->active = 1; pr->pos[0] = 0; pr->pos[1] = 1400; pr->pos[2] = 1000;   /* 600 from the crate, 850 from the parachute */
+        game_step(g, &(GameInput){ 0 });
+        CHECK(cr->kind == GK_CRATE && pr->kind == kinds[k] && g->shells == 5);
+        pr->pos[1] = 2900;                                                                                          /* 900 from the crate, 650 from the parachute */
+        game_step(g, &(GameInput){ 0 });
+        CHECK(cr->kind == GK_NONE && pr->kind == GK_NONE && g->shells == 9);
+        free(g);
+    }
+
+    /* bounds kill only strictly beyond 25000 / 10000 (test ah,0x41 at 0x415815, 0x417ba6) */
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 1);
+    for (int k = 0; k < 2; k++) {
+        GameEnt *e1 = ent_alloc(g, kinds[k]); e1->active = 1; e1->pos[0] = 25000; e1->pos[1] = 5000; e1->pos[2] = 0;
+        GameEnt *e2 = ent_alloc(g, kinds[k]); e2->active = 1; e2->pos[0] = 0; e2->pos[1] = 10000; e2->pos[2] = 25000;
+        GameEnt *e3 = ent_alloc(g, kinds[k]); e3->active = 1; e3->pos[0] = 25001; e3->pos[1] = 5000; e3->pos[2] = 0;
+        game_step(g, &(GameInput){ 0 });
+        CHECK(e1->kind == kinds[k] && e2->kind == kinds[k] && e3->kind == GK_NONE);
+        e1->kind = GK_NONE; e1->active = 0; e2->kind = GK_NONE; e2->active = 0;
+    }
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
@@ -3168,6 +3249,7 @@ int main(void) {
     test_c1_dead_soldier_pitch(); test_c2_ownerless_shell(); test_c3_rocket_ring_alternation(); test_c4_global_wobble(); test_c6_dual_countdown();
     test_z_yaw_matrix();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
+    test_f7_jet_crash(); test_f7_bullet_fallthrough_and_y();
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     puts("game tests ok"); return 0;

@@ -279,9 +279,8 @@ float ui_flow_door(const UiFlow *f) {
 int ui_flow_in_game_ui(const UiFlow *f) { return ui_flow_frame(f) > 0; }
 int ui_flow_music(const UiFlow *f) {
     if (f->screen == US_PLAYING) return -1;
-    if (f->screen == US_INTRO || (f->screen == US_TITLE && f->trans != TR_TITLE_PLAY)) return 0;
-    if (f->trans == TR_TITLE_PLAY || (f->screen == US_FINAL && f->prev == US_TITLE)) return 1;
-    return 2;
+    if (f->screen == US_INTRO || (f->screen == US_TITLE && f->trans != TR_TITLE_PLAY)) return 0;   /* shortcut: preludio on intro/title is unproven (spec/ui/frontend.md SPEC-UI-050 open question) */
+    return f->seek ? 2 : 1;   /* the seek happens once at Run entry, only without "intro" = back from a run (bh2.ews 0x402351) */
 }
 
 UiEvent ui_flow_tick(UiFlow *f, float dt) {
@@ -319,7 +318,7 @@ void ui_flow_level_won(UiConfig *c, int level) { if (level + 1 > c->progress) c-
 
 /* Back at the front-end after a run: the frame slides in again; a death (not an Esc quit) that beats the lowest score opens the score chart in edit mode. */
 void ui_flow_game_over(UiFlow *f, UiConfig *c, int level, int died) {
-    f->score = level; f->rank = -1; f->trans = TR_NONE; f->dd = 0;
+    f->score = level; f->rank = -1; f->trans = TR_NONE; f->dd = 0; f->seek = 1;
     int rank = died ? ui_hs_rank(c, level) : -1;
     after_title(f, rank >= 0 ? 0 : DD_FILE, rank >= 0 ? US_SCORES : 0);   /* FILE pull-down open, rows fading in (SPEC-UI-088) */
     if (rank >= 0) { f->rank = rank; begin_edit(f, c); }
