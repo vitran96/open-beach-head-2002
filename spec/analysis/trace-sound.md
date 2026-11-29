@@ -86,3 +86,31 @@
 | 759 | snd_crash:ExBig.wav | - |
 | 771 | - | snd_crash:ExBig.wav |
 | 794 | snd_armour:Metalbig.wav | snd_armour:Ricocht3.wav |
+
+## AUD-15 trim comparison (Part B M6-c)
+
+Original values come from the `SetVolume` (op 2) and `Play` (op 1) records of every `sound.bin` under `out/trace/*/` (every run folder with a sound.bin, read-only aggregation script `out/ws/lane-V/out/aud15-agg.mjs`). Units are DirectSound hundredths of dB; linear gain is `10^(v/2000)`. Our `DEF[]` trim is in dB (linear `10^(dB/20)`), so `-5 dB` equals `-500` hundredths.
+
+Observed original values are not one fixed trim per sound. For the engine loops they are distance attenuations that ramp across the loop's life. For the one-shots the only non-zero values are ExBig and two Soldead variants.
+
+| Sound (slot) | Original values (hundredths dB) | Original linear | Our value | Match |
+|---|---|---|---|---|
+| AntiAir, MachineGun, Ricocht1..3, Metalbig, Metalshort, Pistol, Rifle, Missile, Cannon*, ExClose, ExFar, ExMuffle, ExHit, Prize (observed slots) | Play 0, SetVol none | 1.000 | 0 dB, `src/audio/audio.c:11-19` | yes |
+| ExBig (0x3e) | Play -184 (n=1), SetVol -184 (n=1) | 0.809 | 0 dB, `src/audio/audio.c:19` | **no** |
+| Soldead2 (0x40) | Play -500 (n=1) | 0.562 | -5 dB = -500, `src/audio/audio.c:20` | yes |
+| Soldead4 (0x42) | Play -500 (n=1) | 0.562 | -5 dB = -500, `src/audio/audio.c:21` | yes |
+| Soldead1 (0x3f), Soldead3 (0x41) | not observed in any run | unknown | -15 dB = -1500, `src/audio/audio.c:20-21` | unknown |
+| Tank (0x14) loop | Play -6481..-6500; SetVol -6500..-67 (ramped) | 0.00056 .. 0.93 | distance gain, `src/audio/audio_logic.c:6,10-13`; trim 0 dB at `src/audio/audio.c:11`; applied `src/audio/audio.c:99-101` | unknown (limit matches: cut-off 6501 vs max seen 6500; exact d mapping not traced) |
+| Truck (0x15) loop | Play -6481..-6500; SetVol -6500..-48 (ramped) | 0.00056 .. 0.94 | same as Tank (LOOP shift 0, limit 6501) | unknown (same as Tank) |
+| Jet (0x16) loop | Play -3729..-3750; SetVol -3750..0 | 0.0133 .. 1.0 | distance gain, shift 3, limit 30001 (max attenuation 3750), `src/audio/audio_logic.c:6,10-13` | unknown (max attenuation matches exactly; mapping not traced) |
+| Bomber (0x17) loop | SetVol -4492..-9 (Play not observed) | 0.00562 .. 0.998 | distance gain, shift 2, limit 18001 (max 4500), `src/audio/audio_logic.c:6` | unknown (limit consistent) |
+| Cobra (0x18) loop | Play -4466..-4490; SetVol -4490..0 | 0.0056 .. 1.0 | distance gain, shift 2, limit 18001 (max 4500), `src/audio/audio_logic.c:6` | unknown (limit consistent) |
+| CH53 (0x19) loop | Play -4466..-4494; SetVol -4496..-10 | 0.0056 .. 0.995 | distance gain, shift 2, limit 18001 (max 4500), `src/audio/audio_logic.c:6` | unknown (limit consistent) |
+| C130 (0x1a) loop | Play -3142..-3749; SetVol -3749..-25 | 0.0133 .. 0.944 | distance gain, shift 3, limit 30001 (max 3750), `src/audio/audio_logic.c:6` | unknown (max attenuation matches exactly) |
+| Master volume (primary buffer) | not captured (hook is on the secondary buffer vtable only) | unknown | `audio_master` never called; SDL/raylib default 1.0, `src/audio/audio.c:122` | unknown |
+
+Mismatches:
+
+- lane-N follow-up: ExBig, expected -184 hundredths dB (linear 0.809, about -1.84 dB) on Play and SetVolume, actual 0 dB (linear 1.0) at `src/audio/audio.c:19`.
+
+Cells marked unknown: Soldead1 and Soldead3 (no trace), every loop's exact distance-to-attenuation mapping (only the limits and ranges can be checked from traces, not the per-frame `d`), and the master volume (the trace never hooks the primary buffer). The loop attenuation formula itself is documented at `spec/audio/audio.md` SPEC-AUDIO-005.

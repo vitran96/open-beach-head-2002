@@ -3,7 +3,7 @@
 // Outputs stay in out/ref/menu-*.png (gitignored). Never modifies out/wine/game.
 //   node tools/wine-ref/menu-shots.mjs [--out DIR] [--timeout SECONDS]
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { has, SOFT_GPU } from '../../scripts/lib.mjs';
@@ -34,8 +34,8 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 // 640x480 canvas click sequence grounded in spec/ui/frontend.md (SPEC-UI-060, 060b, 070, 071, 082).
 export const MENU_STEPS = [
-  { name: 'intro-skip', waitMs: 3500, action: ['key', 'Escape'] },
-  { name: 'title', waitMs: 1200, shot: 'title.png', action: ['click', 505, 448] },     // LOAD GAME -> entrance + FILE pull-down
+  { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },                    // left click skips intro (SPEC-UI-081)
+  { name: 'title', waitMs: 2500, shot: 'title.png', action: ['click', 505, 448] },     // LOAD GAME -> entrance + FILE pull-down
   { name: 'file', waitMs: 2200, shot: 'file.png', action: ['click', 165, 19] },         // close FILE pull-down -> clean main
   { name: 'main', waitMs: 500, shot: 'main.png', action: ['click', 242, 19] },          // open OPTIONS pull-down
   { name: 'options', waitMs: 900, shot: 'options.png', action: ['click', 318, 211] },   // Video page
@@ -79,9 +79,9 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
 
   const useNix = !has('wine');
-  const NIX = ['develop', '--offline', root, '-c', 'env'];
+  const NIX = ['develop', '--offline', `path:${root}`, '-c', 'env']; // path: avoids git+file on jj workspaces
   const prefix = `${root}/out/wine/prefix`;
-  const xdo = spawnSync(useNix ? 'nix' : 'which', useNix ? ['develop', '--offline', root, '-c', 'which', 'xdotool'] : ['xdotool'], { encoding: 'utf8' }).stdout.trim().split('\n').pop();
+  const xdo = spawnSync(useNix ? 'nix' : 'which', useNix ? ['develop', '--offline', `path:${root}`, '-c', 'which', 'xdotool'] : ['xdotool'], { encoding: 'utf8' }).stdout.trim().split('\n').pop();
   if (!xdo || !xdo.startsWith('/')) throw new Error('xdotool not found');
 
   let n = 90; while (existsSync(`/tmp/.X11-unix/X${n}`)) n++;
@@ -138,6 +138,7 @@ async function main() {
     }
     const wins = xd(['search', '--onlyvisible', '--name', '.']).stdout.trim().split('\n').filter(Boolean);
     if (wins.length) xd(['windowfocus', wins.at(-1)]);
+    writeSync(log, `getwindowfocus: ${xd(['getwindowfocus']).stdout.trim()}\n`);
 
     for (const step of MENU_STEPS) {
       if (Date.now() > deadline) throw new Error('timeout during menu capture');
@@ -145,12 +146,13 @@ async function main() {
       if (step.shot) {
         const outPng = path.join(outDir, step.shot);
         grab(outPng);
-        assertCapturedPngValid(outPng, step.shot);
+        try { assertCapturedPngValid(outPng, step.shot); } catch (e) { writeSync(log, `${e.message}\n`); throw e; }
       }
       if (step.action) {
         if (step.action[0] === 'key') xd(['key', step.action[1]]);
         else if (step.action[0] === 'click') {
           xd(['mousemove', String(step.action[1]), String(step.action[2])]);
+          await sleep(100);
           xd(['mousedown', '1']);
           await sleep(50);
           xd(['mouseup', '1']);
