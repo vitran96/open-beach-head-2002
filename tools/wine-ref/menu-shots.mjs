@@ -79,9 +79,9 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
 
   const useNix = !has('wine');
-  const NIX = ['develop', '--offline', `path:${root}`, '-c', 'env']; // path: avoids git+file on jj workspaces
+  const NIX = ['develop', '--offline', '-c', 'env'];
   const prefix = `${root}/out/wine/prefix`;
-  const xdo = spawnSync(useNix ? 'nix' : 'which', useNix ? ['develop', '--offline', `path:${root}`, '-c', 'which', 'xdotool'] : ['xdotool'], { encoding: 'utf8' }).stdout.trim().split('\n').pop();
+  const xdo = spawnSync(useNix ? 'nix' : 'which', useNix ? ['develop', '--offline', '-c', 'which', 'xdotool'] : ['xdotool'], { encoding: 'utf8' }).stdout.trim().split('\n').pop();
   if (!xdo || !xdo.startsWith('/')) throw new Error('xdotool not found');
 
   let n = 90; while (existsSync(`/tmp/.X11-unix/X${n}`)) n++;
