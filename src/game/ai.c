@@ -811,7 +811,7 @@ static void ai_cobra(Game *g, GameEnt *e) {
     e->f[3] = (float)(0.95 * e->f[3] + 0.05 * e->tturn);          /* doubles 0.95 / 0.05 (0x43A1E0 / 0x43A150), one rounding (0x40E621) */
     e->prate = (float)(0.95 * e->prate + 0.05 * e->tprate);
     if (!(e->state >= 9 && e->state <= 10) && fabsf(e->prate) > 22) e->tprate = 0;
-    e->pitch = e->speed * -0.05f + e->prate;
+    e->pitch = (float)((double)e->speed * -0.05 + e->prate);   /* double -0.05 (0x43A318: cobra 0x40E6E0, CH53 0x41044D), one rounding */
     float yaw0 = e->yaw; e->yaw += e->f[3]; if (e->yaw > 180) e->yaw -= 360; if (e->yaw < -180) e->yaw += 360;
     e->roll = (float)(((double)e->yaw - yaw0) * e->speed * 0.215);   /* wide product, one rounding (0x40E7C6..0x40E7FC, 0x43A320) */              /* difference of the wrapped yaw, so the +-180 crossing tick is not wrapped (0x40E60F..) */
     hover_wobble(g, e, &e->pitch, 1.5f);                        /* below speed 30 (0x40E81F), no state guard */
@@ -867,8 +867,10 @@ static void ai_ch53(Game *g, GameEnt *e) {
         if (fabsf(e->f[0] - x) < 4800 || fabsf(e->f[1] - z) < 4800) {
             /* 0x40F313 divides by the frame local [ebp-0x48] that earlier CH53 slots of this pass left; a NaN bearing takes the -2 branch */
             float dzz = e->f[1] - z, dxx = e->f[0] - x;
-            float v = (float)(acos(-(dzz / g->frame_tmp)) * 57.2957795); if (dxx > 0) v = -v;
-            v -= e->yaw; if (v > 180) v -= 360; if (v < -180) v += 360;
+            float v = (float)(acos(-((double)dzz / g->frame_tmp)) * 57.2957795); if (dxx > 0) v = -v;   /* the quotient stays wide (0x40F313, rounded copy only to [ebp-0xa0]) */
+            double dv = (double)v - e->yaw; v = (float)dv;       /* the > 180 test sees the unrounded difference (0x40F366), the -360 the stored float */
+            if (dv > 180) v = (float)((double)v - 360);
+            if (v < -180) v = (float)((double)v + 360);
             g->frame_tmp = v; e->tturn = v >= 0 ? 2.0f : -2.0f; e->timer = 1; e->state = 5;
         }
         break;
@@ -917,7 +919,7 @@ static void ai_ch53(Game *g, GameEnt *e) {
     e->f[3] = 0.95f * e->f[3] + 0.05f * e->tturn;
     e->prate = 0.95f * e->prate + 0.05f * e->tprate;
     if (fabsf(e->prate) > 22) e->tprate = 0;
-    e->pitch = e->speed * -0.05f + e->prate;
+    e->pitch = (float)((double)e->speed * -0.05 + e->prate);   /* double -0.05 (0x43A318: cobra 0x40E6E0, CH53 0x41044D), one rounding */
     float yaw0 = e->yaw; e->yaw += e->f[3]; if (e->yaw > 180) e->yaw -= 360; if (e->yaw < -180) e->yaw += 360;
     e->roll = (e->yaw - yaw0) * 30;
     if (!(e->state >= 7 && e->state <= 9)) {

@@ -360,3 +360,8 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** `fcomp; test ah,0x1; je` jumps unless the first operand is below; an unordered (NaN) result sets C0, so it falls into the "below" path. The port wrote `err < 0 ? -2 : 2` and `fabsf(err) < 0.5f`, which treat NaN the opposite way, although the spec itself says axis-aligned goals give a NaN bearing.
 - **Caught:** proof-read B1 (B1-04).
 - **Prevention:** port `fcomp; test ah,1; je` as `!(x >= k)` for the taken-when-below path (and `test ah,0x41` as `!(x > k)`, `test ah,0x40` as `x == k` false for NaN), name the unordered outcome in the spec, and add a NaN case to the test (`test_f8h_nan_heading_error`).
+
+## L71 - an "every site" claim listed addresses the code did not all implement (F8-e) (2026-11-30)
+- **What:** SPEC-GAME-095b said every air spawn (cobra, jet, CH53, C130, bomber `0x40C873`) stores the angle as a float, but the bomber port never used `air_ring`; the same card tested a 270 degree offset with a `> 5e-4` threshold that the real offset (0.0004..0.0006, then float rounding) straddles, so it passed for 60 seeds by luck.
+- **Caught:** proof-read B1 (B1-05, B1-07).
+- **Prevention:** for an "every site" list, write the port line next to each address (or "not ported, card Fn") before the spec says "every"; a numeric threshold in a test is re-derived over the whole input range, or replaced by the exact expected value computed from the formula (`test_f8e_air_spawn_angle` compares with the float-angle position and counts cases the old angle would miss).

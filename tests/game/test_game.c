@@ -3378,6 +3378,29 @@ static void test_f8h_nan_heading_error(void) {
     free(g);
 }
 
+/* B1-06/B1-08: the tail pitch is `speed * -0.05 + prate` with the double -0.05 (0x40E6E0 cobra, 0x41044D CH53), one rounding; the CH53
+   state-4 bearing divides in double and its > 180 test sees the unrounded difference (0x40F313, 0x40F366). */
+static void test_f8h_pitch_and_quotient(void) {
+    int moved = 0;
+    for (int kind = 0; kind < 2; kind++)
+        for (int i = 0; i < 40; i++) {
+            Game *g = flat_game();
+            float sp = 100.0f + (float)i * 0.9371f;
+            GameEnt *e = spawn_unit(g, kind ? GK_CH53 : GK_COBRA, kind ? 0xB9 : 0x8E, 0, 2000, 0, 8); e->hp = 8; e->speed = sp; e->timer = 50; e->prate = 3.3f + (float)i * 0.173f;
+            ai_unit(g, e);
+            float want = (float)((double)sp * -0.05 + e->prate);
+            moved += want != (float)(sp * -0.05f + e->prate);
+            CHECK(e->pitch == want);
+            free(g);
+        }
+    CHECK(moved > 3);
+    Game *g = flat_game();
+    GameEnt *b = spawn_unit(g, GK_CH53, 0xB9, 0, 2971, 0, 4); b->hp = 8; b->speed = 140; b->yaw = -58.35712814331055f; b->f[0] = -1000; b->f[1] = -4668.19873046875f;
+    g->frame_tmp = 4745.86181640625f;
+    ai_unit(g, b); CHECK(b->state == 5 && g->frame_tmp == 68.73674774169922f);   /* old float quotient and rounded sum: 68.73675537 */
+    free(g);
+}
+
 /* F8-f: the state-9 entry sign at a heading error of exactly 180 (0x40B0A0: the > 180 test sees the unrounded difference) and the
    shared jet tail in doubles (0x40C20A) with the nose-vector move rounded once (0x40C3F9..0x40C480); numbers are L24/L25 s1 */
 static void test_f8f_jet_tail_and_sign(void) {
@@ -3425,13 +3448,18 @@ static void test_f8e_cobra_bearing_and_blast(void) {
     }
 }
 
-/* F8-e: an air spawn stores yaw * 0.0174532925 as a float before sin/cos (0x40CFF3): a 90 / 270 degree side leaves the lateral z about 0.002 off the round value */
+/* F8-e: an air spawn stores yaw * 0.0174532925 as a FLOAT before sin/cos (0x40CFF3, 0x40CFF9 into the shared frame local). The 90 / 270 degree
+   sides are checked on that stored angle (exactly the float of the product, not the double; the spawn position cannot be compared: the spawn
+   tick's tail moves the unit and the old `> 5e-4` threshold sat inside the real 270 degree offset 0.0004..0.0006, B1-07). */
 static void test_f8e_air_spawn_angle(void) {
     int seen = 0;
     for (unsigned seed = 1; seed <= 60; seed++) {
         Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject COBRA\nObjectInc\nDelay 30\nEnd\n", NULL, seed);
         const GameEnt *c = &g->ents[0x8E];
-        if (c->active && (c->yaw == 90 || c->yaw == 270) && fabsf(c->pos[2]) > 2000) { seen++; CHECK(fabsf(c->pos[2] - roundf(c->pos[2])) > 5e-4f); }
+        if (c->active && (c->yaw == 90 || c->yaw == 270)) {
+            double rd = (double)c->yaw * 0.0174532925;
+            seen++; CHECK(g->frame_tmp == (float)rd && (double)g->frame_tmp != rd);
+        }
         free(g);
     }
     CHECK(seen > 3);
@@ -3450,7 +3478,7 @@ int main(void) {
     /* ---- */
     /* lane-A tests */
     test_f8f_jet_tail_and_sign(); test_f8e_cobra_bearing_and_blast(); test_f8e_air_spawn_angle();
-    test_f7_debris_rolls(); test_f7_jet_rrate(); test_f8h_ch53_tmp(); test_f8h_frame_local_writers(); test_f8h_nan_heading_error();
+    test_f7_debris_rolls(); test_f7_jet_rrate(); test_f8h_ch53_tmp(); test_f8h_frame_local_writers(); test_f8h_nan_heading_error(); test_f8h_pitch_and_quotient();
     /* ---- */
     /* ---- */
     /* lane-N tests */
