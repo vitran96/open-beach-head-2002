@@ -3051,7 +3051,7 @@ static void test_c3_rocket_ring_alternation(void) {
     float rx[2] = { 0, 0 }; int rn = 0;
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS && rn < 2; i++)
         if (g->ents[i].active && g->ents[i].kind == GK_EROCKET) rx[rn++] = g->ents[i].pos[0];
-    CHECK(rn == 2 && fabsf(rx[0] + 48.0f) < 1e-3f && fabsf(rx[1] + 48.0f) < 1e-3f);
+    CHECK(rn == 1 && fabsf(rx[0] + 48.0f) < 1e-3f && g->ents[0x1d8].kind == GK_EROCKET);   /* F6-c: both volleys write fixed slot 0x1d8 (0x420aeb), the second APC3 overwrites the first rocket */
 
     /* 2. 2nd volley (i[3]==0) uses +48*Col0 (with full 3D Col0 on rolled hull); cobra_rocket_ring wraps 11 -> 0 */
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) { g->ents[i].active = 0; g->ents[i].kind = GK_NONE; }
