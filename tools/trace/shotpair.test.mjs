@@ -8,7 +8,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { parseArgs, parseSize, resolveOutPaths, diffShotBuffers, diffShotFiles, normalizeBatchEntries, applyInputSchedule, root } from './shotpair.mjs';
 import { compileInputSchedule } from './input.mjs';
-import { MENU_STEPS } from '../wine-ref/menu-shots.mjs';
+import { MENU_STEPS, assertCapturedPngValid } from '../wine-ref/menu-shots.mjs';
 
 // Minimal 8-bit RGB/RGBA PNG encoder for synthetic pixel fixtures (matches scripts/png.mjs decodePng).
 const CRC_TAB = Uint32Array.from({ length: 256 }, (_, n) => {
@@ -202,5 +202,24 @@ test('scripts/trace/ui-pairs.json aligns with MENU_STEPS front-end captures', ()
     assert.ok(e.ui, `missing ui screen on ${e.name}`);
     assert.equal(e.size.text, '640x480');
     assert.ok(shots.has(e.origPng), `${e.origPng} not produced by MENU_STEPS`);
+  }
+});
+
+test('assertCapturedPngValid rejects single-colour and black+cursor captures, accepts real scenes', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'menu-guard-'));
+  try {
+    const solid = path.join(dir, 'solid.png');
+    const cursorOnly = path.join(dir, 'cursor.png');
+    const scene = path.join(dir, 'scene.png');
+    writeFileSync(solid, makePng(32, 32, () => [0, 0, 0]));
+    writeFileSync(cursorOnly, makePng(32, 32, (x, y) => (x === 16 && y === 16 ? [255, 255, 255] : [0, 0, 0])));
+    writeFileSync(scene, makePng(32, 32, (x, y) => [40, (x * 7) & 255, (y * 7) & 255]));
+    assert.throws(() => assertCapturedPngValid(solid, 'solid.png'), /all one colour/);
+    assert.throws(() => assertCapturedPngValid(cursorOnly, 'cursor.png'), /blank\/black/);
+    const s = assertCapturedPngValid(scene, 'scene.png');
+    assert.equal(s.uniform, false);
+    assert.ok(s.mean1000 > 1.5);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

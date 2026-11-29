@@ -3,10 +3,32 @@
 // Outputs stay in out/ref/menu-*.png (gitignored). Never modifies out/wine/game.
 //   node tools/wine-ref/menu-shots.mjs [--out DIR] [--timeout SECONDS]
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, openSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { has, SOFT_GPU } from '../../scripts/lib.mjs';
+import { decodePng } from '../../scripts/png.mjs';
+
+export function inspectPng(buf) {
+  const { w, h, bpp, data } = decodePng(buf);
+  const n = w * h;
+  let sum = 0, uniform = true;
+  const r0 = data[0], g0 = data[1], b0 = data[2];
+  for (let p = 0; p < n; p++) {
+    const o = p * bpp;
+    const r = data[o], g = data[o + 1], b = data[o + 2];
+    sum += (r + g + b) / (3 * 255);
+    if (uniform && (r !== r0 || g !== g0 || b !== b0)) uniform = false;
+  }
+  return { w, h, uniform, mean1000: (sum / n) * 1000 };
+}
+
+export function assertCapturedPngValid(pngPath, label = path.basename(pngPath)) {
+  const stats = inspectPng(readFileSync(pngPath));
+  if (stats.uniform) throw new Error(`${label}: captured PNG is all one colour`);
+  if (stats.mean1000 <= 1.5) throw new Error(`${label}: captured PNG is blank/black (mean*1000=${stats.mean1000.toFixed(3)})`);
+  return stats;
+}
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -66,10 +88,13 @@ async function main() {
   const D = `:${n}`;
   const log = openSync(`${outDir}/run.log`, 'w');
   const kids = [];
+  const killWine = () => {
+    const [kc, ka] = useNix ? ['nix', [...NIX, `WINEPREFIX=${prefix}`, 'wineserver', '-k']] : ['wineserver', ['-k']];
+    spawnSync(kc, ka, { stdio: 'ignore' });
+  };
   const cleanup = () => {
     for (const p of kids) try { process.kill(-p.pid, 'SIGTERM'); } catch {}
-    const [c, a] = useNix ? ['nix', [...NIX, `WINEPREFIX=${prefix}`, 'wineserver', '-k']] : ['wineserver', ['-k']];
-    spawnSync(c, a, { stdio: 'ignore' });
+    killWine();
   };
   process.once('SIGINT', () => { cleanup(); process.exit(130); });
   process.once('SIGTERM', () => { cleanup(); process.exit(143); });
@@ -84,24 +109,52 @@ async function main() {
 
     const env = { ...process.env, WINEPREFIX: prefix, WINEDEBUG: '-all', ...SOFT_GPU, DISPLAY: D };
     delete env.WAYLAND_DISPLAY;
+    // Kill any stale wineserver for this prefix so Wine binds to our new Xvfb display (as video.mjs does).
+    killWine();
+
     const kv = [`WINEPREFIX=${prefix}`, 'WINEDEBUG=-all', `DISPLAY=${D}`, ...Object.entries(SOFT_GPU).map(([k, v]) => `${k}=${v}`)];
     const [c, a] = useNix ? ['nix', [...NIX, 'LD_LIBRARY_PATH=/usr/lib64', ...kv, 'wine', 'BH2002.exe']] : ['wine', ['BH2002.exe']];
     const game = spawn(c, a, { cwd: copyDir, env, detached: true, stdio: ['ignore', log, log] });
     kids.push(game);
 
     const xd = (args) => spawnSync(xdo, args, { env, encoding: 'utf8' });
+    const grab = (outPng) => {
+      const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'x11grab', '-video_size', '640x480', '-i', D, '-frames:v', '1', outPng], { stdio: 'inherit' });
+      if (r.status !== 0) throw new Error(`ffmpeg grab failed for ${path.basename(outPng)}`);
+    };
     const deadline = Date.now() + timeoutS * 1000;
+    const probePng = path.join(outDir, 'probe.png');
+    try {
+      for (let ready = false; !ready;) {
+        if (game.exitCode !== null) throw new Error(`BH2002.exe exited (${game.exitCode}) before drawing`);
+        if (Date.now() > deadline) throw new Error('BH2002.exe never drew a non-black frame');
+        await sleep(500);
+        grab(probePng);
+        const s = inspectPng(readFileSync(probePng));
+        if (!s.uniform && s.mean1000 > 1.5) ready = true;
+      }
+    } finally {
+      rmSync(probePng, { force: true });
+    }
+    const wins = xd(['search', '--onlyvisible', '--name', '.']).stdout.trim().split('\n').filter(Boolean);
+    if (wins.length) xd(['windowfocus', wins.at(-1)]);
+
     for (const step of MENU_STEPS) {
       if (Date.now() > deadline) throw new Error('timeout during menu capture');
       await sleep(step.waitMs);
       if (step.shot) {
         const outPng = path.join(outDir, step.shot);
-        const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'x11grab', '-video_size', '640x480', '-i', D, '-frames:v', '1', outPng], { stdio: 'inherit' });
-        if (r.status !== 0) throw new Error(`ffmpeg grab failed for ${step.shot}`);
+        grab(outPng);
+        assertCapturedPngValid(outPng, step.shot);
       }
       if (step.action) {
         if (step.action[0] === 'key') xd(['key', step.action[1]]);
-        else if (step.action[0] === 'click') xd(['mousemove', String(step.action[1]), String(step.action[2]), 'click', '1']);
+        else if (step.action[0] === 'click') {
+          xd(['mousemove', String(step.action[1]), String(step.action[2])]);
+          xd(['mousedown', '1']);
+          await sleep(50);
+          xd(['mouseup', '1']);
+        }
       }
     }
     await sleep(3000);
