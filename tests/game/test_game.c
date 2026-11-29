@@ -631,7 +631,7 @@ static void test_soldier_hit_box(void) {
     GameEnt *hi = idle_soldier(g, 1500, -800);
     shoot(g, 1500, 760, -1000, 0); CHECK(hi->state == SO_IDLE);        /* bullets from Y 750 up hit no ground unit */
     GameEnt *pile[5]; for (int i = 0; i < 5; i++) pile[i] = idle_soldier(g, 2000 + 8 * i, -800);
-    for (int k = 1; k <= 5; k++) { shoot(g, 2016, 180, -1000, 0); int dead = 0; for (int i = 0; i < 5; i++) dead += pile[i]->state == SO_DYING; CHECK(dead == k); }
+    for (int k = 1; k <= 5; k++) { shoot(g, 2016, 180, -1000, 0); int dead = 0; for (int i = 0; i < 5; i++) dead += pile[i]->state == SO_DYING; CHECK(dead == 1); }   /* F7-h: the first (dying) soldier in slot order keeps catching the bullets (0x4249e9, 0x41652f): nobody else dies */
     /* hanging paratroopers (SO_FALL) are not box targets: FX-24 owns that test */
     free(g);
 }
