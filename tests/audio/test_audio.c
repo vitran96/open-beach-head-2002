@@ -97,7 +97,14 @@ int main(void) {
     CHECK(IsMusicValid(m0) && IsMusicValid(m1) && m0.frameCount == 5898240u && m1.frameCount == 1301760u);
     AttachAudioStreamProcessor(m1.stream, probe_cb);
     PlayMusicStream(m1);
-    for (int n = 0; probe_onset < 0 && n < 300; n++) { UpdateMusicStream(m1); nanosleep(&(struct timespec){ 0, 5000000 }, NULL); }   /* <= 1.5 s (raylib's GetTime/WaitTime need a window) */
+#ifdef _WIN32
+void __stdcall Sleep(unsigned long);
+#define SLEEP_5MS() Sleep(5)
+#else
+#define SLEEP_5MS() nanosleep(&(struct timespec){ 0, 5000000 }, NULL)
+#endif
+
+    for (int n = 0; probe_onset < 0 && n < 300; n++) { UpdateMusicStream(m1); SLEEP_5MS(); }   /* <= 1.5 s (raylib's GetTime/WaitTime need a window) */
     DetachAudioStreamProcessor(m1.stream, probe_cb);
     CHECK(probe_onset >= 0 && probe_onset < (long long)(0.5 * m1.stream.sampleRate));   /* ~1 row; the unpatched file is silent for 3.7 s */
     UnloadMusicStream(m0); UnloadMusicStream(m1);
