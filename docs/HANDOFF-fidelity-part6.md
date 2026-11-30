@@ -63,9 +63,9 @@ Checks on the final tree (all green): build, ctest 22/22, play tests 57/57, trac
 - **T2b menu shots:** after the fixes the capture works (14 PNGs: title, file/options/help pull-downs, video, audio, controls, help pages, weapons, scores, credits, final). Still wrong: `main.png` shows the FILE pull-down still open. Then run `node tools/trace/shotpair.mjs --batch scripts/trace/ui-pairs.json` (earlier pair diffs 65..99% were against bad captures) and open every pair (rows UI-01..15, AUD-13).
 - **M1** `levels.mjs --all --seeds 1,2,3 --jobs 3` and rewrite `spec/analysis/trace-levels.md`; **M2** re-run `shot-pairs.json` (open every pair over 10%, say rendering vs timing difference); **M4** `sound.mjs --batch` into `spec/analysis/trace-sound.md`; **M5** add new scenarios to the lockstep baselines; **M6** unchecked rows VIS-16/18/19/24, UI-11, AUD-15 (each unchecked -> partial is +0.5).
 
-### Step 3: maintainer decisions (do not change code until answered)
-- **UI-16:** the original switches the display to 640x480 (`bh2.ews` `SetDisplayMode(640, 480, 16)`); ours scales the 640x480 menu in one resizable window (ADR-0011). Keep ours as a deliberate difference? The row stays `differ` either way until decided.
-- **RUL-17:** the original reads letter keys in lower case only (`BH2.exe 0x40216b`, confirmed by T3: `B` is ignored); ours takes any case (ADR-0014). Keep ours?
+### Step 3: maintainer decisions (answered 2026-11-30)
+- **UI-16: keep ours.** The scaled 640x480 menu in one resizable window (ADR-0011) stays as a **deliberate difference** from the original's `SetDisplayMode(640, 480, 16)` (`bh2.ews`). Nothing to change in code; record it in the scorecard row (status `differ` with the note "deliberate, maintainer decision 2026-11-30") and keep ADR-0011.
+- **RUL-17: match the original. New code card.** The original reads letter keys in lower case only (`BH2.exe 0x40216b`, `WM_CHAR` table maps `'a'..'s'`, `0x61..0x73`; confirmed by T3: `'B'` is ignored). Make ours accept only the lower-case letters the original accepts (currently any case, via physical keys, ADR-0014): spec first (`spec/` rules/input section and ADR-0014 superseded or amended by a new ADR), then the input code, then a test that fails on the old code (the same key with Shift / Caps Lock must do nothing, the lower-case key must act), then check the play tests and the bomber key (`b`) still work. Keep the control-channel key names working. After it, row RUL-17 can be `match`.
 - Open question for AUD-02: the original's title/intro music before the first title button is unproven (the constructor starts MENU.XM at `0x401fbf`..`0x401fca`); needs an audio capture. The Menu.xm seek to (order 12, row 31) happens once at run entry (`bh2.ews 0x402351`, `[esi+0x82c] == 1`).
 
 ## 6. Proposed status changes (not yet set; each command must show it)
@@ -73,7 +73,7 @@ Checks on the final tree (all green): build, ctest 22/22, play tests 57/57, trac
 - LVL-09, LVL-10, AI-06 `match` (L24, L25): `--levels 24,25`.
 - LVL-01, LVL-02, LVL-06/12 partial (L12 now runs to t=1802), LVL-16 partial (L22), L66, L85 `match`: `--levels 1,2,12,22,66,85`.
 - AI-20 / WPN-05 / WPN-08 (shared bullet pool, spawn Y 800, crate parachute), AI-22 / AUD-06 (jet crash rolls and sound): re-run `sound.mjs --batch` and the jet lockstep, then set.
-- Do **not** credit: AI-07 / RUL-16 (bomber, 10/1500 until T3b), UI-* (until the pair comparison is clean), AUD-02 title music.
+- Do **not** credit: AI-07 / RUL-16 (bomber, 10/1500 until T3b), UI-* (until the pair comparison is clean; UI-16 stays `differ`, deliberate), AUD-02 title music. RUL-17 becomes `match` only after the lower-case card above.
 - Statuses count: match = 1, partial = 0.5, differ or unchecked = 0, or a fraction.
 
 ## 7. Process notes from this session
