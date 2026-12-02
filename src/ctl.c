@@ -246,7 +246,7 @@ static int key_code(const char *n) {
     static const struct { const char *n; int k; } T[] = {
 #define K(x) { #x, KEY_##x }
         K(ENTER), K(KP_ENTER), K(ESCAPE), K(SPACE), K(TAB), K(BACKSPACE), K(UP), K(DOWN), K(LEFT), K(RIGHT), K(EQUAL), K(MINUS),
-        K(LEFT_CONTROL), K(RIGHT_CONTROL), K(LEFT_SHIFT), K(RIGHT_SHIFT), K(LEFT_ALT), K(RIGHT_ALT),
+        K(LEFT_CONTROL), K(RIGHT_CONTROL), K(LEFT_SHIFT), K(RIGHT_SHIFT), K(LEFT_ALT), K(RIGHT_ALT), K(CAPS_LOCK),
         K(F1), K(F2), K(F3), K(F4), K(F5), K(F6), K(F7), K(F8), K(F9), K(F10), K(F11), K(F12),
 #undef K
     };

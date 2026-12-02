@@ -9,7 +9,7 @@ enum { KEYS = 512, BTNS = 3, CHARQ = 16 };
 static struct {
     unsigned char kpress[KEYS], kdown[KEYS], bpress[BTNS], bdown[BTNS];
     float mx, my; int mouse_set;
-    int chars[CHARQ], nchars, anykey;
+    int chars[CHARQ], nchars, anykey, caps;
 } inj;
 
 static int gated, inject_only;
@@ -39,6 +39,7 @@ void in_inject_begin_frame(void) { memset(inj.kpress, 0, sizeof inj.kpress); mem
 void in_inject_key(int k, int a) {
     if (!kok(k)) return;
     if (a == IN_UP) { inj.kdown[k] = 0; return; }
+    if (k == KEY_CAPS_LOCK && (a == IN_PRESS || !inj.kdown[k])) inj.caps ^= 1;
     if (a == IN_PRESS || !inj.kdown[k]) { inj.kpress[k] = 1; inj.anykey = k; if (k >= 32 && k < 127 && inj.nchars < CHARQ) inj.chars[inj.nchars++] = k; }   /* raylib KEY_A.. = ASCII capitals */
     if (a == IN_DOWN) inj.kdown[k] = 1;
 }
@@ -56,13 +57,25 @@ void input_poll(EngInput *s) {
     Vector2 d = inject_only ? (Vector2){ 0 } : GetMouseDelta();   /* control channel: the real pointer must not change the run */
     s->ox = fminf(fmaxf(s->ox + d.x * T_MOUSE_PX_SCALE, -320), 319);
     s->oy = fminf(fmaxf(s->oy + d.y * T_MOUSE_PX_SCALE, -240), 239);
+    unsigned lower = 0;
+    if (!gated) {   /* SPEC-GAME-046 / BH2.exe @ 0x40216b: physical letter actions only fire on lower-case WM_CHAR ('a'..'s') */
+        int ch;
+        while ((ch = GetCharPressed()) != 0)
+            if (ch >= 'a' && ch <= 'z') lower |= 1u << (ch - 'a');
+        int shift = inj.kdown[KEY_LEFT_SHIFT] || inj.kpress[KEY_LEFT_SHIFT] || inj.kdown[KEY_RIGHT_SHIFT] || inj.kpress[KEY_RIGHT_SHIFT];
+        if (!(shift ^ inj.caps))
+            for (int k = KEY_A; k <= KEY_Z; k++)
+                if (inj.kpress[k]) lower |= 1u << (k - KEY_A);
+    }
+#define LKEY(k) ((lower >> ((k) - KEY_A)) & 1u)
     GameInput *i = &s->in;
     i->fire = in_mouse_down(MOUSE_BUTTON_LEFT);
-    i->next_weapon |= in_key_pressed(KEY_SPACE); i->missile |= in_key_pressed(KEY_M); i->flare |= in_key_pressed(KEY_F);
-    i->bomber |= in_key_pressed(KEY_B); i->pistol |= in_key_pressed(KEY_G); i->loose_toggle |= in_key_pressed(KEY_A);
-    i->invert |= in_key_pressed(KEY_I) || in_key_pressed(KEY_R); i->sound_toggle |= in_key_pressed(KEY_S);
+    i->next_weapon |= in_key_pressed(KEY_SPACE); i->missile |= LKEY(KEY_M); i->flare |= LKEY(KEY_F);
+    i->bomber |= LKEY(KEY_B); i->pistol |= LKEY(KEY_G); i->loose_toggle |= LKEY(KEY_A);
+    i->invert |= LKEY(KEY_I) || LKEY(KEY_R); i->sound_toggle |= LKEY(KEY_S);
     i->cheat_ammo |= in_key_pressed(KEY_ONE); i->cheat_shield |= in_key_pressed(KEY_TWO);
-    i->pause |= in_key_pressed(KEY_P); i->clear_enemy |= in_key_pressed(KEY_EQUAL); i->quit |= in_key_pressed(KEY_ESCAPE);
+    i->pause |= LKEY(KEY_P); i->clear_enemy |= in_key_pressed(KEY_EQUAL); i->quit |= in_key_pressed(KEY_ESCAPE);
+#undef LKEY
 }
 
 void input_take(EngInput *s, GameInput *out) {
