@@ -40,7 +40,8 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
     await g.call('level', { n: level });
     for (let t = 0; t < ticks; t++) {
       if (t > 0) {
-        for (const ev of byTick.get(t - 1) ?? []) {
+        // BH2I row N is consumed by the frame that yields record N (probe.c); row 0 has no step before record 0, so it joins t=1.
+        for (const ev of [...(t === 1 ? byTick.get(0) ?? [] : []), ...(byTick.get(t) ?? [])]) {
           const args = {};
           if (ev.lbutton !== undefined) { args['game.fire'] = Boolean(ev.lbutton); args.ticks = ev.duration ?? 1; }
           if (ev.key !== undefined && String(ev.key).toLowerCase() === 'b') args['game.bomber'] = true;
