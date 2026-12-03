@@ -119,7 +119,7 @@
 0x4232fa	spawn_unit_shatter_40	likely
 0x4237f2	spawn_unit_shatter_20	likely
 0x423d23	entity_set_mesh_color	confirmed
-0x423d9d	segment_vs_shape_hit_test	confirmed
+0x423d9d	ray_vs_shape_hit_test	confirmed
 0x424897	bullet_vs_soldier_ray_test	confirmed
 0x424aef	audio_update_continuous_loops	confirmed
 0x425391	geometry3d_and_terrain_load	confirmed
@@ -204,3 +204,15 @@ ews:0x42a6f0	menu_selected_main_button_global	confirmed
 0x413f7c	soldier_common_move_and_height	confirmed
 0x41d834	flare_light_mask_pass	confirmed
 0x42fd15	renderer_load_light_mask	confirmed
+0x44abb0	ray_hit_z_out	confirmed
+0x4156d2	bullet_pool_hit_loop_start	confirmed
+0x417a6b	shell_pool_hit_loop_start	confirmed
+0x419bf1	missile_hit_loop_start	confirmed
+0x4166bb	bullet_vs_tank_loop	confirmed
+0x416882	bullet_vs_apc_loop	confirmed
+0x4189e3	shell_vs_tank_loop	confirmed
+0x418db5	shell_vs_apc_loop	confirmed
+0x41a9be	missile_vs_tank_loop	confirmed
+0x41ae57	missile_vs_apc_loop	confirmed
+0x41e7eb	entity_transform_pass_in_tick	confirmed
+0x42286f	entity_camera_pass_in_tick	confirmed
