@@ -136,6 +136,7 @@ typedef struct {
     int crate_ring[4];              /* internal: drops so far per prize kind (ring of 4 slots, 0x40A059) */
     int soldier_ring;               /* internal: linear non-wrapping cursor (0x447D20): 0..95 -> 0x166..0x1C5, past that the spawn overwrites slot 0x1C6+n and is dropped */
     float frame_tmp;                 /* internal: the AI pass frame local [ebp-0x48] CH53 slots share (0x40F313) */
+    int bomb_ring;                  /* internal: global 24-slot bomb ring 0..23 (0x44786C, rows 0x1F0..0x207) */
     int cobra_rocket_ring;          /* internal: shared 12-slot cobra rocket ring 0..11 (0x447868) */
     int c130_left[8][6];            /* internal: remaining stock per C130 (4 crate kinds, troops wave 1, troops wave 2) */
     int ch53_goal[8][2];

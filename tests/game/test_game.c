@@ -614,6 +614,29 @@ static void test_ordnance_and_states(void) {
     free(g);
 }
 
+/* SPEC-GAME-113 / 114: bomber spawn arithmetic (float angle in frame_tmp) and bomb creation after the flight pass, global 24-slot ring */
+static void test_bomber_spawn_drop(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nBombers\nObject TANK\nDelay 9000\nEnd\n", NULL, 5);
+    GameInput in = { 0 }; in.bomber = 1; game_step(g, &in); in.bomber = 0;
+    for (int side = 0; side < 2; side++) {                    /* heading 90 (x = sin * radial, positive) and 270 */
+        GameEnt *b = &g->ents[0x85]; b->state = GU_SPAWN; b->yaw = side ? 270.0f : 90.0f; g->frame_tmp = 0;
+        ai_unit(g, b);
+        float a = (float)((double)b->yaw * 0.0174532925);
+        CHECK(g->frame_tmp == a);                              /* the float local, not the double */
+        CHECK(fabsf(b->pos[0]) > 64000 && (b->pos[0] > 0) == !side && fabsf(b->pos[2]) < 4400);
+    }
+    for (int s = 0x86; s < 0x8e; s++) { g->ents[s].kind = GK_NONE; g->ents[s].active = 0; }
+    GameEnt *o = ent_alloc(g, GK_BOMB); o->i[1] = 0; o->f[1] = 77; o->pos[1] = 9000; o->active = 1;   /* ring slot 0 holds an old bomb */
+    GameEnt *b = &g->ents[0x85]; b->state = 4; b->timer = 32; b->pos[0] = 50000; b->pos[2] = 0; b->pos[1] = 3000; b->yaw = 90; g->bomb_ring = 0;
+    game_step(g, &in);
+    int n = 0, old = 0; GameEnt *nb = NULL;
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind == GK_BOMB) { n++; if (g->ents[i].f[1] == 77) old++; else nb = &g->ents[i]; }
+    CHECK(n == 1 && old == 0 && nb && g->bomb_ring == 1);      /* the old bomb was overwritten */
+    CHECK(nb->f[1] == 200 && nb->vel[1] == 0 && fabsf(nb->pos[1] - b->pos[1]) < 1e-3f);   /* created after the flight pass: not moved yet */
+    CHECK(fabsf(nb->pos[0] - b->pos[0]) < 41 && fabsf(fabsf(nb->pos[2] - b->pos[2]) - 40) < 1e-2f);   /* ring 0: +40 along the side axis */
+    free(g);
+}
+
 /* SPEC-GAME-086: bullet versus soldier is a box in the bullet frame, state >= 2, first match only */
 static GameEnt *idle_soldier(Game *g, float x, float z) { GameEnt *s = spawn_soldier(g, x, z, 100, SO_IDLE, -1); s->speed = 0; s->anim = 79; return s; }   /* settled and still: no roll for 9 ticks */
 static void shoot(Game *g, float x, float y, float zend, float vy) {   /* one bullet, level along -Z, ends this tick at (x, y, zend) */
@@ -3675,7 +3698,7 @@ static void test_w2a_tank_pose(void) {
 }
 
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
     test_c1_dead_soldier_pitch(); test_c2_ownerless_shell(); test_c3_rocket_ring_alternation(); test_c4_global_wobble(); test_c6_dual_countdown();

@@ -983,11 +983,13 @@ static void ai_ch53(Game *g, GameEnt *e) {
 
 /* Shots requested by the units' cmd field (original +0x60), made after the flight pass of the same tick (0x4154B7: flight first, creation later), so a shot spawned this tick
    starts moving next tick and is placed from the post-move position and matrix. Slot order. */
+static void bomb_drop(Game *g, GameEnt *e);
 void enemy_fire(Game *g) {
     for (int s = 0; s < GAME_LEVEL_ENTS; s++) {
         GameEnt *e = &g->ents[s]; int cmd = e->cmd; e->cmd = 0;
         if (!cmd || !e->active) continue;
         if (e->kind >= GK_TANK && e->kind <= GK_APC3) { ground_fire(g, e, cmd); continue; }
+        if (e->kind == GK_BOMBER) { bomb_drop(g, e); continue; }
         if (e->kind != GK_JET && e->kind != GK_COBRA) continue;
         float c0[3], c1[3], c2[3]; ent_axes(e, c0, c1, c2);
         if (e->kind == GK_JET) {                                /* 801 ahead (-800*Col2 - Col2 at 0x420f29), 50 down; jitter -32..31 per axis */
@@ -1087,27 +1089,32 @@ static void ai_c130(Game *g, GameEnt *e) {
 }
 
 /* ---- friendly bomber (key B), states from the table at 0x415264: 2 inbound, 3 random delay, 4 four drops, 5 fly out ---- */
-static void bomb_drop(Game *g, GameEnt *e) {
+static void bomb_drop(Game *g, GameEnt *e) {   /* SPEC-GAME-114: made by enemy_fire after the flight pass, from the post-move pose; global 24-slot ring (0x44786C) */
+    int ring = g->bomb_ring; g->bomb_ring = (ring + 1) % 24;
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++)       /* the ring slot's old bomb is overwritten silently */
+        if (g->ents[i].kind == GK_BOMB && g->ents[i].i[1] == ring) { g->ents[i].kind = GK_NONE; g->ents[i].active = 0; }
     GameEnt *b = ent_alloc(g, GK_BOMB); if (!b) return;
     float fx, fz; fwd(e->yaw, &fx, &fz);
-    float side = (e->i[2]++ & 1) ? -40 : 40;                   /* ring parity picks the pod: +-40 along the side axis */
+    float side = (ring & 1) ? -40 : 40;                         /* odd ring slot -40, even +40 along the side axis (0x43A488, 0x43A0B4) */
     b->pos[0] = e->pos[0] - fz * side; b->pos[1] = e->pos[1]; b->pos[2] = e->pos[2] + fx * side;
-    b->vel[0] = fx; b->vel[1] = 0; b->vel[2] = fz; b->f[1] = e->speed;   /* horizontal push = carrier speed, -1 per tick */
+    b->vel[0] = fx; b->vel[1] = 0; b->vel[2] = fz; b->f[1] = e->speed; b->i[1] = ring;   /* horizontal push = carrier speed, -1 per tick */
     b->active = 1;
 }
 static void ai_bomber(Game *g, GameEnt *e) {
     if (e->state == GU_SPAWN) {
         e->pos[1] = 2240 + (rnd(g) >> 4); e->speed = 200;               /* e->yaw = the raid heading, set when B is pressed */
-        float fx, fz, lat = (float)(rnd(g) >> 2) - 4096;                  /* lateral first, then distance (0x40C79A) */
-        float dist = 65000 + 4 * (float)rnd(g); fwd(e->yaw, &fx, &fz);
-        e->pos[0] = -fx * dist - fz * lat; e->pos[2] = -fz * dist + fx * lat;
+        float lat = (float)(rnd(g) >> 2) - 4096;                          /* lateral first, then distance (0x40C79A) */
+        float dist = 65000 + 4 * (float)rnd(g);
+        double r = (float)((double)e->yaw * 0.0174532925), sn = sin(r), cs = cos(r);   /* float angle, double products (SPEC-GAME-113, 0x40C873..0x40C932) */
+        e->pos[0] = (float)(sn * dist + cs * lat); e->pos[2] = (float)(cs * dist - sn * lat);
+        g->frame_tmp = (float)r;                                          /* [ebp-0x48] written at 0x40C879 */
         e->state = 2; e->i[2] = 0; e->timer = 0; e->hp = 4;
     }
     switch (e->state) {
     case 2: if (hdist(e) < 18000) { e->timer = rnd(g) >> 10; e->state = 3; } break;
     case 3: if (--e->timer <= 0) { e->timer = 32; e->state = 4; } break;
     case 4:
-        if (!(e->timer & 7)) bomb_drop(g, e);                  /* T = 32, 24, 16, 8 */
+        if (!(e->timer & 7)) e->cmd = 2;                        /* T = 32, 24, 16, 8; enemy_fire makes the bomb */
         if (--e->timer <= 0) e->state = 5;
         break;
     case 5:
