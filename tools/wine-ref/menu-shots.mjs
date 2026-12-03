@@ -36,11 +36,11 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 export const MENU_STEPS = [
   { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },                    // left click skips intro (SPEC-UI-081)
   { name: 'title', waitMs: 2500, shot: 'title.png', action: ['click', 505, 448] },     // LOAD GAME -> entrance + FILE pull-down
-  { name: 'file', waitMs: 2200, shot: 'file.png', action: ['click', 165, 19] },         // close FILE pull-down -> clean main
-  { name: 'main', waitMs: 500, shot: 'main.png', action: ['click', 242, 19] },          // open OPTIONS pull-down
+  { name: 'file', waitMs: 2200, shot: 'file.png', action: ['click', 242, 19] },         // open OPTIONS pull-down (clicking FILE again does not close it)
   { name: 'options', waitMs: 900, shot: 'options.png', action: ['click', 318, 211] },   // Video page
   { name: 'video', waitMs: 900, shot: 'video.png', action: ['click', 438, 421] },       // EXIT -> main
-  { name: 'opt-audio-1', waitMs: 900, action: ['click', 242, 19] },
+  // The original has no click that closes a pull-down; 'main' is the screen reached by leaving a sub-screen.
+  { name: 'opt-audio-1', waitMs: 2200, shot: 'main.png', action: ['click', 242, 19] },
   { name: 'opt-audio-2', waitMs: 400, action: ['click', 318, 237] },                    // Audio page
   { name: 'audio', waitMs: 900, shot: 'audio.png', action: ['click', 438, 421] },       // EXIT -> main
   { name: 'opt-ctl-1', waitMs: 900, action: ['click', 242, 19] },

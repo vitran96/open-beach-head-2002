@@ -1,7 +1,7 @@
 [
   { "name": "ui-title",    "rows": ["UI-02"], "ui": "title",    "size": "640x480", "origPng": "out/ref/menu-shots/title.png",    "out": "out/trace/shot-b6-ui-title" },
   { "name": "ui-file",     "rows": ["UI-05"], "ui": "file",     "size": "640x480", "origPng": "out/ref/menu-shots/file.png",     "out": "out/trace/shot-b6-ui-file" },
-  { "name": "ui-main",     "rows": ["UI-04"], "ui": "main",     "size": "640x480", "origPng": "out/ref/menu-shots/main.png",     "out": "out/trace/shot-b6-ui-main" },
+  { "name": "ui-main",     "rows": ["UI-04"], "ui": "options",    "size": "640x480", "origPng": "out/ref/menu-shots/main.png",     "out": "out/trace/shot-b6-ui-main" },
   { "name": "ui-options",  "rows": ["UI-04"], "ui": "options",  "size": "640x480", "origPng": "out/ref/menu-shots/options.png",  "out": "out/trace/shot-b6-ui-options" },
   { "name": "ui-video",    "rows": ["UI-08"], "ui": "video",    "size": "640x480", "origPng": "out/ref/menu-shots/video.png",    "out": "out/trace/shot-b6-ui-video" },
   { "name": "ui-audio",    "rows": ["UI-08"], "ui": "audio",    "size": "640x480", "origPng": "out/ref/menu-shots/audio.png",    "out": "out/trace/shot-b6-ui-audio" },
