@@ -14,7 +14,7 @@ AI-03	ai	APC3: as APC2 plus the rocket pods (offset -65 forward, +-48 lateral) a
 AI-04	ai	Tank: inward approach, wander, box exit, brake, turret and gun aim, cannon shots made after the flight pass	1	lockstep tank 300/300 x5 + tank-long 3000/3000 x5 = 16500/16500; KG 67, 72
 AI-05	ai	Tank/APC collision avoidance pass with another ground unit (+-12 by one roll, square 1500 test)	partial	bytes 0x408092 / 0x408A3E (derived-2026-11-28.md D16, SPEC-GAME-099) pinned by test_s2_avoid; no lockstep scenario with two ground units (KG 70)
 AI-06	ai	Jet: spawn ring, cruise dice, turn-back at 25000, pitch-rate dive, gun run, pull-up, return	match	lockstep jet 300/300 x5 + jet-long 1500/1500 x5 = 9000/9000 (verify-all)
-AI-07	ai	Bomber raid: all 9 at once, 65000..196000 out, 4 bombs inside 18000	partial	bytes 0x4051C8 bomber block (spec/game/states.md REA pass 2, SPEC-GAME-054) pinned by test_bomber_raid; never traced (KG 11)
+AI-07	ai	Bomber raid: all 9 at once, 65000..196000 out, 4 bombs inside 18000	match	bomber lockstep 1500/1500 seeds 1,2 (2026-12-04, f8174c13); SPEC-GAME-113/114; bomb entities and damage not compared tick by tick
 AI-08	ai	Cobra: spawn rolls, turn-back, hover wobble, gun run window, rocket volleys	1	lockstep cobra 600/600 x5 = 3000/3000 (KG 64)
 AI-09	ai	CH53: goal pick, straight flight to the 20000 box, approach, landing, ramp, unload, 90-tick wait	1	lockstep ch53 600/600 x5 = 3000/3000 (CH53#0 slot only; KG 64)
 AI-10	ai	CH53 after unloading leaves and comes back (respawns); ours despawns for good	match	lockstep ch53-long (B3): 1500/1500 seeds 1..5, soldiers 1500/1500 seeds 1..5; verifier 2026-11-29
@@ -111,7 +111,7 @@ UI-07	ui	EXIT GAME: doors and frame close, final.tga 3 s, process exits	match	re
 UI-08	ui	Options pages: music / sound on-off, 640 / 800 / 1024, mouse rows	partial	SPEC-UI-070 from bh2.ews, test_config
 UI-09	ui	Save / Load: 20 slots, 54-byte .sav	partial	SPEC-UI-072 / 084 from bh2.ews, test_slots
 UI-10	ui	Score chart and name entry after a qualifying death	partial	SPEC-UI-086 / 087 from bh2.ews 0x401D70, test_highscore; rec1 shows only the non-qualifying case
-UI-11	ui	Help decks (controls, overview, interface pages)	unchecked	SPEC-UI-015 from bh2.ews; never compared on screen
+UI-11	ui	Help decks (controls, overview, interface pages)	partial	page arrow now drawn above the frame (SPEC-UI-092, ed7eba0c); pair diff 17% also shows the button bar; vehicle page arrows open (KG 78)
 UI-12	ui	Credits deck	partial	proofread
 UI-13	ui	Weapons chart: vehicle list and data pages	partial	SPEC-UI-073 / 061; tabs absent from disc, viewer unlit (KNOWN-GAPS carried-over UI list)
 UI-14	ui	Settings round trip with BH2002.ini and BeachheadIn	partial	spec/re/menu-flow.md settings round trip, test_config; BeachheadIn order confirmed by rec1 (game-over-flow-rec1.md Run files)
@@ -132,7 +132,7 @@ AUD-11	audio	S key / Fx option stops all sound; Music option	match	A6 f7367cc1: 
 AUD-12	audio	P pause freezes playing sounds and resumes them	match	B4 snd-l1-sp: P pause 3/3 same ticks
 AUD-13	audio	Menu sounds: sonidos.dat entries 2 / 0 / 3	partial	SPEC-UI-051 from bh2.ews call sites
 AUD-14	audio	Music during the final card (fade or cut)	partial	final card fade 64 - ms/50 (0x40398a) and play fade fixed to 64 - ms/10 (0x4038f3, verifier I1, L58); not heard side by side
-AUD-15	audio	Mix: per-sample trim and master volume	unchecked	SPEC-ENGINE-032, SPEC-AUDIO-003; never heard side by side
+AUD-15	audio	Mix: per-sample trim and master volume	partial	crash volume |z|*-0.15 and trims byte-verified (SPEC-AUDIO-014..016, 2026-12-04); never heard side by side
 RUL-01	rules	Tick rate 32 ticks/s on Windows (31.25 ms per tick)	match	42 banner runs median 4667 ms (spec/analysis/yt-tick-rate.md) vs ours debug-room.test.mjs rate check (KG 15)
 RUL-02	rules	Tick order: activation, AI, flight / shot pass, meters	match	every lockstep scenario above runs from tick 0 with equal rng streams (spec/analysis/wave-s3.md); SPEC-GAME-048
 RUL-03	rules	Level won when ENEMY < 0.0001, 150-tick banner, next level	match	Y05 and 41 other banners (yt-tick-rate.md) vs ours video-expectations.test.mjs banner 150 +-1 ticks
@@ -148,8 +148,8 @@ RUL-12	rules	Prize crates: ring of 4 per kind, oldest overwritten, 4th mdrop giv
 RUL-13	rules	One message counter: a prize pickup restarts a running level-end countdown	partial	KG 16 bytes 0x4021C4, test_kill_and_prize
 RUL-14	rules	Win and lose countdowns running together	match	C6 b16ba6ba: win then lose blocks on 0x447d24 (0x4029a3 / 0x4029f8) checked, test_c6_dual_countdown; verifier 2026-11-29
 RUL-15	rules	Difficulty: Aggression line stored raw + 320 / 500 / 40 / 50, defaults 1 / 3 / 3 / 3 without it	match	KG 62; short scenarios (no Aggression line) and long ones (with it) both lockstep-equal, test_wave2a_fix
-RUL-16	rules	Bombers: B summons the raid when the level allows it	partial	SPEC-GAME-054 key B at 0x40101D, test_bomber_raid; never traced
-RUL-17	rules	Letter keys work in lower case only (ours any case)	differ	deliberate, ADR-0014 (KNOWN-GAPS carried-over list)
+RUL-16	rules	Bombers: B summons the raid when the level allows it	match	bomber lockstep 1500/1500 seeds 1,2 incl. key B at tick 10 (2026-12-04); SPEC-GAME-054, 113
+RUL-17	rules	Letter keys work in lower case only (ours any case)	match	lower-case letter keys only, bytes 0x40137a..0x4013ed (39e99baf, ADR-0014)
 RUL-18	rules	Start-up yaw drift	differ	deliberate, not copied (SPEC-GAME-040, KNOWN-GAPS carried-over list)
 NGT-01	night	Night flag and Spotlight entity at level start	match	traces n3-lvl22 / n3-lvl24 vs ours state at ticks 0, 1, 299 (trace-weapons.md section 4, KG 22)
 NGT-02	night	Spotlight off while the shield is below 26	partial	bytes 0x4021C4, tests/play/night-visuals.test.mjs (spotlight off below shield 26); never traced
