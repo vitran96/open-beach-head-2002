@@ -31,6 +31,7 @@ enum { TR_NONE, TR_IN /* title -> main: frame then doors close */, TR_OPEN /* do
        TR_QUIT /* same, then FINAL */, TR_TITLE_PLAY /* 0.5 s then game */ };
 
 typedef struct { int id, x, y, w, h; int sx, sy, sw, sh; /* sw == 0: no sprite; hover art is at sy + 78 (main buttons) */ } UiBtn;
+#define ARROW_ALPHA_MAX 150.0f               /* 0x406450: arrow alpha ramps 0..150 of 255 at 400/s (SPEC-UI-092) */
 #define FILE_FADE_SECS 0.7f                  /* FILE pull-down text fade-in after a run (likely, rec1) */
 typedef struct {
     int screen, dd, deck, page;
@@ -43,6 +44,7 @@ typedef struct {
     int vehicle, tab;                                       /* VEHDATA: 0..8 list cell, tab 0 data 1 testimonials 2 schematic */
     int sub_page;                                           /* controls help (rat key joy) / interface help (interface gamescreen) */
     int start_level;
+    float arrow_a[2];                                       /* page-arrow alpha 0..ARROW_ALPHA_MAX, prev/next (bh2.ews 0x406450 +0xa0c/+0xa10) */
     int seek;                                               /* 1 after a run: Menu.xm was started seeked to (12,31) at Run entry (bh2.ews 0x402351) */
 } UiFlow;
 

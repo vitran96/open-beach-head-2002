@@ -169,6 +169,8 @@ static void test_flow(void) {
     click_id(&f, &c, B_ICON + I_JOY, &e); CHECK(f.sub_page == 2); click_id(&f, &c, B_ICON + I_KEY, &e); CHECK(f.sub_page == 1);
     click_id(&f, &c, B_ICON + I_EXIT, &e); settle(&f, &c);
     click_id(&f, &c, B_HELP, &e); click_id(&f, &c, DD_BASE + 10 * DD_HELP + 1, &e); settle(&f, &c); CHECK(f.deck == DECK_OVERVIEW && ui_deck_len(DECK_OVERVIEW) == 5);
+    CHECK(f.arrow_a[0] == 0 && f.arrow_a[1] == ARROW_ALPHA_MAX);                                                         /* prev absent on page 0, next capped at 150 of 255 (0x406450) */
+    click_id(&f, &c, B_ARROW_R, &e); ui_flow_tick(&f, .1f); CHECK(f.arrow_a[0] == 40.f); click_id(&f, &c, B_ARROW_L, &e);   /* a new arrow ramps at 400/s */
     n = ui_buttons(&f, &c, b, 128); int arrows = 0; for (int i = 0; i < n; i++) arrows += b[i].id == B_ARROW_L || b[i].id == B_ARROW_R; CHECK(arrows == 1);   /* no prev on page 0 */
     for (int i = 0; i < 4; i++) click_id(&f, &c, B_ARROW_R, &e); CHECK(f.page == 4);
     n = ui_buttons(&f, &c, b, 128); arrows = 0; for (int i = 0; i < n; i++) arrows += b[i].id == B_ARROW_L || b[i].id == B_ARROW_R; CHECK(arrows == 1);  /* no next on the last */
@@ -212,8 +214,10 @@ static void test_flow(void) {
     ui_flow_game_over(&f, &c, 9, 1); settle(&f, &c); CHECK(f.screen == US_SCORES);                         /* 9 ties the table's 9: ranks after it */
     click_id(&f, &c, B_ICON + I_EXIT, &e); settle(&f, &c); CHECK(f.screen == US_MAIN && c.hs_score[9] == 7);  /* EXIT discards the edit */
     click_id(&f, &c, B_SCORES, &e); settle(&f, &c); CHECK(f.screen == US_SCORES && f.rank == -1);
-    n = ui_buttons(&f, &c, b, 128); icons = 0; for (int i = 0; i < n; i++) icons += b[i].id >= B_ICON && b[i].id < B_ICON + I_COUNT; CHECK(icons == 1);   /* view mode: only EXIT */
-    ui_flow_key(&f, &c, UK_ESC); settle(&f, &c);
+    n = ui_buttons(&f, &c, b, 128); icons = 0; for (int i = 0; i < n; i++) icons += b[i].id >= B_ICON && b[i].id < B_ICON + I_COUNT; CHECK(icons == 2);   /* view mode: SAVE (bottom-left) + EXIT, like the original (0x40376a) */
+    c.progress = 12; click_id(&f, &c, B_ICON + I_SAVE, &e); CHECK(e.act == UA_SCORES && c.progress == 1);   /* view-mode SAVE resets the level too (0x4075fd) */
+    settle(&f, &c); CHECK(f.screen == US_MAIN);
+    click_id(&f, &c, B_SCORES, &e); settle(&f, &c); ui_flow_key(&f, &c, UK_ESC); settle(&f, &c);
 
     /* quit: doors, frame, 'final' for 3 s, then UA_QUIT (no confirmation dialog in the original) */
     click_id(&f, &c, B_QUIT, &e); CHECK(f.trans == TR_QUIT); e = tick_until(&f, UA_NONE); for (int i = 0; i < 40 && f.screen != US_FINAL; i++) ui_flow_tick(&f, .05f);

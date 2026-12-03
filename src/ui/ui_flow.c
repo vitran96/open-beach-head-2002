@@ -54,13 +54,19 @@ static const int CELL_X[3] = { 141, 264, 387 }, CELL_Y[3] = { 87, 192, 298 };
 static int put(UiBtn *o, int n, int max, UiBtn b) { if (n < max) o[n] = b; return n + 1; }
 static UiBtn rect(int id, int x, int y, int w, int h) { return (UiBtn){ id, x, y, w, h, 0, 0, 0, 0 }; }
 
+/* Page arrows exist only on the overview and credits decks, prev from page 1, next until the last page (0x406450). */
+static int arrow_on(const UiFlow *f, int next) {
+    if (f->screen != US_SLIDES || (f->deck != DECK_OVERVIEW && f->deck != DECK_CREDITS)) return 0;
+    return next ? f->page < ui_deck_len(f->deck) - 1 : f->page > 0;
+}
+
 /* Which icon sits in each of the four corner slots of the current screen (-1 = empty): BH2.exe state tables at 0x402050. */
 static void icons(const UiFlow *f, int s[4]) {
     s[0] = s[1] = s[2] = -1; s[3] = I_EXIT;
     switch (f->screen) {
     case US_SAVE: s[2] = I_SAVE; s[3] = I_CANCEL; break;
     case US_LOAD: s[2] = I_LOAD; s[3] = I_CANCEL; break;
-    case US_SCORES: if (f->rank >= 0) s[2] = I_SAVE; break;
+    case US_SCORES: s[2] = I_SAVE; break;                    /* original draws SAVE in view mode too (0x40376a: slot 2 = icon 0) */
     case US_SLIDES:
         if (f->deck == DECK_CONTROLS) { s[0] = I_MOUSE; s[1] = I_KEY; s[2] = I_JOY; }
         else if (f->deck == DECK_INTERFACE) { s[0] = I_INTERFACE; s[1] = I_GAME; }
@@ -92,8 +98,8 @@ int ui_buttons(const UiFlow *f, const UiConfig *c, UiBtn *o, int max) {
         break;
     case US_SLIDES:
         if (f->deck == DECK_OVERVIEW || f->deck == DECK_CREDITS) {      /* page arrows: shown only where a page exists (0x406450) */
-            if (f->page > 0) n = put(o, n, max, rect(B_ARROW_L, PX(.1f, .46875f, .05f, .0667f)));
-            if (f->page < ui_deck_len(f->deck) - 1) n = put(o, n, max, rect(B_ARROW_R, PX(.8484375f, .46875f, .05f, .0667f)));
+            if (arrow_on(f, 0)) n = put(o, n, max, rect(B_ARROW_L, PX(.1f, .46875f, .05f, .0667f)));
+            if (arrow_on(f, 1)) n = put(o, n, max, rect(B_ARROW_R, PX(.8484375f, .46875f, .05f, .0667f)));
         }
         break;
     case US_SCORES: case US_VEHDATA: break;
@@ -177,8 +183,9 @@ static UiEvent press(UiFlow *f, UiConfig *c, int id) {
             if (f->screen == US_SAVE) {
                 if (f->slot_sel < 0) return ev(UA_NONE, 0, SND_NONE);
                 ui_name_set(c->name, f->text); e = ev(UA_SAVE, f->slot_sel, SND_CLICK);      /* stays on the screen (0x406d40 case 0) */
-            } else if (f->screen == US_SCORES && f->rank >= 0) {
-                ui_name_set(c->name, f->text); ui_hs_insert(c, c->name, f->score); c->progress = 1;   /* original also resets the level (0x42aa88 = 1) */
+            } else if (f->screen == US_SCORES) {
+                if (f->rank >= 0) { ui_name_set(c->name, f->text); ui_hs_insert(c, c->name, f->score); }
+                c->progress = 1;   /* original also resets the level (0x42aa88 = 1), view mode too (0x4075fd) */
                 e = ev(UA_SCORES, 0, SND_CLICK); leave(f);
             }
             break;
@@ -295,6 +302,10 @@ UiEvent ui_flow_tick(UiFlow *f, float dt) {
     }
     if (f->screen == US_FINAL) { f->tt += dt; return f->tt >= FINAL_SECS ? ev(UA_QUIT, 0, SND_NONE) : none; }
     if (f->fade > 0) f->fade -= dt;
+    for (int i = 0; i < 2; i++) {      /* up only while idle and the arrow exists, else down (0x406450: [9c8]==0 and page test) */
+        float a = f->arrow_a[i] + (f->trans == TR_NONE && arrow_on(f, i) ? 400.f : -400.f) * dt;
+        f->arrow_a[i] = a < 0 ? 0 : a > ARROW_ALPHA_MAX ? ARROW_ALPHA_MAX : a;
+    }
     if (f->trans == TR_NONE) return none;
     f->tt += dt;
     switch (f->trans) {

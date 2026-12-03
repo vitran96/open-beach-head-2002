@@ -254,10 +254,14 @@ static void draw_icons(Vector2 m) {
         src_blit(sh, (Rectangle){ 80.f * (ic % 3), V0[ic / 3] + (hov ? 16 : 0), 80, 15 }, (Rectangle){ (float)b[i].x, (float)b[i].y, 80, 16 }, WHITE);
     }
 }
-static void draw_arrows(Vector2 m) {                 /* page arrows (0x406450): flecha.tga, next = mirrored half, hover = other half */
+static void draw_arrows(Vector2 m) {   /* 0x406450: flecha.tga 32x32 at (64,225) mirrored / (543,225), alpha F.arrow_a (0..150), a second pass at 150 under the mouse */
+    static const float X[2] = { 64, 543 };
     UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128); Texture2D t = tex("TEXMENU/flecha");
-    for (int i = 0; i < n; i++) if (b[i].id == B_ARROW_L || b[i].id == B_ARROW_R)
-        blit(t, (float)b[i].x, (float)b[i].y, 32, 32, inside(m, &b[i]) ? WHITE : (Color){ 255, 255, 255, 190 });
+    for (int i = 0; i < 2; i++) {
+        Rectangle src = { i ? 0.f : 32.f, 0, i ? 32.f : -32.f, 32 }, dst = { X[i], 225, 32, 32 };
+        if (F.arrow_a[i] > 0) src_blit(t, src, dst, (Color){ 255, 255, 255, (unsigned char)F.arrow_a[i] });
+        for (int k = 0; k < n; k++) if (b[k].id == B_ARROW_L + i && inside(m, &b[k])) src_blit(t, src, dst, (Color){ 255, 255, 255, (unsigned char)ARROW_ALPHA_MAX });
+    }
 }
 
 static void draw_slots(Vector2 m, int saving) {
@@ -279,8 +283,8 @@ static void draw_scores(void) {      /* rows y=148 + 24 i, name x=154, score rig
         const char *nm = edit ? TextFormat("%s_", F.text) : C.hs_name[i]; int sc = edit ? F.score : F.rank >= 0 && i > F.rank ? C.hs_score[i - 1] : C.hs_score[i];
         if (F.rank >= 0 && i > F.rank) nm = C.hs_name[i - 1];
         if (edit) DrawRectangle(154, y, 139, 22, (Color){ 50, 50, 240, 32 });
-        DrawText(nm, 154, y + 3, 14, WHITE);
-        const char *s = TextFormat("%d", sc); DrawText(s, 369 - MeasureText(s, 14), y + 3, 14, WHITE);
+        DrawText(nm, 154, y + 2, 16, WHITE);
+        const char *s = TextFormat("%d", sc); DrawText(s, 369 - MeasureText(s, 16), y + 2, 16, WHITE);
     }
 }
 
@@ -332,7 +336,7 @@ static void draw_screen(void) {
     Vector2 m = mouse_canvas(); float b = ui_flow_frame(&F), d = ui_flow_door(&F);
     int closing = F.trans == TR_CLOSE, cover = F.trans == TR_PLAY || F.trans == TR_QUIT;   /* TR_PLAY/QUIT show only doors + frame over black */
     int scr = closing ? F.prev : F.screen;
-    if (scr == US_TITLE || F.trans == TR_IN || (scr == US_SLIDES && F.deck == DECK_CREDITS)) fullpage("TEXMENU/ini", WHITE);   /* SPEC-UI-082a: also behind the credits cards and what shows through the closing doors */
+    if (scr == US_TITLE || scr == US_FINAL || F.trans == TR_IN || (scr == US_SLIDES && F.deck == DECK_CREDITS)) fullpage("TEXMENU/ini", WHITE);   /* SPEC-UI-082a: also behind the credits cards and what shows through the closing doors */
     if (!cover) switch (scr) {
     case US_INTRO: draw_intro(); break;
     case US_TITLE: draw_title(m); break;
@@ -357,10 +361,10 @@ static void draw_screen(void) {
         if (scr == US_OPT_VIDEO) draw_rows(m, OPT_BASE + 10, OPT_BASE + 20, 2);
         if (scr == US_OPT_CONTROLS) draw_rows(m, OPT_BASE + 20, OPT_BASE + 30, 0);
         int x, y; const char *sh = ui_sheet(&F, &x, &y); if (sh) blit(tex(sh), (float)x, (float)y, 256, 256, WHITE);
-        if (scr == US_SLIDES) draw_arrows(m);
     }
     if (b > 0) {
         doors(d); frame(b);
+        if (!cover && scr == US_SLIDES) draw_arrows(m);                  /* after the frame, over it (0x4054c0 then 0x406450) */
         if (scr == US_MAIN && F.trans == TR_NONE) { draw_main_buttons(m, b); draw_dropdown(m); }
     }
 }
@@ -408,7 +412,7 @@ int ui_debug_goto(const char *n) {
     if (!strncmp(n, "vehicle", 7)) { F.screen = US_VEHDATA; F.vehicle = atoi(n + 7) % 9; return 0; }                               /* vehicle0..8 */
     for (unsigned i = 0; i < sizeof T / sizeof *T; i++) if (!strcmp(T[i].n, n)) {
         F.screen = T[i].s; F.dd = T[i].dd; F.deck = T[i].deck; F.sub_page = T[i].sub; F.trans = TR_NONE; F.score = 12;
-        F.rank = !strcmp(n, "name") ? 4 : -1; strcpy(F.text, C.name); F.text_len = (int)strlen(F.text);
+        F.rank = !strcmp(n, "name") ? 4 : -1; F.arrow_a[0] = 0; F.arrow_a[1] = F.screen == US_SLIDES && (F.deck == DECK_OVERVIEW || F.deck == DECK_CREDITS) ? ARROW_ALPHA_MAX : 0;   /* page 0: next arrow only, already faded in */ strcpy(F.text, C.name); F.text_len = (int)strlen(F.text);
         if (F.screen == US_SAVE || F.screen == US_LOAD) { F.slots[0] = (UiSlot){ 1, 7, 0, "ACE" }; F.slots[3] = (UiSlot){ 1, 21, 1, "NIGHT OWL" }; F.slot_sel = 0; }
         return 0;
     }
