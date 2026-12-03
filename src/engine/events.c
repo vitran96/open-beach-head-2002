@@ -73,7 +73,7 @@ void eng_events(const Game *g) {
         case EV_SND_EXMUFFLE: sfx_play(S_EXMUFFLE); break;
         case EV_SND_FLARE: sfx_play(S_MISSILE); break;
         case EV_SND_HITPLAYER: sfx_play(S_EXHIT); break;
-        case EV_SND_CRASH: sfx_play(S_EXBIG); break;
+        case EV_SND_CRASH: sfx_crash(e->pos[2]); break;
         case EV_SND_PRIZE: sfx_play(S_PRIZE); break;
         case EV_SND_SOLDEAD: sfx_play(S_SOLDEAD1 + (e->arg & 3)); break;
         /* sizes = quad size x scale from BH2.exe (SPEC-ENGINE-040); one frame per tick */

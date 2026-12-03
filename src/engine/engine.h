@@ -113,6 +113,7 @@ void sfx_init(void);
 void sfx_shutdown(void);
 void sfx_play(int s);                           /* one-shot, round-robin voices */
 void sfx_explosion(float z);                    /* ExClose/ExFar/ExMuffle by |Z| (SPEC-ENGINE-034) */
+void sfx_crash(float z);                        /* ExBig attenuated by |z| (SPEC-AUDIO-014) */
 void sfx_toggle(void);
 int  sfx_on(void);
 /* loops: group 0 tank 1 apc 2 jet 3 bomber 4 cobra 5 ch53 6 c130; d = nearest active Chebyshev distance, <0 = none */

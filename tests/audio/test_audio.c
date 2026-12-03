@@ -18,6 +18,9 @@ static void probe_cb(void *buf, unsigned n) {                 /* float stereo; f
 int main(void) {
     CHECK(audio_explosion_pick(0) == 0 && audio_explosion_pick(-1000) == 0 && audio_explosion_pick(1001) == 1
           && audio_explosion_pick(3999) == 1 && audio_explosion_pick(4000) == 2);
+    /* SPEC-AUDIO-014: ExBig = (long)(|z| * -0.15): the trace's -184 is |z| 1227 */
+    CHECK(audio_crash_volume(0) == 0 && audio_crash_volume(1227) == -184 && audio_crash_volume(-1227) == -184);
+    CHECK(audio_crash_volume(100) == -15 && audio_crash_volume(1e9f) == -10000);
     CHECK(fabsf(audio_loop_gain(0, 0) - 1) < 1e-6f);                  /* tank at 0 = full */
     CHECK(audio_loop_gain(0, 6501) < 0 && audio_loop_gain(0, 6500) > 0);
     CHECK(audio_loop_gain(2, 30000) > 0 && audio_loop_gain(2, 30001) < 0);

@@ -92,6 +92,12 @@ void audio_play(int s) {
 }
 void audio_explosion(float z) { int k = audio_explosion_pick(z); audio_play(k == 0 ? S_EXCLOSE : k == 1 ? S_EXFAR : S_EXMUFFLE); }
 
+void audio_crash(float z) {
+    if (!ok || !fx_on || !NV[S_EXBIG]) return;
+    SetSoundVolume(V[S_EXBIG][0], db_lin(audio_crash_volume(z) / 100.0f));
+    audio_play(S_EXBIG);
+}
+
 static void loop_stop(int g) { if (LP[g].live) { StopAudioStream(LP[g].st); LP[g].live = 0; } }
 
 void audio_loop(int g, float d) {

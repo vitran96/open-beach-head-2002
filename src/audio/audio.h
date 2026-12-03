@@ -9,6 +9,7 @@ void audio_shutdown(void);
 void audio_update(void);                         /* every frame: refills loop streams and music */
 void audio_play(int snd);                        /* one-shot, round-robin voices */
 void audio_explosion(float z);
+void audio_crash(float z);                       /* ExBig at |z| * -0.15 hundredths dB (SPEC-AUDIO-014) */
 void audio_loop(int group, float dist);          /* groups 0..6; dist < 0 = none; gapless while in range */
 void audio_silence(void);                        /* stop one-shots and loops */
 void audio_pause(int on);                        /* P pause: freeze/resume one-shots and loops */
@@ -21,6 +22,7 @@ void audio_music_volume(float v);                /* 0..1 multiplier on menu/intr
 void audio_master(float v);                      /* 0..1 */
 
 /* pure helpers (audio_logic.c, unit-tested) */
+int   audio_crash_volume(float z);               /* (long)(|z| * -0.15), clamped to -10000 (SPEC-AUDIO-014) */
 int   audio_explosion_pick(float z);             /* 0 close, 1 far, 2 muffled (SPEC-AUDIO-004) */
 float audio_loop_gain(int group, float dist);    /* linear gain, or -1 when out of range (SPEC-AUDIO-005) */
 int   audio_loop_snd_index(int group);           /* index into the loop table: 0..6 -> sample slot kind */

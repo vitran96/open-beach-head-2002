@@ -7,6 +7,8 @@ static const struct { int shift, limit; } LOOP[7] = { { 0, 6501 }, { 0, 6501 }, 
 
 int audio_explosion_pick(float z) { z = fabsf(z); return z < 1001 ? 0 : z < 4000 ? 1 : 2; }
 
+int audio_crash_volume(float z) { int v = (int)(fabs((double)z) * -0.15); return v < -10000 ? -10000 : v; }
+
 float audio_loop_gain(int g, float d) {
     if (g < 0 || g > 6 || d < 0 || d >= LOOP[g].limit) return -1;
     return powf(10.0f, -((int)d >> LOOP[g].shift) / 100.0f / 20.0f);
