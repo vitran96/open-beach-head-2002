@@ -12,6 +12,8 @@ void soldier_blast(Game *g, GameEnt *t, const float p[3]);
 GameEnt *soldier_grenade(Game *g, const float from[3], const float target[3], float speed);
 GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, float jitter, int dmg, float radius);
 int level_file(int n);
+typedef struct { double o[3], d[3], len; } GameRay;   /* src/game/game_int.h */
+int ray_shape_hit(const ObhShapeData *sd, int si, const float E[9], const float rp[3], const GameRay *ray);
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -852,6 +854,7 @@ static GameEnt *spawn_unit(Game *g, int kind, int slot, float x, float y, float 
     GameEnt *e = &g->ents[slot]; memset(e, 0, sizeof *e);
     e->kind = (unsigned char)kind; e->slot = (short)slot; e->parent = -1; e->active = 1;
     e->pos[0] = x; e->pos[1] = y; e->pos[2] = z; e->state = state;
+    memcpy(e->rp, e->pos, sizeof e->rp);   /* tank / APC are tested at their render pos: the test stands in for the gun-aim state (SPEC-GAME-110) */
     return e;
 }
 
@@ -1156,9 +1159,13 @@ static void test_fx42_ent_hit_bounds(void) {
     static ObhShape shapes[1] = { { 0, 1 } };
     GameWorld w = { 0 }; w.have_shapes = 1; w.shapes.n_shapes = 1; w.shapes.shapes = shapes; w.shapes.polys = polys; w.shapes.verts = verts;
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nEnd\n", &w, 1); GameInput in = { 0 };
-    /* Tank rotated yaw=90: triangle in local XY plane now lies in world YZ plane; bullet along X hits, along Z at X=50 misses */
-    GameEnt *tk = spawn_unit(g, GK_TANK, 0x25, 0, 100, 1000, 0); tk->state = 2; tk->yaw = 90;
+    /* SPEC-GAME-109: a tank is tested un-rotated, so yaw=90 changes nothing: the triangle stays in the world XY plane, a shell along Z hits and one along X (in the plane) misses */
+    GameEnt *tk = spawn_unit(g, GK_TANK, 0x25, 0, 100, 1000, 0); tk->state = 2; tk->yaw = 90; tk->hold = 1;
     GameEnt *sh = ent_alloc(g, GK_PSHELL); sh->active = 1; sh->pos[0] = -200; sh->pos[1] = 100; sh->pos[2] = 1000; sh->vel[0] = 400;
+    game_step(g, &in);
+    CHECK(tk->state == 2);
+    memcpy(tk->rp, tk->pos, sizeof tk->rp);
+    GameEnt *sz = ent_alloc(g, GK_PSHELL); sz->active = 1; sz->pos[0] = 0; sz->pos[1] = 100; sz->pos[2] = 700; sz->vel[2] = 400;
     game_step(g, &in);
     CHECK(tk->state == GU_WRECK);
 
@@ -1184,7 +1191,7 @@ static void test_fx42_gate_radii(void) {
         for (int in_side = 1; in_side >= 0; in_side--) {
             GameEnt *e = spawn_unit(g, T[i].kind, T[i].slot, 0, ground ? 100 : 2000, 1000, 2); e->hp = 8; e->hold = 1;
             float cy = e->pos[1], x = T[i].rad + (in_side ? -5 : 5);
-            float a[3] = { x, cy, 500 }, b[3] = { x, cy, 1000 };
+            float a[3] = { x, cy, 700 }, b[3] = { x, cy, 1000 };   /* the ray test is strict at its far end (SPEC-GAME-107): start 300 before the plane */
             fly(g, ground ? GK_PSHELL : GK_PBULLET, a, b);
             int killed = e->kind == GK_NONE || e->state == GU_WRECK;
             CHECK(killed == in_side);
@@ -1221,11 +1228,11 @@ static void pose(int mode, float yaw, float pitch, float roll, float v[3]) {
 }
 static int plate_hit(float yaw, float pitch, float roll, int mode) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nEnd\n", shape_world(SMALLV, 0), 1);
-    GameEnt *t = spawn_unit(g, GK_TANK, 0x25, 0, 400, 1000, 2); t->hold = 1; t->yaw = yaw; t->pitch = pitch; t->roll = roll;
+    GameEnt *t = spawn_unit(g, GK_JET, 0x75, 0, 1500, 1000, 2); t->hold = 1; t->hp = 8; t->yaw = yaw; t->pitch = pitch; t->roll = roll;
     float L[3] = { 300, 140, 0 }, n[3] = { 0, 0, 1 }; pose(mode, yaw, pitch, roll, L); pose(mode, yaw, pitch, roll, n);
-    float a[3] = { L[0] - 400 * n[0], 400 + L[1] - 400 * n[1], 1000 + L[2] - 400 * n[2] }, b[3] = { L[0] + 100 * n[0], 400 + L[1] + 100 * n[1], 1000 + L[2] + 100 * n[2] };
-    fly(g, GK_PSHELL, a, b);
-    int hit = t->state == GU_WRECK; free(g); return hit;
+    float a[3] = { L[0] - 300 * n[0], 1500 + L[1] - 300 * n[1], 1000 + L[2] - 300 * n[2] }, b[3] = { L[0] + 200 * n[0], 1500 + L[1] + 200 * n[1], 1000 + L[2] + 200 * n[2] };   /* 500 per tick keeps the ray direction unit (K 0.002, SPEC-GAME-108) */
+    fly(g, GK_PBULLET, a, b);
+    int hit = t->hp < 8 || t->kind == GK_NONE; free(g); return hit;
 }
 static void test_fx42_ent_hit_3d(void) {
     static const float A[][3] = { { 0, 0, 0 }, { 90, 0, 0 }, { 0, 30, 0 }, { 0, 0, 40 }, { 25, 30, 40 }, { -60, 20, -35 } };
@@ -2926,14 +2933,14 @@ static void test_a12_lvl_states(void) {
 
     /* 5. Shared shell & bullet pools: enemy tank shell destroys another tank (< 750), enemy bullet damages jet (>= 750) */
     g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", shape_world(BIGV, 0), 1);
-    GameEnt *tk = &g->ents[0x25]; tk->pos[0] = 0; tk->pos[1] = 100; tk->pos[2] = 1000; tk->hold = 1;
-    GameEnt *es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 100; es->pos[2] = 600; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
+    GameEnt *tk = &g->ents[0x25]; tk->pos[0] = 0; tk->pos[1] = 100; tk->pos[2] = 1000; tk->hold = 1; memcpy(tk->rp, tk->pos, sizeof tk->rp);
+    GameEnt *es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 100; es->pos[2] = 700; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
     game_step(g, &in);
     CHECK(tk->state == GU_WRECK && es->kind == GK_NONE);
     free(g);
     g = mk("Ammo 400 5 10 0\nDaytime\nObject JET\nEnd\n", shape_world(BIGV, 1), 1);
-    GameEnt *jt = &g->ents[0x75]; jt->pos[0] = 0; jt->pos[1] = 1500; jt->pos[2] = 1000; jt->hp = 4; jt->hold = 1;
-    GameEnt *eb = ent_alloc(g, GK_EBULLET); eb->active = 1; eb->pos[0] = 0; eb->pos[1] = 1500; eb->pos[2] = 600; eb->vel[2] = 500; eb->f[0] = 300; eb->hp = 1;
+    GameEnt *jt = &g->ents[0x75]; jt->pos[0] = 0; jt->pos[1] = 1500; jt->pos[2] = 1000; jt->hp = 4; jt->hold = 1; jt->yaw = 0;
+    GameEnt *eb = ent_alloc(g, GK_EBULLET); eb->active = 1; eb->pos[0] = 0; eb->pos[1] = 1500; eb->pos[2] = 700; eb->vel[2] = 500; eb->f[0] = 300; eb->hp = 1;
     game_step(g, &in);
     CHECK(jt->hp == 2 && eb->kind == GK_NONE);
     free(g);
@@ -2964,15 +2971,15 @@ static void test_c2_ownerless_shell(void) {
     GameInput in = { 0 };
     /* 1. Enemy tank shell destroys another enemy APC (< 750) and a low CH53 (< 750, tested before the y < 750 split) */
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject APC2\nEnd\n", shape_world(BIGV, 1), 1);
-    GameEnt *ap = &g->ents[0x4d]; ap->pos[0] = 0; ap->pos[1] = 100; ap->pos[2] = 1000; ap->hold = 1;
-    GameEnt *es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 100; es->pos[2] = 600; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
+    GameEnt *ap = &g->ents[0x4d]; ap->pos[0] = 0; ap->pos[1] = 100; ap->pos[2] = 1000; ap->hold = 1; memcpy(ap->rp, ap->pos, sizeof ap->rp);
+    GameEnt *es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 100; es->pos[2] = 700; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
     game_step(g, &in);
     CHECK(ap->kind == GK_NONE && es->kind == GK_NONE);
     free(g);
 
     g = mk("Ammo 400 5 10 0\nDaytime\nObject CH53\nEnd\n", shape_world(BIGV, 5), 1);
     GameEnt *ch = &g->ents[0xb2]; ch->pos[0] = 0; ch->pos[1] = 200; ch->pos[2] = 1000; ch->hold = 1;
-    es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 200; es->pos[2] = 600; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
+    es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 200; es->pos[2] = 700; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
     game_step(g, &in);
     CHECK(ch->kind == GK_NONE && es->kind == GK_NONE);
     free(g);
@@ -2980,19 +2987,19 @@ static void test_c2_ownerless_shell(void) {
     /* 2. Gun shell pool (0x476E00) tests a crate through its carrier parachute (0x4184ed.., prize at 0x41871a) and uses the 640 bomber radius */
     g = mk("Ammo 400 5 10 0\nDaytime\nObject BOMBER\nEnd\n", shape_world(BIGV, 3), 1);
     GameEnt *cr = ent_alloc(g, GK_CRATE); cr->active = 1; cr->sub = PRIZE_SHELLS; cr->pos[0] = 0; cr->pos[1] = 2000; cr->pos[2] = 1000;
-    es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 2000; es->pos[2] = 600; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
+    es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 2000; es->pos[2] = 700; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
     game_step(g, &in);
     CHECK(cr->kind == GK_NONE && es->kind == GK_NONE && g->shells == 9);   /* owner-less: an enemy shell gives the prize too */
     GameEnt *bm = &g->ents[0x85]; bm->pos[0] = 0; bm->pos[1] = 2000; bm->pos[2] = 1000; bm->hold = 1;
-    es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 650; es->pos[1] = 2000; es->pos[2] = 600; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
+    es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 650; es->pos[1] = 2000; es->pos[2] = 700; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
     game_step(g, &in);
     CHECK(bm->kind == GK_BOMBER);
     free(g);
 
     /* 3. Terrain hit falls through (0x417ce5 -> 0x4181dd -> 0x41891a) to both entity hits and player < 250 */
     g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", shape_world(BIGV, 0), 1);
-    GameEnt *tk = &g->ents[0x25]; tk->pos[0] = 0; tk->pos[1] = 100; tk->pos[2] = 1000; tk->hold = 1;
-    es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 95; es->pos[2] = 600; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
+    GameEnt *tk = &g->ents[0x25]; tk->pos[0] = 0; tk->pos[1] = 100; tk->pos[2] = 1000; tk->hold = 1; memcpy(tk->rp, tk->pos, sizeof tk->rp);
+    es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 95; es->pos[2] = 700; es->vel[2] = 400; es->f[0] = 250; es->hp = 5;
     game_step(g, &in);
     CHECK(tk->state == GU_WRECK && es->kind == GK_NONE && count_ev(g, EV_FX_DUST) > 0);
     free(g);
@@ -3010,9 +3017,9 @@ static void test_c2_ownerless_shell(void) {
     g = mk("Ammo 400 5 10 0\nDaytime\nObject CH53\nObject TANK\nObject APC2\nEnd\n", shape_world(BIGV, 0), 1);
     ch = &g->ents[0xb2]; ch->pos[0] = 0; ch->pos[1] = 600; ch->pos[2] = 1000; ch->yaw = 0; ch->hold = 1;
     GameEnt *sf = spawn_soldier(g, 0, 1000, 300, SO_FALL, -1); sf->yaw = 0; sf->hold = 1;
-    tk = &g->ents[0x25]; tk->pos[0] = 0; tk->pos[1] = 600; tk->pos[2] = 1000; tk->yaw = 0; tk->hold = 1;
-    ap = &g->ents[0x4d]; ap->pos[0] = 0; ap->pos[1] = 600; ap->pos[2] = 1000; ap->yaw = 0; ap->hold = 1;
-    GameEnt *ps = ent_alloc(g, GK_PSHELL); ps->active = 1; ps->pos[0] = 0; ps->pos[1] = 600; ps->pos[2] = 800; ps->vel[2] = 400;
+    tk = &g->ents[0x25]; tk->pos[0] = 0; tk->pos[1] = 600; tk->pos[2] = 1000; tk->yaw = 0; tk->hold = 1; memcpy(tk->rp, tk->pos, sizeof tk->rp);
+    ap = &g->ents[0x4d]; ap->pos[0] = 0; ap->pos[1] = 600; ap->pos[2] = 1000; ap->yaw = 0; ap->hold = 1; memcpy(ap->rp, ap->pos, sizeof ap->rp);
+    GameEnt *ps = ent_alloc(g, GK_PSHELL); ps->active = 1; ps->pos[0] = 0; ps->pos[1] = 600; ps->pos[2] = 700; ps->vel[2] = 400;
     game_step(g, &in);
     CHECK(ch->kind == GK_NONE && sf->kind == GK_NONE && tk->state == GU_WRECK && ap->kind == GK_NONE && ps->kind == GK_NONE);
     free(g);
@@ -3038,7 +3045,7 @@ static void test_c2_ownerless_shell(void) {
 
     g = mk("Ammo 400 5 10 0\nDaytime\nObject CH53\nEnd\n", shape_world(BIGV, 5), 1);
     ch = &g->ents[0xb2]; ch->pos[0] = 0; ch->pos[1] = 9950; ch->pos[2] = 1000; ch->yaw = 0; ch->hold = 1;
-    ps = ent_alloc(g, GK_PSHELL); ps->active = 1; ps->pos[0] = 0; ps->pos[1] = 10005; ps->pos[2] = 800; ps->vel[2] = 400;
+    ps = ent_alloc(g, GK_PSHELL); ps->active = 1; ps->pos[0] = 0; ps->pos[1] = 10005; ps->pos[2] = 700; ps->vel[2] = 400;
     game_step(g, &in);
     CHECK(ch->kind == GK_NONE && ps->kind == GK_NONE);
     free(g);
@@ -3202,7 +3209,7 @@ static void test_z_yaw_matrix(void) {
 }
 
 /* F7: Jet crash states 0xF/0x10 (0x40BD69..0x40C1F8) and shared bullet pool fall-through + Y=800 spawn */
-/* F7-deb (SPEC-GAME-105): a crash burns 6 rolls per debris piece; the delta between a crash tick and a flying tick is the table. */
+/* F7-deb (SPEC-GAME-112): a crash burns 6 rolls per debris piece; the delta between a crash tick and a flying tick is the table. */
 static unsigned f7_crash_rolls(int kind, int slot, float y) {
     Game *g = so_game(); GameInput in = { 0 };
     g->cheat_shield = 0; g->shield = 100; g->enemy = 50; g->rng = 4242;
@@ -3227,7 +3234,7 @@ static void test_f7_debris_rolls(void) {
         free(g);
     }
 }
-/* F7-i (SPEC-GAME-105): the jet crash entry sets the roll rate from its third roll. */
+/* F7-i (SPEC-GAME-112): the jet crash entry sets the roll rate from its third roll. */
 static void test_f7_jet_rrate(void) {
     Game *g = so_game(); GameInput in = { 0 };
     g->cheat_shield = 0; g->shield = 100; g->enemy = 50;
@@ -3632,13 +3639,48 @@ static void test_f9_burn(void) {
     }
 }
 
+/* W2-A (SPEC-GAME-107..111): nearest polygon wins, both ends strict, direction need not be unit. */
+static void test_w2a_ray_test(void) {
+    static float V[18] = { -500, -500, 0,  500, -500, 0,  0, 500, 0,   -500, -500, -200,  500, -500, -200,  0, 500, -200 };
+    static ObhShapePoly P[2] = { { 0, 3, 1 }, { 3, 3, 2 } }; static ObhShape Sh[1] = { { 0, 2, 3 } };
+    ObhShapeData sd = { Sh, 1, P, 2, V, 6 };
+    const float E[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }, rp[3] = { 0, 0, 1000 };   /* far plane at 1000, near plane at 800 */
+    GameRay r = { { 0, 0, 0 }, { 0, 0, 1 }, 1100 };
+    CHECK(ray_shape_hit(&sd, 0, E, rp, &r) == 2);                     /* nearest wins, not file order */
+    r.len = 900; CHECK(ray_shape_hit(&sd, 0, E, rp, &r) == 2);
+    r.len = 800; CHECK(ray_shape_hit(&sd, 0, E, rp, &r) == -1);       /* zhit == -L is a miss */
+    r.len = 1100; r.d[2] = 0.25; CHECK(ray_shape_hit(&sd, 0, E, rp, &r) == 2);   /* length of d is ignored */
+    r.o[0] = 600; CHECK(ray_shape_hit(&sd, 0, E, rp, &r) == -1);      /* beside the triangles */
+    r.o[0] = 0; r.o[2] = 801; r.len = 1100; CHECK(ray_shape_hit(&sd, 0, E, rp, &r) == 1);   /* origin just past the near plane: only the far one counts */
+    r.o[2] = 1500; CHECK(ray_shape_hit(&sd, 0, E, rp, &r) == -1);     /* both behind the origin */
+    r.o[2] = 0; r.d[2] = 0; r.d[0] = 0; r.d[1] = 1; CHECK(ray_shape_hit(&sd, 0, E, rp, &r) == -1);   /* vertical ray: no hit */
+}
+
+/* W2-A (SPEC-GAME-109/110): a tank is tested un-rotated at last tick's camera-space position, so it is hit only while the aim state puts the world position there. */
+static void test_w2a_tank_pose(void) {
+    GameInput in = { 0 };
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", shape_world(BIGV, 0), 1);
+    GameEnt *tk = &g->ents[0x25]; tk->pos[0] = 300; tk->pos[1] = 100; tk->pos[2] = 1000; tk->hold = 1; tk->yaw = 45;
+    game_step(g, &in);
+    CHECK(fabsf(tk->rp[0] + 300) < 0.01f && fabsf(tk->rp[1] - (100 - 820)) < 0.01f && fabsf(tk->rp[2] + 1000) < 0.01f);   /* default view yaw 180 mirrors x and z */
+    GameEnt *sh = ent_alloc(g, GK_ESHELL); sh->active = 1; sh->pos[0] = 300; sh->pos[1] = 100; sh->pos[2] = 700; sh->vel[2] = 400; sh->f[0] = 250; sh->hp = 5;
+    game_step(g, &in);
+    CHECK(tk->state != GU_WRECK && sh->kind != GK_NONE);              /* the hull model sits in camera space: the world-space shell flies through it */
+    sh->kind = GK_NONE; sh->active = 0;
+    memcpy(tk->rp, tk->pos, sizeof tk->rp);                           /* what the gun-aim state does */
+    sh = ent_alloc(g, GK_ESHELL); sh->active = 1; sh->pos[0] = 300; sh->pos[1] = 100; sh->pos[2] = 700; sh->vel[2] = 400; sh->f[0] = 250; sh->hp = 5;
+    game_step(g, &in);
+    CHECK(tk->state == GU_WRECK);
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
     test_c1_dead_soldier_pitch(); test_c2_ownerless_shell(); test_c3_rocket_ring_alternation(); test_c4_global_wobble(); test_c6_dual_countdown();
     test_z_yaw_matrix();
-    test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
+    test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_w2a_ray_test(); test_w2a_tank_pose(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_f7_jet_crash(); test_f7_bullet_fallthrough_and_y();
     /* lane-G tests */
     test_f6c_apc3_fixed_slots();

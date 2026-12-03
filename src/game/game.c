@@ -91,19 +91,7 @@ GameEnt *ent_alloc(Game *g, int kind) {
     return NULL;   /* pool full: drop the spawn */
 }
 
-/* ---------------- geometry: segment tests ---------------- */
-static int seg_tri(const float a[3], const float b[3], const float *v0, const float *v1, const float *v2) {
-    float d[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
-    float e1[3] = { v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2] }, e2[3] = { v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2] };
-    float p[3] = { d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0] };
-    float det = e1[0] * p[0] + e1[1] * p[1] + e1[2] * p[2];
-    if (fabsf(det) < 1e-9f) return 0;
-    float s[3] = { a[0] - v0[0], a[1] - v0[1], a[2] - v0[2] };
-    float u = (s[0] * p[0] + s[1] * p[1] + s[2] * p[2]) / det; if (u < 0 || u > 1) return 0;
-    float q[3] = { s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0] };
-    float v = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / det; if (v < 0 || u + v > 1) return 0;
-    float t = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / det; return t >= 0 && t <= 1;
-}
+/* ---------------- geometry: ray test (ray.c) ---------------- */
 int shape_of(int k) {
     switch (k) { case GK_TANK: return 0; case GK_APC1: case GK_APC2: case GK_APC3: return 1; case GK_JET: return 2;
     case GK_BOMBER: return 3; case GK_COBRA: return 4; case GK_CH53: return 5; case GK_C130: return 6; }
@@ -115,34 +103,19 @@ static float bound_radius(int k, int pk) {
     return 700;   /* carrier / crate (0x43a33c) */
 }
 
-/* Part index hit by segment a->b on entity e, or -1. Gate uses post-move endpoint b against c directly (BH2.exe @ 0x41670e, 0x418a36);
-   polygons are tested in the 3D model frame (inverse Z -> X -> Y, 0x40347E / 0x423D9D). */
-static int ent_hit_shape(const Game *g, const GameEnt *e, int si, const float c[3], float rad, const float a[3], const float b[3]) {
-    float dx = b[0] - c[0], dy = b[1] - c[1], dz = b[2] - c[2];
+/* Part index hit by the ray on entity e, or -1. The gate uses the post-move endpoint against c directly (BH2.exe @ 0x41670e, 0x418a36). Pose (SPEC-GAME-109/110):
+   tank and APC are tested un-rotated at their stale render position e->rp, every other kind rotated at the world position c. */
+static int ent_hit_shape(const Game *g, const GameEnt *e, int si, const float c[3], float rad, const float end[3], const GameRay *ray) {
+    float dx = end[0] - c[0], dy = end[1] - c[1], dz = end[2] - c[2];
     if (sqrtf(dx * dx + dy * dy + dz * dz) > rad) return -1;
     if (si < 0 || !g->world || !g->world->have_shapes || si >= g->world->shapes.n_shapes) return 0;
-    const ObhShapeData *sd = &g->world->shapes;
-    float cy = cosf(D2R(e->yaw)), sy = sinf(D2R(e->yaw)),
-          cp = cosf(D2R(e->pitch)), sp = sinf(D2R(e->pitch)),
-          cr = cosf(D2R(e->roll)), sr = sinf(D2R(e->roll)), la[3], lb[3];
-    const float *in[2] = { a, b }; float *out[2] = { la, lb };
-    for (int k = 0; k < 2; k++) {
-        float X = in[k][0] - c[0], Y = in[k][1] - c[1], Z = in[k][2] - c[2];
-        float x1 = X * cy - Z * sy, z1 = X * sy + Z * cy;           /* inverse Ry */
-        float y2 = Y * cp + z1 * sp, z2 = -Y * sp + z1 * cp;         /* inverse Rx */
-        out[k][0] = x1 * cr + y2 * sr; out[k][1] = -x1 * sr + y2 * cr; out[k][2] = z2; /* inverse Rz */
-    }
-    const ObhShape *s = &sd->shapes[si];
-    for (int p = s->first_poly; p < s->first_poly + s->n_poly; p++) {
-        const ObhShapePoly *pl = &sd->polys[p];
-        const float *v0 = &sd->verts[3 * pl->first];
-        for (int k = 1; k + 1 < pl->n; k++)
-            if (seg_tri(la, lb, v0, v0 + 3 * k, v0 + 3 * (k + 1))) return pl->part < 0 ? 0 : pl->part;
-    }
-    return -1;
+    float E[9];
+    if (e->kind >= GK_TANK && e->kind <= GK_APC3) { for (int i = 0; i < 9; i++) E[i] = i % 4 == 0; return ray_shape_hit(&g->world->shapes, si, E, e->rp, ray); }
+    ent_matrix(e->yaw, e->pitch, e->roll, E);
+    return ray_shape_hit(&g->world->shapes, si, E, c, ray);
 }
-static int ent_hit(const Game *g, const GameEnt *e, int pk, const float a[3], const float b[3]) {
-    return ent_hit_shape(g, e, shape_of(e->kind), e->pos, bound_radius(e->kind, pk), a, b);
+static int ent_hit(const Game *g, const GameEnt *e, int pk, const float end[3], const GameRay *ray) {
+    return ent_hit_shape(g, e, shape_of(e->kind), e->pos, bound_radius(e->kind, pk), end, ray);
 }
 static int targetable(const GameEnt *e) {
     if (!e->active) return 0;
@@ -195,7 +168,7 @@ void ev_unit(Game *g, int type, const GameEnt *e) {
     ev(g, type, e->pos, e->kind);
     if (g->n_events && g->events[g->n_events - 1].type == type) { g->events[g->n_events - 1].slot = e->slot; g->events[g->n_events - 1].yaw = e->yaw; }
 }
-/* orig 0x4232fa / 0x4237f2: 6 rolls per debris piece; pieces = ceil(display-list records / chunk) of the hull (SPEC-GAME-105). Values are not kept. */
+/* orig 0x4232fa / 0x4237f2: 6 rolls per debris piece; pieces = ceil(display-list records / chunk) of the hull (SPEC-GAME-112). Values are not kept. */
 /* shortcut: piece counts are constants read from Geometry.3D, upgrade if meshes ever become data-driven. */
 void shatter_rolls(Game *g, int kind) {
     int n = kind == GK_JET || kind == GK_C130 ? 9 : kind == GK_BOMBER ? 10 : kind == GK_COBRA ? 12
@@ -485,7 +458,7 @@ static void missile_guide(Game *g, GameEnt *b) {
 }
 /* after the move: returns 1 when the missile is gone. Low (Y<800): tanks/APCs within 500 + shape hit, CH53 within 900 + shape hit;
    high: any aircraft within 300 is destroyed. Terrain: ground blast, soldiers within 400 die. */
-static int missile_hit(Game *g, GameEnt *b, const float prev[3], float ground) {
+static int missile_hit(Game *g, GameEnt *b, float ground) {
     ev(g, EV_FX_SMOKE, b->pos, GK_MISSILE);                   /* exhaust puff each tick (SMOKEWHITE) */
     if (b->pos[1] < ground) {
         if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);   /* 6x5 debris rolls before soldier blast (0x41a583..0x41a73d) */
@@ -496,12 +469,15 @@ static int missile_hit(Game *g, GameEnt *b, const float prev[3], float ground) {
         }
         return 1;
     }
+    GameRay ray = { { 0 }, { 0 }, 280 };                      /* heading as is, origin 280 behind the post-move pos (SPEC-GAME-108, 0x41AACA) */
+    { float sp = sqrtf(b->vel[0] * b->vel[0] + b->vel[1] * b->vel[1] + b->vel[2] * b->vel[2]);
+      for (int c = 0; c < 3; c++) { ray.d[c] = sp > 0 ? b->vel[c] / sp : 0; ray.o[c] = (double)b->pos[c] - 280.0 * ray.d[c]; } }
     for (int j = 0; j < GAME_LEVEL_ENTS; j++) {
         GameEnt *t = &g->ents[j];
         if (!targetable(t)) continue;
         float d = sqrtf((t->pos[0] - b->pos[0]) * (t->pos[0] - b->pos[0]) + (t->pos[1] - b->pos[1]) * (t->pos[1] - b->pos[1]) + (t->pos[2] - b->pos[2]) * (t->pos[2] - b->pos[2]));
         int hit = 0;
-        if (b->pos[1] < 800) hit = ((t->kind <= GK_APC3 && d < 500) || (t->kind == GK_CH53 && d < 900)) && ent_hit(g, t, GK_MISSILE, prev, b->pos) >= 0;
+        if (b->pos[1] < 800) hit = ((t->kind <= GK_APC3 && d < 500) || (t->kind == GK_CH53 && d < 900)) && ent_hit(g, t, GK_MISSILE, b->pos, &ray) >= 0;
         else hit = is_aircraft(t->kind) && d < 300;
         if (hit) {
             if (t->kind == GK_TANK && t->state == GU_WRECK) { ev(g, EV_FX_SPARK, b->pos, GK_MISSILE); ev(g, EV_SND_EXFAR, b->pos, 0); }
@@ -525,7 +501,7 @@ static void flare_step(Game *g, GameEnt *f) {
 }
 
 /* mode: 0 = ent_hit(kind_lo..kind_hi), 1 = SO_FALL carrier parachute / prize crate (shape 7), 2 = ground soldiers (soldier_hit, first hit only) */
-static void proj_pass(Game *g, GameEnt *b, const float a[3], int kind_lo, int kind_hi, int mode, int *dead) {
+static void proj_pass(Game *g, GameEnt *b, const GameRay *ray, int kind_lo, int kind_hi, int mode, int *dead) {
     for (int j = 0; j < GAME_MAX_ENTS; j++) {
         GameEnt *t = &g->ents[j];
         if (mode != 2 && !targetable(t)) continue;   /* mode 2 has its own gate: dying and blasted soldiers stop bullets too (SPEC-GAME-086) */
@@ -533,10 +509,10 @@ static void proj_pass(Game *g, GameEnt *b, const float a[3], int kind_lo, int ki
         if (mode == 1) {
             if (t->kind == GK_CRATE) {   /* the carrier slot's parachute is tested (0x415f2b, 0x4186b4), the crate hangs 250 below it (0x40a0e5); bullets and shells alike */
                 float pc[3] = { t->pos[0], t->pos[1] + 250, t->pos[2] };
-                part = ent_hit_shape(g, t, 7, pc, 700, a, b->pos);
+                part = ent_hit_shape(g, t, 7, pc, 700, b->pos, ray);
             } else if (t->kind == GK_SOLDIER && t->state == SO_FALL) {
                 float pc[3] = { t->pos[0], t->pos[1] + 300, t->pos[2] };
-                part = ent_hit_shape(g, t, 7, pc, 700, a, b->pos);   /* carrier Parachute shape 7 at +300 (SPEC-GAME-082) */
+                part = ent_hit_shape(g, t, 7, pc, 700, b->pos, ray);   /* carrier Parachute shape 7 at +300 (SPEC-GAME-082) */
             } else continue;
         } else if (mode == 2) {
             if (!t->active || t->kind != GK_SOLDIER || t->state == SO_DEAD || t->state == SO_FALL) continue;   /* state >= 2 (0x4249e9) */
@@ -544,7 +520,7 @@ static void proj_pass(Game *g, GameEnt *b, const float a[3], int kind_lo, int ki
             if (part >= 0 && (t->state == SO_DYING || t->state == SO_BLAST || t->state == SO_BURN)) { *dead = 1; break; }   /* 0x41652f, 0x416546..0x416559: bullet cleared, no kill */
         } else {
             if (t->kind < kind_lo || t->kind > kind_hi) continue;
-            part = ent_hit(g, t, b->kind, a, b->pos);
+            part = ent_hit(g, t, b->kind, b->pos, ray);
         }
         if (part >= 0 && projectile_hit(g, t, part, b->kind, b->pos)) {
             *dead = 1;
@@ -598,6 +574,8 @@ static void update_projectiles(Game *g) {
             if (k == GK_GRENADE) b->vel[1] -= 1;                 /* grenade: gravity first, then the move (SPEC-GAME-085) */
             for (int c = 0; c < 3; c++) b->pos[c] += b->vel[c];
         }
+        GameRay ray = { { a[0], a[1], a[2] }, { 0 }, k == GK_PSHELL || k == GK_ESHELL ? 400 : 500 };   /* SPEC-GAME-108: velocity before this tick's gravity */
+        { const double K = ray.len == 400 ? 0.0025 : 0.002; for (int c = 0; c < 3; c++) ray.d[c] = (float)((double)b->vel[c] * K); }
         if (k != GK_EROCKET && k != GK_MISSILE && k != GK_BOMB && k != GK_GRENADE) b->vel[1] -= 0.16f;
         int dead = 0, is_shell = k == GK_PSHELL || k == GK_ESHELL, is_bullet = k == GK_PBULLET || k == GK_EBULLET;
         int inbox = fabsf(b->pos[0]) < 15000 && fabsf(b->pos[2]) < 15000;
@@ -618,25 +596,25 @@ static void update_projectiles(Game *g) {
                     }
                 }
             }
-            proj_pass(g, b, a, GK_CH53, GK_CH53, 0, &dead);
-            proj_pass(g, b, a, 0, 0, 1, &dead);
+            proj_pass(g, b, &ray, GK_CH53, GK_CH53, 0, &dead);
+            proj_pass(g, b, &ray, 0, 0, 1, &dead);
             if (is_shell || k == GK_EBULLET) {   /* shortcut: the bytes have no owner filter (0x41634c); a player bullet is never within 300 of the player after its first move */
                 float dd = sqrtf((b->pos[0] - P[0]) * (b->pos[0] - P[0]) + (b->pos[1] - P[1]) * (b->pos[1] - P[1]) + (b->pos[2] - P[2]) * (b->pos[2] - P[2]));
                 if (dd < (is_shell ? 250.0f : b->f[0])) { player_hurt(g, is_shell ? 5 : b->hp); dead = 1; }
             }
             if (b->pos[1] < 750.0f) {
-                if (is_bullet) proj_pass(g, b, a, 0, 0, 2, &dead);
-                proj_pass(g, b, a, GK_TANK, GK_TANK, 0, &dead);
-                proj_pass(g, b, a, GK_APC1, GK_APC3, 0, &dead);
+                if (is_bullet) proj_pass(g, b, &ray, 0, 0, 2, &dead);
+                proj_pass(g, b, &ray, GK_TANK, GK_TANK, 0, &dead);
+                proj_pass(g, b, &ray, GK_APC1, GK_APC3, 0, &dead);
             } else {
-                proj_pass(g, b, a, GK_JET, GK_JET, 0, &dead);
-                proj_pass(g, b, a, GK_BOMBER, GK_BOMBER, 0, &dead);
-                proj_pass(g, b, a, GK_COBRA, GK_COBRA, 0, &dead);
-                proj_pass(g, b, a, GK_C130, GK_C130, 0, &dead);
+                proj_pass(g, b, &ray, GK_JET, GK_JET, 0, &dead);
+                proj_pass(g, b, &ray, GK_BOMBER, GK_BOMBER, 0, &dead);
+                proj_pass(g, b, &ray, GK_COBRA, GK_COBRA, 0, &dead);
+                proj_pass(g, b, &ray, GK_C130, GK_C130, 0, &dead);
             }
         } else if (fabsf(b->pos[0]) > 25000 || fabsf(b->pos[2]) > 25000 || b->pos[1] > 10000) dead = 1;
         else if (!inbox && b->pos[1] < 0) dead = 1;                         /* outside 15000: only y < 0 frees silently (L49) */
-        else if (k == GK_MISSILE) { dead = missile_hit(g, b, a, gh); }
+        else if (k == GK_MISSILE) { dead = missile_hit(g, b, gh); }
         else {
             if (b->pos[1] < gh) {
                 dead = 1;
@@ -656,6 +634,23 @@ static void update_projectiles(Game *g) {
     }
     burn_pass(g);
     fire_step(g);
+}
+
+/* Camera pass of the tick (0x42286F..0x422D40, matrix 0x403D26): tank and APC render positions become camera space, which is what the next tick's ray test
+   reads (SPEC-GAME-110). Angles use the double 0.0174532925 (0x43A130); the shake of this tick is added to the yaw angle (0x403D9D). Roll is always 0. */
+static void camera_pass(Game *g) {
+    const double k = 0.0174532925;
+    float a = (float)(-(double)g->pitch * k), b = (float)(-(double)g->yaw * k);
+    if (g->view_shake != 0) b = (float)((double)b + (double)g->view_shake * k);
+    float ca = (float)cos((double)a), sa = (float)sin((double)a), cb = (float)cos((double)b), sb = (float)sin((double)b);
+    for (int i = 0; i < GAME_LEVEL_ENTS; i++) {
+        GameEnt *e = &g->ents[i];
+        if (!e->active || e->kind < GK_TANK || e->kind > GK_APC3) continue;
+        double x = e->pos[0], y = (double)e->pos[1] - GAME_EYE_Y, z = e->pos[2];
+        e->rp[0] = (float)(x * cb + z * sb);
+        e->rp[1] = (float)(x * (sa * sb) + y * ca - z * (cb * sa));
+        e->rp[2] = (float)(-x * (ca * sb) + y * sa + z * (ca * cb));
+    }
 }
 
 /* ---------------- step ---------------- */
@@ -693,6 +688,7 @@ void game_step(Game *g, const GameInput *in) {
     enemy_ai(g);
     update_projectiles(g);
     enemy_fire(g);
+    camera_pass(g);
     /* Per-tick clamping (BH2.exe @ 0x4154B7, FX-43) */
     if (g->shield > 100) g->shield = 100; else if (g->shield < 0) g->shield = 0;
     if (g->bullets > 500) g->bullets = 500; else if (g->bullets < 0) g->bullets = 0;

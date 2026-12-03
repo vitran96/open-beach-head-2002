@@ -26,7 +26,7 @@ void ev_unit(Game *g, int type, const GameEnt *e);   /* unit destroyed: carries 
 GameEnt *ent_alloc(Game *g, int kind);
 void player_hurt(Game *g, int amount);
 void enemy_sub(Game *g, int w);
-void shatter_rolls(Game *g, int kind);           /* 6 rolls per debris piece of a shattered unit (SPEC-GAME-105) */
+void shatter_rolls(Game *g, int kind);           /* 6 rolls per debris piece of a shattered unit (SPEC-GAME-112) */
 void apply_hit(Game *g, GameEnt *e, int part);       /* player weapon hit on e (part index from shape) */
 int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]);   /* 1 = projectile consumed */
 void enemy_fire(Game *g);                            /* cmd shots of jets and cobras, after the projectile pass */
@@ -38,6 +38,11 @@ int side_of(Game *g, int group);                     /* group side code 1..4 (ro
 void spawn_ring(Game *g, GameEnt *e, int side, float dist, float lateral); /* sets pos x/z + yaw */
 int kind_group(int kind);                            /* TANK0 APC1 JET2 BOMBER3 COBRA4 CH53 5 C130 6, -1 */
 int shape_of(int kind);
+/* Ray of the original hit test (SPEC-GAME-107/108): origin, direction (not necessarily unit), length. */
+typedef struct { double o[3], d[3], len; } GameRay;
+void ent_matrix(float yaw, float pitch, float roll, float E[9]);   /* Ry * Rx * Rz, row-major */
+/* Part of the nearest polygon of shape si crossed by the ray, -1 for none; E = entity matrix, rp = render position. */
+int ray_shape_hit(const ObhShapeData *sd, int si, const float E[9], const float rp[3], const GameRay *ray);
 GameEnt *soldier_grenade(Game *g, const float from[3], const float target[3], float speed);   /* SPEC-GAME-085 launch; ring of 8 */
 void soldier_blast(Game *g, GameEnt *t, const float p[3]);
 int slot_kind(int slot);                             /* GameKind of a level slot number, GK_NONE if unused */

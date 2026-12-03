@@ -4,6 +4,9 @@ Source: `out/assets/BH2Game/BH2.exe` (sha256 `0860509c...8768`). Every address b
 
 Confidence tags: **[bytes]** read directly from the listing; **[derived]** follows from bytes by tracing the tick order, not seen at run time; **[open]** unproven.
 
+## 0. Status (2026-12-03, W2-A)
+Ported: `src/game/ray.c` (`ray_shape_hit`, `ent_matrix`), pool rays and the tank / APC pose in `src/game/game.c`, aim-state `rp` write in `src/game/ai.c`; requirements SPEC-GAME-107..111 in `spec/game/enemy-ai.md`. P0 evidence: end-of-tick trace render pos of slot 0x25 equals `C^T(pos - (0,820,0))` including the shake wobble (`out/trace/lock-tank-long-s1`, ticks 555..561), jump table `0x415130` index 9 = `0x405D2F` (the only state that copies world pos); the live hit use is proved by the lockstep first-divergence moves (L32 tank wreck now matches, L70 381 -> 1004, L95 1564 -> 2011).
+
 ## 1. What it is
 
 `ray_vs_shape_hit_test` (name set in Ghidra, was `segment_vs_shape_hit_test`) is **not** a segment-triangle test. It builds a frame in which the ray is the Z axis, moves the polygons of one entity's shape into it, and asks for each polygon: does the origin of the XY plane lie inside the polygon projected along the ray, and where along the ray. It returns the part index of the **nearest** polygon hit, or -1. Size `0x423D9D..0x424896`, cdecl (caller does `add esp,0x40`), locals `0x1EC` bytes.
@@ -112,7 +115,7 @@ What is in the table at that moment [derived]:
 - **L95 ours 1505 / orig 1564, soldiers 48 / 42**: same family (APC loss earlier in ours).
 Nothing here needs a change of the gate radii, post-move gate, kill rule or `destroy`.
 
-## 7. Proposed requirements (next free `SPEC-GAME-107`; note `SPEC-GAME-105` exists twice in `spec/game/enemy-ai.md` and should be renumbered by the owner of that file)
+## 7. Proposed requirements (next free `SPEC-GAME-107`; the duplicate `SPEC-GAME-105` was renumbered: crash debris is now `SPEC-GAME-112`)
 
 - **SPEC-GAME-107** Ray test `ray_vs_shape_hit_test`: frame build, shape stream, bounding reject, crossing scan, acceptance rules of 2.1..2.3, precision rule (double per statement, round to float at the listed stores).
 - **SPEC-GAME-108** Ray setup per pool: origin, `vel*K` rounding, L and K of section 3 (bullets 500 / 0.002, shells 400 / 0.0025, missiles 280, heading, origin `pos - 280*heading`); shell speed 500 for tank / APC shells goes through the 400 / 0.0025 ray.

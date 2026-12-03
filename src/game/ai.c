@@ -274,7 +274,7 @@ static void tank_body(Game *g, GameEnt *e) {
     switch (e->state) {
     case T_BRAKE: if (e->speed == 0) { e->f[0] = e->f[1] = 0; e->state = T_TURRET; } break;   /* goal (0, 860, 0) */
     case T_TURRET: aim_turret(e, T_GUN); break;
-    case T_GUN: aim_gun(e, GOAL_Y_TANK, 75, T_FIRE); break;
+    case T_GUN: memcpy(e->rp, e->pos, sizeof e->rp); aim_gun(e, GOAL_Y_TANK, 75, T_FIRE); break;
     case T_FIRE: if (--e->timer == 15) e->cmd = 1; if (e->timer <= 0) e->state = T_RESUME; break;
     case T_RESUME: e->accel = 0.5f; e->state = G_DRIVE; break;
     }
@@ -290,7 +290,7 @@ static void apc_body(Game *g, GameEnt *e) {
     case A_CLOSE: e->ramp -= 2; if (e->ramp <= 0) { e->ramp = 0; e->accel = 0.5f; e->state = G_DRIVE; } break;   /* standing still, 60 ticks (gap 71) */
     case A_BRAKE: if (e->speed == 0) { e->f[0] = e->f[1] = 0; e->state = A_TURRET; } break;
     case A_TURRET: aim_turret(e, A_GUN); break;
-    case A_GUN: aim_gun(e, apc3 ? GOAL_Y_APC3 : GOAL_Y_TANK, 60, apc3 ? A_VOLLEY : A_FIRE2); break;
+    case A_GUN: memcpy(e->rp, e->pos, sizeof e->rp); aim_gun(e, apc3 ? GOAL_Y_APC3 : GOAL_Y_TANK, 60, apc3 ? A_VOLLEY : A_FIRE2); break;
     case A_FIRE2:                                                /* 4 shots at the new timer 20, 18, 16, 14 */
         e->timer--;
         if (e->timer <= 20 && e->timer >= 14 && !(e->timer & 1)) e->cmd = 1;
