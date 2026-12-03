@@ -147,7 +147,7 @@ static int ent_hit(const Game *g, const GameEnt *e, int pk, const float a[3], co
 static int targetable(const GameEnt *e) {
     if (!e->active) return 0;
     if (e->kind >= GK_TANK && e->kind <= GK_BOMBER) return e->state != GU_SPAWN && e->state != GU_DEAD_FALL;
-    if (e->kind == GK_SOLDIER) return e->state != SO_DEAD && e->state != SO_DYING && e->state != SO_BLAST;
+    if (e->kind == GK_SOLDIER) return e->state != SO_DEAD && e->state != SO_DYING && e->state != SO_BLAST && e->state != SO_BURN;
     return e->kind == GK_CRATE;
 }
 
@@ -213,6 +213,7 @@ static void destroy(Game *g, GameEnt *e, int instant) {
     case GK_C130: if (instant) { int *st = g->c130_left[e->slot - 0xd2]; w = st[4] + st[5]; st[4] = st[5] = 0; } break;   /* crash entry subtracts at terrain impact (0x40a6be) */
     }
     enemy_sub(g, w);
+    if (e->kind >= GK_APC1 && e->kind <= GK_APC3) g->burn_slot = e->slot;
     if (!instant) { e->state = GU_DEAD_FALL; e->vel[1] = 0; if (e->kind == GK_JET || e->kind == GK_COBRA || e->kind == GK_CH53) e->i[3] = 1; return; }
     shatter_rolls(g, e->kind);
     ev(g, EV_SND_EXFAR, e->pos, 0);
@@ -267,13 +268,14 @@ int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]) {
     int k = t->kind, ground = k <= GK_APC3 || (k == GK_SOLDIER && t->state != SO_FALL);
     int air = k == GK_JET || k == GK_COBRA || k == GK_CH53 || k == GK_C130 || k == GK_BOMBER || (k == GK_SOLDIER && t->state == SO_FALL);
     int is_shell = pk == GK_PSHELL || pk == GK_ESHELL;
-    if (bullet || is_shell) {   /* 0x4164C3 / 0x4189CF: Y < 750 gates ground targets; CH53 & SO_FALL carriers tested before Y < 750 for shells (0x4181DD..0x41891A) */
-        int skip_air = air && (!is_shell || (k != GK_CH53 && k != GK_SOLDIER));
+    if (bullet || is_shell) {   /* 0x4164C3 / 0x4189CF: Y < 750 gates ground targets; CH53 & SO_FALL carriers tested before Y < 750 for bullets (0x415a0a..0x416347) and shells (0x4181DD..0x41891A) */
+        int skip_air = air && k != GK_CH53 && k != GK_SOLDIER;
         if ((ground && p[1] >= 750) || (skip_air && p[1] < 750)) return 0;
     }
     if (bullet) {
         if (k <= GK_APC3) { ev(g, EV_FX_SPARK, p, pk); return 1; }
     } else part = 0;
+    if (bullet && t->kind == GK_CH53 && part == 0 && (t->state == 7 || t->state == 8)) g->burn_slot = t->slot;
     apply_hit(g, t, part);
     return 1;
 }
@@ -295,6 +297,7 @@ int slot_kind(int s) {
 static void load_level(Game *g, const ObhLevel *lv, int n) {
     memset(g->ents, 0, sizeof g->ents);
     memset(g->c130_left, 0, sizeof g->c130_left);
+    memset(g->fires, 0, sizeof g->fires); g->burn_slot = 0;
     g->lv = *lv; g->level = n; g->state = GS_PLAY; g->win_emitted = 0;
     g->shield = 100; g->enemy = g->enemy_total = lv->threat;
     g->bullets = lv->ammo[0]; g->shells = lv->ammo[1]; g->missiles = lv->ammo[2]; g->flares = lv->ammo[3];
@@ -538,7 +541,7 @@ static void proj_pass(Game *g, GameEnt *b, const float a[3], int kind_lo, int ki
         } else if (mode == 2) {
             if (!t->active || t->kind != GK_SOLDIER || t->state == SO_DEAD || t->state == SO_FALL) continue;   /* state >= 2 (0x4249e9) */
             part = soldier_hit(t, b->pos, b->vel) ? 0 : -1;
-            if (part >= 0 && (t->state == SO_DYING || t->state == SO_BLAST)) { *dead = 1; break; }   /* 0x41652f, 0x416546..0x416559: bullet cleared, no kill */
+            if (part >= 0 && (t->state == SO_DYING || t->state == SO_BLAST || t->state == SO_BURN)) { *dead = 1; break; }   /* 0x41652f, 0x416546..0x416559: bullet cleared, no kill */
         } else {
             if (t->kind < kind_lo || t->kind > kind_hi) continue;
             part = ent_hit(g, t, b->kind, a, b->pos);
@@ -548,6 +551,34 @@ static void proj_pass(Game *g, GameEnt *b, const float a[3], int kind_lo, int ki
             if (mode == 2) break;   /* 0x424897 returns at most one soldier per bullet */
         }
     }
+}
+
+static void burn_pass(Game *g) {
+    int idx = g->burn_slot;
+    g->burn_slot = 0;
+    if (idx <= 0 || idx >= GAME_LEVEL_ENTS) return;
+    float bx = g->ents[idx].pos[0], bz = g->ents[idx].pos[2];
+    for (int i = SLOT_SOLDIER_BASE; i < SLOT_SOLDIER_BASE + SLOT_SOLDIER_RING; i++) {
+        GameEnt *s = &g->ents[i];
+        if (!s->active || s->kind != GK_SOLDIER || s->state == SO_DEAD || s->state == SO_DYING || s->state == SO_BLAST || s->state == SO_BURN) continue;
+        double dx = (double)s->pos[0] - bx, dz = (double)s->pos[2] - bz;
+        if (!(sqrt(dx * dx + dz * dz) < 600.0f)) continue;
+        if (s->state == SO_RIFLE && s->i[2] == 1) { s->kind = GK_NONE; s->active = 0; enemy_sub(g, 1); continue; }
+        int fi = g->fire_cursor;
+        if (fi < 0 || fi >= GAME_MAX_FIRES) fi = 0;
+        g->fire_cursor = fi + 1 > 11 ? 0 : fi + 1;
+        GameFire *f = &g->fires[fi];
+        f->active = 1; f->w = 0.25f; f->h = 0.50f; f->frame = rnd(g) >> 10;
+        fire_track_xz(f, s); f->pos[1] = s->pos[1] + 60.0f;
+        s->i[0] = fi;
+        s->i[1] = (s->state == SO_AIM || s->state == SO_STRAFE || s->state == SO_RUN) ? (s->i[3] ? 1 : 0) : 2;
+        s->i[2] = 0; s->sub = 6; s->state = SO_BURN;
+    }
+}
+
+static void fire_step(Game *g) {
+    for (int i = 0; i < GAME_MAX_FIRES; i++)
+        if (g->fires[i].active && ++g->fires[i].frame > 37) g->fires[i].frame = 0;
 }
 
 static void update_projectiles(Game *g) {
@@ -623,6 +654,8 @@ static void update_projectiles(Game *g) {
         }
         if (dead) { if (k == GK_MISSILE) g->missiles_flying--; b->kind = GK_NONE; b->active = 0; }
     }
+    burn_pass(g);
+    fire_step(g);
 }
 
 /* ---------------- step ---------------- */

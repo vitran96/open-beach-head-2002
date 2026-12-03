@@ -47,9 +47,10 @@ export const STATE_MAP = {
     0: ['SO_DEAD', [0]],
     1: ['SO_FALL', [1]], 2: ['SO_WALK', [0x13]], 3: ['SO_IDLE', [0x24]],
     4: ['SO_RIFLE', [0x1D, 0x1E, 0x1F, 0x25, 0x26]], 5: ['SO_CROUCH', [0x20, 0x21, 0x22, 0x27, 0x28]],
-    6: ['SO_GRENADE', [0x23, 0x29]], 7: ['SO_DYING', range(0x32, 0x45)], 8: ['SO_BLAST', range(0x32, 0x4A)],
+    6: ['SO_GRENADE', [0x23, 0x29]], 7: ['SO_DYING', range(0x3C, 0x45)], 8: ['SO_BLAST', range(0x46, 0x4A)],
     9: ['SO_EXIT', [5, 9]], 10: ['SO_LAND', [2]], 11: ['SO_CHOOSE', [0x11]], 12: ['SO_FAR', [0x12]], 13: ['SO_NEAR', [0x14]],
     14: ['SO_AIM', [0x15, 0x16]], 15: ['SO_STRAFE', [0x17, 0x18]], 16: ['SO_RUN', [0x19, 0x1A]], 17: ['SO_RECOVER', [0x1B, 0x1C]],
+    18: ['SO_BURN', range(0x32, 0x3B)],
   },
 };
 const PROPERTY_KINDS = [...Object.keys(STATE_MAP), 'bomber'];

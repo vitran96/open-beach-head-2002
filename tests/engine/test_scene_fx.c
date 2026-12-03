@@ -61,6 +61,22 @@ int main(void) {
     CHECK(sc.nm == 1 && fabsf(M[0].y - 3038) < 1e-3f && fabsf(M[0].x - 100) <= 16 && fabsf(M[0].z - 200) <= 16);
     tick(); eng_scene(G, &sc); CHECK(fabsf(M[0].y - (3038 + 36)) < 1e-3f);
 
+    /* F9-burn: eng_soldier_frame for SO_BURN / SO_DEAD sub=6 vs sub=0, and FX_FIRE sprite emission */
+    void eng_fx_reset(void);
+    eng_fx_reset();
+    GameEnt sol = { .kind = GK_SOLDIER, .active = 1, .state = SO_BURN, .anim = 247, .sub = 6 };
+    CHECK(eng_soldier_frame(&sol) == 247);
+    sol.state = SO_DEAD; sol.anim = 254; sol.sub = 6; CHECK(eng_soldier_frame(&sol) == 254);
+    sol.sub = 0; CHECK(eng_soldier_frame(&sol) == 176);
+
+    *G = (Game){ 0 };
+    G->fires[0] = (GameFire){ .active = 1, .frame = 12, .pos = { 100, 200, 300 }, .w = 0.25f, .h = 0.50f };
+    eng_scene(G, &sc);
+    CHECK(sc.ns == 1 && S[0].kind == FX_FIRE && S[0].size == 70 && S[0].size_y == 180 && S[0].y == 290 && S[0].frame == 12);
+    G->fires[0].h = 0.10f;
+    eng_scene(G, &sc);
+    CHECK(sc.ns == 1 && S[0].size == 70 && fabsf(S[0].size_y - 36) < 1e-4f && fabsf(S[0].y - 218) < 1e-4f);
+
     /* VIS-22: independent GAME OVER / NEXT LEVEL banner flags */
     *G = (Game){ .level = 1, .state = GS_PLAY, .enemy = 10, .shield = 100 };
     CHECK(eng_banners(G) == 0);

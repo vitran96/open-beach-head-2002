@@ -78,9 +78,10 @@ Orig numbers below are from `object-soldier.md`, `behaviour-enemies.md` A..D and
 | `SO_RIFLE` (4), `SO_CROUCH` (5) | orig 0x1D (standing, 125..137), 0x20 (crouching, 118..124) and the settled rifle states 0x1E, 0x21, 0x26, 0x28 | cell height |
 | `SO_GRENADE` (6) | orig 0x23 (near throw), 0x29 (grenadier) | cell height |
 | `SO_IDLE` (3) | orig 0x24 (settled, picks its role) | cell height |
-| `SO_DYING` (7), `SO_BLAST` (8) | orig 0x32..0x45 death and blast-reaction poses | cell height while the orig state is below 0x46 |
-| (blast-throw deaths) | orig 0x46..0x4A | the whole move/height block is skipped (`state >= 0x46`, 0x413F95) |
-So S3's rule for ours: use `game_ground_cell` for every soldier state except `SO_FALL`, `SO_LAND`, `SO_EXIT` and the thrown phase of `SO_BLAST` (orig 0x46..0x4A); the height is written after the move in the same tick, from the **new** x, z.
+| `SO_BURN` (18) | orig 0x32..0x3B (`0x41339E..0x413AE0`, burn chains A/B/C -> `0x3B` -> `SO_DEAD` keeping final frame `254/269/305`) | cell height (`< 0x46`) |
+| `SO_DYING` (7) | orig 0x3C..0x42 (`0x43..0x45` default unused) gunshot death poses | cell height (`< 0x46`) |
+| `SO_BLAST` (8) | orig 0x46..0x4A blast-throw deaths | the whole move/height block is skipped (`state >= 0x46`, 0x413F95) |
+So S3's rule for ours: use `game_ground_cell` for every soldier state except `SO_FALL`, `SO_LAND`, `SO_EXIT` and `SO_BLAST` (orig 0x46..0x4A); `SO_BURN` uses `game_ground_cell` too; the height is written after the move in the same tick, from the **new** x, z.
 
 ## 10. For T1-d
 The diff prints `state ours NAME (orig N)`; a state mismatch counts only through this map. Since S2 the tank and APC `state` is the original's number itself (the avoidance state is `state` 12 / 0x11 and readable). Kinds that need a derived key rather than `state`: C130 (`i[0]`). The original's number is always read from the trace's state record (`decodeSlot(...).state`), never inferred from positions (L30). The original's own table gives the candidate set per kind: a state outside it (tank above 0xB, APC above 0x12) runs the tail only.

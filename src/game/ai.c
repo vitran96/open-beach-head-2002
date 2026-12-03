@@ -422,6 +422,12 @@ static void so_launch(Game *g, GameEnt *s, int settled) {
     GameEnt *b = soldier_grenade(g, s->pos, tg, settled ? 20.0f + (float)(rnd(g) >> 11) : 40.0f);
     if (b) b->pos[1] += 120;
 }
+static void so_tangent(GameEnt *s, int b) {
+    double len = sqrt((double)s->pos[0] * s->pos[0] + (double)s->pos[2] * s->pos[2]);
+    float inv = len > 0 ? (float)(1.0 / len) : 0, nx = s->pos[0] * inv, nz = s->pos[2] * inv;   /* tangent to the circle around the gun, opposite senses for A and B */
+    s->vel[0] = b ? nz : -nz; s->vel[2] = b ? -nx : nx; s->yaw = bearing(s->vel[0], s->vel[2]);
+}
+
 /* common step (0x413F7C, D17), after the body with the state it left: slide along the heading, then the nearest cell height (states >= 0x11) */
 /* shortcut: SoldierSpeed (soldier_pct, port-only comfort option) also scales the move of the tick on which an exit soldier lands (its state is already CHOOSE there); exact at the default 100, upgrade if the option needs the original's tick split. */
 static void so_common(Game *g, GameEnt *s) {
@@ -431,6 +437,11 @@ static void so_common(Game *g, GameEnt *s) {
         s->pos[0] = (float)((double)s->pos[0] + (double)s->vel[0] * v); s->pos[2] = (float)((double)s->pos[2] + (double)s->vel[2] * v);   /* x87 keeps the product wide before the store */
     }
     if (s->state != SO_EXIT && s->state != SO_LAND) s->pos[1] = game_ground_cell(g, s->pos[0], s->pos[2]);
+    if (s->state == SO_BURN && s->i[0] >= 0 && s->i[0] < GAME_MAX_FIRES) {
+        GameFire *f = &g->fires[s->i[0]];
+        fire_track_xz(f, s);
+        if (s->i[2] < 2) f->pos[1] = s->pos[1] + 60.0f;
+    }
 }
 
 static void ai_soldier(Game *g, GameEnt *s) {
@@ -488,8 +499,7 @@ static void ai_soldier(Game *g, GameEnt *s) {
         break;
     case SO_STRAFE: case SO_RUN: {
         int run = s->state == SO_RUN, b = s->i[3];
-        { double len = sqrt((double)s->pos[0] * s->pos[0] + (double)s->pos[2] * s->pos[2]); float inv = len > 0 ? (float)(1.0 / len) : 0, nx = s->pos[0] * inv, nz = s->pos[2] * inv;   /* tangent to the circle around the gun, opposite senses for A and B */
-          s->vel[0] = b ? nz : -nz; s->vel[2] = b ? -nx : nx; s->yaw = bearing(s->vel[0], s->vel[2]); }
+        so_tangent(s, b);
         if (s->anim == LOOP[run][b].roll && rnd(g) > 28000) { s->state = SO_RECOVER; s->anim = b ? 8 : 21; if (run) s->speed = 4.0f; break; }
         s->anim++; if (s->anim > LOOP[run][b].hi) s->anim = LOOP[run][b].lo;
         break; }
@@ -522,6 +532,39 @@ static void ai_soldier(Game *g, GameEnt *s) {
         if (s->i[2]) { s->i[2] = 0; if (s->i[3] < 0) { int r = rnd(g) >> 13; s->i[3] = r < 2 ? 0 : r - 1; } s->sub = s->i[3]; break; }   /* the dispatch tick (orig 0x3C): pose A / B / C by rand>>13 or by the state at the hit */
         if (--s->timer <= 0) s->state = SO_DEAD;                 /* BH2.exe @ 0x410BD0: corpse stays active in orig 0 until pitch > 20.0f */
         break;
+    case SO_BURN: {
+        static const struct { int lo, hi, tbase, cstart, cend; double drop; } B[3] = {
+            { 27, 38, 4, 240, 254, 4.65 },
+            { 39, 50, 6, 255, 269, 4.65 },
+            { 279, 289, 4, -1, 305, 4.375 },
+        };
+        int v = s->i[1] < 0 || s->i[1] > 2 ? 2 : s->i[1];
+        GameFire *f = (s->i[0] >= 0 && s->i[0] < GAME_MAX_FIRES) ? &g->fires[s->i[0]] : NULL;
+        if (s->i[2] == 0) {
+            s->anim = v < 2 ? B[v].lo : (rnd(g) >> 11) + 275;
+            s->speed = v < 2 ? 8.0f : 0.0f;
+            s->timer = (rnd(g) >> 12) + B[v].tbase;
+            s->i[2] = 1;
+        } else if (s->i[2] == 1) {
+            if (v < 2) so_tangent(s, v);
+            s->anim++;
+            if (s->anim == B[v].hi && --s->timer == 0) {
+                if (B[v].cstart >= 0) { s->anim = B[v].cstart; s->speed = 0; }
+                s->i[2] = 2;
+            } else if (s->anim > B[v].hi && s->anim != B[v].cstart) s->anim = B[v].lo;
+        } else if (s->i[2] == 2) {
+            s->anim++;
+            if (f) f->pos[1] = (float)((double)f->pos[1] - B[v].drop);
+            if (s->anim >= B[v].cend) { s->anim = B[v].cend; enemy_sub(g, 1); s->i[2] = 3; }
+        } else {
+            if (f) {
+                f->h = (float)((double)f->h - 0.01);
+                if ((double)f->h >= 0.02) break;
+                f->active = 0;
+            }
+            s->state = SO_DEAD; s->sub = 6;
+        }
+        break; }
     }
     if (s->kind == GK_SOLDIER) so_common(g, s);
 }
@@ -543,6 +586,7 @@ static void air_dead(Game *g, GameEnt *e) {
         } else if (e->kind == GK_C130) {
             int *st = g->c130_left[e->slot - 0xd2]; enemy_sub(g, st[4] + st[5]); st[4] = st[5] = 0;   /* 0x40a6be: crash ground impact subtracts undelivered troops */
         }
+        g->burn_slot = e->slot;
         drop_unit(g, e);
     }
 }
@@ -569,6 +613,7 @@ static void crash_step(Game *g, GameEnt *e, float h_off) {
         }
         ev_unit(g, EV_FX_EXPLOSION, e); ev(g, EV_SND_CRASH, e->pos, e->kind);
         if (e->kind == GK_COBRA) enemy_sub(g, 10);
+        g->burn_slot = e->slot;
         drop_unit(g, e);
     }
 }
@@ -696,7 +741,7 @@ static void ai_jet(Game *g, GameEnt *e) {
                 shatter_rolls(g, e->kind);
                 if (fabsf(e->pos[0]) < 300 && fabsf(e->pos[2]) < 300) { g->shield = g->shield > 5 ? g->shield - 5 : 0; g->shake = 2.0f; }
                 ev_unit(g, EV_FX_EXPLOSION, e); ev(g, EV_SND_CRASH, e->pos, e->kind);
-                enemy_sub(g, 10); drop_unit(g, e);
+                enemy_sub(g, 10); g->burn_slot = e->slot; drop_unit(g, e);
             }
         }
         break;

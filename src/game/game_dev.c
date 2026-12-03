@@ -56,7 +56,7 @@ const char *dev_kind_name(int k) {
 
 static int is_target(const GameEnt *e) {   /* spawned, alive enemy: not waiting for its spawn block, not already falling or dying */
     if (!e->active || !game_is_hostile(e->kind)) return 0;
-    return e->kind == GK_SOLDIER ? (e->state != SO_DEAD && e->state != SO_DYING && e->state != SO_BLAST) : e->state != GU_SPAWN && e->state != GU_DEAD_FALL && e->state != GU_WRECK;
+    return e->kind == GK_SOLDIER ? (e->state != SO_DEAD && e->state != SO_DYING && e->state != SO_BLAST && e->state != SO_BURN) : e->state != GU_SPAWN && e->state != GU_DEAD_FALL && e->state != GU_WRECK;
 }
 
 static int kill_nearest(Game *g, int all, char *out, size_t n) {
@@ -203,7 +203,7 @@ unsigned dev_state_hash(const Game *g) {   /* FNV-1a over what the sim evolves (
     const struct { const void *p; size_t n; } part[] = {
         { &g->level, offsetof(Game, seed) - offsetof(Game, level) },     /* level, state, countdown, end_state, rng, tick */
         { &g->shield, offsetof(Game, events) - offsetof(Game, shield) }, /* HUD counters, flags, view, entities (all 4-byte fields: no padding) */
-        { g->c130_left, sizeof *g - offsetof(Game, c130_left) },
+        { g->c130_left, offsetof(Game, burn_slot) + sizeof g->burn_slot - offsetof(Game, c130_left) },
     };
     for (size_t i = 0; i < sizeof part / sizeof *part; i++)
         for (size_t k = 0; k < part[i].n; k++) h = (h ^ ((const unsigned char *)part[i].p)[k]) * 16777619u;

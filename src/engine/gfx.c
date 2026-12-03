@@ -535,7 +535,7 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
     int k = 0;
     for (int i = 0; i < n; i++) {                                    /* skip sprites behind the eye */
         float dx = sp[i].x - cam.position.x, dy = sp[i].y - cam.position.y, dz = sp[i].z - cam.position.z;
-        if (dx * f.x + dy * f.y + dz * f.z < -(sp[i].kind == FX_SHADOW ? 300 : sp[i].size)) continue;   /* a shadow's size field is its yaw */
+        if (dx * f.x + dy * f.y + dz * f.z < -(sp[i].kind == FX_SHADOW ? 300 : fmaxf(sp[i].size, sp[i].size_y))) continue;   /* a shadow's size field is its yaw */
         o[k].s = &sp[i]; o[k++].d = dx * dx + dy * dy + dz * dz;
     }
     n = k;
@@ -573,7 +573,8 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
             tint = night ? (Color){ 40, 40, 40, 255 } : (Color){ 215, 215, 215, 255 };
         else if (night && s->kind == FX_GRENADE)
             tint = (Color){ 64, 64, 64, 255 };
-        DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, s->size * src.height / src.width }, tint);
+        float bh = s->size_y > 0 ? s->size_y : s->size * src.height / src.width;
+        DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, bh }, tint);
     }
     if (cur) EndBlendMode();
     rlEnableDepthMask();

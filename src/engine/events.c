@@ -135,8 +135,10 @@ int eng_soldier_frame(const GameEnt *e) {
     case SO_CHOOSE: case SO_FAR: case SO_WALK: case SO_NEAR: case SO_IDLE: case SO_RIFLE: case SO_CROUCH:
     case SO_AIM: case SO_STRAFE: case SO_RUN: case SO_RECOVER: case SO_GRENADE:
         return e->anim;                                          /* the AI keeps the counter: walk and rest loop 79..92, stand fire 125..137, crouch 118..124..118 */
+    case SO_BURN:
     case SO_BLAST: return e->anim;                              /* thrown by a blast: the counter itself, 138..145, 146..153, 154..161, 222..229 or 270..274 */
-    case SO_DEAD:
+    case SO_DEAD: if (e->sub == 6) return e->anim;
+    /* fall through */
     case SO_DYING: { static const int start[6] = { 162, 177, 192, 207, 240, 255 };   /* orig 0x3D..0x3F random, 0x40 (rifle hold), 0x41 (strafe / run A), 0x42 (B) */
         return start[e->sub < 0 || e->sub > 5 ? 0 : e->sub] + (e->state == SO_DEAD ? 14 : 14 - e->timer); }   /* 14 frames, then final corpse frame in SO_DEAD */
     }
@@ -147,8 +149,11 @@ static void add_model(EngScene *sc, int slot, const GameEnt *e, float yaw, float
     int bare = (e->kind == GK_TANK && e->state == GU_WRECK);
     if (sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ slot, e->pos[0], e->pos[1], e->pos[2], yaw, yaw2, bare, e->ramp, e->pitch, e->roll, e->gun_pitch };
 }
+static void add_sprite_xy(EngScene *sc, int kind, const float *p, float w, float h, int frame) {
+    if (sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ kind, p[0], p[1], p[2], w, frame, h };
+}
 static void add_sprite(EngScene *sc, int kind, const float *p, float size, int frame) {
-    if (sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ kind, p[0], p[1], p[2], size, frame };
+    add_sprite_xy(sc, kind, p, size, 0, frame);
 }
 
 /* Shadow object of a unit slot (SPEC-ENGINE-073): tanks 0x25.. -> 250.., APCs 0x49.. -> 262.., cobras 0x8E.. -> 274.., CH53 0xB2.. -> 286..;
@@ -200,5 +205,12 @@ void eng_scene(const Game *g, EngScene *sc) {
         int t = now - FX[i].born;
         float p[3] = { FX[i].p[0], FX[i].p[1] + FX[i].rise * t / T_TICK_HZ, FX[i].p[2] };
         add_sprite(sc, FX[i].kind, p, FX[i].size, (int)(t * (FX[i].frames > 1 ? FX[i].frames : 1) / FX[i].life));
+    }
+    for (int i = 0; i < GAME_MAX_FIRES; i++) {
+        const GameFire *f = &g->fires[i];
+        if (!f->active || hypotf(f->pos[0], f->pos[2]) > 32700) continue;
+        float w = 280.0f * f->w, h = 360.0f * f->h;
+        float p[3] = { f->pos[0], f->pos[1] + 0.5f * h, f->pos[2] };
+        add_sprite_xy(sc, FX_FIRE, p, w, h, f->frame);
     }
 }

@@ -43,7 +43,8 @@ typedef enum { SO_DEAD = 0, SO_FALL = 1, SO_WALK, SO_IDLE, SO_RIFLE, SO_CROUCH, 
                     SO_EXIT /* leaving an APC or CH53 at the rear door (SPEC-GAME-080/081) */,
                     SO_LAND /* parachutist touching down, 10 ticks (SPEC-GAME-082) */,
                     SO_CHOOSE, SO_FAR, SO_NEAR,
-                    SO_AIM, SO_STRAFE, SO_RUN, SO_RECOVER /* aim raise, tangent loops, fire-and-recover (SPEC-GAME-084); i[3] = 0 sense A, 1 sense B */ } GameSoldierState;
+                    SO_AIM, SO_STRAFE, SO_RUN, SO_RECOVER /* aim raise, tangent loops, fire-and-recover (SPEC-GAME-084); i[3] = 0 sense A, 1 sense B */,
+                    SO_BURN } GameSoldierState;
 /* Aircraft/ground units: state 1 = initial (spawn block runs next AI tick); GS_DEAD_FALL = shot down. */
 enum { GU_SPAWN = 1, GU_WRECK = 98 /* tank hull after the kill: inert, brakes to a stop */, GU_DEAD_FALL = 99 };
 typedef enum { PRIZE_SHIELD, PRIZE_BULLETS, PRIZE_SHELLS, PRIZE_MISSILES } GamePrize;
@@ -99,6 +100,9 @@ typedef struct {                    /* shared, read-only after load; any member 
 int game_world_load(GameWorld *w);  /* loads whatever exists; returns number of parts loaded (0..3) */
 void game_world_free(GameWorld *w);
 
+#define GAME_MAX_FIRES 12
+typedef struct { int active, frame; float pos[3], w, h; } GameFire;
+
 typedef struct {
     const GameWorld *world;         /* NULL parts => flat land at y=100 and sphere hit tests */
     ObhLevel lv;
@@ -134,6 +138,7 @@ typedef struct {
     int cobra_rocket_ring;          /* internal: shared 12-slot cobra rocket ring 0..11 (0x447868) */
     int c130_left[8][6];            /* internal: remaining stock per C130 (4 crate kinds, troops wave 1, troops wave 2) */
     int ch53_goal[8][2];
+    GameFire fires[GAME_MAX_FIRES]; int fire_cursor; int burn_slot;
 } Game;
 
 int game_init(Game *g, const GameWorld *w, int level, unsigned seed);   /* loads Level_NN; 0 = ok */

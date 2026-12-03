@@ -432,7 +432,7 @@ static GameInput bot_think(Game *g, Bot *b) {
     for (int i = 0; i < GAME_MAX_ENTS; i++) {
         const GameEnt *e = &g->ents[i];
         int ok = e->active && ((e->kind >= GK_TANK && e->kind <= GK_C130 && e->state != GU_SPAWN && e->state != GU_DEAD_FALL) ||
-                              (e->kind == GK_SOLDIER && e->state != SO_DEAD && e->state != SO_DYING) || e->kind == GK_CRATE);
+                              (e->kind == GK_SOLDIER && e->state != SO_DEAD && e->state != SO_DYING && e->state != SO_BLAST && e->state != SO_BURN) || e->kind == GK_CRATE);
         if (!ok) continue;
         float d = hypotf(e->pos[0], e->pos[2]) + (e->kind == GK_CRATE && g->shield < 50 ? -5000 : 0);
         if (e->kind == GK_COBRA || e->kind == GK_JET) d -= 3000;   /* shooters first */
@@ -2355,7 +2355,9 @@ static void test_s3_bullets(void) {
         g->rng = seed; game_step(g, &in); CHECK(sd->sub == (r < 2 ? 0 : r - 1)); free(g);
     }
     /* a hanging paratrooper is not a bullet target of the pool (state 1, SPEC-GAME-086) */
-    { Game *g = s3_game(NULL); GameEnt *sd = s3_sol(g, 0, 250, SO_FALL, 0, 0, 230); sd->pos[1] = 100; sd->hold = 1;
+    { GameWorld w = *shape_world(BIGV, 0); ObhShape s8[8]; memcpy(s8, w.shapes.shapes, 7 * sizeof *s8);
+      s8[7] = (ObhShape){ 0, 0, 0 }; w.shapes.shapes = s8; w.shapes.n_shapes = 8;
+      Game *g = s3_game(&w); GameEnt *sd = s3_sol(g, 0, 250, SO_FALL, 0, 0, 230); sd->pos[1] = 100; sd->hold = 1;
       GameEnt *b = ent_alloc(g, GK_EBULLET); b->active = 1; b->pos[1] = 150; b->pos[2] = 500; b->vel[2] = -500; b->hp = 1; b->f[0] = 10; b->i[0] = 100;
       game_step(g, &in); CHECK(sd->state == SO_FALL && b->kind != GK_NONE); free(g); }
     /* the soldier test also runs on the tick the bullet hit the player (0x4164C3 follows 0x416382 either way) */
@@ -3465,6 +3467,171 @@ static void test_f8e_air_spawn_angle(void) {
     CHECK(seen > 3);
 }
 
+/* F9-burn: vehicle-death soldier burning (SPEC-GAME-106) */
+static void test_f9_burn(void) {
+    GameInput in = { 0 };
+    /* 1) Trigger specificity + strict < 600.0f XZ boundary + Fire fields + 0 Soldead */
+    static const struct { int kind, slot, state, hit_mode, want; } TR[] = {
+        /* hit_mode: 0=pshell, 1=missile, 2=pbullet, 3=crash */
+        { GK_APC1,   0x49, 2,           0, 1 },
+        { GK_APC2,   0x4D, 2,           1, 1 },
+        { GK_CH53,   0xB2, 7,           2, 1 },
+        { GK_CH53,   0xB2, 8,           2, 1 },
+        { GK_JET,    0x75, GU_DEAD_FALL,3, 1 },
+        { GK_COBRA,  0x8E, GU_DEAD_FALL,3, 1 },
+        { GK_CH53,   0xB2, GU_DEAD_FALL,3, 1 },
+        { GK_C130,   0xD2, GU_DEAD_FALL,3, 1 },
+        { GK_TANK,   0x25, 2,           0, 0 },
+        { GK_BOMBER, 0x85, 2,           2, 0 },
+        { GK_CH53,   0xB2, 2,           2, 0 },
+        { GK_CH53,   0xB2, 7,           0, 0 },
+    };
+    for (int i = 0; i < (int)(sizeof TR / sizeof *TR); i++) {
+        Game *g = so_game();
+        float uy = TR[i].kind == GK_BOMBER ? 1000.0f : (TR[i].kind == GK_CH53 && TR[i].hit_mode != 3) ? 338.0f
+                 : TR[i].hit_mode == 3 ? (TR[i].kind == GK_COBRA ? 250.0f : TR[i].kind == GK_CH53 ? 350.0f : 150.0f) : 100.0f;
+        GameEnt *u = spawn_unit(g, TR[i].kind, TR[i].slot, 0, uy, 1000, TR[i].state);
+        u->hp = 4; u->timer = 50;
+        if (TR[i].hit_mode == 3) { u->pitch = -30; }
+        else u->hold = 1;
+        GameEnt *s599 = idle_soldier(g, -599, 1000), *s600 = idle_soldier(g, -600, 1000), *s601 = idle_soldier(g, -601, 1000);
+        if (TR[i].hit_mode != 3) {
+            int pk = TR[i].hit_mode == 0 ? GK_PSHELL : TR[i].hit_mode == 1 ? GK_MISSILE : GK_PBULLET;
+            GameEnt *p = ent_alloc(g, pk); p->active = 1; p->pos[0] = 0; p->pos[1] = uy; p->pos[2] = 1200; p->vel[2] = -200; p->i[0] = 125;
+        }
+        game_step(g, &in);
+        CHECK((s599->state == SO_BURN) == TR[i].want && s600->state == SO_IDLE && s601->state == SO_IDLE);
+        CHECK(count_ev(g, EV_SND_SOLDEAD) == 0);
+        if (TR[i].want) {
+            const GameFire *f = &g->fires[s599->i[0]];
+            CHECK(f->active == 1 && f->w == 0.25f && f->h == 0.50f && s599->sub == 6);
+        } else CHECK(!g->fires[0].active);
+        free(g);
+    }
+
+    /* 2) SO_RIFLE i[2]==1 vanishes immediately (0 burn rolls, no Fire), while SO_RIFLE i[2]==0 and SO_CROUCH i[2]==1 ignite */
+    {
+        Game *g0 = so_game(), *g1 = so_game();
+        g1->rng = g0->rng = 7777;
+        for (int k = 0; k < 2; k++) {
+            Game *g = k ? g1 : g0;
+            GameEnt *a = spawn_unit(g, GK_APC1, 0x49, 0, 100, 1000, 2); a->hold = 1; a->i[2] = 1;
+            GameEnt *p = ent_alloc(g, GK_PSHELL); p->active = 1; p->pos[1] = 100; p->pos[2] = 1200; p->vel[2] = -200;
+        }
+        GameEnt *sr1 = idle_soldier(g1, 100, 1000); sr1->state = SO_RIFLE; sr1->i[2] = 1; sr1->timer = 50;
+        int e0 = g1->enemy;
+        game_step(g0, &in); game_step(g1, &in);
+        CHECK(sr1->kind == GK_NONE && !sr1->active && g1->enemy == e0 - 1 && g1->fire_cursor == 0 && !g1->fires[0].active && g1->rng == g0->rng);
+        free(g0); free(g1);
+
+        Game *g = so_game();
+        GameEnt *a = spawn_unit(g, GK_APC1, 0x49, 0, 100, 1000, 2); a->hold = 1; a->i[2] = 1;
+        GameEnt *p = ent_alloc(g, GK_PSHELL); p->active = 1; p->pos[1] = 100; p->pos[2] = 1200; p->vel[2] = -200;
+        GameEnt *sr0 = idle_soldier(g, 100, 1000); sr0->state = SO_RIFLE; sr0->anim = 125; sr0->i[2] = 0;
+        GameEnt *sc1 = idle_soldier(g, -100, 1000); sc1->state = SO_CROUCH; sc1->anim = 124; sc1->i[2] = 1; sc1->timer = 50;
+        e0 = g->enemy;
+        game_step(g, &in);
+        CHECK(sr0->state == SO_BURN && sc1->state == SO_BURN && g->enemy == e0 && g->fires[0].active && g->fires[1].active);
+        free(g);
+    }
+
+    /* 3) Variants A (SO_STRAFE i[3]=0), B (SO_RUN i[3]=1), C (SO_IDLE) full lifecycle + SO_DEAD cleanup */
+    for (int v = 0; v < 3; v++) {
+        Game *g = so_game();
+        g->rng = 12345u + 97u * (unsigned)v;
+        GameEnt *a = spawn_unit(g, GK_APC1, 0x49, 0, 100, 1000, 2); a->hold = 1; a->i[2] = 1;
+        GameEnt *p = ent_alloc(g, GK_PSHELL); p->active = 1; p->pos[1] = 100; p->pos[2] = 1200; p->vel[2] = -200;
+        GameEnt *s = spawn_soldier(g, 0, 1000, 100, v == 0 ? SO_STRAFE : v == 1 ? SO_RUN : SO_IDLE, -1);
+        s->i[3] = v == 1 ? 1 : 0; s->anim = v == 2 ? 79 : (v == 0 ? 51 : 39); s->speed = 0;
+        int e0 = g->enemy;
+        game_step(g, &in);   /* ignition */
+        CHECK(s->state == SO_BURN && s->i[1] == v && s->i[2] == 0 && g->enemy == e0);
+        GameFire *f = &g->fires[s->i[0]];
+        CHECK(f->active == 1 && f->w == 0.25f && f->h == 0.50f);
+
+        unsigned r0 = g->rng;
+        game_step(g, &in);   /* phase 0 (0x32/0x35/0x38) */
+        CHECK(rolls_between(r0, g->rng) == (v < 2 ? 1 : 2) && s->i[2] == 1);
+        CHECK(s->speed == (v < 2 ? 8.0f : 0.0f) && fabsf(f->pos[1] - (s->pos[1] + 60.0f)) < 1e-4f);
+
+        int t_init = s->timer, saw_tan = 0, saw_hi = 0, ticks = 0;
+        while (s->state == SO_BURN && s->i[2] == 1 && ticks++ < 200) {
+            float x0 = s->pos[0], z0 = s->pos[2];
+            int before_anim = s->anim;
+            r0 = g->rng; game_step(g, &in);
+            CHECK(g->rng == r0 && g->enemy == e0);
+            if (v < 2 && s->i[2] == 1) {
+                float dx = s->pos[0] - x0, dz = s->pos[2] - z0;
+                CHECK(fabsf(hypotf(dx, dz) - 8.0f) < 1e-3f);
+                CHECK(v == 0 ? dx < 0 : dx > 0);   /* A: (-nz, nx) -> -x at z>0; B: (nz, -nx) -> +x */
+                saw_tan = 1;
+                if (s->anim == (v == 0 ? 38 : 50)) saw_hi = 1;
+            } else if (v < 2 && s->i[2] == 2) {
+                CHECK(before_anim == (v == 0 ? 37 : 49) && s->anim == (v == 0 ? 240 : 255));
+            }
+            CHECK(fabsf(f->pos[1] - (s->pos[1] + 60.0f)) < 1e-4f);
+        }
+        CHECK(s->i[2] == 2 && (v == 2 || (saw_tan && saw_hi && ticks == t_init * 12 - 1 && ticks >= 40)) && s->speed == 0 && g->enemy == e0);
+        int cend = v == 0 ? 254 : v == 1 ? 269 : 305;
+        double drop = v < 2 ? 4.65 : 4.375;
+        int cticks = 0;
+        while (s->state == SO_BURN && s->i[2] == 2 && cticks++ < 30) {
+            float fy0 = f->pos[1];
+            r0 = g->rng; game_step(g, &in);
+            CHECK(g->rng == r0 && fabsf(f->pos[1] - (float)((double)fy0 - drop)) < 1e-4f);
+            if (s->i[2] == 2) CHECK(g->enemy == e0);
+        }
+        CHECK(s->i[2] == 3 && s->anim == cend && g->enemy == e0 - 1 && cticks == (v < 2 ? 14 : 16));
+
+        int shrinks = 0;
+        while (s->state == SO_BURN && shrinks++ < 60) { r0 = g->rng; game_step(g, &in); CHECK(g->rng == r0); }
+        CHECK(shrinks == 49 && !f->active && s->state == SO_DEAD && s->sub == 6 && s->anim == cend);
+        g->pitch = 20.0f; game_step(g, &in);
+        CHECK(s->kind == GK_SOLDIER && s->active && s->state == SO_DEAD && s->sub == 6);
+        g->pitch = 20.1f; game_step(g, &in);
+        CHECK(s->kind == GK_NONE && !s->active);
+        free(g);
+    }
+
+    /* 4) Bullet absorption, blast exclusion (GK_BOMB, GK_PSHELL, GK_MISSILE), and 12-slot Fire ring wrap */
+    {
+        Game *g = so_game();
+        GameEnt *burn = idle_soldier(g, 0, -800), *behind = idle_soldier(g, 0, -900);
+        burn->state = SO_BURN; burn->i[0] = 0; burn->i[1] = 2; burn->i[2] = 1; burn->sub = 6; burn->anim = 280; burn->timer = 5;
+        g->fires[0] = (GameFire){ .active = 1, .w = 0.25f, .h = 0.50f, .pos = { -5, 160, -805 } };
+        unsigned r0 = g->rng;
+        shoot(g, 0, 180, -1000, 0);
+        CHECK(burn->state == SO_BURN && behind->state == SO_IDLE && count_ev(g, EV_FX_BLOOD) == 0 && count_ev(g, EV_SND_SOLDEAD) == 0 && g->rng == r0);
+        free(g);
+
+        static const int BPK[] = { GK_BOMB, GK_PSHELL, GK_MISSILE };
+        for (int k = 0; k < 3; k++) {
+            g = so_game();
+            burn = idle_soldier(g, 0, -800);
+            GameEnt *ctrl = idle_soldier(g, 0, -850);
+            burn->state = SO_BURN; burn->i[0] = 0; burn->i[1] = 2; burn->i[2] = 1; burn->sub = 6; burn->anim = 280; burn->timer = 5;
+            g->fires[0] = (GameFire){ .active = 1, .w = 0.25f, .h = 0.50f, .pos = { -5, 160, -805 } };
+            GameEnt *p = ent_alloc(g, BPK[k]);
+            p->active = 1; p->pos[0] = 0; p->pos[1] = 5; p->pos[2] = -800; p->vel[1] = -50;
+            if (BPK[k] == GK_MISSILE) { p->i[0] = 50; g->missiles_flying = 1; }
+            int e0 = g->enemy;
+            game_step(g, &in);
+            CHECK(burn->state == SO_BURN && ctrl->state == SO_BLAST && g->enemy == e0 - 1);
+            free(g);
+        }
+
+        g = so_game();
+        GameEnt *a = spawn_unit(g, GK_APC1, 0x49, 0, 100, 1000, 2); a->hold = 1; a->i[2] = 1;
+        GameEnt *p = ent_alloc(g, GK_PSHELL); p->active = 1; p->pos[1] = 100; p->pos[2] = 1200; p->vel[2] = -200;
+        GameEnt *sols[13];
+        for (int i = 0; i < 13; i++) sols[i] = idle_soldier(g, (float)(i * 10 - 60), 1000);
+        game_step(g, &in);
+        for (int i = 0; i < 13; i++) CHECK(sols[i]->state == SO_BURN);
+        CHECK(g->fire_cursor == 1 && sols[11]->i[0] == 11 && sols[12]->i[0] == 0);
+        free(g);
+    }
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
@@ -3483,6 +3650,7 @@ int main(void) {
     /* ---- */
     /* lane-N tests */
     test_f7h_dying_stops_bullet();
+    test_f9_burn();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();

@@ -16,6 +16,10 @@ static inline float clampf(float v, float lo, float hi) { return v < lo ? lo : v
 static inline float bearing(float dx, float dz) { return R2D(atan2f(-dx, -dz)); } /* heading facing (dx,dz) */
 static inline void fwd(float yaw, float *x, float *z) { double r = D2R(yaw); *x = (float)-sin(r); *z = (float)-cos(r); }
 static inline float hdist(const GameEnt *e) { return sqrtf(e->pos[0] * e->pos[0] + e->pos[2] * e->pos[2]); }
+static inline void fire_track_xz(GameFire *f, const GameEnt *s) {
+    f->pos[0] = s->pos[0] + (s->pos[0] >= 0 ? -5.0f : 5.0f);
+    f->pos[2] = s->pos[2] + (s->pos[2] >= 0 ? -5.0f : 5.0f);
+}
 
 void ev(Game *g, int type, const float *pos, int arg);
 void ev_unit(Game *g, int type, const GameEnt *e);   /* unit destroyed: carries slot + yaw for the shatter */

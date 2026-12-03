@@ -9,7 +9,7 @@
 typedef struct { int slot; float x, y, z, yaw, yaw2; int bare; float ramp, pitch, roll, gun_pitch; } EngModel;  /* slot = Geometry.3D hull slot; yaw2 = turret / rotor angle; bare = hull without children; ramp/pitch/roll/gun_pitch = 3D poses */
 enum { FX_TRACER, FX_EXPLODE_V, FX_EXPLODE_F, FX_EXPLODE_A, FX_FIRE, FX_DIRT, FX_BLOOD, FX_SMOKE,
        FX_SOLDIER, FX_SOLDIER2, FX_SHADOW, FX_FLARE, FX_GRENADE, FX_COUNT };
-typedef struct { int kind; float x, y, z, size; int frame; } EngSprite;   /* frame: animation frame (wraps) */
+typedef struct { int kind; float x, y, z, size; int frame; float size_y; } EngSprite;   /* frame: animation frame (wraps) */
 enum { HIDE_FLASH = 1, HIDE_SHADOWS = 2, HIDE_PARTICLES = 4, HIDE_HUD = 8, HIDE_GUN = 16, HIDE_SKY = 32 };   /* dev toggles (SPEC-DEBUG-017) */
 typedef struct { float yaw, pitch, cannon_recoil; int weapon, altgun, spot, hide; int fly; float fx, fy, fz, fyaw, fpitch; } EngView;   /* weapon 0 MG / 1 cannon / 2 pistol, altgun 0..2: picks the in-view gun models (SPEC-GAME-047); spot: night searchlight on; fly: dev free-fly camera at (fx,fy,fz) with fyaw/fpitch instead of the gun's eye (SPEC-DEBUG-015) */
 typedef struct { int shield, ammo, ammo_max, enemy, enemy_total, level, flares, night, weapon;
