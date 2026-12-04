@@ -4,7 +4,7 @@
 //   SCENARIO=apcbox KIND=soldier node tools/trace/compare.mjs                 every soldier slot (positions + rng); soldier yaw is ignored (camera yaw in the original)
 // One game at a time (ps check); scenario levels are written to out/trace/s1-scen only, never out/wine/game.
 import fs from 'node:fs'; import path from 'node:path';
-import { SCENARIOS } from '../../scripts/trace/scenarios.mjs';
+import { SCENARIOS, inputFor } from '../../scripts/trace/scenarios.mjs';
 import { recordOurs } from './ours.mjs';
 import { diffTraces } from './diff.mjs';
 const seeds = process.env.SEEDS ? process.env.SEEDS.split(',').map(Number) : [1, 2, 3, 4, 5];
@@ -18,7 +18,7 @@ for (const n of (process.env.SCENARIO ?? '').split(',').filter(Boolean)) {
   fs.writeFileSync(lp, sc.text);
   const kind = process.env.KIND ?? sc.kind;
   for (const seed of seeds) {
-    const ours = await recordOurs({ level: sc.levelNo, seed, ticks: sc.ticks, assetDir: dir, input: sc.input });
+    const ours = await recordOurs({ level: sc.levelNo, seed, ticks: sc.ticks, assetDir: dir, input: inputFor(sc, seed) });
     const d = diffTraces(path.resolve(`out/trace/lock-${n}-s${seed}/ticks.bin`), ours, kind, { ignoreYaw: kind === 'soldier' });
     console.log(`${n}${kind !== sc.kind ? ' (' + kind + ')' : ''} s${seed}: ${d.matchedTicks}/${d.n}` + (d.firstDiv ? ` t=${d.firstDiv.tick}: ${d.firstDiv.reason}` : '') + (d.matchedLanded !== d.matchedTicks ? `; no-hang ${d.matchedLanded}` + (d.firstDivLanded ? ` t=${d.firstDivLanded.tick}: ${d.firstDivLanded.reason}` : '') : ''));
   }

@@ -6,6 +6,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { launch } from '../../scripts/ctl-client.mjs';
 import { randPerTick } from './metrics/rand.mjs';
+import { KEY_TO_CTL } from './input.mjs';
+
+const OURS_KEYS = new Set(['next_weapon', 'missile', 'flare', 'bomber', 'pistol']);   // ctl one-shot edges; sound/pause/cheat keys are not scripted on our side
 
 // Which level file a side loads: path + sha256 of its text (L9/VL-03). Both sides must report the same sha.
 export function levelHeader(dir, level) {
@@ -24,6 +27,12 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
     if (!byTick.has(k)) byTick.set(k, []);
     byTick.get(k).push(ev);
   }
+  const aimAt = (t) => {   // cursor offset of row t: the probe reads it afresh every row, so it returns to 0 when no event covers the row
+    let a = { dx: 0, dy: 0 };
+    for (const ev of spec?.events ?? []) if ((ev.dx !== undefined || ev.dy !== undefined) && t >= (ev.tick | 0) && t < (ev.tick | 0) + (ev.duration ?? 1)) a = { dx: ev.dx ?? 0, dy: ev.dy ?? 0 };
+    return a;
+  };
+  let aim = { dx: 0, dy: 0 };
   const prevAsset = process.env.BH_ASSET_DIR;
   process.env.BH_ASSET_DIR = path.resolve(assetDir);
   const tag = `ours-${process.pid}-${Date.now()}-${++launchSeq}`;
@@ -44,9 +53,12 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
         for (const ev of [...(t === 1 ? byTick.get(0) ?? [] : []), ...(byTick.get(t) ?? [])]) {
           const args = {};
           if (ev.lbutton !== undefined) { args['game.fire'] = Boolean(ev.lbutton); args.ticks = ev.duration ?? 1; }
-          if (ev.key !== undefined && String(ev.key).toLowerCase() === 'b') args['game.bomber'] = true;
+          const kn = ev.key !== undefined ? KEY_TO_CTL[typeof ev.key === 'number' ? String.fromCharCode(ev.key) : ev.key] : undefined;
+          if (OURS_KEYS.has(kn)) args[`game.${kn}`] = true;
           if (Object.keys(args).length) await g.call('input', args);
         }
+        const want = aimAt(t);
+        if (want.dx !== aim.dx || want.dy !== aim.dy) { aim = want; await g.call('input', { 'game.aim_x': aim.dx, 'game.aim_y': aim.dy }); }
         await g.call('step', { n: 1 });   /* t=0 matches BH2.exe pre-0x4050F1 snapshot */
       }
       const st = await g.call('state');

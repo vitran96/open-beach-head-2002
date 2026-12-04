@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseArgs, parseBaselines, parseCompareLine, compareLockstep, summarizeLevelsReport } from './verify-all.mjs';
 
-test('lockstep-baselines.tsv parses cleanly with expected 127 rows', () => {
+test('lockstep-baselines.tsv parses cleanly with expected 129 rows', () => {
   const rows = parseBaselines(readFileSync(new URL('../spec/fidelity/lockstep-baselines.tsv', import.meta.url), 'utf8'));
-  assert.equal(rows.length, 127);
+  assert.equal(rows.length, 129);
 });
 
 test('parseCompareLine handles default, explicit kind, and no-hang lines', () => {
