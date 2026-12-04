@@ -316,12 +316,11 @@ int game_init(Game *g, const GameWorld *w, int level, unsigned seed) {
 static int cur_ammo(const Game *g, int w) { return w == 0 ? g->bullets : w == 1 ? g->shells : g->clip; }
 
 /* flash = world size of the muzzle flash quad (0 = none), drawn `drop` below the eye line in the view frame: SPEC-ENGINE-072 */
-static GameEnt *pshot(Game *g, int kind, float speed, float ahead, float side, float spread, int flash, float drop) {
+static GameEnt *pshot(Game *g, int kind, float speed, float ahead, float side, int flash, float drop) {
     GameEnt *b = ent_alloc(g, kind); if (!b) return NULL;
     float f[3]; mount_dir(g, f);
     float vy = D2R(g->yaw), r[3] = { cosf(vy), 0, -sinf(vy) };
-    float d[3];
-    for (int i = 0; i < 3; i++) d[i] = f[i] + (spread ? (float)(rnd(g) - 16384) / 16384 * spread : 0);
+    float d[3] = { f[0], f[1], f[2] };
     float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
     b->pos[0] = f[0] * ahead + r[0] * side; b->pos[1] = GAME_PLAYER_Y + f[1] * ahead; b->pos[2] = f[2] * ahead + r[2] * side;
     for (int i = 0; i < 3; i++) b->vel[i] = d[i] / l * speed;
@@ -346,7 +345,7 @@ static void fire_select(Game *g, const GameInput *in) {
         for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++)
             if (g->ents[i].active && g->ents[i].kind == GK_MISSILE) used[g->ents[i].sub & 1] = 1;
         int rail = used[0] ? 1 : used[1] ? 0 : (g->missile_rail & 1);
-        GameEnt *m = pshot(g, GK_MISSILE, MISSILE_SPEED, 0, rail ? 100 : -100, 0, 0, 0);
+        GameEnt *m = pshot(g, GK_MISSILE, MISSILE_SPEED, 0, rail ? 100 : -100, 0, 0);
         if (m) { m->pos[1] = GAME_PLAYER_Y; m->sub = rail; m->i[0] = 130; /* life 130 ticks (0x4154B7, 0x420233) */ g->missiles_flying++; g->missile_rail = rail ^ 1; if (!g->cheat_ammo) g->missiles--; ev(g, EV_SND_MISSILE, m->pos, 0); }
     }
     if (in->flare && g->lv.daytime == 0 && g->flares > 0) {   /* a flare is only a light (SPEC-GAME-031); at most 4 in flight, the oldest is replaced */
@@ -381,34 +380,35 @@ static void fire_select(Game *g, const GameInput *in) {
 /* SPEC-GAME-117: the gun, shell and pistol shots are made late in the tick (request flags 0x463CE4 / 0x463DDC / 0x463D60 / 0x463E58 are consumed at 0x41EFCA..0x41FD..., after the
    bullet and shell flight loops), so such a projectile sits at its muzzle in the record of the tick it is fired and first moves the next tick; every muzzle is 1 further ahead
    (the extra -1 * forward term at 0x463C90 / 0x463D0C / 0x463E04). Missile (launched at 0x420183 before its loop 0x420233) and flare stay in the input side. */
-static void fire_shots(Game *g, const GameInput *in) {
-    int dec = g->cheat_ammo ? 0 : 1;
+static int fire_shots(Game *g, const GameInput *in) {   /* returns 1 when a brass casing was ejected (SPEC-GAME-120: its 4 rolls come last in the tick) */
+    int brass = 0, dec = g->cheat_ammo ? 0 : 1;
     if (g->weapon == 0) {
         int alt = g->lv.altgun, shot = alt ? g->gun_phase == 0 : (g->gun_phase == 0 || g->gun_phase == 3);
         g->gun_phase = (g->gun_phase + 1) % (alt ? 3 : 7);   /* free-running phase (0x44784c, 0x401af0..0x401c5f) */
         if (shot && g->bullets > 0 && in->fire) {
             float side = alt ? 8 : (g->gun_phase == 1 ? -30 : 30);   /* barrels alternate */
-            if (pshot(g, GK_PBULLET, 500, alt ? 81 : 221, side, alt == 2 ? 0.02f : 0, 30, alt ? 10 : 20)) {
+            if (pshot(g, GK_PBULLET, 500, alt ? 81 : 221, side, 30, alt ? 10 : 20)) {
                 g->bullets -= dec; ev(g, EV_SND_MG, NULL, alt);
-                if (alt) { float f[3], br[3]; mount_dir(g, f);   /* brass: 45 ahead of the mount, height 810 */
+                if (alt) { brass = 1; float f[3], br[3]; mount_dir(g, f);   /* brass: 45 ahead of the mount, height 810 */
                     br[0] = f[0] * 45; br[1] = 810; br[2] = f[2] * 45; ev(g, EV_FX_BRASS, br, 0); g->events[g->n_events - 1].yaw = g->yaw; }
             }
         }
     } else if (g->weapon == 1) {
         if (in->fire && g->shells > 0 && g->gun_phase == 0) {
             int live = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) live += g->ents[i].kind == GK_PSHELL;
-            if (live < 6 && pshot(g, GK_PSHELL, 400, 266, 0, 0, 120, 10)) { g->shells -= dec; g->gun_phase = 1; g->cannon_cd = 30; ev(g, EV_SND_CANNON, NULL, 0); }
+            if (live < 6 && pshot(g, GK_PSHELL, 400, 266, 0, 120, 10)) { g->shells -= dec; g->gun_phase = 1; g->cannon_cd = 30; ev(g, EV_SND_CANNON, NULL, 0); }
         }
         if (g->gun_phase > 0 && ++g->gun_phase > 30) g->gun_phase = 0;   /* 0x401cc6..0x401cee */
     } else if (g->weapon == 2) {
-        if (in->fire && !g->pistol_held && g->clip > 0 && g->gun_phase == 0 && pshot(g, GK_PBULLET, 400, 101, 0, 0, 50, 16)) {
-            g->pistol_held = 1; g->clip--; ev(g, EV_SND_PISTOL, NULL, 0);   /* clip decrements even under cheat_ammo (0x4154B7) */
+        if (in->fire && !g->pistol_held && g->clip > 0 && g->gun_phase == 0 && pshot(g, GK_PBULLET, 400, 101, 0, 50, 16)) {
+            g->pistol_held = 1; g->clip--; brass = 1; ev(g, EV_SND_PISTOL, NULL, 0);   /* clip decrements even under cheat_ammo (0x4154B7) */
             float f[3], br[3]; mount_dir(g, f);
             br[0] = f[0] * 45; br[1] = 810; br[2] = f[2] * 45; ev(g, EV_FX_BRASS, br, 1); g->events[g->n_events - 1].yaw = g->yaw;
         }
         if (!in->fire) g->pistol_held = 0;
         if (++g->gun_phase > 3) g->gun_phase = 0;   /* 0x401d63..0x401d82 */
     }
+    return brass;
 }
 
 static void player_input(Game *g, const GameInput *in) {
@@ -677,8 +677,9 @@ void game_step(Game *g, const GameInput *in) {
       for (int i = 0; i < 4; i++) if (g->wob[i] > 360) g->wob[i] -= 360; }
     enemy_ai(g);
     update_projectiles(g);
-    if (g->state == GS_PLAY) fire_shots(g, in);
+    int brass = g->state == GS_PLAY ? fire_shots(g, in) : 0;
     enemy_fire(g);
+    for (int i = 0; i < brass * 4; i++) rnd(g);   /* SPEC-GAME-120: casing velocity y and 3 spin rolls (0x41F26F.., 0x41F763.., 0x41FEE4..), values unused */
     /* Per-tick clamping (BH2.exe @ 0x4154B7, FX-43) */
     if (g->shield > 100) g->shield = 100; else if (g->shield < 0) g->shield = 0;
     if (g->bullets > 500) g->bullets = 500; else if (g->bullets < 0) g->bullets = 0;

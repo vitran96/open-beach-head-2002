@@ -3723,6 +3723,22 @@ static void test_p1_player_shot_timing(void) {
     free(g);
 }
 
+/* SPEC-GAME-120: a brass casing (AltGun, AltGun2, pistol) costs 4 rolls; twin barrels none. A held-fire tick must advance the generator by exactly the shot rolls. */
+static void test_w120_brass_rolls(void) {
+    static const char *L[] = { "AltGun\n", "AltGun2\n", "", "" };
+    static const int W[] = { 0, 0, 0, 2 }, WANT[] = { 4, 4, 0, 4 };
+    for (int c = 0; c < 4; c++) {
+        char lv[128]; snprintf(lv, sizeof lv, "Ammo 400 5 10 0\n%sDaytime\nObject TANK\nDelay 9000\nEnd\n", L[c]);
+        Game *a = mk(lv, NULL, 1), *b = mk(lv, NULL, 1);
+        GameInput in = { 0 }, fi = { 0 }; fi.fire = 1;
+        a->weapon = b->weapon = W[c]; a->gun_phase = b->gun_phase = 0;
+        game_step(a, &in); game_step(b, &fi);
+        unsigned want = a->rng; for (int r = 0; r < WANT[c]; r++) want = want * 214013u + 2531011u;
+        CHECK(b->rng == want);
+        free(a); free(b);
+    }
+}
+
 /* P1 (SPEC-GAME-118): a tank killed by a shell or missile makes the 4 turret rolls, then runs the shared tail as a wreck (accel -1, the turn keeps running). */
 static void test_p1_tank_kill_rolls_and_wreck_tail(void) {
     GameInput in = { 0 };
@@ -3769,7 +3785,7 @@ int main(void) {
     /* lane-N tests */
     test_f7h_dying_stops_bullet();
     test_f9_burn();
-    test_p1_player_shot_timing(); test_p1_tank_kill_rolls_and_wreck_tail(); test_p3_cobra_rocket_ring_overwrite();
+    test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_p3_cobra_rocket_ring_overwrite();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
