@@ -56,7 +56,6 @@ typedef struct {
     int state, timer, hp, anim, sub;
     int delay;                      /* level units: ticks until activation (SPEC-GAME-004) */
     float pos[3], yaw, pitch, roll;
-    float rp[3];                    /* tank / APC render position the ray test sees: last tick's camera-space pos, world pos while aiming (SPEC-GAME-110) */
     float vel[3], speed;
     float tturn, prate, tprate;     /* aircraft: held target turn rate, pitch rate and its target (derived-2026-11-27.md D8.1); vel[] stays the aim vector / crash fall speed */
     float rrate;                    /* jet crash roll spin (orig +0x70), added to roll every tick after the crash entry */

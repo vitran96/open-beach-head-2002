@@ -103,15 +103,15 @@ static float bound_radius(int k, int pk) {
     return 700;   /* carrier / crate (0x43a33c) */
 }
 
-/* Part index hit by the ray on entity e, or -1. The gate uses the post-move endpoint against c directly (BH2.exe @ 0x41670e, 0x418a36). Pose (SPEC-GAME-109/110):
-   tank and APC are tested un-rotated at their stale render position e->rp, every other kind rotated at the world position c. */
+/* Part index hit by the ray on entity e, or -1. The gate uses the post-move endpoint against c directly (BH2.exe @ 0x41670e, 0x418a36). Pose (SPEC-GAME-109/115):
+   tank and APC are tested un-rotated, every other kind rotated, both at the world position c (this tick's, after the AI moved the unit). */
 static int ent_hit_shape(const Game *g, const GameEnt *e, int si, const float c[3], float rad, const float end[3], const GameRay *ray) {
     float dx = end[0] - c[0], dy = end[1] - c[1], dz = end[2] - c[2];
     if (sqrtf(dx * dx + dy * dy + dz * dz) > rad) return -1;
     if (si < 0 || !g->world || !g->world->have_shapes || si >= g->world->shapes.n_shapes) return 0;
     float E[9];
-    if (e->kind >= GK_TANK && e->kind <= GK_APC3) { for (int i = 0; i < 9; i++) E[i] = i % 4 == 0; return ray_shape_hit(&g->world->shapes, si, E, e->rp, ray); }
-    ent_matrix(e->yaw, e->pitch, e->roll, E);
+    if (e->kind >= GK_TANK && e->kind <= GK_APC3) for (int i = 0; i < 9; i++) E[i] = i % 4 == 0;
+    else ent_matrix(e->yaw, e->pitch, e->roll, E);
     return ray_shape_hit(&g->world->shapes, si, E, c, ray);
 }
 static int ent_hit(const Game *g, const GameEnt *e, int pk, const float end[3], const GameRay *ray) {
@@ -636,23 +636,6 @@ static void update_projectiles(Game *g) {
     fire_step(g);
 }
 
-/* Camera pass of the tick (0x42286F..0x422D40, matrix 0x403D26): tank and APC render positions become camera space, which is what the next tick's ray test
-   reads (SPEC-GAME-110). Angles use the double 0.0174532925 (0x43A130); the shake of this tick is added to the yaw angle (0x403D9D). Roll is always 0. */
-static void camera_pass(Game *g) {
-    const double k = 0.0174532925;
-    float a = (float)(-(double)g->pitch * k), b = (float)(-(double)g->yaw * k);
-    if (g->view_shake != 0) b = (float)((double)b + (double)g->view_shake * k);
-    float ca = (float)cos((double)a), sa = (float)sin((double)a), cb = (float)cos((double)b), sb = (float)sin((double)b);
-    for (int i = 0; i < GAME_LEVEL_ENTS; i++) {
-        GameEnt *e = &g->ents[i];
-        if (!e->active || e->kind < GK_TANK || e->kind > GK_APC3) continue;
-        double x = e->pos[0], y = (double)e->pos[1] - GAME_EYE_Y, z = e->pos[2];
-        e->rp[0] = (float)(x * cb + z * sb);
-        e->rp[1] = (float)(x * (sa * sb) + y * ca - z * (cb * sa));
-        e->rp[2] = (float)(-x * (ca * sb) + y * sa + z * (ca * cb));
-    }
-}
-
 /* ---------------- step ---------------- */
 static void next_level(Game *g) {
     int n = g->level + 1, f = level_file(n);
@@ -688,7 +671,6 @@ void game_step(Game *g, const GameInput *in) {
     enemy_ai(g);
     update_projectiles(g);
     enemy_fire(g);
-    camera_pass(g);
     /* Per-tick clamping (BH2.exe @ 0x4154B7, FX-43) */
     if (g->shield > 100) g->shield = 100; else if (g->shield < 0) g->shield = 0;
     if (g->bullets > 500) g->bullets = 500; else if (g->bullets < 0) g->bullets = 0;

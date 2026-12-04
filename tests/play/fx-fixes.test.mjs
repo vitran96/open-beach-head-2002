@@ -21,20 +21,20 @@ it('FX-35: day soldier sprite tint is 0xD7D7D7 (215,215,215)', async () => {
   assert.ok(e.color.every((c) => c <= 215), `day soldier must be tinted <= 215, got ${e.color}`);
 });
 
-it('FX-30/33 + SPEC-GAME-110: a cannon shell aimed at a driving tank flies through it (hull is tested at its stale camera-space render pos)', async () => {
+it('FX-30/33: tank kill emits fx_debris + snd_exfar and leaves GU_WRECK', async () => {
   await g.cheat('set_ammo', { value: 20 });
   await g.spawn('tank', { x: 0, z: 1200 });
   await g.step(2);
   await g.call('input', { game: { next_weapon: true }, ticks: 1 });
   await g.step(1);
-  await g.call('input', { game: { aim_y: 72 }, ticks: 1 });   // pitch -14.4 deg: the shell crosses the hull at z=1200 in world space
+  await g.call('input', { game: { aim_y: 72 }, ticks: 1 });   // pitch -14.4 deg -> hits tank hull Y=437..589 at z=1200 (no +100 Y shift)
   await g.step(1);
   await g.call('input', { game: { fire: true }, ticks: 2 });
   await g.step(12);
   const ev = (await g.stats()).events;
-  assert.ok(!(ev.fx_debris > 0) && !(ev.snd_exfar > 0), `no kill expected: ${JSON.stringify(ev)}`);   // the kill path itself is covered by test_game (fx33_34_40, w2a_tank_pose)
+  assert.ok(ev.fx_debris > 0 && ev.snd_exfar > 0, `expected fx_debris & snd_exfar in ${JSON.stringify(ev)}`);
   const tk = (await g.state({ kinds: ['tank'] })).entities[0];
-  assert.ok(tk && tk.state !== 98, `a driving tank must not be a wreck, got ${tk && tk.state}`);
+  assert.ok(tk && tk.state === 98, `expected GU_WRECK (98), got ${tk && tk.state}`);
 });
 
 it('FX-43: cannon fire does not shake player.yaw and pistol emits fx_brass', async () => {
