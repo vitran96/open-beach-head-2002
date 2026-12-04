@@ -143,6 +143,8 @@ async function captureOurs(opts, paths, inputSpec) {
     await call('pause', { on: true });
     if (opts.ui) {
       await call('ui', { screen: opts.ui });
+      // ours menu animation runs on wall-clock dt (src/ui/ui.c ui_flow_tick(GetFrameTime())), so `step N` is N frames, not ticks: use sleepMs
+      for (const st of opts.oursSteps ?? []) { if (st.sleepMs) await new Promise((r) => setTimeout(r, st.sleepMs)); else await call(st.cmd, st.args ?? {}); }
     } else {
       await call('level', { n: opts.level, seed: opts.seed });
       if (opts.tick > 0) {
@@ -259,6 +261,7 @@ export function normalizeBatchEntries(raw, defaults = {}) {
       inputSpec: e.inputSpec ?? null,
       ui,
       origPng: e.origPng ?? null,
+      oursSteps: e.oursSteps ?? null,
       out,
       reuseOrig: e.reuseOrig ?? Boolean(defaults.reuseOrig),
       timeout: e.timeout ?? defaults.timeout ?? 120,

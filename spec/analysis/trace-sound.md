@@ -1,11 +1,12 @@
-# Sound Trace Comparison (`T2`)
+# Sound Trace Comparison (`T2`, part 7 batch `S4-a`)
 
 - Hook: `BH2.exe @ 0x401321` (`CALL 0x42AC3C`) -> COM `IDirectSoundBuffer` vtable (`+0x30` Play, `+0x3C` SetVolume, `+0x48` Stop) logged to `sound.bin` (`BH2S` v1).
 - Port: `EV_SND_*` events per tick via `ctl-client` (`events` command).
+- Command: `node tools/trace/sound.mjs --batch --out out/trace/sound-p7.md` (9 runs, the default suite). Raw report: `out/trace/sound-p7.md`; previous: `out/trace/sound-p6b.md`.
 
-## Run summary
+## Run summary (part 7)
 
-| Run | Level | Seed | Ticks | Orig one-shots | Ours `EV_SND_*` | Matched | Diffs |
+| Run | Level | Seed | Ticks | Orig one-shots | Ours | Matched | Diffs |
 |---|---|---|---|---|---|---|---|
 | snd-l1-weapons | 1 | 1 | 160 | 5 | 5 | 5 | 0 |
 | snd-l24-weapons | 24 | 1 | 100 | 6 | 6 | 6 | 0 |
@@ -14,78 +15,69 @@
 | snd-l4-combat-muted | 4 | 1 | 1000 | 0 | 0 | 0 | 0 |
 | snd-l1-s | 1 | 1 | 35 | 3 | 3 | 3 | 0 |
 | snd-l1-sp | 1 | 1 | 39 | 3 | 3 | 3 | 0 |
-| snd-l3-soldead | 3 | 2 | 1700 | 251 | 264 | 164 | 140 |
-| lvl-55-s3 | 55 | 3 | 1185 | 123 | 148 | 51 | 117 |
+| snd-l3-soldead | 3 | 2 | 1700 | 251 | 257 | 219 | 47 |
+| lvl-55-s3 | 55 | 3 | 1185 | 123 | 123 | 123 | 0 |
 
-## `AUD-01..15` status
+Eight of nine runs match to the tick. The only dirty run is `snd-l3-soldead` (a soldier crowd under sustained MG fire from tick 1550); everything before tick 1563 matches.
 
-| ID | Item | Trace result | Detail |
+## Rows AUD-03 / 05 / 07 / 08 / 09 / 10 (part 7)
+
+| Row | Counts matched (orig / ours) | First diff | Status |
 |---|---|---|---|
-| AUD-01 | Front-end music (preludio.xm / Menu.xm) | not traced | BH2002.exe only (BH2.exe has 0 music refs) |
-| AUD-02 | Menu.xm pattern loop 12..31 | not traced | BH2002.exe only |
-| AUD-03 | Sound set and voice counts (slots 0..66) | traced (orig) | 54/67 slots observed (AntiAir 3/10, MachineGun 10/10, Ricocht3 2/2, Pistol 1/2, Rifle 4/4, Missile 2/2, CannonClose 1/2, CannonFar 2/2, ExClose 4/4, ExFar 4/4, ExMuffle 6/6, ExHit 1/2) |
-| AUD-04 | Explosion sample by distance (ExClose/ExFar/ExMuffle) | match | snd_exclose 8/8 orig (8 ours); snd_exfar 8/8 orig (8 ours); snd_exmuffle 16/16 orig (16 ours) |
-| AUD-05 | Engine loops with distance gain | traced (orig only) | Cobra.wav, Jet.wav, Truck.wav, Tank.wav, Bomber.wav, CH53.wav, C130.wav: 12 Play(loop), 9543 SetVol, 31 Stop (ours loops via eng_loops, no EV_SND_*) |
-| AUD-06 | Kill sounds (ExFar instant kill, ExBig crash) | DIFF | snd_exfar 8/8 orig (8 ours); snd_crash 0/1 orig (1 ours) (vols: -184) |
-| AUD-07 | Bullet on armour (ricochet pick) | DIFF | snd_armour 95/202 orig (225 ours) |
-| AUD-08 | Soldier death variants & AltGun sample | DIFF | snd_mg 59/59 orig (59 ours); snd_soldead 0/2 orig (0 ours) (Soldead2:1/0, Soldead4:1/0) |
-| AUD-09 | Weapon sounds (MG, cannon, pistol, missile, flare) | DIFF | snd_mg 59/59 orig (59 ours); snd_cannon 2/2 orig (2 ours); snd_pistol 1/1 orig (1 ours); snd_missile 2/2 orig (2 ours); snd_flare 1/1 orig (1 ours); snd_cannonfar 16/17 orig (19 ours); snd_rifle 88/134 orig (148 ours) |
-| AUD-10 | Sound-gated armour & soldier death rolls | DIFF | snd-l4-combat-muted: 0 orig / 0 ours one-shots; rng diff (2521957590 vs 3422076290) |
-| AUD-11 | S key / Fx option stops all sound | match | orig Stop x21 (0x4017a4..0x401810) and suppressed Play; ours matched 0/0 (0 EV_SND_* while muted) |
-| AUD-12 | P pause freezes playing sounds | match | orig Stop x7 on loops 0x14..0x1A (0x40170a..0x401770); ours 3/3 |
-| AUD-13 | Menu sounds (sonidos.dat 2/0/3) | not traced | BH2002.exe only |
-| AUD-14 | Music during final card | not traced | BH2002.exe only |
-| AUD-15 | Per-sample trim & master volume | traced (orig) | Tank[-6499..-430]x1728; Truck[-6495..-1112]x2949; Jet[-3734..-1]x1140; Cobra[-4484..-3]x2936; C130[-3745..-25]x790; ExBig[-184..-184]x1; Soldead(Soldead2=-500 Soldead4=-500) |
+| AUD-03 sound set and voice counts | 54 of 67 slots observed in the original (AntiAir 3/10, MachineGun 10/10, Ricocht3 2/2, Pistol 1/2, Rifle 4/4, Missile 2/2, CannonClose 1/2, CannonFar 2/2, ExClose 4/4, ExFar 4/4, ExMuffle 6/6, ExHit 1/2); a trace-only row, no ours side | none (a coverage row; the unseen slots are voices the suite never needs, e.g. AntiAir voices 3..9, Soldead1/3, Prize) | traced |
+| AUD-05 engine loops | orig only: 12 Play(loop), 9543 SetVol, 31 Stop over 7 loops; ours loops go through `eng_loops`, no `EV_SND_*`, so no per-tick comparison | not comparable (the distance-gain mapping is unverified, see the AUD-15 section) | traced (orig only) |
+| AUD-07 armour ricochet pick | `snd_armour` 188 of 202 orig matched (ours 206); lvl-55-s3 armour all matched | `snd-l3-soldead` tick 1563: orig Metalbig, ours Ricocht2 | DIFF, 14 orig events unmatched, all in one run |
+| AUD-08 soldier death variants | `snd_mg` 59/59; `snd_soldead` 0 of 2 matched (orig Soldead2 + Soldead4, ours Soldead2 x2) | tick 1598 orig Soldead2 (ours none, ours has Soldead2 only at 1613); tick 1613 orig Soldead4, ours Soldead2 | DIFF |
+| AUD-09 weapon sounds | `snd_mg` 59/59, `snd_cannon` 2/2, `snd_pistol` 1/1, `snd_missile` 2/2, `snd_flare` 1/1, `snd_cannonfar` 17/17, `snd_rifle` 119 of 134 (ours 137) | `snd-l3-soldead` tick 1573: ours Rifle, orig none (ours emits 137 Rifle against 134, 15 orig Rifle events unmatched) | DIFF, rifle only |
+| AUD-10 sound-gated rolls | `snd-l4-combat-muted` 0/0 one-shots, RNG state equal at the end (was DIFF with different RNG in p6b) | none | match |
+
+Also changed to match since p6b: AUD-06 (`snd_crash` 1/1, was 0/1).
+
+## What changed since the previous batch (`sound-p6b.md`)
+
+- AUD-10: DIFF -> match (muted run rng now equal).
+- AUD-06: DIFF -> match (`snd_crash` 1/1 instead of 0/1; the ExBig sound is no longer missing).
+- AUD-07: 188/202 both times; ours 209 -> 206 (fewer extra armour sounds).
+- AUD-08: ours Soldead 1 -> 2 events; Soldead1 spurious event gone, now Soldead2 twice (orig Soldead2 + Soldead4).
+- AUD-09: rifle 120 -> 119 of 134 (ours 137 both times); every other weapon event still 100 percent.
+- `snd-l3-soldead`: 259 ours / 220 matched / 46 diffs -> 257 / 219 / 47. Net unchanged; only the first-20 table moved (tick 1598 and 1613).
+- `lvl-55-s3`: 123/123 in both (it was 51/123 in part 6a).
+
+## Mismatch cause (all from one run)
+
+The table below (first 20 of `snd-l3-soldead`) shows a desync, not a wrong lookup table. From tick 1563 the original and ours hit armour on different ticks (ours lags or leads by 1..2 ticks), ours fires 3 extra Rifle events at ticks 1573, 1579, 1586, and the two death variants end up swapped. The armour pick itself is proven correct by `lvl-55-s3` (123/123) and by 188 of 202 events in this run, so the first mismatch at 1563 is a different RNG draw order or hit tick inside the soldier crowd, upstream of the sound call.
+
+## Ranked card list (audio)
+
+1. **A-1 soldier crowd hit order / RNG draws under MG fire (fixes AUD-07, 08, 09 together).** Compare per-tick RNG state and soldier states of `snd-l3-soldead` (level 3, seed 2, aim script from `DEFAULT_SUITE`) from tick 1550 with `tools/trace/levels.mjs` / lockstep, find the first tick where our draw count differs from the original (first sound diff: 1563). Spec: SPEC-GAME soldier hit and death rolls (see SPEC-GAME-096b, SPEC-AUDIO-003 for the variants); bytes: soldier hit routine `0x4249e9` and `0x41652f` (F7-h), armour roll site of `snd_armour`, death-variant roll site of `snd_soldead`.
+2. **A-2 extra Rifle events (AUD-09).** Ours emits 3 more Rifle events than the original from tick 1573 (rifleman fire timer). Probably the same desync as A-1; check after A-1, otherwise the rifleman fire timer / line-of-sight gate.
+3. **A-3 ExBig trim (AUD-15).** Original Play and SetVolume are -184 hundredths dB (linear 0.809) for ExBig; our `src/audio/audio.c` DEF entry was 0 dB when last checked. Re-check; this is a one-line trim, SPEC-AUDIO-015.
+4. **A-4 menu and music rows (AUD-01/02/13/14).** Not traceable with `sound.mjs`: the hook is on `BH2.exe`, menu sounds are in `BH2002.exe` (see the AUD-13 note in `spec/analysis/trace-ui.md` if present, or the S3-a report).
 
 ## Mismatches in `snd-l3-soldead` (first 20)
 
 | Tick | Orig (`event:wav`) | Ours (`event:wav`) |
 |---|---|---|
-| 1265 | snd_armour:Ricocht2.wav, snd_rifle:Rifle.wav | snd_rifle:Rifle.wav |
-| 1272 | snd_armour:Metalbig.wav, snd_rifle:Rifle.wav | snd_rifle:Rifle.wav |
-| 1274 | snd_rifle:Rifle.wav, snd_rifle:Rifle.wav | snd_armour:Ricocht1.wav, snd_rifle:Rifle.wav, snd_rifle:Rifle.wav |
-| 1275 | snd_armour:Ricocht2.wav | - |
-| 1279 | snd_armour:Metalbig.wav, snd_armour:Metalbig.wav | snd_armour:Ricocht2.wav |
-| 1281 | snd_armour:Metalbig.wav, snd_armour:Metalbig.wav, snd_rifle:Rifle.wav | snd_armour:Ricocht1.wav, snd_rifle:Rifle.wav |
-| 1283 | snd_armour:Metalbig.wav, snd_armour:Ricocht1.wav | snd_armour:Metalbig.wav |
-| 1285 | snd_armour:Ricocht3.wav | snd_armour:Metalbig.wav |
-| 1287 | snd_armour:Metalbig.wav | - |
-| 1291 | snd_armour:Metalshort.wav | - |
-| 1299 | snd_armour:Metalbig.wav | - |
-| 1301 | - | snd_rifle:Rifle.wav |
-| 1303 | - | snd_armour:Metalbig.wav |
-| 1305 | snd_rifle:Rifle.wav | - |
-| 1307 | snd_rifle:Rifle.wav | snd_armour:Ricocht3.wav |
-| 1311 | - | snd_armour:Metalshort.wav |
-| 1315 | - | snd_armour:Metalshort.wav |
-| 1319 | - | snd_armour:Metalshort.wav |
-| 1323 | - | snd_armour:Metalbig.wav |
-| 1325 | snd_armour:Ricocht2.wav, snd_rifle:Rifle.wav | - |
-
-## Mismatches in `lvl-55-s3` (first 20)
-
-| Tick | Orig (`event:wav`) | Ours (`event:wav`) |
-|---|---|---|
-| 730 | snd_armour:Ricocht2.wav | snd_armour:Ricocht3.wav |
-| 733 | snd_armour:Ricocht2.wav | snd_armour:Metalshort.wav |
-| 734 | snd_armour:Ricocht3.wav | snd_armour:Metalshort.wav |
-| 735 | snd_armour:Metalbig.wav | snd_armour:Ricocht3.wav |
-| 737 | snd_armour:Metalbig.wav | snd_armour:Ricocht1.wav |
-| 738 | snd_armour:Ricocht3.wav | snd_armour:Ricocht2.wav |
-| 739 | snd_armour:Metalshort.wav | snd_armour:Metalbig.wav |
-| 741 | snd_armour:Ricocht1.wav | snd_armour:Ricocht3.wav |
-| 742 | snd_armour:Metalshort.wav | snd_armour:Ricocht2.wav |
-| 745 | snd_armour:Metalbig.wav | snd_armour:Ricocht1.wav |
-| 746 | snd_armour:Ricocht3.wav | snd_armour:Metalbig.wav |
-| 748 | snd_armour:Metalshort.wav | snd_armour:Ricocht2.wav |
-| 749 | snd_armour:Ricocht2.wav | snd_armour:Ricocht3.wav |
-| 750 | snd_armour:Metalshort.wav | snd_armour:Ricocht3.wav |
-| 752 | snd_armour:Metalbig.wav | snd_armour:Metalshort.wav |
-| 753 | snd_armour:Metalshort.wav | snd_armour:Ricocht3.wav |
-| 754 | snd_armour:Metalshort.wav | snd_armour:Metalbig.wav |
-| 759 | snd_crash:ExBig.wav | - |
-| 771 | - | snd_crash:ExBig.wav |
-| 794 | snd_armour:Metalbig.wav | snd_armour:Ricocht3.wav |
+| 1563 | snd_armour:Metalbig.wav, snd_mg:MachineGun.wav | snd_armour:Ricocht2.wav, snd_mg:MachineGun.wav |
+| 1565 | snd_armour:Ricocht3.wav, snd_rifle:Rifle.wav | snd_armour:Ricocht1.wav, snd_rifle:Rifle.wav |
+| 1567 | snd_armour:Metalshort.wav | snd_armour:Ricocht3.wav |
+| 1569 | snd_armour:Ricocht1.wav, snd_mg:MachineGun.wav | snd_armour:Metalshort.wav, snd_mg:MachineGun.wav |
+| 1573 | - | snd_rifle:Rifle.wav |
+| 1579 | - | snd_rifle:Rifle.wav |
+| 1580 | snd_rifle:Rifle.wav | - |
+| 1584 | snd_mg:MachineGun.wav | snd_armour:Metalbig.wav, snd_mg:MachineGun.wav, snd_rifle:Rifle.wav |
+| 1586 | - | snd_rifle:Rifle.wav |
+| 1593 | snd_mg:MachineGun.wav | snd_mg:MachineGun.wav, snd_rifle:Rifle.wav |
+| 1594 | snd_armour:Metalshort.wav | snd_armour:Metalbig.wav |
+| 1596 | snd_armour:Metalshort.wav, snd_armour:Ricocht1.wav, snd_mg:MachineGun.wav, snd_rifle:Rifle.wav | snd_armour:Ricocht2.wav, snd_mg:MachineGun.wav |
+| 1598 | snd_armour:Metalshort.wav, snd_soldead:Soldead2.wav | snd_armour:Ricocht3.wav |
+| 1599 | snd_mg:MachineGun.wav, snd_rifle:Rifle.wav | snd_mg:MachineGun.wav |
+| 1600 | snd_armour:Metalbig.wav | snd_armour:Ricocht2.wav |
+| 1602 | snd_mg:MachineGun.wav, snd_rifle:Rifle.wav | snd_mg:MachineGun.wav |
+| 1606 | snd_hitplayer:ExHit.wav | - |
+| 1607 | snd_rifle:Rifle.wav | - |
+| 1608 | snd_mg:MachineGun.wav | snd_mg:MachineGun.wav, snd_rifle:Rifle.wav |
+| 1613 | snd_soldead:Soldead4.wav | snd_soldead:Soldead2.wav |
 
 ## AUD-15 trim comparison (Part B M6-c)
 

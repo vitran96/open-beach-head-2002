@@ -8,7 +8,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { parseArgs, parseSize, resolveOutPaths, diffShotBuffers, diffShotFiles, normalizeBatchEntries, applyInputSchedule, root } from './shotpair.mjs';
 import { compileInputSchedule } from './input.mjs';
-import { MENU_STEPS, assertCapturedPngValid } from '../wine-ref/menu-shots.mjs';
+import { MENU_STEPS, EXTRA_SETS, assertCapturedPngValid } from '../wine-ref/menu-shots.mjs';
 
 // Minimal 8-bit RGB/RGBA PNG encoder for synthetic pixel fixtures (matches scripts/png.mjs decodePng).
 const CRC_TAB = Uint32Array.from({ length: 256 }, (_, n) => {
@@ -195,13 +195,16 @@ test('applyInputSchedule holds dy through final tick so pitch moves -dy*0.2 deg 
 
 test('scripts/trace/ui-pairs.json aligns with MENU_STEPS front-end captures', () => {
   const shots = new Set(MENU_STEPS.filter((s) => s.shot).map((s) => `out/ref/menu-shots/${s.shot}`));
+  for (const [set, dir] of [['intro', 'menu-shots-intro'], ['trans', 'menu-shots-trans'], ['play', 'menu-shots-play']]) {
+    for (const st of EXTRA_SETS[set]) if (st.shot) shots.add(`out/ref/${dir}/${st.shot}`);
+  }
   const uiRaw = JSON.parse(readFileSync(path.join(root, 'scripts/trace/ui-pairs.json'), 'utf8'));
   const uiEntries = normalizeBatchEntries(uiRaw);
-  assert.equal(uiEntries.length, 13);
+  assert.equal(uiEntries.length, 27);
   for (const e of uiEntries) {
     assert.ok(e.ui, `missing ui screen on ${e.name}`);
     assert.equal(e.size.text, '640x480');
-    assert.ok(shots.has(e.origPng), `${e.origPng} not produced by MENU_STEPS`);
+    assert.ok(shots.has(e.origPng) || /^out\/ref\/menu-shots-trans\/rec\/f\d{3}\.png$/.test(e.origPng), `${e.origPng} not produced by MENU_STEPS`);
   }
 });
 

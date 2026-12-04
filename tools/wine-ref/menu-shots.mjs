@@ -59,6 +59,47 @@ export const MENU_STEPS = [
   { name: 'final', waitMs: 1200, shot: 'final.png' },
 ];
 
+// Extra capture sets for the S3-a rows (UI-01/03/06/09/14/15). Step fields: atS = wait until N s after the first non-black frame,
+// rec = 'start' | 'stop' (30 fps PNG sequence in <out>/rec/), key = xdotool key, ini = copy BH2002.ini to <out> as <name>.ini.
+const FILE_CLICK = ['click', 165, 19];
+export const EXTRA_SETS = {
+  // UI-01: the four intro cards near the end of their hold. Card n is full at ready + 2.55 + (n * 2.55) + sum of earlier holds (1.5 2.5 2.0).
+  intro: [
+    { name: 'card1', atS: 3.3, shot: 'intro1.png' }, { name: 'card2', atS: 10.4, shot: 'intro2.png' },
+    { name: 'card3', atS: 17.7, shot: 'intro3.png' }, { name: 'card4', atS: 25.0, shot: 'intro4.png' },
+  ],
+  // UI-03 / UI-06: title -> main entrance and the FILE pull-down text fade, recorded; UI-09 save/load; UI-14 ini after setting changes.
+  trans: [
+    { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },
+    { name: 'title', waitMs: 2500, shot: 'title.png', ini: 'ini-before' },
+    { name: 'rec-start', waitMs: 100, rec: 'start' },
+    { name: 'load-game', waitMs: 300, action: ['click', 505, 448] },
+    { name: 'rec-stop', waitMs: 4000, rec: 'stop', shot: 'pulldown.png' },
+    { name: 'save-open', waitMs: 300, action: ['click', 320, 187] },
+    { name: 'save', waitMs: 1800, shot: 'save.png', action: ['click', 438, 421] },
+    { name: 'file2', waitMs: 2000, action: FILE_CLICK },
+    { name: 'load-open', waitMs: 1500, action: ['click', 320, 213] },
+    { name: 'load', waitMs: 1800, shot: 'load.png', action: ['click', 438, 421] },
+    { name: 'opt', waitMs: 2000, action: ['click', 242, 19] },
+    { name: 'audio-open', waitMs: 1500, action: ['click', 318, 237] },
+    { name: 'music-off', waitMs: 900, action: ['click', 320, 198] },
+    { name: 'sound-off', waitMs: 600, shot: 'audio-off.png', action: ['click', 320, 250] },
+    { name: 'audio-exit', waitMs: 600, action: ['click', 438, 421] },
+    { name: 'ini-mid', waitMs: 1500, ini: 'ini-mid', action: ['click', 473, 19] },   // QUIT -> final card, then exit
+    { name: 'ini-after', waitMs: 6000, ini: 'ini-after' },
+  ],
+  // UI-15: NEW GAME from the FILE pull-down starts level 1; shots at 3 and 8 s after the click.
+  play: [
+    { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },
+    { name: 'title', waitMs: 2500, action: ['click', 505, 448] },
+    { name: 'file', waitMs: 3000, action: ['click', 320, 266] },
+    { name: 'new-3s', waitMs: 3000, shot: 'new-3s.png', allowBlack: true },
+    { name: 'new-8s', waitMs: 5000, shot: 'new-8s.png', allowBlack: true },
+    { name: 'new-14s', waitMs: 6000, shot: 'new-14s.png', allowBlack: true },
+    { name: 'new-20s', waitMs: 6000, shot: 'new-20s.png', allowBlack: true },
+  ],
+};
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
@@ -66,6 +107,9 @@ async function main() {
   const opt = (n, d) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : d; };
   const outDir = path.resolve(root, opt('out', 'out/ref/menu-shots'));
   const timeoutS = Number(opt('timeout', '120'));
+  const setName = opt('set', null);
+  const STEPS = setName ? EXTRA_SETS[setName] : MENU_STEPS;
+  if (!STEPS) throw new Error(`unknown --set ${setName}`);
   if (!outDir.startsWith(`${root}/out/`)) throw new Error('--out must stay under out/');
   if (!(timeoutS > 0)) throw new Error(`bad --timeout: ${timeoutS}`);
 
@@ -140,13 +184,22 @@ async function main() {
     if (wins.length) xd(['windowfocus', wins.at(-1)]);
     writeSync(log, `getwindowfocus: ${xd(['getwindowfocus']).stdout.trim()}\n`);
 
-    for (const step of MENU_STEPS) {
+    const readyAt = Date.now();
+    let recProc = null;
+    for (const step of STEPS) {
       if (Date.now() > deadline) throw new Error('timeout during menu capture');
-      await sleep(step.waitMs);
+      if (step.atS !== undefined) await sleep(Math.max(0, readyAt + step.atS * 1000 - Date.now()));
+      else await sleep(step.waitMs);
+      if (step.ini) spawnSync('cp', ['-f', `${copyDir}/BH2002.ini`, path.join(outDir, `${step.ini}.ini`)]);
+      if (step.rec === 'start') {
+        mkdirSync(`${outDir}/rec`, { recursive: true });
+        recProc = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'x11grab', '-framerate', '30', '-video_size', '640x480', '-i', D, `${outDir}/rec/f%03d.png`], { stdio: 'ignore' });
+      }
+      if (step.rec === 'stop' && recProc) { recProc.kill('SIGINT'); await sleep(500); recProc = null; }
       if (step.shot) {
         const outPng = path.join(outDir, step.shot);
         grab(outPng);
-        try { assertCapturedPngValid(outPng, step.shot); } catch (e) { writeSync(log, `${e.message}\n`); throw e; }
+        try { if (!step.allowBlack) assertCapturedPngValid(outPng, step.shot); } catch (e) { writeSync(log, `${e.message}\n`); throw e; }
       }
       if (step.action) {
         if (step.action[0] === 'key') xd(['key', step.action[1]]);
