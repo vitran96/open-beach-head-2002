@@ -1,138 +1,64 @@
-# Level Batch Property Comparison (`T1`)
+# Level Batch Property Comparison (S1-a / M1, 2026-12-05)
 
-- Scope: `LVL-01..19`, `LVL-22`, `LVL-24`, `LVL-25` (`spec/fidelity/scorecard.tsv`)
-- Tool: `node tools/trace/levels.mjs` (reuses `out/trace/lvl-<N>-s<S>/ticks.bin` when present, else runs `tools/bh2-probe/run.mjs --level N --seed S --ticks 3000`, `recordOurs`, and `diffProperties`)
-- Coverage: 21 representative levels covering all 19 `LVL-01..19` groups plus `LVL-24` (`Level_32`, `Level_79`); levels `1, 2, 4, 11, 12, 22, 24, 32, 79` run on seeds `1, 2, 3` (27 runs), and levels `3, 13, 25, 36, 40, 51, 55, 66, 70, 81, 85, 95` run on seed `1` (12 runs), 39 runs total up to 3000 ticks (shorter `Ticks` indicate `BH2.exe` exited early after player death + 150-tick countdown).
-- Asset note: `out/wine/game/BH2Game/Level_85..92` and `Level_95..99` on disk had been overwritten on 2026-11-27 with 53..94 B scenario files, whereas `out/assets/BH2Game/` and `out/trace/game-copy/BH2Game/` still hold the shipped `Oct 29 2001` files (SHA-256 verified for `Level_85` `c6dba138...` and `Level_95` `54d224a6...`). `tools/trace/levels.mjs` stages symlinks from `out/assets/BH2Game/` when present so `recordOurs` matches the shipped levels.
+Re-run with the current build (`out/build/obh`, after `d1bdb66`). Tool: `node tools/trace/levels.mjs --levels <22 levels> --seeds 1,2,3` (ours recorded fresh, original traces `out/trace/lvl-<N>-s<S>/ticks.bin` cached from earlier Wine runs; target 3000 ticks, shorter when the original level ended). Properties compared: per-kind unit counts, spawn ticks, mapped state sequences, spotlight/daytime/enemy_total flags.
 
-## Wave B1 Re-run (2026-11-28, post-Wave C, 22 levels x seeds 1, 2, 3)
+**Scope note:** `--all` means 99 levels x 3 seeds, but originals exist only for these 22 levels (66 traces). The other 77 levels need about 230 Wine runs (3 to 4 h), not run here. The machine was under heavy load from another build, so runs used `--jobs 1..3` and some batches were repeated after control-channel timeouts (a tool/machine artefact, not a game difference).
 
-Command: `node tools/trace/levels.mjs --levels 1,2,3,4,5,11,12,13,22,24,25,32,36,40,51,55,66,70,79,81,85,95 --seeds 1,2,3 --out out/trace/b1-levels.md` (reused cached `out/trace/lvl-<N>-s<S>/ticks.bin` where present, recorded missing seeds `3, 5, 13, 25, 36, 40, 51, 55, 66, 70, 81, 85, 95`; 66 runs total; full 99-level sweep queued in `out/session/RUN-QUEUE.md`).
+## Summary
 
-- **Summary across 22 levels (66 runs):** `ENEMY (t1)` and `Spotlight` match 22/22 (66/66 runs); counts and spawn ticks match on all 3 seeds for **15/22** levels; full run match (counts, spawns, and mapped state sequences on all 3 seeds) on **5/22** levels (`5, 11, 36, 51, 81`), plus single-seed full matches on `1(s3), 2(s2,s3), 4(s1,s3), 12(s3), 13(s1), 22(s3), 32(s3), 55(s1), 66(s3), 79(s2), 95(s3)` (**29/66** runs `ok=true`).
+| Seed 1 (22 levels) | before today's fixes (`out/trace/verify-levels.md`, 21 levels) | now (22 levels, L5 new) |
+|---|---|---|
+| counts match | 19 / 21 | **22 / 22** |
+| spawn ticks match | 19 / 21 | **22 / 22** |
+| unit states match | 15 / 21 | **22 / 22** |
 
-### Grouped by `scorecard.tsv` (`LVL-01..19, 24`)
+Fixed since the old table (all were diverging in seed 1): L3 (tank wander state end, t=1213), L4 and L32 (tank#0 resume regression, t=1466 / 1431), L70 (soldiers 48/54, t=1004), L79 (tank#1 state end t=1300), L95 (soldiers 48/36, t=2011). Seeds 2 and 3: 21 of 22 levels match on counts, spawns and states; **L70 seed 3 still diverges**.
 
-| Group | Levels in group | Measured levels | Counts match (s1,2,3) | Spawn ticks match (s1,2,3) | Full-run states match |
-|---|---|---|---|---|---|
-| `LVL-01` | 1 | 1 | 1 (all seeds) | 1 (all seeds) | s3 only (s1 soldier#6 @2893; s2 cobra#0 @orig 935/ours 962) |
-| `LVL-02` | 2 | 2 | 2 (all seeds) | 2 (all seeds) | s2, s3 (s1 apc2#0 @orig 1905/ours 1907) |
-| `LVL-03` | 3, 5..10 | 3, 5 | 3, 5 (all seeds) | 3, 5 (all seeds) | **5** (all seeds); 3 differs on s1..s3 |
-| `LVL-04` | 4 | 4 | 4 (all seeds) | 4 (all seeds) | s1, s3 (s2 tank#0 @orig 1694/ours 1538) |
-| `LVL-05` | 11 | 11 | 11 (all seeds) | 11 (all seeds) | **11** (all seeds) |
-| `LVL-06` | 12, 21, 23 | 12 | 12 (all seeds) | 12 (all seeds) | s3 only (s1, s2 cobra#0) |
-| `LVL-07` | 13..20 | 13 | 13 (all seeds) | 13 (all seeds) | s1 only (s2, s3 tank#0) |
-| `LVL-08` | 22 | 22 | 22 (all seeds) | 22 (all seeds) | s3 only (s1 tank#2, s2 tank#0) |
-| `LVL-09` | 24 | 24 | 24 (all seeds) | 24 (all seeds) | none (s1..s3 jet#0) |
-| `LVL-10` | 25..35 | 25, 32 | 25 (all); 32 (s1, s3; s2 apc2 3/0) | 25, 32 (s1, s3) | 32 s3 only (25 s1..s3 jet; 32 s1, s2 tank#0) |
-| `LVL-11` | 36..39 | 36 | 36 (all seeds) | 36 (all seeds) | **36** (all seeds) |
-| `LVL-12` | 40..50 | 40 | 40 (all seeds) | none (s1 soldier#12 536 vs 595) | none (s1..s3 cobra#0) |
-| `LVL-13` | 51..54 | 51 | 51 (all seeds) | 51 (all seeds) | **51** (all seeds) |
-| `LVL-14` | 55..65 | 55 | 55 (all seeds) | 55 (all seeds) | s1 only (s2, s3 jet#0/#1) |
-| `LVL-15` | 66..69 | 66 | 66 (all seeds) | s1, s3 (s2 soldier#18 1390 vs 1462) | s3 only (s1 cobra#0, s2 apc1#0) |
-| `LVL-16` | 70..80 | 70, 79 | 70 none (soldier s1:48/12, s3:0/6); 79 (s1, s2; s3 cobra 11/10) | 79 (s1, s2) | 79 s2 only (70 s1..s3 tank; 79 s1, s3 tank) |
-| `LVL-17` | 81..84 | 81 | 81 (all seeds) | 81 (all seeds) | **81** (all seeds) |
-| `LVL-18` | 85..94 | 85 | s1 only (s2 soldier 16/22; s3 tank/apc1/cobra/soldier) | s1 only | none (s1..s3 tank#0) |
-| `LVL-19` | 95..99 | 95 | s2, s3 (s1 soldier 48/42) | s2, s3 | s3 only (s1, s2 tank#0) |
-| `LVL-24` | 32, 79 (overrun) | 32, 79 | 32 (s1, s3; s2 apc2 3/0); 79 (s1, s2; s3 cobra 11/10) | 32 (s1, s3); 79 (s1, s2) | 32 s3, 79 s2 |
+## Per level (seed 1, then seeds 2 and 3)
 
-### Per-Level Table (22 levels, seeds 1, 2, 3)
+Columns: ENEMY = `enemy_total`; counts are orig/ours per kind; "match" = every kind and every unit equal.
 
-| Level | Seeds | Ticks | ENEMY (t1) | Spotlight | Counts (orig/ours) | Spawn ticks | Mapped state sequence |
-|---|---|---|---|---|---|---|---|
-| 1 | 1,2,3 | s1:3000, s2:2676, s3:2621 | 38 | false (match) | apc1 3/3; cobra 2/2; soldier 18/18 | match (apc1 100,130,150; cobra 10,70; soldier s1:695x6,873x6,914x6 s2:492x6,717x6,817x6 s3:633x6,820x6,882x6) | s1: soldier#6 state ours SO_AIM (orig <end>) @ours t=2893; s2: cobra#0 state ours 3 (orig 9) @orig t=935, ours t=962 |
-| 2 | 1,2,3 | s1:2251, s2:2371, s3:2101 | 48 | false (match) | apc1 3/3; apc2 2/2; c130 1/1; soldier 38/38 | match (apc1 20,50,70; apc2 120,140; c130 100; soldier s1:381,389,397,405,413,421,429,437,470x6,586x6,666x6,708x6,796x6 s2:318,326,334,342,350,358,366,374,504x6,615x6,682x6,780x6,838x6 s3:326,334,342,350,358,366,374,382,509x6,532x6,634x6,675x6,941x6) | s1: apc2#0 state ours A_BRAKE (orig 6) @orig t=1905, ours t=1907 |
-| 3 | 1,2,3 | s1:2160, s2:1900, s3:2240 | 80 | false (match) | tank 2/2; apc1 3/3; apc2 2/2; cobra 2/2; soldier 30/30 | match (tank 180,190; apc1 10,50,70; apc2 150,170; cobra 10,20; soldier s1:438x6,655x6,680x6,826x6,865x6 s2:473x6,524x6,585x6,851x6,942x6 s3:509x6,662x6,739x6,892x6,929x6) | s1: tank#0 state ours G_WANDER (orig 7) @orig t=859, ours t=836; s2: tank#0 state ours T_GUN (orig <end>) @ours t=1758; s3: tank#0 state ours G_WANDER (orig 4) @orig t=1404, ours t=1263 |
-| 4 | 1,2,3 | s1:1623, s2:1748, s3:1469 | 92 | false (match) | tank 3/3; apc1 3/3; apc2 4/4; soldier 42/42 | match (tank 60,80,100; apc1 190,220,250; apc2 150,160,170,180; soldier s1:654x6,661x12,684x6,824x6,894x6,1198x6 s2:579x6,607x6,640x6,746x6,838x6,860x6,900x6 s3:582x6,650x6,669x6,708x6,769x6,850x6,868x6) | s2: tank#0 state ours T_BRAKE (orig 6) @orig t=1694, ours t=1538 |
-| 5 | 1,2,3 | s1:1888, s2:2320, s3:2209 | 58 | false (match) | apc1 3/3; jet 4/4; soldier 18/18 | match (apc1 300,340,360; jet 20,50,70,90; soldier s1:947x6,1132x6,1193x6 s2:726x6,889x6,1060x6 s3:923x6,990x6,1094x6) | match |
-| 11 | 1,2,3 | 3000 | 24 | true (match) | ch53 4/4; soldier 24/24 | match (ch53 50,60,70,80; soldier s1:443x6,480x6,499x6,887x6 s2:448x6,541x6,611x6,796x6 s3:377x6,597x6,640x6,715x6) | match |
-| 12 | 1,2,3 | s1:2734, s2:2777, s3:1880 | 46 | true (match) | cobra 3/3; c130 2/2; soldier 16/16 | match (cobra 50,60,70; c130 80,100; soldier s1:294,308,310,316,318,324,326,332,334,340,342,348,350,356,364,366 s2:362,370,378x2,386x2,394x2,402x2,410x2,418x2,426,434 s3:299,307,315,323,337,345x2,353,361x2,369,377,385,393,401,409) | s1: cobra#0 state ours 9 (orig 3) @orig t=1554, ours t=1517; s2: cobra#0 state ours 9 (orig 5) @orig t=2363, ours t=2499 |
-| 13 | 1,2,3 | s1:1301, s2:1678, s3:1390 | 106 | false (match) | tank 4/4; cobra 3/3; c130 7/7; soldier 36/36 | match (tank 10,20,400x2; cobra 500x2,550; c130 60,80,100,150,200,250,600; soldier s1:290,298,306,314,322x2,330x2,338,346,354,362,375,383,386,391,394,399,402,407,410,415,418,426,465,481,489,497,503,511,513,519,521,527,543,559 s2:260,268,276,284,292,300,345,353,356,361,364,369,372,377,380,382,385,388,390,396,398,414,419,422,427,430,443,451,459,467,541,549,581,605,613,621 s3:268,276,284,292,306,309,314,317,319,325,327,333,335,341,343,349,358,366,413,421,429,437,445,453,477,485,501,509,517,525,555,587,611,619,627,643) | s2: tank#0 state ours T_BRAKE (orig 6) @orig t=1260, ours t=1191; s3: tank#0 state ours <end> (orig 6) @orig t=1357 |
-| 22 | 1,2,3 | s1:1635, s2:1684, s3:1799 | 70 | false (match) | tank 3/3; apc1 3/3; apc2 2/2; soldier 30/30 | match (tank 100,150,180; apc1 200,250,270; apc2 190,200; soldier s1:638x6,671x6,759x6,1017x6,1135x6 s2:641x6,677x6,782x6,985x6,1082x6 s3:666x6,745x6,786x6,845x6,1103x6) | s1: tank#2 state ours T_BRAKE (orig <end>) @ours t=1549; s2: tank#0 state ours <end> (orig 3) @orig t=1655 |
-| 24 | 1,2,3 | s1:1855, s2:2221, s3:1868 | 96 | true (match) | jet 9/9; ch53 1/1; c130 1/1; soldier 6/6 | match (jet 0,30,50,80,90,120,390x3; ch53 600; c130 400; soldier s1:1307x6 s2:1331x6 s3:1308x6) | s1: jet#0 state ours J_ALT (orig 7) @orig t=1650, ours t=1679; s2: jet#0 state ours J_ALT (orig 3) @orig t=2217, ours t=2206; s3: jet#0 state ours J_FACE (orig 7) @orig t=1147, ours t=1286 |
-| 25 | 1,2,3 | s1:2460, s2:2356, s3:2171 | 112 | false (match) | jet 3/3; c130 6/6; soldier 52/52 | match (jet 1300x3; c130 100,200x2,300,400,600; soldier s1:360,368,376,384,392,400,463,471,479,499,503,507,511,515x2,519,523,531x2,539x2,547x2,555x2,571,614,622,630,638,646,654,874,882,890,898,1047,1055,1063,1071,1149,1157,1173,1189,1308,1316,1324,1340,1552,1560,1568,1576 s2:399,407,415,423,431,439,489,505,514,516,522,524,530,532,537,538,540,545,546,548,554,556,561,585,593,609,709,717,725,733,757,773,845,853,869,877,1085,1093,1101,1109,1186,1194,1202,1210,1396,1404,1436,1444,1539,1547,1555,1563 s3:320,328,336,344,352,360,419,435,443,451,459,475,494,510,514,518,522,526,530,534,538,542,546,554,558,566,675,683,691,707,715,731,847,855,879,887,1008,1016,1024,1032,1106,1114,1122,1130,1361,1369,1377,1401,1534,1550,1566,1574) | s1: jet#0 state ours <end> (orig 7) @orig t=2363; s2: jet#1 state ours J_ALT (orig 7) @orig t=2290, ours t=2245; s3: jet#0 state ours J_RETURN (orig 3) @orig t=2021, ours t=1981 |
-| 32 | 1,2,3 | s1:1476, s2:1739, s3:1521 | 216 | false (match) | tank s1:4/4 s2:8/8 s3:4/4; apc1 4/4; apc3 4/4; c130 4/4; soldier 72/72; apc2 3/0 | DIFF: s2 apc2 count 3/0 | s1: tank#0 state ours GU_WRECK (orig 3) @orig t=685, ours t=654; s2: tank#0 state ours <end> (orig 9) @orig t=1659 |
-| 36 | 1,2,3 | s1:3000, s2:2820, s3:3000 | 20 | true (match) | c130 2/2; soldier 20/20 | match (c130 10,600; soldier s1:270,278,286,294,302,310,318,334,342,350,358,366,814,822,830,838,846,854,862,870 s2:309,317,325,333,341,349,357,373,381,389,397,405,898,914,922,930,938,946,954,970 s3:230,246,254,262,270,278,294,302,310,318,326,334,848,856,864,872,880,888,896,904) | match |
-| 40 | 1,2,3 | s1:2132, s2:1852, s3:2264 | 88 | false (match) | cobra 4/4; ch53 8/8; soldier 48/48 | DIFF: s1 soldier#12 536 vs 595 | s1: cobra#0 state ours 9 (orig 5) @orig t=835, ours t=903; s2: cobra#0 state ours <end> (orig 10) @orig t=1821; s3: cobra#0 state ours 6 (orig 11) @orig t=1470, ours t=1513 |
-| 51 | 1,2,3 | s1:1869, s2:2264, s3:1994 | 66 | true (match) | tank 4/4; apc1 3/3; c130 1/1; soldier 26/26 | match (tank 60,65,660,680; apc1 700,750,760; c130 300; soldier s1:553,569,601,609,617,625,633,641,1135x6,1412x6,1451x6 s2:573,589,597,612,620,628,636,644,1164x6,1417x6,1531x6 s3:548,556,572,580,588,604,612,620,1164x6,1294x6,1571x6) | match |
-| 55 | 1,2,3 | s1:1314, s2:1051, s3:1185 | 150 | false (match) | jet 15/15; c130 1/1 | match (jet 50,60,70,80,100,240,260,280,300,400x3,420x2,450; c130 100) | s2: jet#0 state ours <end> (orig 9) @orig t=870; s3: jet#1 state ours J_CLIMB (orig 3) @orig t=1162, ours t=963 |
-| 66 | 1,2,3 | s1:2674, s2:2668, s3:2581 | 82 | true (match) | apc1 4/4; cobra 4/4; ch53 3/3; soldier 42/42 | DIFF: s2 soldier#18 1390 vs 1462 | s1: cobra#0 state ours <end> (orig 8) @orig t=2640; s2: apc1#0 state ours A_HALT (orig 6) @orig t=1506, ours t=1361 |
-| 70 | 1,2,3 | s1:1029, s2:818, s3:878 | 256 | false (match) | tank 12/12; apc1 4/4; apc2 4/4; apc3 4/4; ch53 4/4; c130 1/1; soldier s1:48/12 s3:0/6 | DIFF: s1 soldier count 48/12 | s1: tank#0 state ours T_BRAKE (orig 6) @orig t=381, ours t=432; s2: tank#1 state ours T_GUN (orig <end>) @ours t=800; s3: tank#0 state ours T_BRAKE (orig 6) @orig t=592, ours t=575 |
-| 79 | 1,2,3 | s1:1307, s2:1131, s3:1246 | 224 | false (match) | tank 8/8; apc1 4/4; cobra s1:12/12 s2:10/10 s3:11/10; c130 1/1; soldier 24/24 | DIFF: s3 cobra count 11/10 | s1: tank#1 state ours <end> (orig 7) @orig t=1300; s3: tank#0 state ours G_WANDER (orig 7) @orig t=698, ours t=749 |
-| 81 | 1,2,3 | s1:2804, s2:2647, s3:2711 | 106 | false (match) | tank 7/7; ch53 6/6; c130 1/1; soldier 36/36 | match (tank 0,1800,1820,1840,1860x3; ch53 50,70,90,310,330,360; c130 300; soldier s1:532x6,595x6,614x6,797x6,888x6,975x6 s2:602x6,656x6,710x6,711x6,803x6,807x6 s3:448x6,467x6,526x6,784x6,967x6,978x6) | match |
-| 85 | 1,2,3 | s1:1626, s2:1734, s3:1575 | 395 | false (match) | tank s1:6/6 s2:6/6 s3:6/3; apc1 s1:3/3 s2:3/3 s3:3/2; apc3 1/1; cobra s1:6/6 s2:6/6 s3:5/3; c130 2/2; soldier s1:16/16 s2:16/22 s3:22/16 | DIFF: s3 tank count 6/3; s3 apc1 count 3/2; s3 cobra count 5/3; s2 soldier count 16/22 | s1: tank#0 state ours <end> (orig 8) @orig t=1614; s2: tank#0 state ours T_BRAKE (orig 6) @orig t=1386, ours t=1398; s3: tank#0 state ours <end> (orig 3) @orig t=1527 |
-| 95 | 1,2,3 | s1:2406, s2:1908, s3:1898 | 160 | true (match) | tank 4/4; apc1 4/4; apc2 2/2; ch53 2/2; c130 1/1; soldier s1:48/42 s2:36/36 s3:36/36 | DIFF: s1 soldier count 48/42 | s1: tank#0 state ours GU_WRECK (orig 11) @orig t=1564, ours t=1505; s2: tank#0 state ours G_WANDER (orig 7) @orig t=837, ours t=927 |
+| Level | Ticks s1 | ENEMY | Counts s1 (orig/ours) | Spawns s1 | States s1 | Ticks s2,s3 | ENEMY | Counts s2,s3 | Spawns s2,s3 | States s2,s3 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 3000 | 38 | apc1 3/3; cobra 2/2; soldier 18/18 | match | match | s2:2676, s3:2621 | 38 | match | match | match |
+| 2 | 2251 | 48 | apc1 3/3; apc2 2/2; c130 1/1; soldier 38/38 | match | match | s2:2371, s3:2101 | 48 | match | match | match |
+| 3 | 2160 | 80 | tank 2/2; apc1 3/3; apc2 2/2; cobra 2/2; soldier 30/30 | match | match | s2:1900, s3:2240 | 80 | match | match | match |
+| 4 | 1623 | 92 | tank 3/3; apc1 3/3; apc2 4/4; soldier 42/42 | match | match | s2:1748, s3:1469 | 92 | match | match | match |
+| 5 | 1888 | 58 | apc1 3/3; jet 4/4; soldier 18/18 | match | match | s2:2320, s3:2209 | 58 | match | match | match |
+| 11 | 3000 | 24 | ch53 4/4; soldier 24/24 | match | match | 3000 | 24 | match | match | match |
+| 12 | 2734 | 46 | cobra 3/3; c130 2/2; soldier 16/16 | match | match | s2:2777, s3:1880 | 46 | match | match | match |
+| 13 | 1301 | 106 | tank 4/4; cobra 3/3; c130 7/7; soldier 36/36 | match | match | s2:1678, s3:1390 | 106 | match | match | match |
+| 22 | 1635 | 70 | tank 3/3; apc1 3/3; apc2 2/2; soldier 30/30 | match | match | s2:1684, s3:1799 | 70 | match | match | match |
+| 24 | 1855 | 96 | jet 9/9; ch53 1/1; c130 1/1; soldier 6/6 | match | match | s2:2221, s3:1868 | 96 | match | match | match |
+| 25 | 2460 | 112 | jet 3/3; c130 6/6; soldier 52/52 | match | match | s2:2356, s3:2171 | 112 | match | match | match |
+| 32 | 1476 | 216 | tank 4/4; apc1 4/4; apc3 4/4; c130 4/4; soldier 72/72 | match | match | s2:1739, s3:1521 | 216 | match | match | match |
+| 36 | 3000 | 20 | c130 2/2; soldier 20/20 | match | match | s2:2820, s3:3000 | 20 | match | match | match |
+| 40 | 2132 | 88 | cobra 4/4; ch53 8/8; soldier 48/48 | match | match | s2:1852, s3:2264 | 88 | match | match | match |
+| 51 | 1869 | 66 | tank 4/4; apc1 3/3; c130 1/1; soldier 26/26 | match | match | s2:2264, s3:1994 | 66 | match | match | match |
+| 55 | 1314 | 150 | jet 15/15; c130 1/1 | match | match | s2:1051, s3:1185 | 150 | match | match | match |
+| 66 | 2674 | 82 | apc1 4/4; cobra 4/4; ch53 3/3; soldier 42/42 | match | match | s2:2668, s3:2581 | 82 | match | match | match |
+| 70 | 1029 | 256 | tank 12/12; apc1 4/4; apc2 4/4; apc3 4/4; ch53 4/4; c130 1/1; soldier 48/48 | match | match | s2:818, s3:878 | 256 | DIFF | DIFF s3 soldier count 0/6 | s3: tank#0 state ours T_BRAKE (orig 6) @orig t=592, ours t=575 |
+| 79 | 1307 | 224 | tank 8/8; apc1 4/4; cobra 12/12; c130 1/1; soldier 24/24 | match | match | s2:1131, s3:1246 | 224 | match | match | match |
+| 81 | 2804 | 106 | tank 7/7; ch53 6/6; c130 1/1; soldier 36/36 | match | match | s2:2647, s3:2711 | 106 | match | match | match |
+| 85 | 1626 | 395 | tank 6/6; apc1 3/3; apc3 1/1; cobra 6/6; c130 2/2; soldier 16/16 | match | match | s2:1734, s3:1575 | 395 | match | match | match |
+| 95 | 2406 | 160 | tank 4/4; apc1 4/4; apc2 2/2; ch53 2/2; c130 1/1; soldier 48/48 | match | match | s2:1908, s3:1898 | 160 | match | match | match |
 
-## Summary Table (initial T1 baseline, 2026-11-26, pre-KG-75..77)
+## Remaining divergence (one level)
 
-| Level | Seeds | Ticks | ENEMY (t1) | Spotlight | Counts (orig/ours) | Spawn ticks | Mapped state sequence |
-|---|---|---|---|---|---|---|---|
-| 1 | 1,2,3 | s1:3000, s2:2676, s3:2621 | 38 | false (match) | apc1 3/3; cobra 2/2; soldier 18/18 | match (apc1 100,130,150; cobra 10,70; soldier s1:695x6,873x6,914x6 s2:492x6,717x6,817x6 s3:633x6,820x6,882x6) | s1: soldier#6 state ours SO_AIM (orig <end>) @ours t=2893; s2: cobra#0 state ours 3 (orig 9) @orig t=935, ours t=962 |
-| 2 | 1,2,3 | s1:2251, s2:2371, s3:2101 | 48 | false (match) | apc1 3/3; apc2 2/2; c130 1/1; soldier 38/38 | match (apc1 20,50,70; apc2 120,140; c130 100; soldier s1:381,389,397,405,413,421,429,437,470x6,586x6,666x6,708x6,796x6 s2:318,326,334,342,350,358,366,374,504x6,615x6,682x6,780x6,838x6 s3:326,334,342,350,358,366,374,382,509x6,532x6,634x6,675x6,941x6) | s1: apc2#0 state ours A_BRAKE (orig 6) @orig t=1905, ours t=1907; s2: c130#0 state ours <end> (orig 0) @orig t=695; s3: apc2#0 state ours <end> (orig 3) @orig t=2088 |
-| 3 | 1 | 2160 | 80 | false (match) | tank 2/2; apc1 3/3; apc2 2/2; cobra 2/2; soldier 30/30 | match (tank 180,190; apc1 10,50,70; apc2 150,170; cobra 10,20; soldier 438x6,655x6,680x6,826x6,865x6) | s1: tank#0 state ours G_WANDER (orig 7) @orig t=1213, ours t=1099 |
-| 4 | 1,2,3 | s1:1623, s2:1748, s3:1469 | 92 | false (match) | tank 3/3; apc1 3/3; apc2 4/4; soldier 42/42 | match (tank 60,80,100; apc1 190,220,250; apc2 150,160,170,180; soldier s1:654x6,661x12,684x6,824x6,894x6,1198x6 s2:579x6,607x6,640x6,746x6,838x6,860x6,900x6 s3:582x6,650x6,669x6,708x6,769x6,850x6,868x6) | s1: tank#0 state ours T_RESUME (orig <end>) @ours t=1466; s2: tank#0 state ours G_WANDER (orig 7) @orig t=1429, ours t=1310; s3: soldier#3 state ours <end> (orig 0) @orig t=1414 |
-| 11 | 1,2,3 | 3000 | 24 | true (match) | ch53 4/4; soldier 24/24 | match (ch53 50,60,70,80; soldier s1:443x6,480x6,499x6,887x6 s2:448x6,541x6,611x6,796x6 s3:377x6,597x6,640x6,715x6) | s1: ch53#0 state ours <end> (orig 0) @orig t=1426; s2: ch53#0 state ours <end> (orig 0) @orig t=1784; s3: ch53#0 state ours <end> (orig 0) @orig t=1285 |
-| 12 | 1,2,3 | s1:2734, s2:2777, s3:1880 | 46 | true (match) | cobra 3/3; c130 2/2; soldier 16/16 | DIFF: s1 soldier#1 308 vs 302 | s1: cobra#0 state ours 5 (orig 6) @orig t=1171, ours t=1236; s2: cobra#0 state ours 9 (orig 5) @orig t=2363, ours t=2499; s3: cobra#0 state ours 5 (orig 11) @orig t=365, ours t=345 |
-| 13 | 1 | 1301 | 106 | false (match) | tank 4/4; cobra 3/3; c130 7/7; soldier 36/36 | DIFF: s1 soldier#12 375 vs 367 | s1: tank#0 state ours G_WANDER (orig 7) @orig t=444, ours t=424 |
-| 22 | 1,2,3 | s1:1635, s2:1684, s3:1799 | 70 | false (match) | tank 3/3; apc1 3/3; apc2 2/2; soldier 30/30 | DIFF: s1 soldier#0 638 vs 656 | s1: tank#0 state ours T_BRAKE (orig 6) @orig t=451, ours t=416; s2: tank#0 state ours T_BRAKE (orig 12) @orig t=250, ours t=292; s3: tank#0 state ours T_AVOID (orig 6) @orig t=382, ours t=323 |
-| 24 | 1,2,3 | s1:1855, s2:2221, s3:1868 | 96 | true (match) | jet 9/9; ch53 1/1; c130 1/1; soldier 6/6 | DIFF: s1 soldier#0 1307 vs 1135 | s1: jet#0 state ours GU_SPAWN (orig 3) @orig t=0, ours t=0; s2: jet#0 state ours GU_SPAWN (orig 3) @orig t=0, ours t=0; s3: jet#0 state ours GU_SPAWN (orig 3) @orig t=0, ours t=0 |
-| 25 | 1 | 2460 | 112 | false (match) | jet 3/3; c130 6/6; soldier 52/52 | DIFF: s1 soldier#48 1552 vs 1576 | s1: jet#0 state ours J_CLIMB (orig 9) @orig t=1453, ours t=1764 |
-| 32 | 1,2,3 | s1:1476, s2:1739, s3:1521 | 216 | false (match) | tank s1:4/4 s2:8/8 s3:4/4; apc1 4/4; apc3 4/4; c130 4/4; soldier 72/72; apc2 3/3 | DIFF: s1 soldier#0 357 vs 398 | s1: tank#0 state ours T_BRAKE (orig 6) @orig t=966, ours t=1186; s2: tank#0 state ours G_WANDER (orig 7) @orig t=830, ours t=835; s3: tank#0 state ours T_BRAKE (orig 6) @orig t=903, ours t=954 |
-| 36 | 1 | 3000 | 20 | true (match) | c130 2/2; soldier 20/20 | match (c130 10,600; soldier 270,278,286,294,302,310,318,334,342,350,358,366,814,822,830,838,846,854,862,870) | s1: c130#0 state ours <end> (orig 0) @orig t=648 |
-| 40 | 1 | 2132 | 88 | false (match) | cobra 4/4; ch53 8/8; soldier 48/48 | DIFF: s1 soldier#12 536 vs 595 | s1: cobra#0 state ours 9 (orig 5) @orig t=835, ours t=903 |
-| 51 | 1 | 1869 | 66 | true (match) | tank 4/4; apc1 3/3; c130 1/1; soldier 26/26 | DIFF: s1 soldier#1 569 vs 561 | s1: tank#0 state ours T_BRAKE (orig 6) @orig t=1198, ours t=1179 |
-| 55 | 1 | 1314 | 150 | false (match) | jet 15/15; c130 1/1 | match (jet 50,60,70,80,100,240,260,280,300,400x3,420x2,450; c130 100) | s1: jet#0 state ours J_FACE (orig 9) @orig t=532, ours t=608 |
-| 66 | 1 | 2674 | 82 | true (match) | apc1 4/4; cobra 4/4; ch53 3/3; soldier 42/42 | DIFF: s1 soldier#18 1413 vs 1488 | s1: apc1#1 state ours A_HALT (orig 17) @orig t=1337, ours t=1387 |
-| 70 | 1 | 1029 | 256 | false (match) | tank 12/12; apc1 4/4; apc2 4/4; apc3 4/4; ch53 4/4; c130 1/1; soldier 48/0 | DIFF: s1 soldier count 48/0 | s1: tank#0 state ours T_BRAKE (orig 6) @orig t=17, ours t=63 |
-| 79 | 1,2,3 | s1:1307, s2:1131, s3:1246 | 224 | false (match) | tank s1:8/4 s2:8/8 s3:8/8; apc1 4/4; cobra s1:12/4 s2:10/10 s3:11/10; c130 1/1; soldier 24/24 | DIFF: s1 tank count 8/4; s1 cobra count 12/4; s1 soldier#0 415 vs 399 | s1: tank#0 state ours G_WANDER (orig 7) @orig t=437, ours t=372; s2: tank#0 state ours G_WANDER (orig 7) @orig t=51, ours t=19; s3: tank#0 state ours T_BRAKE (orig 6) @orig t=195, ours t=161 |
-| 81 | 1 | 2804 | 106 | false (match) | tank 7/7; ch53 6/6; c130 1/1; soldier 36/36 | match (tank 0,1800,1820,1840,1860x3; ch53 50,70,90,310,330,360; c130 300; soldier 532x6,595x6,614x6,797x6,888x6,975x6) | s1: tank#0 state ours GU_SPAWN (orig 2) @orig t=0, ours t=0 |
-| 85 | 1 | 1626 | 395 | false (match) | tank 6/6; apc1 3/3; apc3 1/1; cobra 6/6; c130 2/2; soldier 16/16 | DIFF: s1 soldier#0 598 vs 711 | s1: tank#0 state ours G_WANDER (orig 7) @orig t=382, ours t=329 |
-| 95 | 1 | 2406 | 160 | true (match) | tank 4/4; apc1 4/4; apc2 2/2; ch53 2/2; c130 1/1; soldier 48/48 | DIFF: s1 soldier#12 887 vs 883 | s1: tank#0 state ours T_BRAKE (orig 6) @orig t=762, ours t=839 |
+**L70 seed 3** (orig ends at t=878; seed 2 ends t=818 and matches):
+- First divergence: lockstep rng at **t=511**: the original makes 7 rand calls, ours makes 37; the last original call comes from `apc_state_3` (`0x406b76`, `+0x5`, the unit-state routine that owns the APC3 drive state), ours then makes 30 more calls. 30 = five soldier spawns x 6 rolls, and ours ends with 6 soldiers by t=878 where the original has 0 (`soldier count 0/6`). Everything after (12 tank state sequences, first `tank#0 T_BRAKE` ours t=575 vs orig t=592) follows from the shifted RNG.
+- Hypothesis: one APC3 releases its soldiers at t=511 in ours but not in the original: the soldier-release condition (ramp-open / halt counter or distance test) differs in a branch that seed 1 and 2 never take, or the original is killed or blocked first (L70 has 4 APC3 and 12 tanks, tanks shoot APCs: related to the tank ray pose rule, S0-b, `0x423D9D`).
+- Next card (S1-b first item): dump the original APC3 slot states for t=500..515 in `out/trace/lvl-70-s3/ticks.bin`, find which APC3 diverges, then diff its state field and counters against ours; check the `apc_state_3` rand call sequence `0x406b76..` against the state routine that spawns soldiers (SPEC-GAME APC unload).
 
-## Findings & Root Causes
+## Ranked card list
 
-1. **New port bug — Ground `East`/`West` spawn-ring roll order (`KNOWN-GAPS 75`, `LVL-22`):**
-   - `BH2.exe` (`tank_state_1` `0x405311..0x40543b`, `apc_state_1` `0x406945..0x406a83`) rolls **X first, Z second**, so `North`/`South` roll `lat (>>1)` then `dist (>>4)` whereas `East`/`West` roll `dist (>>4)` first and `lat (>>1)` second. `spawn_ring_rolled` (`src/game/ai.c:154-157`) rolls `lat` then `dist` for all four sides.
-   - Confirmed in traces by first RNG divergence on `lvl-22` (`s1 t=270`, `s2 t=190`, `s3 t=323`), `lvl-70` (`s1 t=10`, `tank_state_1+0x18f/+0x1af`), `lvl-79` (`s1 t=10`, `s2 t=10`, `s3 t=40`), and `lvl-51` (`s1 t=415`).
-2. **New port bug — `APC3` spawn missing `rand() >> 12` roll (`KNOWN-GAPS 76`, `AI-03`):**
-   - `BH2.exe` (`apc_state_1` `0x4066a3..0x4066f9`, gated by `cmp [ebp-0x68], 0x51`) activates `slot + 0x20` and calls `rand() >> 12` (`0x4066cd`, +`4.0f` into `yaw_rate` at `0x44ac4c`). `ai_ground` `GU_SPAWN` (`src/game/ai.c:292-301`) omits this call.
-   - Confirmed on `lvl-32` (`s1`, `s2`, `s3` all diverge at `t=10` with `apc_state_1+0xc8` in `orig` and missing in `ours`).
-3. **New port bug — Activation (`0x4050F1`) vs `enemy_ai` (`0x4051C8`) tick order on `Delay`-less units (`KNOWN-GAPS 77`, `LVL-09`, `LVL-17`):**
-   - `BH2.exe` calls `enemy_ai` (`0x401e9a`) before `0x4050F1` (`0x40206b` at end of loop), so units without `Delay` (`active=1` at `0x429201`) execute `GU_SPAWN` on Frame 0 (`t=0`), 30 ticks before a `Delay 30` unit (`t=30`). `game_step` runs activation before `enemy_ai` (and `recordOurs` snapshots `t=0` pre-step), so `Delay`-less units spawn on `t=1` (29 ticks before `Delay 30`), shifting timing and RNG.
-   - Confirmed on `lvl-24` (`s1..s3`: `jet#0` `0x79` is `st=3` at `t=0` in `orig`, `GU_SPAWN` at `t=0` in `ours`, `soldier#0` `1307` vs `1135`) and `lvl-81` (`s1`: `tank#0` `st=2` vs `GU_SPAWN` at `t=0`).
-4. **Already-known gaps surfaced across levels:**
-   - **Cobra/Jet drift (`KNOWN-GAPS 51, 63, 66`, `AI-12`, `AI-25`):** `lvl-1-s2` diverges in `cobra#0` position at `t=379` (`1.7` units) before entering `cobra_state_b+0x16a` (`0x40de48`, state `0xC`) at `t=520` and state `9` at `t=935`; `lvl-40-s1` diverges at `t=558` (Cobra gun bullet jitter `0x4215f7..0x421652`); `lvl-55-s1` diverges at `t=166` (`jet_state_2+0x5`).
-   - **30 debris rolls on projectile terrain hit (`KNOWN-GAPS 66`, `WPN-16`):** `lvl-12-s1` (`t=260`: `0x1e4` deactivates in `orig` at `(224,314,1722)` with 0 debris rolls while `ours` makes 30 extra rolls), `lvl-66-s1` (`t=778`, `orig=1` vs `ours=31`), `lvl-85-s1` (`t=252`, `orig=2` vs `ours=32`).
-   - **Earlier player death in `ours` (`AI-26` / `WPN-16`):** In `lvl-2-s3` RNG matched through `t=2044` while `ours` reached `GS_END_LOST` (`ST_MENU`, 0 rand calls) at `t=2045` (`shield=0` at `t=1895`) vs `orig` `t=2101` (`shield=0` at `t=1951` in `extra.bin`). Same early `ours` menu-return explains `lvl-70-s1` `soldier 48/0` (`t=1029`) and `lvl-79-s1`/`s3` missing the `Delay 1000/1200` wave (`tank 8/4`, `cobra 12/4`, `11/10`).
-   - **Dead soldier `state 0` (`AI-18`, `KNOWN-GAPS 66`):** `lvl-4-s3` RNG matches all `1469` ticks; `soldier#3 state ours <end> (orig 0) @orig t=1414`.
-   - **C130 / CH53 1-tick `orig 0` before deactivation:** `lvl-2-s2` (`c130#0` `orig 0` at `t=695`, `active=0` at `t=696`, RNG matched all `2371` ticks), `lvl-36-s1` (`c130#0` `orig 0` at `t=648`), and `lvl-11-s1..s3` (`ch53#0` `orig 0` at `t=1426/1784/1285`, RNG matched all `3000` ticks on `s1` and `s3`).
-5. **Confirmed matches (`LVL-01..19, 24, 25`):**
-   - `ENEMY` total at `t=1` and `Spotlight` flag matched across all 21 tested levels.
-   - `Level 1 s3` matched all `2621` ticks on both RNG and `diffProperties`; `Level 2 s2` (`2371`), `Level 4 s3` (`1469`), and `Level 11 s1, s3` (`3000`) matched RNG for the full run.
-   - `LVL-24` (`ObjectInc` overrun): in `Level_32` (`0x55..0x5b`) neither side activates overrun ramp slots (`apc3 4/4`, `ENEMY 216`); in `Level_79` (`0x96..0x99` valid Cobra, `0x9a` out-of-range) both sides activate `0x96..0x98` in `s2` (`cobra 10/10`) and skip `0x9a` (`ENEMY 224`).
+| Rank | Level / seed | Cause hypothesis | Addresses | Rows |
+|---|---|---|---|---|
+| 1 | L70 s3 | APC3 soldier release at t=511 in ours only (extra 30 rolls = 5 soldier spawns) | `0x406b76` `apc_state_3` (rand call +0x5); soldier spawn site after the unload | LVL-16 (L70 group), AI-03, AI-14 |
 
-## Verifier re-run after the KNOWN-GAPS 75..77 fixes (Claude, 2026-11-27, seed 1)
-Command: `node tools/trace/levels.mjs --levels 1,2,3,4,11,12,13,22,24,25,32,36,40,51,55,66,70,79,81,85,95 --seeds 1 --ticks 3000` (cached original traces). Spawn ticks now equal on levels 22, 24, 32, 51, 66, 81 too (13 of 21); counts equal on 19 of 21. The main remaining systematic state difference: the original holds a CH53 / C130 in orig state 0 for one tick before it goes inactive, ours removes it at once (AI-10).
+No other level diverges in the three seeds that were run. Unrun: levels without cached original traces (77 of 99).
 
-| Level | Seeds | Ticks | ENEMY (t1) | Spotlight | Counts (orig/ours) | Spawn ticks | Mapped state sequence |
-| 1 | 1 | 3000 | 38 | false (match) | apc1 3/3; cobra 2/2; soldier 18/18 | match (apc1 100,130,150; cobra 10,70; soldier 695x6,873x6,914x6) | s1: soldier#6 state ours SO_AIM (orig <end>) @ours t=2893 |
-| 2 | 1 | 2251 | 48 | false (match) | apc1 3/3; apc2 2/2; c130 1/1; soldier 38/38 | match (apc1 20,50,70; apc2 120,140; c130 100; soldier 381,389,397,405,413,421,429,437,470x6,586x6,666x6,708x6,796x6) | s1: apc2#0 state ours A_BRAKE (orig 6) @orig t=1905, ours t=1907 |
-| 3 | 1 | 2160 | 80 | false (match) | tank 2/2; apc1 3/3; apc2 2/2; cobra 2/2; soldier 30/30 | match (tank 180,190; apc1 10,50,70; apc2 150,170; cobra 10,20; soldier 438x6,655x6,680x6,826x6,865x6) | s1: tank#0 state ours G_WANDER (orig 7) @orig t=1213, ours t=1099 |
-| 4 | 1 | 1623 | 92 | false (match) | tank 3/3; apc1 3/3; apc2 4/4; soldier 42/42 | match (tank 60,80,100; apc1 190,220,250; apc2 150,160,170,180; soldier 654x6,661x12,684x6,824x6,894x6,1198x6) | s1: tank#0 state ours T_RESUME (orig <end>) @ours t=1466 |
-| 11 | 1 | 3000 | 24 | true (match) | ch53 4/4; soldier 24/24 | match (ch53 50,60,70,80; soldier 443x6,480x6,499x6,887x6) | s1: ch53#0 state ours <end> (orig 0) @orig t=1426 |
-| 12 | 1 | 2734 | 46 | true (match) | cobra 3/3; c130 2/2; soldier 16/16 | DIFF: s1 soldier#1 308 vs 302 | s1: cobra#0 state ours 5 (orig 6) @orig t=1171, ours t=1236 |
-| 13 | 1 | 1301 | 106 | false (match) | tank 4/4; cobra 3/3; c130 7/7; soldier 36/36 | DIFF: s1 soldier#12 375 vs 367 | s1: tank#0 state ours G_WANDER (orig 7) @orig t=444, ours t=424 |
-| 22 | 1 | 1635 | 70 | false (match) | tank 3/3; apc1 3/3; apc2 2/2; soldier 30/30 | match (tank 100,150,180; apc1 200,250,270; apc2 190,200; soldier 638x6,671x6,759x6,1017x6,1135x6) | s1: tank#2 state ours T_BRAKE (orig <end>) @ours t=1549 |
-| 24 | 1 | 1855 | 96 | true (match) | jet 9/9; ch53 1/1; c130 1/1; soldier 6/6 | match (jet 0,30,50,80,90,120,390x3; ch53 600; c130 400; soldier 1307x6) | s1: jet#0 state ours J_RETURN (orig 5) @orig t=749, ours t=806 |
-| 25 | 1 | 2460 | 112 | false (match) | jet 3/3; c130 6/6; soldier 52/52 | DIFF: s1 soldier#48 1552 vs 1576 | s1: jet#0 state ours J_CLIMB (orig 9) @orig t=1453, ours t=1764 |
-| 32 | 1 | 1476 | 216 | false (match) | tank 4/4; apc1 4/4; apc3 4/4; c130 4/4; soldier 72/72 | match (tank 500,520,530,540; apc1 20,40,50,60; apc3 10,20,30,60; c130 100,130,160,400; soldier 357,365,368,373,376,381,384,389,392,397,400,405,409x6,413,416,424,432,436x7,444,460,468,476,490x6,492,500,506x6,516,529x6,632x6,650x6,770x6) | s1: c130#0 state ours <end> (orig 0) @orig t=738 |
-| 36 | 1 | 3000 | 20 | true (match) | c130 2/2; soldier 20/20 | match (c130 10,600; soldier 270,278,286,294,302,310,318,334,342,350,358,366,814,822,830,838,846,854,862,870) | s1: c130#0 state ours <end> (orig 0) @orig t=648 |
-| 40 | 1 | 2132 | 88 | false (match) | cobra 4/4; ch53 8/8; soldier 48/48 | DIFF: s1 soldier#12 536 vs 595 | s1: cobra#0 state ours 9 (orig 5) @orig t=835, ours t=903 |
-| 51 | 1 | 1869 | 66 | true (match) | tank 4/4; apc1 3/3; c130 1/1; soldier 26/26 | match (tank 60,65,660,680; apc1 700,750,760; c130 300; soldier 553,569,601,609,617,625,633,641,1135x6,1412x6,1451x6) | s1: tank#0 state ours G_WANDER (orig 7) @orig t=1384, ours t=1421 |
-| 55 | 1 | 1314 | 150 | false (match) | jet 15/15; c130 1/1 | match (jet 50,60,70,80,100,240,260,280,300,400x3,420x2,450; c130 100) | s1: jet#0 state ours J_FACE (orig 9) @orig t=532, ours t=608 |
-| 66 | 1 | 2674 | 82 | true (match) | apc1 4/4; cobra 4/4; ch53 3/3; soldier 42/42 | match (apc1 1000x2,1020x2; cobra 10,20,1000x2; ch53 200,210,250; soldier 619x6,653x6,969x6,1413x6,1481x6,1570x6,1674x6) | s1: cobra#0 state ours <end> (orig 13) @orig t=2620 |
-| 70 | 1 | 1029 | 256 | false (match) | tank 12/12; apc1 4/4; apc2 4/4; apc3 4/4; ch53 4/4; c130 1/1; soldier 48/54 | DIFF: s1 soldier count 48/54 | s1: tank#1 state ours <end> (orig 11) @orig t=1004 |
-| 79 | 1 | 1307 | 224 | false (match) | tank 8/8; apc1 4/4; cobra 12/11; c130 1/1; soldier 24/24 | DIFF: s1 cobra count 12/11; s1 soldier#18 893 vs 962 | s1: tank#0 state ours <end> (orig 11) @orig t=1299 |
-| 81 | 1 | 2804 | 106 | false (match) | tank 7/7; ch53 6/6; c130 1/1; soldier 36/36 | match (tank 0,1800,1820,1840,1860x3; ch53 50,70,90,310,330,360; c130 300; soldier 532x6,595x6,614x6,797x6,888x6,975x6) | s1: ch53#0 state ours <end> (orig 0) @orig t=1486 |
-| 85 | 1 | 1626 | 395 | false (match) | tank 6/6; apc1 3/3; apc3 1/1; cobra 6/6; c130 2/2; soldier 16/16 | DIFF: s1 soldier#6 1087 vs 1012 | s1: tank#0 state ours T_BRAKE (orig 6) @orig t=610, ours t=666 |
-| 95 | 1 | 2406 | 160 | true (match) | tank 4/4; apc1 4/4; apc2 2/2; ch53 2/2; c130 1/1; soldier 48/36 | DIFF: s1 soldier count 48/36 | s1: tank#0 state ours <end> (orig 9) @orig t=2011 |
+## Not verified
+- Levels other than the 22 above (needs Wine, about 3 to 4 h).
+- Whether the `0x406b76` hypothesis is the cause (only the first divergent tick and caller come from the trace tool; no bytes were read).
+- Tick counts above are the lengths of the cached original traces, capped at 3000.
