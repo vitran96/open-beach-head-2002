@@ -8,7 +8,8 @@
 #define UI_H 480
 
 typedef enum { US_INTRO, US_TITLE, US_MAIN, US_SAVE, US_LOAD, US_OPT_AUDIO, US_OPT_VIDEO, US_OPT_CONTROLS,
-               US_SLIDES, US_VEHLIST, US_VEHDATA, US_SCORES, US_FINAL, US_PLAYING } UiScreen;
+               US_SLIDES, US_VEHLIST, US_VEHDATA, US_SCORES, US_FINAL, US_PLAYING,
+               US_LOADING /* one black frame with "LOADING" between the start request and the level load (SPEC-UI-097) */ } UiScreen;
 typedef enum { UA_NONE, UA_START /* arg = level */, UA_QUIT, UA_SETTINGS /* config changed: apply + persist */,
                UA_SAVE /* arg = slot: caller writes it */, UA_SCORES /* table changed: persist */ } UiAct;
 /* arg of UiEvent.snd = sonidos.dat entry (SPEC-UI-051): 0 sub-screen/arrow click, 2 main button click, 3 vehicle list hover */
@@ -32,11 +33,11 @@ enum { TR_NONE, TR_IN /* title -> main: frame then doors close */, TR_OPEN /* do
 
 typedef struct { int id, x, y, w, h; int sx, sy, sw, sh; /* sw == 0: no sprite; hover art is at sy + 78 (main buttons) */ } UiBtn;
 #define ARROW_ALPHA_MAX 150.0f               /* 0x406450: arrow alpha ramps 0..150 of 255 at 400/s (SPEC-UI-092) */
-#define FILE_FADE_SECS 0.7f                  /* FILE pull-down text fade-in after a run (likely, rec1) */
+#define FILE_FADE_SECS 1.7f                  /* pull-down sheet alpha ramps 150/255 per second from 0 each time a pull-down opens (SPEC-UI-095, bh2.ews 0x4012a2) */
 typedef struct {
     int screen, dd, deck, page;
     int card; float t, alpha; int phase;                    /* intro: card 0..3, phase 0 fade in / 1 hold / 2 fade out, t = hold timer; card == -1 initial 2.5 s blank */
-    int trans, post_dd, post_screen; float tt, fade;  /* fade: seconds of FILE-sheet fade-in left (SPEC-UI-088) */              /* transition animation (blocks clicks, like the original's [9c8] flag) */
+    int trans, post_dd, post_screen; float tt, fade;  /* fade: seconds of pull-down sheet fade-in left (SPEC-UI-095) */              /* transition animation (blocks clicks, like the original's [9c8] flag) */
     int prev;                                               /* screen being left during TR_CLOSE */
     int slot_sel; char text[UI_NAME_MAX]; int text_len;     /* save slot / score name entry */
     UiSlot slots[UI_SLOTS];                                 /* caller refreshes (ui_slots_scan) when entering SAVE/LOAD */
@@ -45,6 +46,7 @@ typedef struct {
     int sub_page;                                           /* controls help (rat key joy) / interface help (interface gamescreen) */
     int start_level;
     float arrow_a[2];                                       /* page-arrow alpha 0..ARROW_ALPHA_MAX, prev/next (bh2.ews 0x406450 +0xa0c/+0xa10) */
+    int sel;                                                /* selected main-bar button id (drawn with the lit art), last clicked (bh2.ews 0x4013a0, SPEC-UI-096) */
     int seek;                                               /* 1 after a run: Menu.xm was started seeked to (12,31) at Run entry (bh2.ews 0x402351) */
 } UiFlow;
 
@@ -63,6 +65,7 @@ float ui_flow_door(const UiFlow *f);
 int  ui_flow_in_game_ui(const UiFlow *f);                   /* 1 when the camo frame is on screen */
 int  ui_flow_music(const UiFlow *f);                        /* -1 none, 0 preludio, 1 Menu.xm (0,0), 2 Menu.xm (12,31) */
 
+int  ui_main_bar(UiBtn out[8]);                             /* the eight main-bar buttons (drawn on every screen with the frame, SPEC-UI-096) */
 const char *ui_sheet(const UiFlow *f, int *x, int *y);      /* label sheet (256x256) under Fichas/, canvas origin; NULL if none */
 extern const char *const UI_DECKS[DECK_COUNT][6];           /* NULL terminated page names "<dir>/<name>" (tiles NN appended) */
 extern const char *const UI_VEH_PAGES[9];                    /* list cell -> data page name */

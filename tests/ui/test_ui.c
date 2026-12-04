@@ -130,7 +130,8 @@ static void test_title(void) {
     ui_flow_init(&f); f.screen = US_TITLE; c.progress = 7;
     UiBtn *g = b; n = ui_buttons(&f, &c, b, 16); (void)g;
     e = ui_flow_click(&f, &c, 330, 300); CHECK(f.trans == TR_TITLE_PLAY && ui_flow_music(&f) == 1);           /* title PLAY -> unseeked Menu.xm */
-    CHECK(ui_flow_tick(&f, 0.4f).act == UA_NONE); e = ui_flow_tick(&f, 0.2f); CHECK(e.act == UA_START && e.arg == 7 && f.screen == US_PLAYING && ui_flow_music(&f) == -1);
+    CHECK(ui_flow_tick(&f, 0.4f).act == UA_NONE); e = ui_flow_tick(&f, 0.2f); CHECK(e.act == UA_NONE && f.screen == US_LOADING && ui_flow_frame(&f) == 0);   /* SPEC-UI-097: the LOADING card is drawn for one frame first */
+    e = ui_flow_tick(&f, 0.016f); CHECK(e.act == UA_START && e.arg == 7 && f.screen == US_PLAYING && ui_flow_music(&f) == -1);
     ui_flow_init(&f); f.screen = US_MAIN; click_id(&f, &c, B_QUIT, &e); CHECK(f.trans == TR_QUIT && ui_flow_music(&f) == 1);
     settle(&f, &c); CHECK(f.screen == US_FINAL && ui_flow_music(&f) == 1);                                    /* main QUIT without a prior run: unseeked */
     /* back from a run = launch without "intro": the one seek to (12,31) (bh2.ews 0x402351), kept until the front-end ends */
@@ -142,7 +143,7 @@ static void test_title(void) {
 static void test_flow(void) {
     UiFlow f; UiConfig c; UiEvent e = { 0 }; ui_config_default(&c); ui_flow_init(&f); f.screen = US_MAIN;
     CHECK(ui_flow_door(&f) == .5f && ui_flow_frame(&f) == .2f);
-    click_id(&f, &c, B_FILE, &e); CHECK(f.dd == DD_FILE && e.snd == SND_MAIN);
+    click_id(&f, &c, B_FILE, &e); CHECK(f.dd == DD_FILE && e.snd == SND_MAIN && f.fade == FILE_FADE_SECS);   /* every opening restarts the ramp */
     click_id(&f, &c, B_FILE, &e); CHECK(f.dd == 0);
     /* options: rows -> pages, transitions block input, doors open then close */
     click_id(&f, &c, B_OPTIONS, &e); click_id(&f, &c, DD_BASE + 10 * DD_OPTIONS + 1, &e); CHECK(f.screen == US_OPT_AUDIO && f.trans == TR_OPEN);
@@ -195,6 +196,7 @@ static void test_flow(void) {
 
     ui_flow_game_over(&f, &c, 9, 0); while (f.trans != TR_NONE) ui_flow_tick(&f, .01f);
     CHECK(f.screen == US_MAIN && f.rank == -1 && f.dd == DD_FILE && f.fade > 0);   /* Esc quit: never a score, FILE open, text fading in */
+    ui_flow_tick(&f, 1.f); CHECK(f.fade > 0 && f.dd == DD_FILE);   /* the ramp lasts 255/150 = 1.7 s (SPEC-UI-095) */
     ui_flow_tick(&f, 1.f); CHECK(f.fade <= 0 && f.dd == DD_FILE);
 
     ui_flow_level_won(&c, 3); CHECK(c.progress == 4); ui_flow_level_won(&c, 1); CHECK(c.progress == 4);

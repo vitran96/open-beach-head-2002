@@ -113,7 +113,7 @@ int ui_buttons(const UiFlow *f, const UiConfig *c, UiBtn *o, int max) {
 void ui_flow_init(UiFlow *f) { *f = (UiFlow){ .screen = US_INTRO, .card = -1, .rank = -1, .slot_sel = -1 }; }
 
 static UiEvent ev(int act, int arg, int snd) { return (UiEvent){ act, arg, snd }; }
-static int sub_screen(int s) { return s != US_MAIN && s != US_INTRO && s != US_TITLE && s != US_FINAL && s != US_PLAYING; }
+static int sub_screen(int s) { return s != US_MAIN && s != US_INTRO && s != US_TITLE && s != US_FINAL && s != US_PLAYING && s != US_LOADING; }
 
 /* Enter a sub-screen from the main menu: doors slide open onto it. */
 static void enter(UiFlow *f, int s) {
@@ -129,7 +129,7 @@ static UiEvent play(UiFlow *f, int level) {                /* doors open, frame 
     f->start_level = level; f->dd = 0; f->trans = TR_PLAY; f->tt = 0;
     return ev(UA_NONE, 0, SND_NONE);
 }
-static void after_title(UiFlow *f, int dd, int screen) { f->screen = US_MAIN; f->trans = TR_IN; f->tt = 0; f->post_dd = dd; f->post_screen = screen; }
+static void after_title(UiFlow *f, int dd, int screen) { f->sel = B_FILE; f->screen = US_MAIN; f->trans = TR_IN; f->tt = 0; f->post_dd = dd; f->post_screen = screen; }
 
 static void begin_edit(UiFlow *f, const UiConfig *c) { strcpy(f->text, c->name); f->text_len = (int)strlen(f->text); }
 
@@ -201,10 +201,11 @@ static UiEvent press(UiFlow *f, UiConfig *c, int id) {
         return e;
     }
     if (id == B_ARROW_L || id == B_ARROW_R) { f->page += id == B_ARROW_R ? 1 : -1; return ev(UA_NONE, 0, SND_CLICK); }
+    if (id >= B_FILE && id <= B_SCORES) f->sel = id;   /* 0x40193e: the clicked bar button becomes the lit one */
     switch (id) {
     case B_FILE: case B_OPTIONS: case B_HELP: {
         int d = id == B_FILE ? DD_FILE : id == B_OPTIONS ? DD_OPTIONS : DD_HELP;
-        f->dd = f->dd == d ? 0 : d; return ev(UA_NONE, 0, SND_MAIN);
+        f->dd = f->dd == d ? 0 : d; if (f->dd) f->fade = FILE_FADE_SECS; return ev(UA_NONE, 0, SND_MAIN);
     }
     case B_PLAY: play(f, c->progress); return ev(UA_NONE, 0, SND_MAIN);
     case B_QUIT: f->dd = 0; f->trans = TR_QUIT; f->tt = 0; return ev(UA_NONE, 0, SND_MAIN);
@@ -217,7 +218,7 @@ static UiEvent press(UiFlow *f, UiConfig *c, int id) {
 
 UiEvent ui_flow_click(UiFlow *f, UiConfig *c, int x, int y) {
     if (f->screen == US_INTRO) { f->screen = US_TITLE; f->trans = TR_NONE; return ev(UA_NONE, 0, SND_NONE); }       /* click skips to the title buttons */
-    if (f->trans != TR_NONE || f->screen == US_FINAL || f->screen == US_PLAYING) return ev(UA_NONE, 0, SND_NONE);   /* clicks blocked mid-animation */
+    if (f->trans != TR_NONE || f->screen == US_FINAL || f->screen == US_PLAYING || f->screen == US_LOADING) return ev(UA_NONE, 0, SND_NONE);   /* clicks blocked mid-animation */
     UiBtn b[128]; int n = ui_buttons(f, c, b, 128), hit = -1;
     for (int i = 0; i < n; i++) if (x >= b[i].x && x < b[i].x + b[i].w && y >= b[i].y && y < b[i].y + b[i].h) { hit = i; break; }  /* first match, like the original */
     if (hit < 0) { if (f->screen == US_MAIN) f->dd = 0; return ev(UA_NONE, 0, SND_NONE); }
@@ -226,7 +227,7 @@ UiEvent ui_flow_click(UiFlow *f, UiConfig *c, int x, int y) {
 
 UiEvent ui_flow_key(UiFlow *f, UiConfig *c, UiKey k) {
     if (f->screen == US_INTRO) { f->screen = US_TITLE; f->trans = TR_NONE; return ev(UA_NONE, 0, SND_NONE); }       /* original: Esc only; any key is a harmless extension */
-    if (f->trans != TR_NONE || f->screen == US_FINAL) return ev(UA_NONE, 0, SND_NONE);
+    if (f->trans != TR_NONE || f->screen == US_FINAL || f->screen == US_LOADING) return ev(UA_NONE, 0, SND_NONE);
     switch (f->screen) {
     case US_MAIN: if (k == UK_ESC) { if (f->dd) f->dd = 0; else { f->trans = TR_QUIT; f->tt = 0; } } break;
     case US_SCORES:
@@ -264,7 +265,7 @@ void ui_flow_char(UiFlow *f, int ch) {
 
 float ui_flow_frame(const UiFlow *f) {
     switch (f->screen) {
-    case US_INTRO: case US_TITLE: case US_FINAL: case US_PLAYING: return 0;
+    case US_INTRO: case US_TITLE: case US_FINAL: case US_PLAYING: case US_LOADING: return 0;
     default: break;
     }
     if (f->trans == TR_IN) { float b = f->tt * FRAME_RATE; return b > .2f ? .2f : b; }
@@ -285,13 +286,14 @@ float ui_flow_door(const UiFlow *f) {
 }
 int ui_flow_in_game_ui(const UiFlow *f) { return ui_flow_frame(f) > 0; }
 int ui_flow_music(const UiFlow *f) {
-    if (f->screen == US_PLAYING) return -1;
+    if (f->screen == US_PLAYING || f->screen == US_LOADING) return -1;
     if (f->screen == US_INTRO || (f->screen == US_TITLE && f->trans != TR_TITLE_PLAY)) return 0;   /* shortcut: preludio on intro/title is unproven (spec/ui/frontend.md SPEC-UI-050 open question) */
     return f->seek ? 2 : 1;   /* the seek happens once at Run entry, only without "intro" = back from a run (bh2.ews 0x402351) */
 }
 
 UiEvent ui_flow_tick(UiFlow *f, float dt) {
     UiEvent none = ev(UA_NONE, 0, SND_NONE);
+    if (f->screen == US_LOADING) { f->screen = US_PLAYING; return ev(UA_START, f->start_level, SND_NONE); }   /* the card was drawn once: now load (SPEC-UI-097) */
     if (f->screen == US_INTRO) {
         f->tt += dt;
         if (f->card < 0) { if (f->tt >= BLANK_SECS) { f->card = 0; f->phase = 0; f->alpha = 0; f->t = 0; } return none; }
@@ -318,9 +320,9 @@ UiEvent ui_flow_tick(UiFlow *f, float dt) {
         break;
     case TR_OPEN: if (f->tt >= .5f / DOOR_RATE) f->trans = TR_NONE; break;
     case TR_CLOSE: if (f->tt >= .5f / DOOR_RATE) f->trans = TR_NONE; break;
-    case TR_PLAY: if (f->tt >= .5f / DOOR_RATE + .2f / FRAME_RATE) { f->trans = TR_NONE; f->screen = US_PLAYING; return ev(UA_START, f->start_level, SND_NONE); } break;
+    case TR_PLAY: if (f->tt >= .5f / DOOR_RATE + .2f / FRAME_RATE) { f->trans = TR_NONE; f->screen = US_LOADING; } break;
     case TR_QUIT: if (f->tt >= .5f / DOOR_RATE + .2f / FRAME_RATE) { f->prev = US_MAIN; f->trans = TR_NONE; f->screen = US_FINAL; f->tt = 0; } break;
-    case TR_TITLE_PLAY: if (f->tt >= TITLE_PLAY_SECS) { f->trans = TR_NONE; f->screen = US_PLAYING; return ev(UA_START, f->start_level, SND_NONE); } break;
+    case TR_TITLE_PLAY: if (f->tt >= TITLE_PLAY_SECS) { f->trans = TR_NONE; f->screen = US_LOADING; } break;
     }
     return none;
 }
@@ -334,6 +336,8 @@ void ui_flow_game_over(UiFlow *f, UiConfig *c, int level, int died) {
     after_title(f, rank >= 0 ? 0 : DD_FILE, rank >= 0 ? US_SCORES : 0);   /* FILE pull-down open, rows fading in (SPEC-UI-088) */
     if (rank >= 0) { f->rank = rank; begin_edit(f, c); }
 }
+
+int ui_main_bar(UiBtn out[8]) { memcpy(out, MAIN, sizeof MAIN); return NMAIN; }
 
 const char *ui_sheet(const UiFlow *f, int *x, int *y) {
     static const char *const DD[4] = { 0, "TEXMENU/menu1 file", "TEXMENU/menu2 opciones", "TEXMENU/menu3 help" };

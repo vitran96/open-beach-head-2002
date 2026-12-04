@@ -101,7 +101,13 @@ static void music_update(void) {
 /* ---- settings ---- */
 static int last_res, pinned;                                      /* Resolution row last applied: other settings must not snap a resized window back */
 void ui_pin_window(void) { pinned = 1; }
-static void save_cfg(void) {
+/* SPEC-UI-020: like the original menu, the ini is written when the front-end ends (quit, or leaving for a run), not on every change.
+   Web never returns from the main loop, so UA_QUIT / UA_START flush as well as ui_shutdown. */
+static int cfg_dirty;
+static void save_cfg(void) { cfg_dirty = 1; }
+static void flush_cfg(void) {
+    if (!cfg_dirty) return;
+    cfg_dirty = 0;
     if (!IsWindowHidden() && !pinned) { C.fullscreen = win_fullscreen(); if (!C.fullscreen) { C.width = GetScreenWidth(); C.height = GetScreenHeight(); } }
     ui_config_save(&C, cfg_path);
 }
@@ -130,7 +136,7 @@ void ui_init(void) {
 }
 
 void ui_shutdown(void) {
-    save_cfg();
+    cfg_dirty = 1; flush_cfg();      /* always: the window size may have changed since the last setting */
     for (int i = 0; i < ntc; i++) if (TC[i].t.id) UnloadTexture(TC[i].t);
     ui_vehicle_shutdown(); UnloadRenderTexture(RT); if (RT2.id) UnloadRenderTexture(RT2);
 }
@@ -146,6 +152,7 @@ void ui_game_started(Game *g) {
     g->loose = C.mouse_invert; g->invert = C.mouse_mode; g->sound_on = C.fx;   /* BeachheadIn order: ini MouseInvert -> loose flag, MouseMode -> pitch invert (SPEC-UI-023) */
     g->soldier_pct = C.soldier_speed; g->ground_min = C.ground_min; g->flash_pct = C.flash_scale;   /* [COMFORT] */
     audio_fx(C.fx);
+    flush_cfg();
     HideCursor(); music_update();
 }
 void ui_level_won(const Game *g, int level) {
@@ -165,8 +172,10 @@ static Vector2 mouse_canvas(void) {
 }
 void ui_canvas_to_window(float cx, float cy, float *wx, float *wy) { ViewFit f = window_fit(); *wx = cx * f.s + f.x; *wy = cy * f.s + f.y; }
 
+static int hold_loading;                 /* --ui-screen loading: keep the card up for a capture instead of starting a level */
 static UiEvent update(void) {
-    UiEvent e = { 0 }, t = ui_flow_tick(&F, GetFrameTime());
+    UiEvent e = { 0 }, t = { 0 };
+    if (!hold_loading) t = ui_flow_tick(&F, GetFrameTime());
     if (t.act) e = t;
     int ch; while ((ch = in_char())) ui_flow_char(&F, ch);
     int hk = IsKeyPressed(KEY_F11) || (in_alt_down() && IsKeyPressed(KEY_ENTER));   /* window hotkeys are not menu keys */
@@ -179,6 +188,7 @@ static UiEvent update(void) {
         Vector2 m = mouse_canvas();
         t = ui_flow_click(&F, &C, (int)m.x, (int)m.y); if (t.act) e = t; if (t.snd >= 0) play(t.snd);
     }
+    if (e.act == UA_QUIT) flush_cfg();
     if (e.act == UA_SETTINGS) apply_settings();
     else if (e.act == UA_SAVE) { ui_slot_write(save_dir, e.arg, &C, C.name); rescan(); save_cfg(); }
     else if (e.act == UA_SCORES) save_cfg();
@@ -225,12 +235,11 @@ static void draw_rows(Vector2 m, int lo, int hi, int y_bias) {
     for (int i = 0; i < n; i++) if (b[i].id >= lo && b[i].id < hi && selected(b[i].id)) blit(dot, 157, (float)(b[i].y + y_bias), 29, 28, WHITE);
 }
 
-static void draw_main_buttons(Vector2 m, float fb) {
-    UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128); Texture2D bt = tex("TEXMENU/botones");
-    for (int i = 0; i < n && b[i].sw; i++) {        /* the bars ride with the frame */
+static void draw_main_buttons(float fb) {       /* 0x401130: the lit art (78 px lower) belongs to the last clicked button, there is no hover art */
+    UiBtn b[8]; int n = ui_main_bar(b); Texture2D bt = tex("TEXMENU/botones");
+    for (int i = 0; i < n; i++) {                  /* the bars ride with the frame */
         UiBtn *k = &b[i]; float dy = k->y < 100 ? (fb - .2f) * UI_H : (.2f - fb) * UI_H;
-        int hov = F.trans == TR_NONE && inside(m, k);
-        src_blit(bt, (Rectangle){ (float)k->sx, (float)(k->sy + (hov ? 78 : 0)), (float)k->sw, (float)k->sh }, (Rectangle){ (float)k->x, k->y + dy, (float)k->w, (float)k->h }, WHITE);
+        src_blit(bt, (Rectangle){ (float)k->sx, (float)(k->sy + (k->id == F.sel ? 78 : 0)), (float)k->sw, (float)k->sh }, (Rectangle){ (float)k->x, k->y + dy, (float)k->w, (float)k->h }, WHITE);
     }
 }
 static void draw_dropdown(Vector2 m) {
@@ -271,9 +280,9 @@ static void draw_slots(Vector2 m, int saving) {
         int s = b[i].id - SLOT_BASE;
         if (inside(m, &b[i])) DrawRectangle(b[i].x, b[i].y, b[i].w, b[i].h, (Color){ 240, 50, 50, 32 });       /* hover tint (0x408850) */
         if (s == F.slot_sel) DrawRectangle(b[i].x, b[i].y, b[i].w, b[i].h, (Color){ 50, 50, 240, 32 });
-        DrawText(F.slots[s].used ? F.slots[s].name : "", b[i].x + 6, b[i].y + 4, 12, WHITE);
+        int sel = s == F.slot_sel;      /* 0x408c7a: the selected row shows the edit buffer in yellow, the others their names in white, at the row origin (0x408b20); the field in the art stays empty */
+        DrawText(sel && saving ? F.text : F.slots[s].used ? F.slots[s].name : "", b[i].x, b[i].y, 16, sel ? (Color){ 255, 255, 0, 255 } : WHITE);
     }
-    if (saving && F.slot_sel >= 0) DrawText(TextFormat("%s_", F.text), 190, 361, 14, WHITE);       /* "Save this game as:" field baked into the art */
 }
 
 static void draw_scores(void) {      /* rows y=148 + 24 i, name x=154, score right edge x=369 (0x409850) */
@@ -336,7 +345,7 @@ static void draw_screen(void) {
     Vector2 m = mouse_canvas(); float b = ui_flow_frame(&F), d = ui_flow_door(&F);
     int closing = F.trans == TR_CLOSE, cover = F.trans == TR_PLAY || F.trans == TR_QUIT;   /* TR_PLAY/QUIT show only doors + frame over black */
     int scr = closing ? F.prev : F.screen;
-    if (scr == US_TITLE || scr == US_FINAL || F.trans == TR_IN || (scr == US_SLIDES && F.deck == DECK_CREDITS)) fullpage("TEXMENU/ini", WHITE);   /* SPEC-UI-082a: also behind the credits cards and what shows through the closing doors */
+    if (scr == US_INTRO || scr == US_TITLE || scr == US_FINAL || F.trans == TR_IN || (scr == US_SLIDES && F.deck == DECK_CREDITS)) fullpage("TEXMENU/ini", WHITE);   /* SPEC-UI-082a: also behind the credits cards and what shows through the closing doors */
     if (!cover) switch (scr) {
     case US_INTRO: draw_intro(); break;
     case US_TITLE: draw_title(m); break;
@@ -352,6 +361,10 @@ static void draw_screen(void) {
         if (VT) DrawTexturePro(*VT, (Rectangle){ 0, 0, VEH_W, -VEH_H }, (Rectangle){ VEH_X, VEH_Y, VEH_W, VEH_H }, (Vector2){ 0 }, 0, WHITE);
         break;
     case US_SCORES: draw_scores(); break;
+    case US_LOADING: {   /* BH2.exe 0x42540a: GDI TextOut at (width/2-40, height/2-20) of the game window, a fixed ~60 px wide system font; scaled to the canvas here */
+        int w = RES[C.resolution < 0 || C.resolution > 2 ? 2 : C.resolution][0], h = RES[C.resolution < 0 || C.resolution > 2 ? 2 : C.resolution][1];
+        int sz = (int)(16.f * (60.f * UI_W / w) / MeasureText("LOADING", 16) + .5f);
+        DrawText("LOADING", (int)((w / 2 - 40) * (float)UI_W / w), (int)((h / 2 - 20) * (float)UI_H / h), sz < 8 ? 8 : sz, WHITE); break; }
     default: break;
     }
     if (F.screen == US_PLAYING || F.trans == TR_TITLE_PLAY) return;
@@ -365,7 +378,8 @@ static void draw_screen(void) {
     if (b > 0) {
         doors(d); frame(b);
         if (!cover && scr == US_SLIDES) draw_arrows(m);                  /* after the frame, over it (0x4054c0 then 0x406450) */
-        if (scr == US_MAIN && F.trans == TR_NONE) { draw_main_buttons(m, b); draw_dropdown(m); }
+        if (scr == US_MAIN && F.trans == TR_NONE) { draw_main_buttons(b); draw_dropdown(m); }
+        else if (!cover && is_sub(scr)) draw_main_buttons(b);              /* every screen with the frame draws the bar (0x4038aa -> 0x401130, rows only on main) */
     }
 }
 
@@ -408,12 +422,15 @@ int ui_debug_goto(const char *n) {
         { "mouse", US_SLIDES, 0, DECK_CONTROLS }, { "interface", US_SLIDES, 0, DECK_INTERFACE }, { "gamescreen", US_SLIDES, 0, DECK_INTERFACE, 1 },
         { "credits", US_SLIDES, 0, DECK_CREDITS }, { "weapons", US_VEHLIST }, { "scores", US_SCORES }, { "name", US_SCORES },
     };
+    if (!strcmp(n, "loading")) { F.screen = US_LOADING; F.trans = TR_NONE; hold_loading = 1; return 0; }
     if (!strncmp(n, "intro", 5)) { F.screen = US_INTRO; F.card = atoi(n + 5) % 4; F.phase = 1; F.alpha = 255; return 0; }          /* intro0..3 */
     if (!strncmp(n, "vehicle", 7)) { F.screen = US_VEHDATA; F.vehicle = atoi(n + 7) % 9; return 0; }                               /* vehicle0..8 */
     for (unsigned i = 0; i < sizeof T / sizeof *T; i++) if (!strcmp(T[i].n, n)) {
         F.screen = T[i].s; F.dd = T[i].dd; F.deck = T[i].deck; F.sub_page = T[i].sub; F.trans = TR_NONE; F.score = 12;
         F.rank = !strcmp(n, "name") ? 4 : -1; F.arrow_a[0] = 0; F.arrow_a[1] = F.screen == US_SLIDES && (F.deck == DECK_OVERVIEW || F.deck == DECK_CREDITS) ? ARROW_ALPHA_MAX : 0;   /* page 0: next arrow only, already faded in */ strcpy(F.text, C.name); F.text_len = (int)strlen(F.text);
-        if (F.screen == US_SAVE || F.screen == US_LOAD) { F.slots[0] = (UiSlot){ 1, 7, 0, "ACE" }; F.slots[3] = (UiSlot){ 1, 21, 1, "NIGHT OWL" }; F.slot_sel = 0; }
+        F.sel = F.dd == DD_OPTIONS || (F.screen >= US_OPT_AUDIO && F.screen <= US_OPT_CONTROLS) ? B_OPTIONS : F.dd == DD_HELP ? B_HELP   /* the button that leads to the screen */
+              : F.screen == US_SLIDES ? (F.deck == DECK_CREDITS ? B_CREDITS : B_HELP) : F.screen == US_VEHLIST || F.screen == US_VEHDATA ? B_WEAPONS : F.screen == US_SCORES ? B_SCORES : B_FILE;
+        if (F.screen == US_SAVE || F.screen == US_LOAD) { F.slots[0] = (UiSlot){ 1, 7, 0, "AAAA" }; F.slot_sel = -1; }
         return 0;
     }
     return 1;
