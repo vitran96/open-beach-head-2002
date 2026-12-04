@@ -191,9 +191,10 @@ static void destroy(Game *g, GameEnt *e, int instant) {
     shatter_rolls(g, e->kind);
     ev(g, EV_SND_EXFAR, e->pos, 0);
     if (e->kind == GK_TANK) {                       /* the turret is blown off, the hull stays as an inert wreck (SPEC-GAME-015) */
+        for (int r = 0; r < 4; r++) rnd(g);         /* SPEC-GAME-118: the turret's spin / speed rolls (0x418CCB..0x418D5E shell, 0x41AD6D..0x41AE00 missile); a wreck hit again makes none */
         ev(g, EV_FX_EXPLOSION, e->pos, 0);
         ev_unit(g, EV_FX_DEBRIS, e); g->events[g->n_events - 1].slot = e->slot + 0xC;   /* debris = the turret object */
-        e->state = GU_WRECK; e->i[2] = 0; e->gun_pitch = -20;
+        e->state = GU_WRECK; e->i[2] = 0; e->gun_pitch = -20; e->accel = -1;   /* 0x418BD2 / 0x41AC72 */
     }
     else if (e->kind <= GK_APC3) { ev(g, EV_FX_EXPLOSION, e->pos, 0); ev_unit(g, EV_FX_DEBRIS, e); e->kind = GK_NONE; e->active = 0; }
     else { ev_unit(g, EV_FX_EXPLOSION, e); e->kind = GK_NONE; e->active = 0; }
@@ -334,7 +335,7 @@ static GameEnt *pshot(Game *g, int kind, float speed, float ahead, float side, f
     return b;
 }
 
-static void fire_weapons(Game *g, const GameInput *in) {
+static void fire_select(Game *g, const GameInput *in) {
     if (in->next_weapon) {
         for (int k = 1; k <= 3; k++) { int w = (g->weapon + k) % 3; if (cur_ammo(g, w) > 0) { g->weapon = w; break; } }
         g->gun_phase = 0;   /* 0x401404: Spacebar weapon cycle resets phase */
@@ -375,13 +376,19 @@ static void fire_weapons(Game *g, const GameInput *in) {
         g->bomber_ready = 0;
     }
     if (g->cannon_cd > 0) g->cannon_cd--;
+}
+
+/* SPEC-GAME-117: the gun, shell and pistol shots are made late in the tick (request flags 0x463CE4 / 0x463DDC / 0x463D60 / 0x463E58 are consumed at 0x41EFCA..0x41FD..., after the
+   bullet and shell flight loops), so such a projectile sits at its muzzle in the record of the tick it is fired and first moves the next tick; every muzzle is 1 further ahead
+   (the extra -1 * forward term at 0x463C90 / 0x463D0C / 0x463E04). Missile (launched at 0x420183 before its loop 0x420233) and flare stay in the input side. */
+static void fire_shots(Game *g, const GameInput *in) {
     int dec = g->cheat_ammo ? 0 : 1;
     if (g->weapon == 0) {
         int alt = g->lv.altgun, shot = alt ? g->gun_phase == 0 : (g->gun_phase == 0 || g->gun_phase == 3);
         g->gun_phase = (g->gun_phase + 1) % (alt ? 3 : 7);   /* free-running phase (0x44784c, 0x401af0..0x401c5f) */
         if (shot && g->bullets > 0 && in->fire) {
             float side = alt ? 8 : (g->gun_phase == 1 ? -30 : 30);   /* barrels alternate */
-            if (pshot(g, GK_PBULLET, 500, alt ? 80 : 220, side, alt == 2 ? 0.02f : 0, 30, alt ? 10 : 20)) {
+            if (pshot(g, GK_PBULLET, 500, alt ? 81 : 221, side, alt == 2 ? 0.02f : 0, 30, alt ? 10 : 20)) {
                 g->bullets -= dec; ev(g, EV_SND_MG, NULL, alt);
                 if (alt) { float f[3], br[3]; mount_dir(g, f);   /* brass: 45 ahead of the mount, height 810 */
                     br[0] = f[0] * 45; br[1] = 810; br[2] = f[2] * 45; ev(g, EV_FX_BRASS, br, 0); g->events[g->n_events - 1].yaw = g->yaw; }
@@ -390,11 +397,11 @@ static void fire_weapons(Game *g, const GameInput *in) {
     } else if (g->weapon == 1) {
         if (in->fire && g->shells > 0 && g->gun_phase == 0) {
             int live = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) live += g->ents[i].kind == GK_PSHELL;
-            if (live < 6 && pshot(g, GK_PSHELL, 400, 265, 0, 0, 120, 10)) { g->shells -= dec; g->gun_phase = 1; g->cannon_cd = 30; ev(g, EV_SND_CANNON, NULL, 0); }
+            if (live < 6 && pshot(g, GK_PSHELL, 400, 266, 0, 0, 120, 10)) { g->shells -= dec; g->gun_phase = 1; g->cannon_cd = 30; ev(g, EV_SND_CANNON, NULL, 0); }
         }
         if (g->gun_phase > 0 && ++g->gun_phase > 30) g->gun_phase = 0;   /* 0x401cc6..0x401cee */
     } else if (g->weapon == 2) {
-        if (in->fire && !g->pistol_held && g->clip > 0 && g->gun_phase == 0 && pshot(g, GK_PBULLET, 400, 100, 0, 0, 50, 16)) {
+        if (in->fire && !g->pistol_held && g->clip > 0 && g->gun_phase == 0 && pshot(g, GK_PBULLET, 400, 101, 0, 0, 50, 16)) {
             g->pistol_held = 1; g->clip--; ev(g, EV_SND_PISTOL, NULL, 0);   /* clip decrements even under cheat_ammo (0x4154B7) */
             float f[3], br[3]; mount_dir(g, f);
             br[0] = f[0] * 45; br[1] = 810; br[2] = f[2] * 45; ev(g, EV_FX_BRASS, br, 1); g->events[g->n_events - 1].yaw = g->yaw;
@@ -410,7 +417,7 @@ static void player_input(Game *g, const GameInput *in) {
     while (g->yaw < 0) g->yaw += 360;
     while (g->yaw > 360) g->yaw -= 360;   /* 360.0 exact stays 360.0 (0x401a9a) */
     g->pitch = clampf(g->pitch - (g->invert ? -in->mouse_dy : in->mouse_dy) * 0.2f, -25, 80);
-    fire_weapons(g, in);
+    fire_select(g, in);
 }
 
 /* ---------------- projectiles ---------------- */
@@ -670,6 +677,7 @@ void game_step(Game *g, const GameInput *in) {
       for (int i = 0; i < 4; i++) if (g->wob[i] > 360) g->wob[i] -= 360; }
     enemy_ai(g);
     update_projectiles(g);
+    if (g->state == GS_PLAY) fire_shots(g, in);
     enemy_fire(g);
     /* Per-tick clamping (BH2.exe @ 0x4154B7, FX-43) */
     if (g->shield > 100) g->shield = 100; else if (g->shield < 0) g->shield = 0;

@@ -3251,7 +3251,7 @@ static void test_f7_debris_rolls(void) {
         CHECK(crash - fly == 6 * k[i].pieces);   /* ground crash (0x4237f2 / ground tests) */
     }
     /* instant kill (0x4232fa): apply_hit part 0 on each kind */
-    static const struct { int kind, slot, rolls; } inst[] = { { GK_JET, 0x75, 54 }, { GK_BOMBER, 0x85, 60 }, { GK_COBRA, 0x80, 72 }, { GK_CH53, 0x90, 90 }, { GK_APC1, 0x49, 78 }, { GK_TANK, 0x25, 0 } };
+    static const struct { int kind, slot, rolls; } inst[] = { { GK_JET, 0x75, 54 }, { GK_BOMBER, 0x85, 60 }, { GK_COBRA, 0x80, 72 }, { GK_CH53, 0x90, 90 }, { GK_APC1, 0x49, 78 }, { GK_TANK, 0x25, 4 } };   /* tank: no shatter pieces, but the 4 turret rolls of a shell / missile kill (SPEC-GAME-118, trace lock-tank-shot-s1 t=265) */
     for (int i = 0; i < 6; i++) {
         Game *g = so_game(); g->cheat_shield = 0; g->shield = 100; g->enemy = 50; g->rng = 4242;
         GameEnt *e = spawn_unit(g, inst[i].kind, inst[i].slot, 0, 500, 0, 0); e->hp = 1; e->state = 2;
@@ -3699,6 +3699,57 @@ static void test_w2a_tank_pose(void) {
     }
 }
 
+/* P1 (SPEC-GAME-117): the gun and shell shots are made after the projectile pass: the round sits at its muzzle (1 further ahead than the old 265 / 220 / 100) in the record of the tick it is fired and first moves next tick. */
+static void test_p1_player_shot_timing(void) {
+    GameInput in = { 0 };
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
+    g->weapon = 1; g->yaw = 180; g->pitch = 0; g->gun_phase = 0; in.fire = 1;
+    game_step(g, &in);
+    GameEnt *sh = NULL; for (int i = 0; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind == GK_PSHELL) sh = &g->ents[i];
+    CHECK(sh != NULL);
+    if (sh) {
+        float d0 = hypotf(sh->pos[0], sh->pos[2]);
+        CHECK(fabsf(d0 - 266) < 0.01f);                               /* muzzle 266 ahead, not moved in the firing tick */
+        in.fire = 0; game_step(g, &in);
+        CHECK(fabsf(hypotf(sh->pos[0], sh->pos[2]) - 666) < 0.01f);   /* first move: +400 */
+    }
+    free(g);
+    g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
+    g->weapon = 0; g->yaw = 180; g->pitch = 0; g->gun_phase = 0; in.fire = 1;
+    game_step(g, &in);
+    GameEnt *b = NULL; for (int i = 0; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind == GK_PBULLET) b = &g->ents[i];
+    CHECK(b != NULL);
+    if (b) CHECK(fabsf(hypotf(b->pos[0], b->pos[2]) - hypotf(30, 221)) < 0.01f);   /* twin barrel: 221 ahead, 30 aside */
+    free(g);
+}
+
+/* P1 (SPEC-GAME-118): a tank killed by a shell or missile makes the 4 turret rolls, then runs the shared tail as a wreck (accel -1, the turn keeps running). */
+static void test_p1_tank_kill_rolls_and_wreck_tail(void) {
+    GameInput in = { 0 };
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", NULL, 1);
+    game_step(g, &in);
+    GameEnt *tk = &g->ents[0x25]; tk->hold = 0;
+    unsigned want = g->rng; for (int r = 0; r < 4; r++) want = want * 214013u + 2531011u;
+    apply_hit(g, tk, 0);
+    CHECK(tk->state == GU_WRECK && tk->accel == -1 && g->rng == want);
+    tk->speed = 20; tk->f[2] = 0; tk->f[3] = 10; float yaw0 = tk->yaw;
+    game_step(g, &in);
+    CHECK(tk->speed == 19 && fabsf(tk->yaw - yaw0) > 0.05f);     /* rate 1.0 * speed 20 * 0.0035 = 0.07 */
+    free(g);
+}
+
+/* P3 (SPEC-GAME-119): a cobra rocket is entity 0x1E0 + ring index and overwrites a live rocket in that slot (lvl-79 s1 t=1259: slot 0x1E2 life 56 replaced by a fresh one). */
+static void test_p3_cobra_rocket_ring_overwrite(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject COBRA\nDelay 9000\nEnd\n", NULL, 3);
+    GameEnt *c = &g->ents[0x8e]; c->active = 1; c->state = 10; c->pos[1] = 2000; c->pos[2] = 12000; c->cmd = 2;
+    GameEnt *old = &g->ents[0x1e5]; memset(old, 0, sizeof *old); old->kind = GK_EROCKET; old->active = 1; old->i[0] = 56; old->pos[1] = 9000; old->pos[0] = 111;
+    g->cobra_rocket_ring = 5;
+    enemy_fire(g);
+    int n = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) n += g->ents[i].kind == GK_EROCKET;
+    CHECK(n == 1 && g->cobra_rocket_ring == 6 && old->i[0] == 100 && old->pos[0] != 111);
+    free(g);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
@@ -3718,6 +3769,7 @@ int main(void) {
     /* lane-N tests */
     test_f7h_dying_stops_bullet();
     test_f9_burn();
+    test_p1_player_shot_timing(); test_p1_tank_kill_rolls_and_wreck_tail(); test_p3_cobra_rocket_ring_overwrite();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();

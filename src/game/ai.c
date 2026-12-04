@@ -306,7 +306,7 @@ static void apc_body(Game *g, GameEnt *e) {
 
 static void ai_ground(Game *g, GameEnt *e) {
     int tank = e->kind == GK_TANK;
-    if (e->state == GU_WRECK) { e->speed = fmaxf(e->speed - 1, 0); move_fwd(e); ground_align(g, e); return; }   /* brakes at -1 per tick, no AI */
+    if (e->state == GU_WRECK) { ground_tail(g, e); return; }   /* orig state 0: the shared tail only; the kill left accel -1, the turn rate and its target keep running (SPEC-GAME-118) */
     if (e->state == GU_SPAWN) {
         if (e->kind == GK_APC3) (void)rnd(g);               /* radar child (slot + 0x20) yaw_rate = (rand() >> 12) + 4.0f (0x4066a3..0x4066cd) */
         int side = side_of(g, kind_group(e->kind));
@@ -1000,10 +1000,10 @@ void enemy_fire(Game *g) {
             fire_at(g, GK_EBULLET, org, e->vel, 500, 64, 1, 300);
         } else {
             float dir[3] = { -c2[0], -c2[1], -c2[2] };
-            int pod = (g->cobra_rocket_ring++ & 1) ? -1 : 1;   /* shared 12-slot ring 0..11 (0x447868, 0x42180B..0x4219FB) */
+            int rs = g->cobra_rocket_ring, pod = (g->cobra_rocket_ring++ & 1) ? -1 : 1;   /* shared 12-slot ring 0..11 (0x447868, 0x42180B..0x4219FB); rocket entity 0x1E0 + ring, a live occupant is overwritten (SPEC-GAME-119) */
             if (g->cobra_rocket_ring > 11) g->cobra_rocket_ring = 0;
             float p[3] = { e->pos[0] + c0[0] * 105 * pod - c1[0] * 165, e->pos[1] + c0[1] * 105 * pod - c1[1] * 165, e->pos[2] + c0[2] * 105 * pod - c1[2] * 165 };
-            fire_along(g, -1, GK_EROCKET, p, dir, 280, 5, 300, 100);
+            fire_along(g, 0x1e0 + rs, GK_EROCKET, p, dir, 280, 5, 300, 100);
         }
     }
 }
