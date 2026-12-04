@@ -65,6 +65,7 @@ int main(void) {
     CHECK(act(&a, "seed_restart", (DevArgs){ .value = -1 }) < 0);
     /* 057 hash: equal states hash equal, one tick later it changes */
     CHECK(dev_state_hash(&a) == dev_state_hash(&c)); run(&c, 1, 0); CHECK(dev_state_hash(&a) != dev_state_hash(&c));
+    { unsigned h0 = dev_state_hash(&a); a.bomb_ring = 5; CHECK(dev_state_hash(&a) != h0); a.bomb_ring = 0; CHECK(dev_state_hash(&a) == h0); }   /* the global rings are part of the hash (S0-c) */
     /* 052..054 shield, ammo, refill */
     game_init(&g, &w, 1, 1); game_init(&ref, &w, 1, 1);
     CHECK(act(&g, "set_shield", (DevArgs){ .value = 37 }) == 0 && g.shield == 37 && act(&g, "set_shield", (DevArgs){ .value = 101 }) < 0);

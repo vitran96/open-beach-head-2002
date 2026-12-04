@@ -37,7 +37,7 @@ int ray_shape_hit(const ObhShapeData *sd, int si, const float E[9], const float 
     float best = -32768.0f; int result = -1;
     for (int p = s->first_poly; p < s->first_poly + s->n_poly; p++) {
         const ObhShapePoly *pl = &sd->polys[p];
-        enum { MAXV = 24 };
+        enum { MAXV = 65 };                                   /* the parser caps a polygon at 64 vertices (+1 closing); the real data peaks at 16 */
         if (pl->n < 3 || pl->n > MAXV - 1) continue;
         float v[MAXV][3], mn[3] = { 9999.0f, 9999.0f, 9999.0f }, mx[3] = { -9999.0f, -9999.0f, -9999.0f };
         for (int i = 0; i < pl->n; i++) {

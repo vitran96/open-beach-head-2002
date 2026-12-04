@@ -152,7 +152,7 @@ static void ground_fire(Game *g, GameEnt *e, int cmd) {
     if (e->kind == GK_APC3) {                               /* BH2.exe @ 0x420aeb..0x420e0c: 1st volley (ammo!=0) -48*Col0 + 65*Col2, 2nd (ammo==0) +48*Col0 + 65*Col2; 280/tick, life 130 */
         float lat = e->i[3] ? -48.0f : 48.0f;
         float p[3] = { org[0] - ax[0] * 65 + right[0] * lat, org[1] - ax[1] * 65 + right[1] * lat, org[2] - ax[2] * 65 + right[2] * lat };
-        fire_along(g, e->i[3] ? 0x1d8 : 0x1dc, GK_EROCKET, p, ax, 280, 5, 300, 130); return;   /* fixed pod slots, see SPEC-GAME-105 */
+        fire_along(g, (e->i[3] ? 0x1d8 : 0x1dc) + (e->slot - 0x51), GK_EROCKET, p, ax, 280, 5, 300, 130); return;   /* fixed pod slots: base + hull index (SPEC-GAME-105, 116) */
     }
     GameEnt *s = ent_alloc(g, GK_ESHELL); if (!s) return;
     for (int i = 0; i < 3; i++) { s->pos[i] = org[i] + ax[i] * 241; s->vel[i] = ax[i] * 500;   /* -240 * col 2 plus the heading vector (0x4206A2) */ }
@@ -1108,7 +1108,7 @@ static void ai_bomber(Game *g, GameEnt *e) {
         double r = (float)((double)e->yaw * 0.0174532925), sn = sin(r), cs = cos(r);   /* float angle, double products (SPEC-GAME-113, 0x40C873..0x40C932) */
         e->pos[0] = (float)(sn * dist + cs * lat); e->pos[2] = (float)(cs * dist - sn * lat);
         g->frame_tmp = (float)r;                                          /* [ebp-0x48] written at 0x40C879 */
-        e->state = 2; e->i[2] = 0; e->timer = 0; e->hp = 4;
+        e->state = 2; e->timer = 0; e->hp = 4;
     }
     switch (e->state) {
     case 2: if (hdist(e) < 18000) { e->timer = rnd(g) >> 10; e->state = 3; } break;

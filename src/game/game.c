@@ -51,7 +51,7 @@ int game_land(const Game *g, float x, float z) {
 }
 
 void game_view_dir(const Game *g, float o[3]) {
-    float vy = D2R(g->yaw + g->shake), p = D2R(g->pitch);
+    float vy = D2R(g->yaw - g->shake), p = D2R(g->pitch);
     o[0] = -sinf(vy) * cosf(p); o[1] = sinf(p); o[2] = -cosf(vy) * cosf(p);
 }
 static void mount_dir(const Game *g, float o[3]) {   /* unshaken Mount 0x13 forward (0x401abf, 0x44b5c8..e0) */

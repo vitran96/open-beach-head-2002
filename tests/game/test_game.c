@@ -2804,6 +2804,7 @@ static void test_a10_wpn_and_lvl23(void) {
     g->shake = 2.0f; float dref = 2.0f, fref = 2.0f;
     for (int t = 0; t < 18; t++) { game_step(g, &in); dref = (float)((double)dref * -0.85); fref *= -0.85f; }
     CHECK(g->shake == dref && g->shake != fref);
+    { Game q = *g; q.yaw = 180; q.pitch = 0; q.shake = 2.0f; float d[3]; game_view_dir(&q, d); CHECK(d[0] < 0.0f && fabsf(d[0] + sinf(2.0f * 0.017453293f)) < 1e-5f); }   /* S0-d: rendered yaw = yaw - shake (0x403d9b) */
     g->shake = 0.09999999f; game_step(g, &in); CHECK(g->shake == 0.0f && g->view_shake == 0.0f);
     free(g);
 
@@ -3084,7 +3085,7 @@ static void test_c3_rocket_ring_alternation(void) {
     float rx[2] = { 0, 0 }; int rn = 0;
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS && rn < 2; i++)
         if (g->ents[i].active && g->ents[i].kind == GK_EROCKET) rx[rn++] = g->ents[i].pos[0];
-    CHECK(rn == 1 && fabsf(rx[0] + 48.0f) < 1e-3f && g->ents[0x1d8].kind == GK_EROCKET);   /* F6-c: both volleys write fixed slot 0x1d8 (0x420aeb), the second APC3 overwrites the first rocket */
+    CHECK(rn == 2 && fabsf(rx[0] + 48.0f) < 1e-3f && g->ents[0x1d8].kind == GK_EROCKET && g->ents[0x1d9].kind == GK_EROCKET);   /* SPEC-GAME-116 (replaces the F6-c reading): slot = 0x1d8 + hull index, so two APC3 do not share a slot (byte 0x420dfa..0x420e09 + trace L32) */
 
     /* 2. 2nd volley (i[3]==0) uses +48*Col0 (with full 3D Col0 on rolled hull); cobra_rocket_ring wraps 11 -> 0 */
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) { g->ents[i].active = 0; g->ents[i].kind = GK_NONE; }
@@ -3108,7 +3109,7 @@ static void test_c3_rocket_ring_alternation(void) {
 
 /* F6-c: APC3 pod rockets go to fixed slots 0x1d8 (ammo != 0) / 0x1dc (ammo == 0), life 0x82, and overwrite a player missile there (BH2.exe 0x420aeb..0x420b72) */
 static void test_f6c_apc3_fixed_slots(void) {
-    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject APC3\nObjectInc\nEnd\n", NULL, 1);
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject APC3\nObjectInc\nObjectInc\nObjectInc\nEnd\n", NULL, 1);
     GameEnt *a0 = &g->ents[0x51];
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) { g->ents[i].active = 0; g->ents[i].kind = GK_NONE; }
     s2_put(a0, 18, 0, 3000, 0, 0); a0->timer = 21; a0->i[3] = 1; a0->cmd = 2;
@@ -3118,6 +3119,10 @@ static void test_f6c_apc3_fixed_slots(void) {
     a0->state = 18; a0->timer = 21; a0->i[3] = 0; a0->cmd = 2;
     enemy_fire(g);
     CHECK(g->ents[0x1dc].kind == GK_EROCKET && g->ents[0x1dc].active && g->ents[0x1dc].i[0] == 0x82);
+    GameEnt *a2 = &g->ents[0x53];                                      /* SPEC-GAME-116: the third hull uses base + 2 (original L32 slot 0x1da), not a shared slot */
+    s2_put(a2, 18, 0, 3000, 0, 0); a2->timer = 21; a2->i[3] = 1; a2->cmd = 2;
+    enemy_fire(g);
+    CHECK(g->ents[0x1da].kind == GK_EROCKET && g->ents[0x1da].active && g->ents[0x1dc].kind == GK_EROCKET);
     free(g);
 }
 
@@ -3675,6 +3680,10 @@ static void test_w2a_ray_test(void) {
     r.o[0] = 0; r.o[2] = 801; r.len = 1100; CHECK(ray_shape_hit(&sd, 0, E, rp, &r) == 1);   /* origin just past the near plane: only the far one counts */
     r.o[2] = 1500; CHECK(ray_shape_hit(&sd, 0, E, rp, &r) == -1);     /* both behind the origin */
     r.o[2] = 0; r.d[2] = 0; r.d[0] = 0; r.d[1] = 1; CHECK(ray_shape_hit(&sd, 0, E, rp, &r) == -1);   /* vertical ray: no hit */
+    { static float W[3 * 30]; static ObhShapePoly Q[1] = { { 0, 30, 1 } }; static ObhShape Sq[1] = { { 0, 1, 2 } };   /* a 30-gon was skipped when MAXV was 24 */
+      for (int i = 0; i < 30; i++) { W[3 * i] = 500 * cosf(i * 0.20943951f); W[3 * i + 1] = 500 * sinf(i * 0.20943951f); W[3 * i + 2] = 0; }
+      ObhShapeData big = { Sq, 1, Q, 1, W, 30 }; GameRay q = { { 0, 0, 0 }, { 0, 0, 1 }, 1100 };
+      CHECK(ray_shape_hit(&big, 0, E, rp, &q) == 1); }
 }
 
 /* S0-a (SPEC-GAME-109/115): a tank is tested un-rotated at its world position in every state, not only while it aims (lvl-4 original: an MG bullet is consumed by a tank in state 10). */

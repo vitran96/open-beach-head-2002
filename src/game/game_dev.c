@@ -203,7 +203,7 @@ unsigned dev_state_hash(const Game *g) {   /* FNV-1a over what the sim evolves (
     const struct { const void *p; size_t n; } part[] = {
         { &g->level, offsetof(Game, seed) - offsetof(Game, level) },     /* level, state, countdown, end_state, rng, tick */
         { &g->shield, offsetof(Game, events) - offsetof(Game, shield) }, /* HUD counters, flags, view, entities (all 4-byte fields: no padding) */
-        { g->c130_left, offsetof(Game, burn_slot) + sizeof g->burn_slot - offsetof(Game, c130_left) },
+        { &g->soldier_ring, offsetof(Game, burn_slot) + sizeof g->burn_slot - offsetof(Game, soldier_ring) },   /* rings (soldier, bomb, cobra), frame_tmp, C130 stock, goals, fires */
     };
     for (size_t i = 0; i < sizeof part / sizeof *part; i++)
         for (size_t k = 0; k < part[i].n; k++) h = (h ^ ((const unsigned char *)part[i].p)[k]) * 16777619u;

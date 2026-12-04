@@ -375,3 +375,8 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **What:** the tank ray port put tank / APC hulls at last tick's camera-space position (hit only while aiming), from a static reading; the FX-30/33 play test was flipped to "no kill" instead of questioning the rule. L4 (matched before) and L32 then ended with tank#0 in a different state; the rng split at t=1142 in L4 (an extra player-hurt roll: an enemy bullet the original consumes on a tank in state 10).
 - **Caught:** reading the level report's `<end>` as "the original removed the tank" was wrong; the first rng divergence plus the original bullet pool (`extra.bin`) showed the bullet vanishing at a tank hull in a non-aim state.
 - **Prevention:** a `derived` item may not change a test's expectation; run the rule on every cached level (rng first-diff, not only the state report) before accepting it; unit test `test_w2a_tank_pose` now hits a tank in states 3 and 10.
+
+## L74 - SPEC-GAME-105 read the APC3 rocket slot loop as "copies to themselves" (S0 L32) (2026-12-04)
+- **What:** `0x420dfa..0x420e09` increments both the slot base `[ebp-0x50]` and the hull counter `[ebp-0x68]` every turret iteration; the spec took them as one value, so a second APC3's rocket overwrote the first's slot and the 30 debris rolls at t=1101 in L32 never happened. A unit test (`test_c3_rocket_ring_alternation`) pinned the wrong behaviour.
+- **Caught:** L32 first rng divergence plus the original slot table (`lvl-32-s1`, slot 0x1da holds a rocket).
+- **Prevention:** a loop-counter reading in a spec needs a trace row that shows each slot, not only the bytes; tests that pin a derived reading are changed together with the evidence (`test_f6c_apc3_fixed_slots` now has a third-hull check).
