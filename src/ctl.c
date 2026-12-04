@@ -95,12 +95,13 @@ static void write_ents(const JsonObj *o, int all, const Image *img) {
         jw_open(&W, NULL, '{');
         jw_int(&W, "slot", i); jw_str(&W, "kind", dev_kind_name(e->kind)); jw_bool(&W, "active", e->active); jw_int(&W, "state", e->state);
         jw_int(&W, "hp", e->hp); jw_int(&W, "timer", e->timer); jw_int(&W, "delay", e->delay);
-        jw_open(&W, "pos", '['); for (int k = 0; k < 3; k++) jw_num(&W, NULL, e->pos[k]); jw_close(&W, ']');
+        float wp[3]; game_ent_pos(e, wp);
+        jw_open(&W, "pos", '['); for (int k = 0; k < 3; k++) jw_num(&W, NULL, wp[k]); jw_close(&W, ']');
         jw_num(&W, "yaw", e->yaw);
         jw_int(&W, "anim", e->anim); jw_int(&W, "sub", e->sub); jw_int(&W, "parent", e->parent); jw_num(&W, "speed", e->speed);
         jw_num(&W, "turret_yaw", e->turret_yaw); jw_num(&W, "gun_pitch", e->gun_pitch); jw_num(&W, "ramp", e->ramp);
         float sp[2];
-        if (img && gfx_project(e->pos, sp)) {   /* where it is on screen and the colour really drawn there (SPEC-DEBUG-084) */
+        if (img && gfx_project(wp, sp)) {   /* where it is on screen and the colour really drawn there (SPEC-DEBUG-084) */
             jw_open(&W, "screen", '['); jw_int(&W, NULL, (long long)sp[0]); jw_int(&W, NULL, (long long)sp[1]); jw_close(&W, ']');
             const unsigned char *px = (const unsigned char *)img->data + ((size_t)(int)sp[1] * img->width + (int)sp[0]) * 3;
             jw_open(&W, "color", '['); for (int c = 0; c < 3; c++) jw_int(&W, NULL, px[c]); jw_close(&W, ']');

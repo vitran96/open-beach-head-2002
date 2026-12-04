@@ -54,7 +54,7 @@ GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent
 }
 
 /* ---- movement helpers ---- */
-static void move_fwd(GameEnt *e) { float x, z; fwd(e->yaw, &x, &z); e->pos[0] += x * e->speed; e->pos[2] += z * e->speed; }
+void move_fwd(GameEnt *e) { float x, z; fwd(e->yaw, &x, &z); e->pos[0] = (float)((double)e->pos[0] + (double)x * e->speed); e->pos[2] = (float)((double)e->pos[2] + (double)z * e->speed); }   /* x87: product and sum stay wide, one store rounding (0x413FB7, SPEC-GAME-123) */
 static void ent_axes(const GameEnt *e, float c0[3], float c1[3], float c2[3]) {
     float cy = (float)cos(D2R(e->yaw)), sy = (float)sin(D2R(e->yaw)), cp = (float)cos(D2R(e->pitch)), sp = (float)sin(D2R(e->pitch)), cr = (float)cos(D2R(e->roll)), sr = (float)sin(D2R(e->roll));
     c0[0] = cr * cy + sr * sp * sy; c0[1] = sr * cp; c0[2] = -cr * sy + sr * sp * cy;
@@ -1018,7 +1018,7 @@ static int c130_drop(Game *g, GameEnt *e, int idx) {
     st[k]--;
     if (k == 4) {
         GameEnt *s = spawn_soldier(g, e->pos[0], e->pos[2], e->pos[1] - 300, SO_FALL, e->slot);   /* local offset (0, -300, 0) under the carrier, no rolls (0x40A164) */
-        if (s) { s->pitch = 45.0f; s->prate = 0.0f; }
+        if (s) { s->pitch = 45.0f; s->prate = 0.0f; s->roll = e->yaw; }   /* carrier yaw (copied from the plane) for the swing, SPEC-GAME-122 */
     }
     else {
         /* BH2.exe 0x40A059..0x40A13A / 0x409E0D: each prize kind has a ring of 4 slots; a new drop overwrites the oldest, there is no cap.

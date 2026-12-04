@@ -43,6 +43,8 @@ Columns: ENEMY = `enemy_total`; counts are orig/ours per kind; "match" = every k
 | 85 | 1626 | 395 | tank 6/6; apc1 3/3; apc3 1/1; cobra 6/6; c130 2/2; soldier 16/16 | match | match | s2:1734, s3:1575 | 395 | match | match | match |
 | 95 | 2406 | 160 | tank 4/4; apc1 4/4; apc2 2/2; ch53 2/2; c130 1/1; soldier 48/48 | match | match | s2:1908, s3:1898 | 160 | match | match | match |
 
+**Update 2026-12-05 (SPEC-GAME-121):** L70 seed 3 now matches whole (cause: tank and player shells share a six-row ring and overwrite a live shell, see `spec/game/enemy-ai.md`; ours kept a seventh shell that hit the ground at t=510 and made 30 debris rolls). Re-checked whole after the fix: L3, L4, L32, L70 (s1,s2,s3), L79, L95 seeds 1..3. The text below is the state before the fix.
+
 ## Remaining divergence (one level)
 
 **L70 seed 3** (orig ends at t=878; seed 2 ends t=818 and matches):

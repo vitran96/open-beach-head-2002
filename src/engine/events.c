@@ -181,7 +181,7 @@ void eng_scene(const Game *g, EngScene *sc) {
             add_shadow(sc, e, yaw); break;
         case GK_JET: case GK_BOMBER: case GK_C130: add_model(sc, e->slot, e, yaw, g->rotor[1]); break;
         case GK_SOLDIER: {
-            float p[3] = { e->pos[0], e->pos[1] + 100, e->pos[2] };       /* sprite centre; frame = state/anim: guess */
+            float p[3]; game_ent_pos(e, p); p[1] += 100;       /* sprite centre; frame = state/anim: guess */
             int f = eng_soldier_frame(e);
             add_sprite(sc, f < 207 ? FX_SOLDIER : FX_SOLDIER2, p, 200, f < 207 ? f : f - 207); break; }
         case GK_CRATE: add_model(sc, 454 + 4 * (e->sub & 3), e, 0, 0); break;   /* entity index = Geometry object: HealthBoxes 454, Ammo 458, Projectile 462, Missile 466 (4 copies each) */

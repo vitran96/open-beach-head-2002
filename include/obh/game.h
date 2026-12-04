@@ -136,6 +136,7 @@ typedef struct {
     int soldier_ring;               /* internal: linear non-wrapping cursor (0x447D20): 0..95 -> 0x166..0x1C5, past that the spawn overwrites slot 0x1C6+n and is dropped */
     float frame_tmp;                 /* internal: the AI pass frame local [ebp-0x48] CH53 slots share (0x40F313) */
     int bomb_ring;                  /* internal: global 24-slot bomb ring 0..23 (0x44786C, rows 0x1F0..0x207) */
+    int shell_ring;                 /* internal: shared 6-row gun shell ring 0..5 (0x447854, SPEC-GAME-121) */
     int cobra_rocket_ring;          /* internal: shared 12-slot cobra rocket ring 0..11 (0x447868) */
     int c130_left[8][6];            /* internal: remaining stock per C130 (4 crate kinds, troops wave 1, troops wave 2) */
     int ch53_goal[8][2];
@@ -147,6 +148,7 @@ int game_init_level(Game *g, const GameWorld *w, const ObhLevel *lv, int level_n
 void game_step(Game *g, const GameInput *in);
 static inline const GameEvent *game_events(const Game *g, int *n) { *n = g->n_events; return g->events; }
 float game_ground(const Game *g, float x, float z);   /* terrain height (bilinear), 0 outside map */
+void game_ent_pos(const GameEnt *e, float out[3]);   /* world position as drawn / traced: a hanging paratrooper swings under its carrier (SPEC-GAME-122); everything else is e->pos */
 float game_cannon_recoil(const Game *g);   /* barrel offset along the cannon model's local +Z for this tick (SPEC-ENGINE-077; wired in src/main.c view.cannon_recoil; tested in test_game.c): 36,72,60,48,36,24,12,0 after the firing tick */
 float game_ground_cell(const Game *g, float x, float z);   /* 8 * nearest hmap cell (no interpolation); caller keeps |x|,|z| < 15000 */
 int game_land(const Game *g, float x, float z);       /* 1 if material byte < 0x20 (ground units may spawn) */

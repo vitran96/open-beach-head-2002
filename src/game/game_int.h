@@ -21,6 +21,7 @@ static inline void fire_track_xz(GameFire *f, const GameEnt *s) {
     f->pos[2] = s->pos[2] + (s->pos[2] >= 0 ? -5.0f : 5.0f);
 }
 
+void move_fwd(GameEnt *e);   /* pos += heading * speed in double (SPEC-GAME-123) */
 void ev(Game *g, int type, const float *pos, int arg);
 void ev_unit(Game *g, int type, const GameEnt *e);   /* unit destroyed: carries slot + yaw for the shatter */
 GameEnt *ent_alloc(Game *g, int kind);

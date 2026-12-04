@@ -39,6 +39,14 @@ float game_ground_cell(const Game *g, float x, float z) {   /* nearest cell, no 
     i = i < 0 ? 0 : i > MAPN - 1 ? MAPN - 1 : i; j = j < 0 ? 0 : j > MAPN - 1 ? MAPN - 1 : j;   /* guard: an out-of-box caller reads the edge cell, never outside the array */
     return 8.0f * g->world->hmap.v[j * MAPN + i];
 }
+void game_ent_pos(const GameEnt *e, float out[3]) {
+    memcpy(out, e->pos, 3 * sizeof(float));
+    if (e->kind != GK_SOLDIER || e->state != SO_FALL) return;
+    /* carrier = pos + (0,300,0); trooper at local (0,-300,0) of the carrier matrix, whose Y column is (sin(p) sin(Y), cos(p), sin(p) cos(Y)) with Y = yaw + 180 (roll 0) */
+    double sp = sin(D2R(e->pitch)), cp = cos(D2R(e->pitch)), yw = D2R(e->roll);   /* roll holds the carrier yaw while hanging (c130_drop) */
+    out[0] += (float)(300 * sp * sin(yw)); out[1] += (float)(300 - 300 * cp); out[2] += (float)(300 * sp * cos(yw));
+}
+
 float game_cannon_recoil(const Game *g) {   /* original counter set to 8 on firing, +36 on the first tick then -12 per tick (0x4155A0); cannon_cd is 30 after the firing tick */
     static const float RC[8] = { 36, 72, 60, 48, 36, 24, 12, 0 };
     int k = 30 - g->cannon_cd;
@@ -69,6 +77,7 @@ void ev(Game *g, int type, const float *pos, int arg) {
 }
 #define SLOT_SOLDIER_BASE 0x166
 #define SLOT_SOLDIER_RING 96
+#define SLOT_SHELL_BASE (GAME_MAX_ENTS - 6)
 
 static GameEnt *alloc_slot(Game *g, int i, int kind) {
     GameEnt *e = &g->ents[i];
@@ -76,6 +85,8 @@ static GameEnt *alloc_slot(Game *g, int i, int kind) {
     return e;
 }
 GameEnt *ent_alloc(Game *g, int kind) {
+    if (kind == GK_ESHELL || kind == GK_PSHELL)   /* six-row ring 0x447854 shared by tank and player shells; a live occupant is replaced (SPEC-GAME-121) */
+        { int r = g->shell_ring; g->shell_ring = (r + 1) % 6; return alloc_slot(g, SLOT_SHELL_BASE + r, kind); }
     if (kind == GK_SOLDIER) {   /* linear non-wrapping cursor 0x166.. (0x447D20, reset at 0x4292db), no bound */
         int s = SLOT_SOLDIER_BASE + g->soldier_ring++;
         if (s < SLOT_SOLDIER_BASE + SLOT_SOLDIER_RING) return alloc_slot(g, s, kind);
@@ -86,7 +97,7 @@ GameEnt *ent_alloc(Game *g, int kind) {
     }
     for (int i = GAME_LEVEL_ENTS; i < SLOT_SOLDIER_BASE; i++)
         if (g->ents[i].kind == GK_NONE) return alloc_slot(g, i, kind);
-    for (int i = SLOT_SOLDIER_BASE + SLOT_SOLDIER_RING; i < GAME_MAX_ENTS; i++)
+    for (int i = SLOT_SOLDIER_BASE + SLOT_SOLDIER_RING; i < SLOT_SHELL_BASE; i++)
         if (g->ents[i].kind == GK_NONE) return alloc_slot(g, i, kind);
     return NULL;   /* pool full: drop the spawn */
 }

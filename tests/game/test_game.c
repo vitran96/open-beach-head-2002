@@ -1,6 +1,7 @@
 /* Headless sim tests: synthetic levels (no game data); the real-Level_01 bot runs only if assets exist. */
 #include "obh/game.h"
 void player_hurt(Game *g, int amount);   /* internal, see src/game/game_int.h */
+void move_fwd(GameEnt *e);   /* internal, see src/game/game_int.h */
 void apply_hit(Game *g, GameEnt *e, int part);
 int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]);
 GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent);
@@ -3766,6 +3767,35 @@ static void test_p3_cobra_rocket_ring_overwrite(void) {
     free(g);
 }
 
+/* S1-b (SPEC-GAME-121): tank shells use a six-row ring and replace a live occupant (lvl-70 s3 t=507). */
+static void test_s1b_shell_ring_overwrite(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 3);
+    GameEnt *old = ent_alloc(g, GK_ESHELL); old->active = 1; old->pos[0] = 111;
+    for (int i = 0; i < 5; i++) { GameEnt *x = ent_alloc(g, GK_ESHELL); x->active = 1; }
+    GameEnt *nw = ent_alloc(g, GK_ESHELL);          /* the 7th shell wraps onto row 0 */
+    int n = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) n += g->ents[i].kind == GK_ESHELL;
+    CHECK(nw == old && n == 6 && g->shell_ring == 1 && nw->pos[0] != 111);
+    free(g);
+}
+
+/* Z2 (SPEC-GAME-122): a hanging paratrooper is drawn / traced at carrier + M * (0,-300,0); lvl squad-long s1 t=208 carrier (-4704.1, 3992.0, -4748.2), p 44.64, yaw -157.5 -> (-4784.8, 3778.4, -4942.9). */
+static void test_z2_hang_swing(void) {
+    GameEnt s; memset(&s, 0, sizeof s); s.kind = GK_SOLDIER; s.state = SO_FALL;
+    s.pos[0] = -4704.1f; s.pos[1] = 3692.0f; s.pos[2] = -4748.2f; s.pitch = 44.64f; s.roll = -157.5f;
+    float w[3]; game_ent_pos(&s, w);
+    CHECK(fabsf(w[0] + 4784.8f) < 0.5f && fabsf(w[1] - 3778.4f) < 0.5f && fabsf(w[2] + 4942.9f) < 0.5f);
+    s.state = SO_CHOOSE; game_ent_pos(&s, w);
+    CHECK(w[0] == s.pos[0] && w[1] == s.pos[1] && w[2] == s.pos[2]);   /* landed: plain position */
+}
+
+/* Z3 (SPEC-GAME-123): apc1-long s2 t=269 -> 270: the hull z step is computed wide (orig -4077.971923828125; the float path gives -4077.97168). */
+static void test_z3_move_wide(void) {
+    GameEnt e; memset(&e, 0, sizeof e);
+    e.pos[0] = 5777.0615234375f; e.pos[2] = -4097.6435546875f; e.yaw = 169.60513305664062f; e.speed = 20;
+    move_fwd(&e);
+    CHECK(e.pos[2] == -4077.971923828125f);
+}
+
 int main(void) {
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
@@ -3785,7 +3815,7 @@ int main(void) {
     /* lane-N tests */
     test_f7h_dying_stops_bullet();
     test_f9_burn();
-    test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_p3_cobra_rocket_ring_overwrite();
+    test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_z3_move_wide();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
