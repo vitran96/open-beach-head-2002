@@ -554,6 +554,12 @@ static void draw_puff(Camera3D cam, Texture2D t, const EngSprite *s) {
 typedef struct { const EngSprite *s; float d; } Sorted;
 static int by_far(const void *a, const void *b) { float d = ((const Sorted *)b)->d - ((const Sorted *)a)->d; return d > 0 ? 1 : d < 0 ? -1 : 0; }
 
+/* spec/re/day-night.md section 3: soldiers 0x282828 at night (215 by day), grenade 0x404040 at night, rest untinted */
+Color sprite_tint(int kind, int night) {
+    if (kind == FX_SOLDIER || kind == FX_SOLDIER2) return night ? (Color){ 40, 40, 40, 255 } : (Color){ 215, 215, 215, 255 };
+    if (night && kind == FX_GRENADE) return (Color){ 64, 64, 64, 255 };
+    return WHITE;
+}
 static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
     static Sorted *o; static int ocap;                              /* grown, never freed: no per-frame malloc */
     if (n > ocap) { Sorted *g = realloc(o, (size_t)n * sizeof *o); if (!g) return; o = g; ocap = n; }
@@ -595,11 +601,7 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
         if (!t.id) continue;
         ST_PERF.sprites++; if (t.id != last_tex) { ST_PERF.sprite_tex++; last_tex = t.id; }
         BLEND(mode == TM_ADD ? 1 : mode == TM_MULT ? 3 : 2);
-        Color tint = WHITE;
-        if (s->kind == FX_SOLDIER || s->kind == FX_SOLDIER2)
-            tint = night ? (Color){ 40, 40, 40, 255 } : (Color){ 215, 215, 215, 255 };
-        else if (night && s->kind == FX_GRENADE)
-            tint = (Color){ 64, 64, 64, 255 };
+        Color tint = sprite_tint(s->kind, night);
         float bh = s->size_y > 0 ? s->size_y : s->size * src.height / src.width;
         DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, bh }, tint);
     }
