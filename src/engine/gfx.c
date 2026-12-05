@@ -379,7 +379,7 @@ int gfx_weapon_slots(int weapon, int altgun, int out[3]) {
 
 static void draw_weapons(const EngView *v, Color tint) {
     int s[3], n = gfx_weapon_slots(v->weapon, v->altgun, s);
-    Matrix mount = MatrixMultiply(MatrixMultiply(MatrixRotateX(v->pitch * DEG), MatrixRotateY(v->yaw * DEG)), MatrixTranslate(0, 800, 0));
+    Matrix mount = MatrixMultiply(MatrixMultiply(MatrixRotateX(v->pitch * DEG), MatrixRotateY((v->yaw + v->shake) * DEG)), MatrixTranslate(0, 800, 0));
     for (int i = 0; i < n; i++) {
         Matrix m = mount;
         for (int k = s[i], g = 0; k >= 0 && k != 19 && g < 4; k = G.objects[k].link, g++)    /* link chain up to the Mount */

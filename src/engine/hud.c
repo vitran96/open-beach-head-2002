@@ -40,6 +40,8 @@ void hud_draw(const EngHud *h, int crosshair, int banners) {
     if (crosshair) {   /* Crosshair object (535): 1000 x 1000 quad 14000 ahead in the Mount frame, colour (255,0,32), screen blend (SPEC-GAME-047) */
         int mode; Texture2D t = gfx_tex(7, &mode);
         float F = vr.h * (4.0f / 3) / k, sz = F * (1000.0f / 14000.0f), ox = F * (8.0f / 14000.0f), oy = F * (20.0f / 14000.0f);   /* focal = view_h * 4/3; x +8; Mount is 20 below the eye */
+        { float a = h->shake * (float)(M_PI / 180), c = cosf(a), sn = sinf(a), z = 14000 * c + 8 * sn;   /* the Mount keeps the unshaken yaw, the camera is shaken: Mount frame turned by `shake` about Y (SPEC-ENGINE-083) */
+          ox = F * (8 * c - 14000 * sn) / z; }
         if (t.id) {
             rlSetBlendFactors(RL_ONE, RL_ONE_MINUS_SRC_COLOR, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM);
             DrawTexturePro(t, (Rectangle){ 0, 0, t.width, t.height }, (Rectangle){ W / 2 + ox, H / 2 + oy, sz, sz }, (Vector2){ sz / 2, sz / 2 }, 0, (Color){ 255, 0, 32, 255 });
@@ -77,5 +79,5 @@ int eng_banners(const Game *g) {
 void eng_hud(const Game *g, EngHud *h) {
     *h = (EngHud){ g->shield, g->weapon == 0 ? g->bullets : g->weapon == 1 ? g->shells : g->clip,
                    g->weapon == 0 ? 500 : g->weapon == 1 ? 20 : 15, g->enemy, g->enemy_total, g->level, g->flares,
-                   !g->lv.daytime, g->weapon, g->missiles, g->missiles_flying, g->bomber_ready };
+                   !g->lv.daytime, g->weapon, g->missiles, g->missiles_flying, g->bomber_ready, g->view_shake };
 }
