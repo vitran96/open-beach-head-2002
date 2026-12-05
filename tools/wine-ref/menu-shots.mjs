@@ -68,6 +68,11 @@ export const EXTRA_SETS = {
     { name: 'card1', atS: 3.3, shot: 'intro1.png' }, { name: 'card2', atS: 10.4, shot: 'intro2.png' },
     { name: 'card3', atS: 17.7, shot: 'intro3.png' }, { name: 'card4', atS: 25.0, shot: 'intro4.png' },
   ],
+  // UI-01 (KG 80 f): the 2.5 s blank stage; `ready` is the first non-black frame, so a non-black shot before 2.5 s proves what the stage shows.
+  introblank: [
+    { name: 'b0', atS: 0.3, shot: 'blank0.png', allowBlack: true }, { name: 'b1', atS: 1.0, shot: 'blank1.png', allowBlack: true },
+    { name: 'b2', atS: 1.8, shot: 'blank2.png', allowBlack: true }, { name: 'b3', atS: 2.6, shot: 'blank3.png', allowBlack: true },
+  ],
   // UI-03 / UI-06: title -> main entrance and the FILE pull-down text fade, recorded; UI-09 save/load; UI-14 ini after setting changes.
   trans: [
     { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },

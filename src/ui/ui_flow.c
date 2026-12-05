@@ -105,6 +105,7 @@ int ui_buttons(const UiFlow *f, const UiConfig *c, UiBtn *o, int max) {
     case US_SCORES: case US_VEHDATA: break;
     default: return 0;
     }
+    for (int i = 0; i < NMAIN; i++) n = put(o, n, max, MAIN[i]);     /* the bar is clickable wherever it is drawn (SPEC-UI-096a) */
     icons(f, ic);
     for (int i = 0; i < 4; i++) if (ic[i] >= 0) n = put(o, n, max, rect(B_ICON + ic[i], SLOT_X[i], SLOT_Y[i], 80, 16));
     return n;
@@ -201,7 +202,16 @@ static UiEvent press(UiFlow *f, UiConfig *c, int id) {
         return e;
     }
     if (id == B_ARROW_L || id == B_ARROW_R) { f->page += id == B_ARROW_R ? 1 : -1; return ev(UA_NONE, 0, SND_CLICK); }
-    if (id >= B_FILE && id <= B_SCORES) f->sel = id;   /* 0x40193e: the clicked bar button becomes the lit one */
+    if (id >= B_FILE && id <= B_SCORES) {
+        int dd = id == B_FILE ? DD_FILE : id == B_OPTIONS ? DD_OPTIONS : id == B_HELP ? DD_HELP : 0;
+        /* 0x4018a5: the lit button is skipped by the hit loop; ours also lets a closed pull-down (click outside) reopen */
+        if (id == f->sel && (f->screen != US_MAIN || !dd || f->dd == dd)) return ev(UA_NONE, 0, SND_NONE);
+        f->sel = id;                                   /* 0x40193e: the clicked bar button becomes the lit one */
+        if (f->screen != US_MAIN) {                    /* 0x40194d: elsewhere only the doors close; QUIT is remembered (0x40196c, 0x401678) */
+            leave(f); f->post_dd = dd; f->post_quit = id == B_QUIT;
+            return ev(UA_NONE, 0, SND_MAIN);
+        }
+    }
     switch (id) {
     case B_FILE: case B_OPTIONS: case B_HELP: {
         int d = id == B_FILE ? DD_FILE : id == B_OPTIONS ? DD_OPTIONS : DD_HELP;
@@ -293,7 +303,7 @@ int ui_flow_music(const UiFlow *f) {
 
 UiEvent ui_flow_tick(UiFlow *f, float dt) {
     UiEvent none = ev(UA_NONE, 0, SND_NONE);
-    if (f->screen == US_LOADING) { f->screen = US_PLAYING; return ev(UA_START, f->start_level, SND_NONE); }   /* the card was drawn once: now load (SPEC-UI-097) */
+    if (f->screen == US_LOADING) return ev(UA_START, f->start_level, SND_NONE);   /* the card stays up during the blocking load: ui_flow_started ends it (SPEC-UI-097) */
     if (f->screen == US_INTRO) {
         f->tt += dt;
         if (f->card < 0) { if (f->tt >= BLANK_SECS) { f->card = 0; f->phase = 0; f->alpha = 0; f->t = 0; } return none; }
@@ -303,7 +313,8 @@ UiEvent ui_flow_tick(UiFlow *f, float dt) {
         return none;
     }
     if (f->screen == US_FINAL) { f->tt += dt; return f->tt >= FINAL_SECS ? ev(UA_QUIT, 0, SND_NONE) : none; }
-    if (f->fade > 0) f->fade -= dt;
+    /* the sheet alpha advances only on frames that draw the rows, with the frame time capped at 100 ms (0x40cc1c, SPEC-UI-095) */
+    if (f->fade > 0 && f->screen == US_MAIN && f->trans == TR_NONE) f->fade -= dt > .1f ? .1f : dt;
     for (int i = 0; i < 2; i++) {      /* up only while idle and the arrow exists, else down (0x406450: [9c8]==0 and page test) */
         float a = f->arrow_a[i] + (f->trans == TR_NONE && arrow_on(f, i) ? 400.f : -400.f) * dt;
         f->arrow_a[i] = a < 0 ? 0 : a > ARROW_ALPHA_MAX ? ARROW_ALPHA_MAX : a;
@@ -319,7 +330,13 @@ UiEvent ui_flow_tick(UiFlow *f, float dt) {
         }
         break;
     case TR_OPEN: if (f->tt >= .5f / DOOR_RATE) f->trans = TR_NONE; break;
-    case TR_CLOSE: if (f->tt >= .5f / DOOR_RATE) f->trans = TR_NONE; break;
+    case TR_CLOSE:
+        if (f->tt >= .5f / DOOR_RATE) {
+            f->trans = TR_NONE;
+            if (f->post_quit) { f->post_quit = 0; f->trans = TR_QUIT; f->tt = 0; }
+            else if (f->post_dd) { f->dd = f->post_dd; f->post_dd = 0; f->fade = FILE_FADE_SECS; }
+        }
+        break;
     case TR_PLAY: if (f->tt >= .5f / DOOR_RATE + .2f / FRAME_RATE) { f->trans = TR_NONE; f->screen = US_LOADING; } break;
     case TR_QUIT: if (f->tt >= .5f / DOOR_RATE + .2f / FRAME_RATE) { f->prev = US_MAIN; f->trans = TR_NONE; f->screen = US_FINAL; f->tt = 0; } break;
     case TR_TITLE_PLAY: if (f->tt >= TITLE_PLAY_SECS) { f->trans = TR_NONE; f->screen = US_LOADING; } break;
@@ -327,6 +344,7 @@ UiEvent ui_flow_tick(UiFlow *f, float dt) {
     return none;
 }
 
+void ui_flow_started(UiFlow *f) { f->screen = US_PLAYING; }
 void ui_flow_level_won(UiConfig *c, int level) { if (level + 1 > c->progress) c->progress = level + 1 > UI_LEVELS ? UI_LEVELS : level + 1; }
 
 /* Back at the front-end after a run: the frame slides in again; a death (not an Esc quit) that beats the lowest score opens the score chart in edit mode. */

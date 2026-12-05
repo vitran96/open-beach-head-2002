@@ -131,7 +131,8 @@ static void test_title(void) {
     UiBtn *g = b; n = ui_buttons(&f, &c, b, 16); (void)g;
     e = ui_flow_click(&f, &c, 330, 300); CHECK(f.trans == TR_TITLE_PLAY && ui_flow_music(&f) == 1);           /* title PLAY -> unseeked Menu.xm */
     CHECK(ui_flow_tick(&f, 0.4f).act == UA_NONE); e = ui_flow_tick(&f, 0.2f); CHECK(e.act == UA_NONE && f.screen == US_LOADING && ui_flow_frame(&f) == 0);   /* SPEC-UI-097: the LOADING card is drawn for one frame first */
-    e = ui_flow_tick(&f, 0.016f); CHECK(e.act == UA_START && e.arg == 7 && f.screen == US_PLAYING && ui_flow_music(&f) == -1);
+    e = ui_flow_tick(&f, 0.016f); CHECK(e.act == UA_START && e.arg == 7 && f.screen == US_LOADING && ui_flow_music(&f) == -1);   /* the card stays up while the caller loads (SPEC-UI-097) */
+    ui_flow_started(&f); CHECK(f.screen == US_PLAYING);
     ui_flow_init(&f); f.screen = US_MAIN; click_id(&f, &c, B_QUIT, &e); CHECK(f.trans == TR_QUIT && ui_flow_music(&f) == 1);
     settle(&f, &c); CHECK(f.screen == US_FINAL && ui_flow_music(&f) == 1);                                    /* main QUIT without a prior run: unseeked */
     /* back from a run = launch without "intro": the one seek to (12,31) (bh2.ews 0x402351), kept until the front-end ends */
@@ -140,11 +141,25 @@ static void test_title(void) {
     click_id(&f, &c, B_QUIT, &e); settle(&f, &c); CHECK(f.screen == US_FINAL && ui_flow_music(&f) == 2);
 }
 
+/* SPEC-UI-096a: the main bar works on sub-screens (doors close, button lit, QUIT remembered); the lit button is ignored */
+static void test_bar_click(void) {
+    UiFlow f; UiConfig c; UiEvent e = { 0 }; UiBtn b[128]; ui_config_default(&c); ui_flow_init(&f); f.screen = US_MAIN; f.sel = B_FILE; f.dd = DD_FILE;
+    click_id(&f, &c, B_WEAPONS, &e); settle(&f, &c); CHECK(f.screen == US_VEHLIST && f.sel == B_WEAPONS);
+    int n = ui_buttons(&f, &c, b, 128), bar = 0; for (int i = 0; i < n; i++) bar += b[i].id >= B_FILE && b[i].id <= B_SCORES; CHECK(bar == 8);
+    click_id(&f, &c, B_WEAPONS, &e); CHECK(e.snd == SND_NONE && f.trans == TR_NONE && f.screen == US_VEHLIST);       /* already lit: nothing */
+    click_id(&f, &c, B_HELP, &e); CHECK(e.snd == SND_MAIN && f.trans == TR_CLOSE && f.sel == B_HELP);
+    settle(&f, &c); CHECK(f.screen == US_MAIN && f.dd == DD_HELP && f.fade > 0 && f.trans == TR_NONE);                 /* the pull-down follows the lit button */
+    click_id(&f, &c, B_SCORES, &e); settle(&f, &c); CHECK(f.screen == US_SCORES);
+    click_id(&f, &c, B_CREDITS, &e); settle(&f, &c); CHECK(f.screen == US_MAIN && f.dd == 0 && f.sel == B_CREDITS);    /* lit only: no credits deck from a sub-screen */
+    click_id(&f, &c, B_OPTIONS, &e); click_id(&f, &c, DD_BASE + 10 * DD_OPTIONS + 1, &e); settle(&f, &c); CHECK(f.screen == US_OPT_AUDIO);
+    click_id(&f, &c, B_QUIT, &e); CHECK(f.trans == TR_CLOSE && f.post_quit); settle(&f, &c); CHECK(f.screen == US_FINAL);
+}
+
 static void test_flow(void) {
     UiFlow f; UiConfig c; UiEvent e = { 0 }; ui_config_default(&c); ui_flow_init(&f); f.screen = US_MAIN;
     CHECK(ui_flow_door(&f) == .5f && ui_flow_frame(&f) == .2f);
     click_id(&f, &c, B_FILE, &e); CHECK(f.dd == DD_FILE && e.snd == SND_MAIN && f.fade == FILE_FADE_SECS);   /* every opening restarts the ramp */
-    click_id(&f, &c, B_FILE, &e); CHECK(f.dd == 0);
+    click_id(&f, &c, B_FILE, &e); CHECK(f.dd == DD_FILE && e.snd == SND_NONE);   /* the lit button is skipped by the hit loop (0x4018a5) */
     /* options: rows -> pages, transitions block input, doors open then close */
     click_id(&f, &c, B_OPTIONS, &e); click_id(&f, &c, DD_BASE + 10 * DD_OPTIONS + 1, &e); CHECK(f.screen == US_OPT_AUDIO && f.trans == TR_OPEN);
     CHECK(ui_flow_door(&f) == .5f); ui_flow_tick(&f, .25f); CHECK(ui_flow_door(&f) > .24f && ui_flow_door(&f) < .26f);
@@ -192,12 +207,13 @@ static void test_flow(void) {
     /* PLAY: doors open, frame retracts, then UA_START at the saved level; no level grid in the original */
     c.progress = 3; click_id(&f, &c, B_PLAY, &e); CHECK(e.snd == SND_MAIN && f.trans == TR_PLAY && ui_flow_frame(&f) == .2f);
     ui_flow_click(&f, &c, 300, 460); CHECK(f.trans == TR_PLAY);
-    e = tick_until(&f, UA_START); CHECK(e.act == UA_START && e.arg == 3 && f.screen == US_PLAYING);
+    e = tick_until(&f, UA_START); CHECK(e.act == UA_START && e.arg == 3 && f.screen == US_LOADING); ui_flow_started(&f);
 
     ui_flow_game_over(&f, &c, 9, 0); while (f.trans != TR_NONE) ui_flow_tick(&f, .01f);
     CHECK(f.screen == US_MAIN && f.rank == -1 && f.dd == DD_FILE && f.fade > 0);   /* Esc quit: never a score, FILE open, text fading in */
-    ui_flow_tick(&f, 1.f); CHECK(f.fade > 0 && f.dd == DD_FILE);   /* the ramp lasts 255/150 = 1.7 s (SPEC-UI-095) */
-    ui_flow_tick(&f, 1.f); CHECK(f.fade <= 0 && f.dd == DD_FILE);
+    for (int i = 0; i < 100; i++) ui_flow_tick(&f, .01f); CHECK(f.fade > 0 && f.dd == DD_FILE);   /* the ramp lasts 255/150 = 1.7 s (SPEC-UI-095) */
+    for (int i = 0; i < 100; i++) ui_flow_tick(&f, .01f); CHECK(f.fade <= 0 && f.dd == DD_FILE);
+    f.fade = FILE_FADE_SECS; ui_flow_tick(&f, 5.f); CHECK(f.fade > FILE_FADE_SECS - .11f);   /* a 5 s hitch advances the ramp by one 100 ms frame only (0x40cc1c) */
 
     ui_flow_level_won(&c, 3); CHECK(c.progress == 4); ui_flow_level_won(&c, 1); CHECK(c.progress == 4);
     c.progress = 99; ui_flow_level_won(&c, 99); CHECK(c.progress == 99);
@@ -219,6 +235,7 @@ static void test_flow(void) {
     n = ui_buttons(&f, &c, b, 128); icons = 0; for (int i = 0; i < n; i++) icons += b[i].id >= B_ICON && b[i].id < B_ICON + I_COUNT; CHECK(icons == 2);   /* view mode: SAVE (bottom-left) + EXIT, like the original (0x40376a) */
     c.progress = 12; click_id(&f, &c, B_ICON + I_SAVE, &e); CHECK(e.act == UA_SCORES && c.progress == 1);   /* view-mode SAVE resets the level too (0x4075fd) */
     settle(&f, &c); CHECK(f.screen == US_MAIN);
+    f.sel = B_FILE;   /* SCORES is still lit after the leave: a second click would be ignored (SPEC-UI-096a) */
     click_id(&f, &c, B_SCORES, &e); settle(&f, &c); ui_flow_key(&f, &c, UK_ESC); settle(&f, &c);
 
     /* quit: doors, frame, 'final' for 3 s, then UA_QUIT (no confirmation dialog in the original) */
@@ -264,7 +281,7 @@ static void test_recovered_rects(void) {
 
 int main(void) {
     test_recovered_rects();
-    test_config(); test_display_keys(); test_fuzz(); test_highscore(); test_slots(); test_intro(); test_title(); test_flow();
+    test_config(); test_display_keys(); test_fuzz(); test_highscore(); test_slots(); test_intro(); test_title(); test_flow(); test_bar_click();
     puts(fails ? "ui: FAILED" : "ui: ok");
     return fails != 0;
 }

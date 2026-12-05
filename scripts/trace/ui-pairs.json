@@ -12,6 +12,7 @@
   {"name": "ui-scores", "rows": ["UI-10"], "ui": "scores", "size": "640x480", "origPng": "out/ref/menu-shots/scores.png", "out": "out/trace/shot-b6-ui-scores"},
   {"name": "ui-credits", "rows": ["UI-12"], "ui": "credits", "size": "640x480", "origPng": "out/ref/menu-shots/credits.png", "out": "out/trace/shot-b6-ui-credits"},
   {"name": "ui-final", "rows": ["UI-07"], "ui": "final", "size": "640x480", "origPng": "out/ref/menu-shots/final.png", "out": "out/trace/shot-b6-ui-final"},
+  {"name": "ui-introblank", "rows": ["UI-01"], "ui": "introblank", "size": "640x480", "origPng": "out/ref/menu-shots-introblank/blank1.png", "out": "out/trace/shot-s4-ui-introblank"},
   {"name": "ui-intro1", "rows": ["UI-01"], "ui": "intro0", "size": "640x480", "origPng": "out/ref/menu-shots-intro/intro1.png", "out": "out/trace/shot-s3-ui-intro1"},
   {"name": "ui-intro2", "rows": ["UI-01"], "ui": "intro1", "size": "640x480", "origPng": "out/ref/menu-shots-intro/intro2.png", "out": "out/trace/shot-s3-ui-intro2"},
   {"name": "ui-intro3", "rows": ["UI-01"], "ui": "intro2", "size": "640x480", "origPng": "out/ref/menu-shots-intro/intro3.png", "out": "out/trace/shot-s3-ui-intro3"},

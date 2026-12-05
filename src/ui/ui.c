@@ -167,6 +167,7 @@ void ui_abort_start(void) { F.screen = US_MAIN; F.trans = TR_NONE; ShowCursor();
 
 /* ---- game hand-off ---- */
 void ui_game_started(Game *g) {
+    ui_flow_started(&F);
     g->loose = C.mouse_invert; g->invert = C.mouse_mode; g->sound_on = C.fx;   /* BeachheadIn order: ini MouseInvert -> loose flag, MouseMode -> pitch invert (SPEC-UI-023) */
     g->soldier_pct = C.soldier_speed; g->ground_min = C.ground_min; g->flash_pct = C.flash_scale;   /* [COMFORT] */
     audio_fx(C.fx);
@@ -441,6 +442,7 @@ int ui_debug_goto(const char *n) {
         { "credits", US_SLIDES, 0, DECK_CREDITS }, { "weapons", US_VEHLIST }, { "scores", US_SCORES }, { "name", US_SCORES },
     };
     if (!strcmp(n, "loading")) { F.screen = US_LOADING; F.trans = TR_NONE; hold_loading = 1; return 0; }
+    if (!strcmp(n, "introblank")) { F.screen = US_INTRO; F.card = -1; F.tt = 1; return 0; }                                         /* the 2.5 s blank stage */
     if (!strncmp(n, "intro", 5)) { F.screen = US_INTRO; F.card = atoi(n + 5) % 4; F.phase = 1; F.alpha = 255; return 0; }          /* intro0..3 */
     if (!strncmp(n, "vehicle", 7)) { F.screen = US_VEHDATA; F.vehicle = atoi(n + 7) % 9; return 0; }                               /* vehicle0..8 */
     for (unsigned i = 0; i < sizeof T / sizeof *T; i++) if (!strcmp(T[i].n, n)) {
