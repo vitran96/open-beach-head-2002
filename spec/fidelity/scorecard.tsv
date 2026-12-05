@@ -101,10 +101,10 @@ VIS-19	visuals	Reflected polygons unlit and sphere-mapped	unchecked
 VIS-20	visuals	Player bullet sprite size 45, no travelling tracer, impact spark then dust column	partial	KG 58; rec2 sees no tracer, spark 250..350 ms then dust (weapons-esc-rec2.md Differs); ours events only (verify-ours.md rows 6, 7)
 VIS-21	visuals	Hit-taken camera shake	0.75	F5 xxonumws shake with double constants 0x43a138 / 0x43a010, unit test; shotpair b5-hit-taken re-shoot not yet a clean pair (T1 27.8 % on b5-soldiers)
 VIS-22	visuals	GAME OVER and NEXT LEVEL banners: black rounded box, white bold text	match	C8 7d1e9c11 independent banners (0x4028c1 / 0x402902); shotpair b5-banner-gameover 7.2 %, nextlevel 3.4 %
-UI-01	ui	Intro: 2.5 s blank, four fading cards, Esc / click skips	partial	bh2.ews static read (SPEC-UI-081) pinned by test_intro; no capture compared
+UI-01	ui	Intro: 2.5 s blank, four fading cards, Esc / click skips	match	bytes, test_intro, intro pairs 7..13 pct, blank-stage Wine capture ui-introblank 5.1 pct; 2026-12-05 SPEC-GAME-124 / SPEC-UI-096a; was: bh2.ews static read (SPEC-UI-081) pinned by test_intro; no capture compared
 UI-02	ui	Title screen: ini01..04 trench background, five buttons, gun overlay	partial	Wine capture 2026-11-22 (KG 7, SPEC-UI-082a) and test_title; title hover extras never seen
 UI-03	ui	Frame and door transitions (frame 0.8/s, door easing table, input blocked)	partial	SPEC-UI-084a from bh2.ews; door timing assumes 60 fps (KNOWN-GAPS carried-over UI list)
-UI-04	ui	Main menu bars: positions, hover art, click sound	partial	SPEC-UI-060 pinned by test_recovered_rects; hover art choices inferred
+UI-04	ui	Main menu bars: positions, hover art, click sound	match	SPEC-UI-060/096/096a, test_bar_click, pairs main 3.6 options 4.8 help 5.3; 2026-12-05 SPEC-GAME-124 / SPEC-UI-096a; was: SPEC-UI-060 pinned by test_recovered_rects; hover art choices inferred
 UI-05	ui	Return after a run: entrance without intro, FILE pull-down open, nothing highlighted	match	rec1 menu f01..f07 (game-over-flow-rec1.md) vs ours verify-ours.md row 8 (KG 4)
 UI-06	ui	Pull-down text fades in over about 0.7 s after the doors	partial	rec1 menu f03..f05, constants not read (game-over-flow-rec1.md REA pass 2)
 UI-07	ui	EXIT GAME: doors and frame close, final.tga 3 s, process exits	match	rec1 menu f10..f13 vs ours verify-ours.md row 9 (KG 20)
@@ -114,7 +114,7 @@ UI-10	ui	Score chart and name entry after a qualifying death	partial	SPEC-UI-086
 UI-11	ui	Help decks (controls, overview, interface pages)	partial	page arrow now drawn above the frame (SPEC-UI-092, ed7eba0c); pair diff 17% also shows the button bar; vehicle page arrows open (KG 78)
 UI-12	ui	Credits deck	partial	proofread
 UI-13	ui	Weapons chart: vehicle list and data pages	partial	SPEC-UI-073 / 061; tabs absent from disc, viewer unlit (KNOWN-GAPS carried-over UI list)
-UI-14	ui	Settings round trip with BH2002.ini and BeachheadIn	partial	spec/re/menu-flow.md settings round trip, test_config; BeachheadIn order confirmed by rec1 (game-over-flow-rec1.md Run files)
+UI-14	ui	Settings round trip with BH2002.ini and BeachheadIn	match	tests/play/ui-ini.test.mjs, ini at quit SPEC-UI-020a, round-trip captures; 2026-12-05 SPEC-GAME-124 / SPEC-UI-096a; was: spec/re/menu-flow.md settings round trip, test_config; BeachheadIn order confirmed by rec1 (game-over-flow-rec1.md Run files)
 UI-15	ui	PLAY / CONTINUE / NEW GAME level choice and progress L+1	partial	SPEC-UI-040, test_flow; level right after a game not re-read (KNOWN-GAPS carried-over UI list)
 UI-16	ui	Menu always a 640x480 window (ours scales the canvas into the game window)	differ	deliberate, maintainer decision 2026-11-30 (WP7, ADR-0011)
 UI-17	ui	No pause dialog, no quit confirmation, no level select	match	rec2 esc-play frames 163-165 (weapons-esc-rec2.md Matches) and SPEC-UI-014; ours esc-menu.test.mjs, esc-paths.test.mjs (KG 1, 13)
@@ -124,9 +124,9 @@ AUD-03	audio	Sound set and voice counts per sample	partial	B4 sound.mjs: origina
 AUD-04	audio	Explosion sample by distance: close < 1001, far < 4000, muffled beyond	match	B4 sound.mjs --batch (spec/analysis/trace-sound.md): ExClose 8/8, ExFar 8/8, ExMuffle 16/16 same ticks
 AUD-05	audio	Engine loops for each vehicle with distance gain	partial	SPEC-AUDIO-005 / SPEC-ENGINE-033, test_audio
 AUD-06	audio	Kill sounds: ExFar once on an instant kill, ExBig on crash impact	match	sound-p6b.md: ExFar 8/8 match, ExBig crash t=759 orig vs t=759 ours (lvl-55-s3 123/123)
-AUD-07	audio	Bullet on armour: ricochet pick (Ricocht3 for 6, 7)	partial	B4 long runs: snd_armour 95/202 orig vs 225 ours (snd-l3-soldead, lvl-55-s3); 25/25 on the short combat runs
-AUD-08	audio	One-shot picks for soldier death variants and the AltGun sample	partial	B4: snd_mg 59/59; soldier deaths Soldead2 / Soldead4 in the original, none in ours (snd-l3-soldead)
-AUD-09	audio	Weapon sounds: guns, cannon, pistol, missile, flare launch	partial	B4: MG, cannon, pistol, missile, flare match; snd_rifle 88/134, cannonfar 16/17
+AUD-07	audio	Bullet on armour: ricochet pick (Ricocht3 for 6, 7)	match	sound-s4-after.md snd_armour 0 diffs; 2026-12-05 SPEC-GAME-124 / SPEC-UI-096a; was: B4 long runs: snd_armour 95/202 orig vs 225 ours (snd-l3-soldead, lvl-55-s3); 25/25 on the short combat runs
+AUD-08	audio	One-shot picks for soldier death variants and the AltGun sample	match	sound-s4-after.md soldier death and AltGun 0 diffs; 2026-12-05 SPEC-GAME-124 / SPEC-UI-096a; was: B4: snd_mg 59/59; soldier deaths Soldead2 / Soldead4 in the original, none in ours (snd-l3-soldead)
+AUD-09	audio	Weapon sounds: guns, cannon, pistol, missile, flare launch	match	sound-s4-after.md weapon sounds 0 diffs; 2026-12-05 SPEC-GAME-124 / SPEC-UI-096a; was: B4: MG, cannon, pistol, missile, flare match; snd_rifle 88/134, cannonfar 16/17
 AUD-10	audio	Soldier hit / death sound roll and armour roll only when sound is on	match	sound-p8.md snd-l4-combat-muted 0/0 one-shots, rng match; was: B4 snd-l4-combat-muted: 0/0 one-shots but rng differs at the end (sound-off rolls)
 AUD-11	audio	S key / Fx option stops all sound; Music option	match	A6 f7367cc1: orig Stop x7 (0x4017a4..0x401810) and no Play while 0x43b07c != 1; sound.mjs snd-l1-s 3/3, 0 EV_SND_* while muted
 AUD-12	audio	P pause freezes playing sounds and resumes them	match	B4 snd-l1-sp: P pause 3/3 same ticks
