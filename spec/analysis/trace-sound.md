@@ -106,3 +106,7 @@ Mismatches:
 - lane-N follow-up: ExBig, expected -184 hundredths dB (linear 0.809, about -1.84 dB) on Play and SetVolume, actual 0 dB (linear 1.0) at `src/audio/audio.c:19`.
 
 Cells marked unknown: Soldead1 and Soldead3 (no trace), every loop's exact distance-to-attenuation mapping (only the limits and ranges can be checked from traces, not the per-frame `d`), and the master volume (the trace never hooks the primary buffer). The loop attenuation formula itself is documented at `spec/audio/audio.md` SPEC-AUDIO-005.
+
+## S4 card B result (2026-12-05, `out/trace/sound-s4-before.md` -> `out/trace/sound-s4-after.md`)
+
+Before the card (current tree, cached original traces): `snd-l3-soldead` 251 orig / 252 ours / 250 matched / 2 diffs (tick 1598: orig Metalshort + Soldead2, ours no Soldead2; tick 1700: ours two events the original never ran). After SPEC-GAME-124 (80-row bullet ring walked in row order, soldier state `0x21` advances the cursor): 251 / 253 / 251 matched, one diff at tick 1700 only, which is our step labelled `ticks` (the original ran frames 0..1699); `diffSoundEvents` now bounds our side to `ticks`, so the run is 0 diffs. Every other run in the suite stays 0 (`snd-l1-combat`, `snd-l4-combat`, `snd-l4-combat-muted`, `snd-l1-weapons`, `snd-l24-weapons`, `snd-l1-s`, `snd-l1-sp`, `lvl-55-s3`). Lockstep ours-only seeds 1, 2 over every row of `lockstep-baselines.tsv` (56 rows): 0 regressions, 0 gains; levels 3, 4, 32, 79, 95 (seed 1) and 70 (seeds 1..3) match whole (`out/trace/s4-levels-a.md`, `-b.md`).

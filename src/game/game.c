@@ -92,6 +92,8 @@ void ev(Game *g, int type, const float *pos, int arg) {
 #define SLOT_SOLDIER_BASE 0x166
 #define SLOT_SOLDIER_RING 96
 #define SLOT_SHELL_BASE (GAME_MAX_ENTS - 6)
+#define SLOT_BULLET_ROWS 80
+#define SLOT_BULLET_BASE (SLOT_SHELL_BASE - SLOT_BULLET_ROWS)
 
 static GameEnt *alloc_slot(Game *g, int i, int kind) {
     GameEnt *e = &g->ents[i];
@@ -101,6 +103,8 @@ static GameEnt *alloc_slot(Game *g, int i, int kind) {
 GameEnt *ent_alloc(Game *g, int kind) {
     if (kind == GK_ESHELL || kind == GK_PSHELL)   /* six-row ring 0x447854 shared by tank and player shells; a live occupant is replaced (SPEC-GAME-121) */
         { int r = g->shell_ring; g->shell_ring = (r + 1) % 6; return alloc_slot(g, SLOT_SHELL_BASE + r, kind); }
+    if (kind == GK_EBULLET || kind == GK_PBULLET)   /* 80-row ring 0x462260, cursor 0x447850 wraps above 79 and is also advanced by the temporary crouch rifle shot (SPEC-GAME-124) */
+        { int r = g->bullet_ring; g->bullet_ring = (r + 1) % SLOT_BULLET_ROWS; return alloc_slot(g, SLOT_BULLET_BASE + r, kind); }
     if (kind == GK_SOLDIER) {   /* linear non-wrapping cursor 0x166.. (0x447D20, reset at 0x4292db), no bound */
         int s = SLOT_SOLDIER_BASE + g->soldier_ring++;
         if (s < SLOT_SOLDIER_BASE + SLOT_SOLDIER_RING) return alloc_slot(g, s, kind);
@@ -111,7 +115,7 @@ GameEnt *ent_alloc(Game *g, int kind) {
     }
     for (int i = GAME_LEVEL_ENTS; i < SLOT_SOLDIER_BASE; i++)
         if (g->ents[i].kind == GK_NONE) return alloc_slot(g, i, kind);
-    for (int i = SLOT_SOLDIER_BASE + SLOT_SOLDIER_RING; i < SLOT_SHELL_BASE; i++)
+    for (int i = SLOT_SOLDIER_BASE + SLOT_SOLDIER_RING; i < SLOT_BULLET_BASE; i++)
         if (g->ents[i].kind == GK_NONE) return alloc_slot(g, i, kind);
     return NULL;   /* pool full: drop the spawn */
 }
@@ -601,7 +605,10 @@ static void fire_step(Game *g) {
 
 static void update_projectiles(Game *g) {
     static const float P[3] = { 0, GAME_PLAYER_Y, 0 };
-    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) {
+    /* the bullet loop (0x4156d2) walks rows 0..79 and runs before the other pools; the rest keep slot order (SPEC-GAME-124) */
+    for (int n = 0; n < GAME_MAX_ENTS - GAME_LEVEL_ENTS; n++) {
+        int i = n < SLOT_BULLET_ROWS ? SLOT_BULLET_BASE + n : GAME_LEVEL_ENTS + n - SLOT_BULLET_ROWS;
+        if (n >= SLOT_BULLET_ROWS && i >= SLOT_BULLET_BASE) i += SLOT_BULLET_ROWS;
         GameEnt *b = &g->ents[i];
         if (!b->active) continue;
         int k = b->kind;

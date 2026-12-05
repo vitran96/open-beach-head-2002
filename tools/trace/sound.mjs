@@ -111,10 +111,10 @@ export function oursOneShots(events) {
 
 const keyOf = (x) => `${x.event}:${x.wav}`;
 
-export function diffSoundEvents(origRecordsOrParsed, oursEvents) {
+export function diffSoundEvents(origRecordsOrParsed, oursEvents, { ticks = Infinity } = {}) {   // the original runs frames 0..ticks-1, so our step labelled `ticks` has no counterpart
   const records = Array.isArray(origRecordsOrParsed) ? origRecordsOrParsed : origRecordsOrParsed.records;
   const oShots = origOneShots(records);
-  const uShots = oursOneShots(oursEvents);
+  const uShots = oursOneShots(oursEvents).filter((x) => x.tick < ticks);
 
   const byTickO = new Map();
   const byTickU = new Map();

@@ -136,6 +136,7 @@ typedef struct {
     int soldier_ring;               /* internal: linear non-wrapping cursor (0x447D20): 0..95 -> 0x166..0x1C5, past that the spawn overwrites slot 0x1C6+n and is dropped */
     float frame_tmp;                 /* internal: the AI pass frame local [ebp-0x48] CH53 slots share (0x40F313) */
     int bomb_ring;                  /* internal: global 24-slot bomb ring 0..23 (0x44786C, rows 0x1F0..0x207) */
+    int bullet_ring;                /* internal: 80-row bullet ring cursor 0..79 (0x447850, SPEC-GAME-124), kept across load_level */
     int shell_ring;                 /* internal: shared 6-row gun shell ring 0..5 (0x447854, SPEC-GAME-121) */
     int cobra_rocket_ring;          /* internal: shared 12-slot cobra rocket ring 0..11 (0x447868) */
     int c130_left[8][6];            /* internal: remaining stock per C130 (4 crate kinds, troops wave 1, troops wave 2) */

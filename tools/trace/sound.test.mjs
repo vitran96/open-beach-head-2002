@@ -201,3 +201,10 @@ test('summarizeVoices, summarizeSetVol, and B4 AUD rows report variants, muted c
   assert.ok(DEFAULT_SUITE.some((r) => r.run === 'snd-l1-sp'));
   assert.ok(DEFAULT_SUITE.some((r) => r.run === 'snd-l3-soldead'));
 });
+
+test('diffSoundEvents ignores our step labelled `ticks` (the original ran frames 0..ticks-1)', () => {
+  const orig = parseSoundBin(makeSoundBin([{ tick: 5, slot: 10, op: SOUND_OP.PLAY, flags: 0, caller: 0x41f49c }]));
+  const ours = [{ tick: 5, type: 'snd_mg', arg: 1 }, { tick: 20, type: 'snd_pistol', arg: 0 }];
+  assert.equal(diffSoundEvents(orig, ours, { ticks: 20 }).diffs.length, 0);
+  assert.equal(diffSoundEvents(orig, ours, { ticks: 21 }).diffs.length, 1);
+});

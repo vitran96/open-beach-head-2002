@@ -3794,6 +3794,27 @@ static void test_p3_cobra_rocket_ring_overwrite(void) {
 }
 
 /* S1-b (SPEC-GAME-121): tank shells use a six-row ring and replace a live occupant (lvl-70 s3 t=507). */
+/* SPEC-GAME-124: bullets take rows by cursor, wrap at 80 and replace; the flight pass walks rows in row order */
+static void test_s4_bullet_ring(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 3);
+    GameEnt *first = ent_alloc(g, GK_EBULLET); first->active = 1; first->pos[0] = 111;
+    CHECK(g->bullet_ring == 1);
+    for (int i = 1; i < 80; i++) { GameEnt *x = ent_alloc(g, i & 1 ? GK_PBULLET : GK_EBULLET); x->active = 1; }
+    CHECK(g->bullet_ring == 0);
+    GameEnt *nw = ent_alloc(g, GK_PBULLET);               /* the 81st bullet wraps onto row 0 */
+    int n = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) n += g->ents[i].kind == GK_EBULLET || g->ents[i].kind == GK_PBULLET;
+    CHECK(nw == first && n == 80 && nw->pos[0] != 111);
+    /* a bullet fired first into row 70 and one fired later into row 5: the pass flies row 5 first (slot order would put row 70's first) */
+    memset(g->ents + GAME_LEVEL_ENTS, 0, (GAME_MAX_ENTS - GAME_LEVEL_ENTS) * sizeof g->ents[0]); g->bullet_ring = 70;
+    GameEnt *late = ent_alloc(g, GK_EBULLET); late->active = 1; late->pos[0] = 3000; late->pos[1] = -50; late->vel[1] = -1;
+    g->bullet_ring = 5;
+    GameEnt *early = ent_alloc(g, GK_EBULLET); early->active = 1; early->pos[0] = 4000; early->pos[1] = -50; early->vel[1] = -1;
+    GameInput in = { 0 }; game_step(g, &in);
+    int first_x = -1; for (int i = 0; i < g->n_events && first_x < 0; i++) if (g->events[i].type == EV_FX_DUST) first_x = (int)g->events[i].pos[0];
+    CHECK(first_x == 4000);
+    free(g);
+}
+
 static void test_s1b_shell_ring_overwrite(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 3);
     GameEnt *old = ent_alloc(g, GK_ESHELL); old->active = 1; old->pos[0] = 111;
@@ -3841,7 +3862,7 @@ int main(void) {
     /* lane-N tests */
     test_f7h_dying_stops_bullet();
     test_f9_burn();
-    test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_z3_move_wide();
+    test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_z3_move_wide();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();

@@ -512,7 +512,7 @@ static void ai_soldier(Game *g, GameEnt *s) {
         if (s->i[2] == 0) { s->anim++; if (s->anim == (crouch ? 124 : 137)) { s->timer = 60; s->i[2] = 1; } }
         else if (s->i[2] == 1) {
             s->timer--;
-            if (s->timer == 15) so_shoot(g, s, crouch ? 100 : 80);
+            if (s->timer == 15) { so_shoot(g, s, crouch ? 100 : 80); if (crouch && !s->i[1]) g->bullet_ring = (g->bullet_ring + 1) % 80; }   /* state 0x21 (0x412425) advances the bullet cursor, no row is written (SPEC-GAME-124) */
             if (s->timer == 0) { if (s->i[1]) s->timer = 30 + (rnd(g) >> 10); else s->i[2] = 2; }
         } else { s->anim--; if (s->anim < (crouch ? 118 : 125)) { s->anim = 87; s->state = SO_CHOOSE; } }
         break; }
