@@ -72,6 +72,8 @@ export function sections() {
   add('qoa (MIT; bundled with raylib)', 'all builds', MIT('2023, Dominic Szablewski - https://phoboslab.org'));
   add('glad / Khronos platform header (MIT-style; bundled with raylib)', 'desktop builds', block(`${ex}/glad.h`, /Copyright \(c\) 2008-2018 The Khronos Group/, { end: /MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS\./, endIncl: true }) + '\n\nThe glad loader code itself is dedicated to the public domain (WTFPL or CC0-1.0, per its header SPDX tag).');
 
+  add('Comic Relief (SIL Open Font License 1.1; data/fonts/ComicRelief-Regular.ttf, list text of the front-end, SPEC-UI-072b)', 'all builds', whole(`${root}/data/fonts/OFL.txt`));
+
   // toolchain runtimes whose code ends up inside the shipped binary
   const gcc = '/usr/share/licenses/libgcc';
   add('GCC runtime library (libgcc, statically linked into the MinGW Windows build): GCC Runtime Library Exception', 'Windows build made with MinGW (--win)', read(`${gcc}/COPYING.RUNTIME`) + '\n\nThe exception applies to the GNU General Public License version 3, full text:\n\n' + read(`${gcc}/COPYING3`));

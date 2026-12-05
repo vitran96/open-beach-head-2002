@@ -27,6 +27,7 @@ cpSync(exe, `${stage}/${path.basename(exe)}`);
 cpSync(`${root}/README.md`, `${stage}/README.md`);
 for (const f of readdirSync(`${root}/docs`)) if (f.endsWith('.md')) cpSync(`${root}/docs/${f}`, `${stage}/docs/${f}`);
 mkdirSync(`${stage}/scripts`); cpSync(`${root}/scripts/extract-assets.mjs`, `${stage}/scripts/extract-assets.mjs`);
+cpSync(`${root}/data/fonts`, `${stage}/fonts`, { recursive: true });   // own font (OFL), read by src/ui next to the exe (SPEC-UI-072b)
 emitLicenses(stage);
 if (process.argv.includes('--no-assets')) console.log('package: --no-assets, the user must supply assets (see README)');
 else if (haveAssets(root)) copyAssets(root, `${stage}/assets`);

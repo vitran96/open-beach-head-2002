@@ -18,6 +18,23 @@ static char cfg_path[512], save_dir[512];
 static struct { char name[96]; Texture2D t; } TC[200]; static int ntc;
 static const int RES[3][2] = { { 640, 480 }, { 800, 600 }, { 1024, 768 } };
 
+/* ---- list font (SPEC-UI-072b): the original draws slot names and score rows in GDI "Comic Sans MS" 12 pt (16 px); we ship Comic Relief (OFL, metric-compatible) ---- */
+#define CR_PX 22   /* raylib sizes by line height (hhea 1.395 em); GDI -16 is an em of 16 px: 16 * 1.395 = 22 */
+static Font CR; static int cr_ok;
+static void font_load(void) {
+    const char *x = obh_platform_exe_dir(); char p[3][1024];   /* package / web (next to the exe), repo root, dev build in out/build */
+    snprintf(p[0], sizeof p[0], "%s/fonts/ComicRelief-Regular.ttf", x ? x : ".");
+    snprintf(p[1], sizeof p[1], "data/fonts/ComicRelief-Regular.ttf");
+    snprintf(p[2], sizeof p[2], "%s/../../data/fonts/ComicRelief-Regular.ttf", x ? x : ".");
+    for (int i = 0; i < 3 && !cr_ok; i++) {
+        if (!FileExists(p[i])) continue;
+        CR = LoadFontEx(p[i], CR_PX, NULL, 0); cr_ok = CR.texture.id != 0 && CR.glyphCount > 0;
+    }
+    if (!cr_ok) TraceLog(LOG_WARNING, "ui: Comic Relief not found, list text uses the default font");
+}
+static void ftext(const char *s, int x, int y, Color c) { if (cr_ok) DrawTextEx(CR, s, (Vector2){ (float)x, (float)y }, CR_PX, 1, c); else DrawText(s, x, y, 16, c); }
+static int fwidth(const char *s) { return cr_ok ? (int)(MeasureTextEx(CR, s, CR_PX, 1).x + 0.5f) : MeasureText(s, 16); }
+
 /* ---- textures ---- */
 static Texture2D tex(const char *rel) {
     for (int i = 0; i < ntc; i++) if (!strcmp(TC[i].name, rel)) return TC[i].t;
@@ -131,13 +148,14 @@ void ui_init(void) {
         if (C.width && C.height) SetWindowSize(C.width, C.height); else SetWindowSize(RES[C.resolution][0], RES[C.resolution][1]);
         if (C.fullscreen) win_toggle_fullscreen();
     }
-    audio_fx(C.fx);
+    audio_fx(C.fx); font_load();
     HideCursor();
 }
 
 void ui_shutdown(void) {
     cfg_dirty = 1; flush_cfg();      /* always: the window size may have changed since the last setting */
     for (int i = 0; i < ntc; i++) if (TC[i].t.id) UnloadTexture(TC[i].t);
+    if (cr_ok) { UnloadFont(CR); cr_ok = 0; }
     ui_vehicle_shutdown(); UnloadRenderTexture(RT); if (RT2.id) UnloadRenderTexture(RT2);
 }
 
@@ -281,7 +299,7 @@ static void draw_slots(Vector2 m, int saving) {
         if (inside(m, &b[i])) DrawRectangle(b[i].x, b[i].y, b[i].w, b[i].h, (Color){ 240, 50, 50, 32 });       /* hover tint (0x408850) */
         if (s == F.slot_sel) DrawRectangle(b[i].x, b[i].y, b[i].w, b[i].h, (Color){ 50, 50, 240, 32 });
         int sel = s == F.slot_sel;      /* 0x408c7a: the selected row shows the edit buffer in yellow, the others their names in white, at the row origin (0x408b20); the field in the art stays empty */
-        DrawText(sel && saving ? F.text : F.slots[s].used ? F.slots[s].name : "", b[i].x, b[i].y, 16, sel ? (Color){ 255, 255, 0, 255 } : WHITE);
+        ftext(sel && saving ? F.text : F.slots[s].used ? F.slots[s].name : "", b[i].x, b[i].y, sel ? (Color){ 255, 255, 0, 255 } : WHITE);
     }
 }
 
@@ -292,8 +310,8 @@ static void draw_scores(void) {      /* rows y=148 + 24 i, name x=154, score rig
         const char *nm = edit ? TextFormat("%s_", F.text) : C.hs_name[i]; int sc = edit ? F.score : F.rank >= 0 && i > F.rank ? C.hs_score[i - 1] : C.hs_score[i];
         if (F.rank >= 0 && i > F.rank) nm = C.hs_name[i - 1];
         if (edit) DrawRectangle(154, y, 139, 22, (Color){ 50, 50, 240, 32 });
-        DrawText(nm, 154, y + 2, 16, WHITE);
-        const char *s = TextFormat("%d", sc); DrawText(s, 369 - MeasureText(s, 16), y + 2, 16, WHITE);
+        ftext(nm, 154, y + 2, WHITE);
+        const char *s = TextFormat("%d", sc); ftext(s, 369 - fwidth(s), y + 2, WHITE);
     }
 }
 

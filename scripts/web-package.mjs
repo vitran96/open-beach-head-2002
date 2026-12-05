@@ -39,7 +39,7 @@ export function packageWeb({ root, buildDir, outDir, withAssets, isStatic, packa
   if (withAssets) {
     chunk(listAssets(root), CHUNK_MB * 1024 * 1024).forEach((files, i) => {
       const data = `obh-assets-${i}.data`, js = `obh-assets-${i}.js`;
-      const r = spawnSync(packager, [`${outDir}/${data}`, ...files.flatMap(f => ['--preload', `${f.src}@/assets/${f.rel}`]), `--js-output=${outDir}/${js}`, '--no-node'], { stdio: 'inherit' });
+      const r = spawnSync(packager, [`${outDir}/${data}`, ...files.flatMap(f => ['--preload', `${f.src}@/assets/${f.rel}`]), ...(i === 0 ? ['--preload', `${root}/data/fonts/ComicRelief-Regular.ttf@/fonts/ComicRelief-Regular.ttf`] : []), `--js-output=${outDir}/${js}`, '--no-node'], { stdio: 'inherit' });
       if (r.status !== 0) throw new Error('file_packager failed');
       scripts.push(js);
     });
