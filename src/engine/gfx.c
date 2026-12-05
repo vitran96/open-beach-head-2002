@@ -199,23 +199,24 @@ static Shader lit, envsh;
 static int lit_loc[8];
 static const char *LIT_VS =
     SHV "in vec3 vertexPosition; in vec2 vertexTexCoord; in vec3 vertexNormal; in vec4 vertexColor;\n"
-    "uniform mat4 mvp; uniform mat4 matModel; out vec2 fragTexCoord; out vec4 fragColor; out vec3 wpos; out vec3 wnorm;\n"
-    "void main(){ fragTexCoord = vertexTexCoord; fragColor = vertexColor; wpos = vec3(matModel * vec4(vertexPosition, 1.0));\n"
-    "wnorm = mat3(matModel) * vertexNormal; gl_Position = mvp * vec4(vertexPosition, 1.0); }\n";
-static const char *LIT_FS =
-    SHV "in vec2 fragTexCoord; in vec4 fragColor; in vec3 wpos; in vec3 wnorm; uniform sampler2D texture0; uniform vec4 colDiffuse;\n"
-    "uniform int uNight; uniform vec3 uSpotPos; uniform vec3 uSpotDir; uniform int uSpotOn; uniform vec3 uFlare[4]; uniform int uFlares; uniform int uLightMask; out vec4 o;\n"
-    "void main(){ vec4 t = texture(texture0, fragTexCoord); if (t.a < 0.5) discard; float I = 1.0;\n"
-    "if (fragColor.a > 0.985) { vec3 n = normalize(wnorm); I = 0.0;\n"
+    "uniform mat4 mvp; uniform mat4 matModel; out vec2 fragTexCoord; out vec4 fragColor; out float vI;\n"
+    "uniform int uNight; uniform vec3 uSpotPos; uniform vec3 uSpotDir; uniform int uSpotOn; uniform vec3 uFlare[4]; uniform int uFlares; uniform int uLightMask;\n"
+    /* the original lights per vertex and the rasteriser interpolates (Gouraud, SPEC-ENGINE-082): the light is computed here, not per pixel */
+    "void main(){ fragTexCoord = vertexTexCoord; fragColor = vertexColor; vec3 wpos = vec3(matModel * vec4(vertexPosition, 1.0)); float I = 1.0;\n"
+    "if (vertexColor.a > 0.985) { vec3 n = normalize(mat3(matModel) * vertexNormal); I = 0.0;\n"
     " if (uNight == 0) { if ((uLightMask & 1) != 0) I = (dot(n, normalize(vec3(-1.0, 2.0, 1.0))) + 1.0) * 0.5 * (300.0 / 255.0); }\n"
     " else { if (uSpotOn != 0 && (uLightMask & 2) != 0) { vec3 L = normalize(uSpotPos - wpos);\n"
     "   float c = clamp(1.0 - (1.0 - dot(-L, uSpotDir)) / 0.02, 0.0, 1.0);\n"
-    "   float ndl = fragColor.a > 0.997 ? (dot(n, L) + 1.0) * 0.5 : max(dot(n, L), 0.0);\n"
+    "   float ndl = vertexColor.a > 0.997 ? (dot(n, L) + 1.0) * 0.5 : max(dot(n, L), 0.0);\n"
     "   I += ndl * c * (200.0 / 255.0); }\n"
     "  for (int i = 0; i < uFlares; i++) if ((uLightMask & (4 << i)) != 0) { vec3 d = uFlare[i] - wpos; float l = length(d);\n"
     "   I += max(dot(n, d / l), 0.0) * max(1.0 - l / 5000.0, 0.0) * (600.0 / 255.0); } }\n"
     " I = min(I, 1.0); }\n"
-    "o = vec4(t.rgb * fragColor.rgb * colDiffuse.rgb * I, 1.0); }\n";
+    "vI = I; gl_Position = mvp * vec4(vertexPosition, 1.0); }\n";
+static const char *LIT_FS =
+    SHV "in vec2 fragTexCoord; in vec4 fragColor; in float vI; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
+    "void main(){ vec4 t = texture(texture0, fragTexCoord); if (t.a < 0.5) discard;\n"
+    "o = vec4(t.rgb * fragColor.rgb * colDiffuse.rgb * vI, 1.0); }\n";
 
 /* material of a part, created on first use (gfx_warm does it up front) */
 static Material *part_mat(const Part *p) {
@@ -525,6 +526,31 @@ int gfx_drape(int obj, float x, float z, float yaw, float (*out)[5], int cap, in
     return n;
 }
 
+/* SMOKEBLACK (object 524, texture 11, mode 2): out = tex * (1 - alpha) + dst * (1 - tex); each of the 36 ring rows is its own polygon with its own UV order (SPEC-ENGINE-080). */
+static float PUV[36][4][2]; static int puv_ready;
+static void puv_build(void) {
+    static int idx[256]; int total = obh_geom_collect(&G, 524, idx, 256), k = 0;
+    for (int i = 0; i < total && k < 156; i++) {
+        const ObhPoly *p = &G.polys[idx[i]];
+        if (!is_textured(p->type) || p->n != 4) continue;
+        if (k >= 120) for (int c = 0; c < 4; c++) { PUV[k - 120][c][0] = G.verts[p->first + c].u; PUV[k - 120][c][1] = G.verts[p->first + c].v; }
+        k++;
+    }
+    puv_ready = 1;
+}
+static void draw_puff(Camera3D cam, Texture2D t, const EngSprite *s) {
+    if (!puv_ready) puv_build();
+    Matrix v = GetCameraMatrix(cam);
+    Vector3 r = { v.m0, v.m4, v.m8 }, u = { v.m1, v.m5, v.m9 };
+    float h = s->size * 0.5f, cx[4] = { -1, -1, 1, 1 }, cy[4] = { 1, -1, -1, 1 };   /* corners in file order: TL, BL, BR, TR */
+    rlSetTexture(t.id); rlBegin(RL_QUADS); rlColor4f(1, 1, 1, s->alpha);
+    for (int c = 0; c < 4; c++) {
+        rlTexCoord2f(PUV[s->frame % 36][c][0], PUV[s->frame % 36][c][1]);
+        rlVertex3f(s->x + h * (cx[c] * r.x + cy[c] * u.x), s->y + h * (cx[c] * r.y + cy[c] * u.y), s->z + h * (cx[c] * r.z + cy[c] * u.z));
+    }
+    rlEnd(); rlSetTexture(0);
+}
+
 typedef struct { const EngSprite *s; float d; } Sorted;
 static int by_far(const void *a, const void *b) { float d = ((const Sorted *)b)->d - ((const Sorted *)a)->d; return d > 0 ? 1 : d < 0 ? -1 : 0; }
 
@@ -542,7 +568,7 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
     qsort(o, (size_t)n, sizeof *o, by_far);
     rlDisableDepthMask();
     unsigned last_tex = 0; int cur = 0;                                                     /* 0 none, 1 screen, 2 alpha, 3 multiply: switch only on change (each switch flushes the batch) */
-    #define BLEND(w) do { int _w = (w); if (_w != cur) { ST_PERF.blends++; if (cur) EndBlendMode(); cur = _w; if (_w == 1) begin_screen(); else BeginBlendMode(_w == 2 ? BLEND_ALPHA : BLEND_MULTIPLIED); } } while (0)
+    #define BLEND(w) do { int _w = (w); if (_w != cur) { ST_PERF.blends++; if (cur) EndBlendMode(); cur = _w; if (_w == 1) begin_screen(); else if (_w == 4) { rlSetBlendFactors(RL_ONE_MINUS_SRC_ALPHA, RL_ONE_MINUS_SRC_COLOR, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM); } else BeginBlendMode(_w == 2 ? BLEND_ALPHA : BLEND_MULTIPLIED); } } while (0)
     for (int i = 0; i < n; i++) {
         const EngSprite *s = o[i].s; Vector3 p = { s->x, s->y, s->z };
         if (s->kind == FX_SHADOW) {
@@ -553,6 +579,7 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
             rlEnd(); rlSetTexture(0);
             continue;
         }
+        if (s->kind == FX_SMOKEB) { BLEND(4); draw_puff(cam, gfx_tex(11, NULL), s); continue; }
         Texture2D t; Rectangle src; int mode;
         Strip *st = strip_get(s->kind);
         if (st) {

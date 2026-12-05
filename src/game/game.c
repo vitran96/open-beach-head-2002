@@ -69,10 +69,24 @@ static void mount_dir(const Game *g, float o[3]) {   /* unshaken Mount 0x13 forw
 int game_is_hostile(int k) { return (k >= GK_TANK && k <= GK_C130) || k == GK_SOLDIER; }
 
 /* ---------------- entities / events ---------------- */
+/* orig 0x41a5c5 / 0x417e06 / 0x41bead / 0x41c921: six smoke puffs per ground impact, five rolls each: x, z (+-65.5), vx, vz (+-65.5), vy (0..98).
+   The sim only needs the 30 rolls; the values go out as events so the renderer can draw the puffs (SPEC-ENGINE-080). */
+static void debris_puffs(Game *g, const float p[3], float gy) {
+    for (int k = 0; k < 6; k++) {
+        float r[5]; for (int i = 0; i < 5; i++) r[i] = (float)rnd(g);
+        float at[3] = { p[0] + (r[0] - 16384.0f) * 0.004f, gy, p[2] + (r[1] - 16384.0f) * 0.004f };
+        ev(g, EV_FX_PUFF, at, 0);
+        if (g->n_events && g->events[g->n_events - 1].type == EV_FX_PUFF) {
+            float *v = g->events[g->n_events - 1].vel;
+            v[0] = (r[2] - 16384.0f) * 0.004f; v[1] = r[4] * 0.003f; v[2] = (r[3] - 16384.0f) * 0.004f;
+        }
+    }
+}
+
 void ev(Game *g, int type, const float *pos, int arg) {
     if (g->n_events >= GAME_MAX_EVENTS || (!g->sound_on && type >= EV_SND_MG && type <= EV_SND_CANNONFAR)) return;   /* 0x43b07c == 1 */
     GameEvent *e = &g->events[g->n_events++];
-    e->type = type; e->arg = arg; e->slot = -1; e->yaw = 0;
+    e->type = type; e->arg = arg; e->slot = -1; e->yaw = 0; e->vel[0] = e->vel[1] = e->vel[2] = e->aux[0] = e->aux[1] = e->aux[2] = 0;
     for (int i = 0; i < 3; i++) e->pos[i] = pos ? pos[i] : 0;
 }
 #define SLOT_SOLDIER_BASE 0x166
@@ -326,8 +340,8 @@ int game_init(Game *g, const GameWorld *w, int level, unsigned seed) {
 /* ---------------- player ---------------- */
 static int cur_ammo(const Game *g, int w) { return w == 0 ? g->bullets : w == 1 ? g->shells : g->clip; }
 
-/* flash = world size of the muzzle flash quad (0 = none), drawn `drop` below the eye line in the view frame: SPEC-ENGINE-072 */
-static GameEnt *pshot(Game *g, int kind, float speed, float ahead, float side, int flash, float drop) {
+/* flash = world size of the muzzle flash quad (0 = none), drawn `rise` above the bullet's start: SPEC-ENGINE-072 / 081 */
+static GameEnt *pshot(Game *g, int kind, float speed, float ahead, float side, int flash, float rise) {
     GameEnt *b = ent_alloc(g, kind); if (!b) return NULL;
     float f[3]; mount_dir(g, f);
     float vy = D2R(g->yaw), r[3] = { cosf(vy), 0, -sinf(vy) };
@@ -336,10 +350,8 @@ static GameEnt *pshot(Game *g, int kind, float speed, float ahead, float side, i
     b->pos[0] = f[0] * ahead + r[0] * side; b->pos[1] = GAME_PLAYER_Y + f[1] * ahead; b->pos[2] = f[2] * ahead + r[2] * side;
     for (int i = 0; i < 3; i++) b->vel[i] = d[i] / l * speed;
     b->active = 1;
-    if (flash) {
-        float pc = D2R(g->pitch), u[3] = { sinf(vy) * sinf(pc), cosf(pc), cosf(vy) * sinf(pc) }, fp[3];   /* u = view-frame up */
-        for (int i = 0; i < 3; i++) fp[i] = b->pos[i] + f[i] * 30 - u[i] * drop;
-        fp[1] += GAME_EYE_Y - GAME_PLAYER_Y;   /* `drop` was tuned from the 820 eye line; the shot itself starts at the Mount's 800 */   /* +30: rec1 puts the AltGun flash at depth ~110, not 80 (68 px right, 96 px below the crosshair at 1024) */
+    if (flash) {   /* the flash row copies the bullet's position and adds a world-space rise (AltGun +10 at 0x41F18B, cannon +10, pistol +4): no forward offset (SPEC-ENGINE-081) */
+        float fp[3] = { b->pos[0], b->pos[1] + rise, b->pos[2] };
         ev(g, EV_FX_MUZZLE, fp, flash);
     }
     return b;
@@ -391,6 +403,18 @@ static void fire_select(Game *g, const GameInput *in) {
 /* SPEC-GAME-117: the gun, shell and pistol shots are made late in the tick (request flags 0x463CE4 / 0x463DDC / 0x463D60 / 0x463E58 are consumed at 0x41EFCA..0x41FD..., after the
    bullet and shell flight loops), so such a projectile sits at its muzzle in the record of the tick it is fired and first moves the next tick; every muzzle is 1 further ahead
    (the extra -1 * forward term at 0x463C90 / 0x463D0C / 0x463E04). Missile (launched at 0x420183 before its loop 0x420233) and flare stay in the input side. */
+/* The 4 casing rolls, in the original's order: raw vertical component, then three spins (rand - 0x4000) >> 10 (0x41F26F..0x41F414). The launch vector (cos yaw, rand, -sin yaw) x 16384
+   is scaled to length 6; the casing starts 2 velocities beyond its muzzle point. Only the event carries the values (visual). */
+static void brass_launch(Game *g) {
+    GameEvent *e = NULL;
+    for (int i = g->n_events - 1; i >= 0 && !e; i--) if (g->events[i].type == EV_FX_BRASS) e = &g->events[i];
+    float a = D2R(g->yaw), h[3] = { cosf(a) * 16384, (float)rnd(g), -sinf(a) * 16384 };
+    float n = 6 / sqrtf(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]), sp[3];
+    for (int i = 0; i < 3; i++) sp[i] = (float)((rnd(g) - 0x4000) >> 10);
+    if (!e) return;
+    for (int i = 0; i < 3; i++) { e->vel[i] = h[i] * n; e->aux[i] = sp[i]; }
+    e->pos[0] += e->vel[0] * 2; e->pos[2] += e->vel[2] * 2;
+}
 static int fire_shots(Game *g, const GameInput *in) {   /* returns 1 when a brass casing was ejected (SPEC-GAME-120: its 4 rolls come last in the tick) */
     int brass = 0, dec = g->cheat_ammo ? 0 : 1;
     if (g->weapon == 0) {
@@ -398,10 +422,10 @@ static int fire_shots(Game *g, const GameInput *in) {   /* returns 1 when a bras
         g->gun_phase = (g->gun_phase + 1) % (alt ? 3 : 7);   /* free-running phase (0x44784c, 0x401af0..0x401c5f) */
         if (shot && g->bullets > 0 && in->fire) {
             float side = alt ? 8 : (g->gun_phase == 1 ? -30 : 30);   /* barrels alternate */
-            if (pshot(g, GK_PBULLET, 500, alt ? 81 : 221, side, 30, alt ? 10 : 20)) {
+            if (pshot(g, GK_PBULLET, 500, alt ? 81 : 221, side, 30, alt ? 10 : 0)) {
                 g->bullets -= dec; ev(g, EV_SND_MG, NULL, alt);
-                if (alt) { brass = 1; float f[3], br[3]; mount_dir(g, f);   /* brass: 45 ahead of the mount, height 810 */
-                    br[0] = f[0] * 45; br[1] = 810; br[2] = f[2] * 45; ev(g, EV_FX_BRASS, br, 0); g->events[g->n_events - 1].yaw = g->yaw; }
+                if (alt) { brass = 1; float f[3], br[3]; mount_dir(g, f);   /* brass: 45 ahead of the mount, height 810 (+ launch velocity x 2 in brass_launch) */
+                    br[0] = f[0] * 45; br[1] = f[1] * 45 + 810; br[2] = f[2] * 45; ev(g, EV_FX_BRASS, br, 0); g->events[g->n_events - 1].yaw = g->yaw; }
             }
         }
     } else if (g->weapon == 1) {
@@ -411,10 +435,10 @@ static int fire_shots(Game *g, const GameInput *in) {   /* returns 1 when a bras
         }
         if (g->gun_phase > 0 && ++g->gun_phase > 30) g->gun_phase = 0;   /* 0x401cc6..0x401cee */
     } else if (g->weapon == 2) {
-        if (in->fire && !g->pistol_held && g->clip > 0 && g->gun_phase == 0 && pshot(g, GK_PBULLET, 400, 101, 0, 50, 16)) {
+        if (in->fire && !g->pistol_held && g->clip > 0 && g->gun_phase == 0 && pshot(g, GK_PBULLET, 400, 101, 0, 50, 4)) {
             g->pistol_held = 1; g->clip--; brass = 1; ev(g, EV_SND_PISTOL, NULL, 0);   /* clip decrements even under cheat_ammo (0x4154B7) */
             float f[3], br[3]; mount_dir(g, f);
-            br[0] = f[0] * 45; br[1] = 810; br[2] = f[2] * 45; ev(g, EV_FX_BRASS, br, 1); g->events[g->n_events - 1].yaw = g->yaw;
+            br[0] = f[0] * 90; br[1] = f[1] * 90 + 800; br[2] = f[2] * 90; ev(g, EV_FX_BRASS, br, 1); g->events[g->n_events - 1].yaw = g->yaw;
         }
         if (!in->fire) g->pistol_held = 0;
         if (++g->gun_phase > 3) g->gun_phase = 0;   /* 0x401d63..0x401d82 */
@@ -479,7 +503,7 @@ static void missile_guide(Game *g, GameEnt *b) {
 static int missile_hit(Game *g, GameEnt *b, float ground) {
     ev(g, EV_FX_SMOKE, b->pos, GK_MISSILE);                   /* exhaust puff each tick (SMOKEWHITE) */
     if (b->pos[1] < ground) {
-        if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);   /* 6x5 debris rolls before soldier blast (0x41a583..0x41a73d) */
+        if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) debris_puffs(g, b->pos, ground);   /* 6x5 debris rolls before soldier blast (0x41a583..0x41a73d) */
         ev(g, EV_FX_EXPLOSION, b->pos, 0); ev(g, EV_SND_EXMUFFLE, b->pos, 0);   /* 0x41a55d: unconditional ExMuffle */
         for (int j = 0; j < GAME_MAX_ENTS; j++) {
             GameEnt *t = &g->ents[j];
@@ -606,7 +630,7 @@ static void update_projectiles(Game *g) {
                 dead = 1;
                 ev(g, EV_FX_DUST, b->pos, k);
                 if (is_shell) {
-                    if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);
+                    if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) debris_puffs(g, b->pos, gh);
                     ev(g, EV_FX_EXPLOSION, b->pos, 0); ev(g, EV_SND_EXMUFFLE, b->pos, 0);
                     for (int j = GAME_LEVEL_ENTS; j < GAME_MAX_ENTS; j++) {
                         GameEnt *t = &g->ents[j];
@@ -637,7 +661,7 @@ static void update_projectiles(Game *g) {
             if (b->pos[1] < gh) {
                 dead = 1;
                 if (k == GK_BOMB || k == GK_EROCKET) {                      /* Cobra rockets/Bombs (0x41be90) & APC3 rockets (0x41c8fb): 30 debris rolls when sqrt(x^2+z^2) > 400, before soldier blast (L45) */
-                    if (hypotf(b->pos[0], b->pos[2]) > 400) for (int r = 0; r < 30; r++) rnd(g);
+                    if (hypotf(b->pos[0], b->pos[2]) > 400) debris_puffs(g, b->pos, gh);
                     bomb_blast(g, b->pos, !(k == GK_EROCKET && b->sub));    /* Cobra/Bomb check horizontal < 300; APC3 checks 3D < 300 below (0x41ce5d) */
                 }
                 else if (k == GK_GRENADE) ev(g, EV_FX_EXPLOSION, b->pos, 0);
@@ -690,7 +714,7 @@ void game_step(Game *g, const GameInput *in) {
     update_projectiles(g);
     int brass = g->state == GS_PLAY ? fire_shots(g, in) : 0;
     enemy_fire(g);
-    for (int i = 0; i < brass * 4; i++) rnd(g);   /* SPEC-GAME-120: casing velocity y and 3 spin rolls (0x41F26F.., 0x41F763.., 0x41FEE4..), values unused */
+    if (brass) brass_launch(g);   /* SPEC-GAME-120 / SPEC-ENGINE-081: casing velocity y and 3 spin rolls (0x41F26F.., 0x41F763.., 0x41FEE4..) */
     /* Per-tick clamping (BH2.exe @ 0x4154B7, FX-43) */
     if (g->shield > 100) g->shield = 100; else if (g->shield < 0) g->shield = 0;
     if (g->bullets > 500) g->bullets = 500; else if (g->bullets < 0) g->bullets = 0;

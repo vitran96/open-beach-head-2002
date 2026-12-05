@@ -8,8 +8,8 @@
 
 typedef struct { int slot; float x, y, z, yaw, yaw2; int bare; float ramp, pitch, roll, gun_pitch; } EngModel;  /* slot = Geometry.3D hull slot; yaw2 = turret / rotor angle; bare = hull without children; ramp/pitch/roll/gun_pitch = 3D poses */
 enum { FX_TRACER, FX_EXPLODE_V, FX_EXPLODE_F, FX_EXPLODE_A, FX_FIRE, FX_DIRT, FX_BLOOD, FX_SMOKE,
-       FX_SOLDIER, FX_SOLDIER2, FX_SHADOW, FX_FLARE, FX_GRENADE, FX_COUNT };
-typedef struct { int kind; float x, y, z, size; int frame; float size_y; } EngSprite;   /* frame: animation frame (wraps) */
+       FX_SOLDIER, FX_SOLDIER2, FX_SHADOW, FX_FLARE, FX_GRENADE, FX_SMOKEB, FX_COUNT };
+typedef struct { int kind; float x, y, z, size; int frame; float size_y, alpha; } EngSprite;   /* frame: animation frame (wraps); alpha only for FX_SMOKEB (frame = its polygon 0..35) */
 enum { HIDE_FLASH = 1, HIDE_SHADOWS = 2, HIDE_PARTICLES = 4, HIDE_HUD = 8, HIDE_GUN = 16, HIDE_SKY = 32 };   /* dev toggles (SPEC-DEBUG-017) */
 typedef struct { float yaw, pitch, cannon_recoil; int weapon, altgun, spot, hide; int fly; float fx, fy, fz, fyaw, fpitch; } EngView;   /* weapon 0 MG / 1 cannon / 2 pistol, altgun 0..2: picks the in-view gun models (SPEC-GAME-047); spot: night searchlight on; fly: dev free-fly camera at (fx,fy,fz) with fyaw/fpitch instead of the gun's eye (SPEC-DEBUG-015) */
 typedef struct { int shield, ammo, ammo_max, enemy, enemy_total, level, flares, night, weapon;
@@ -36,6 +36,7 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
 int  gfx_light_mask(int slot, float x, float z, int daytime, int spot_on, const float (*flares)[3], int nflares);   /* SPEC-ENGINE-078 per-object night light bitmask */
 int  gfx_weapon_slots(int weapon, int altgun, int out[3]);   /* Geometry.3D slots of the in-view gun models */
 void gfx_shatter(int slot, const float at[3], float yaw, int count);   /* SPEC-ENGINE-041: unit polygons -> falling pieces */
+int  eng_puffs_live(void);                     /* live ground-impact smoke puffs (tests) */
 void gfx_shatter_step(void);                   /* one game tick of piece physics */
 int  gfx_shatter_live(void);
 float gfx_ground_cell(float x, float z);       /* nearest cell * 8 (shadow vertices, S3) */

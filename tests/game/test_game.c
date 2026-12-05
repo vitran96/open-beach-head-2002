@@ -370,6 +370,25 @@ static void test_muzzle_flash(void) {
     }
 }
 
+/* SPEC-ENGINE-081: the flash copies the bullet's start and rises by a world-space offset (no forward offset, also under pitch); the casing launch is a 6-long vector
+   (cos yaw, raw roll, -sin yaw) with spins (rand - 0x4000) >> 10, starting 2 velocities past 45 ahead of the mount at height 810 + 45 * dir.y. */
+static int roll_n(unsigned seed, int n); static int rolls_between(unsigned a, unsigned b);
+static void test_flash_brass_launch(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
+    GameInput in = { 0 }; g->weapon = 0; g->gun_phase = 0; g->lv.altgun = 1; in.fire = 1; g->pitch = 20;
+    unsigned before = g->rng; game_step(g, &in);
+    int n; const GameEvent *e = game_events(g, &n), *fl = NULL, *br = NULL; const GameEnt *bl = NULL;
+    for (int i = 0; i < n; i++) { if (e[i].type == EV_FX_MUZZLE) fl = &e[i]; if (e[i].type == EV_FX_BRASS) br = &e[i]; }
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind == GK_PBULLET) bl = &g->ents[i];
+    CHECK(fl && br && bl);
+    CHECK(fabsf(fl->pos[0] - bl->pos[0]) < 1e-3f && fabsf(fl->pos[2] - bl->pos[2]) < 1e-3f && fabsf(fl->pos[1] - (bl->pos[1] + 10)) < 1e-3f);
+    CHECK(fabsf(sqrtf(br->vel[0] * br->vel[0] + br->vel[1] * br->vel[1] + br->vel[2] * br->vel[2]) - 6) < 1e-3f);
+    int last4 = rolls_between(before, g->rng) - 3;   /* the casing's 4 rolls come last in the tick */
+    CHECK(last4 >= 1 && br->vel[1] > 0 && fabsf(br->vel[1] / sqrtf(br->vel[0] * br->vel[0] + br->vel[2] * br->vel[2]) - roll_n(before, last4) / 16384.0f) < 1e-3f);
+    for (int i = 0; i < 3; i++) CHECK(br->aux[i] == (float)((roll_n(before, last4 + 1 + i) - 0x4000) >> 10));
+    free(g);
+}
+
 static void test_soldier_rifle(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", NULL, 3);
     GameEnt *s = spawn_soldier(g, 1000, 0, 0, SO_IDLE, -1); s->i[1] = 1; s->i[0] = 2; s->timer = 1;   /* settled crouch rifleman */
@@ -2414,6 +2433,13 @@ static void test_s2_shell(void) {
     for (int i = 0; i < 6; i++) for (int k = 0; k < 2; k++) {
         Game *g = so_game(); GameEnt *sh = ent_alloc(g, k ? GK_PSHELL : GK_ESHELL); sh->active = 1; sh->pos[0] = IMP[i].x; sh->pos[1] = 50; sh->pos[2] = IMP[i].z; sh->i[0] = 100; sh->hp = 5; sh->f[0] = 250;
         unsigned before = g->rng; game_step(g, &in); CHECK(rolls_between(before, g->rng) == IMP[i].rolls && sh->kind == GK_NONE);
+        /* SPEC-ENGINE-080: those 30 rolls are six black-smoke puffs of five rolls (x, z, vx, vz, vy); none when no rolls */
+        CHECK(count_ev(g, EV_FX_PUFF) == (IMP[i].rolls ? 6 : 0));
+        if (IMP[i].rolls) {
+            const GameEvent *pf = NULL; for (int e = 0; e < g->n_events && !pf; e++) if (g->events[e].type == EV_FX_PUFF) pf = &g->events[e];
+            CHECK(fabsf(pf->pos[0] - (IMP[i].x + (roll_n(before, 1) - 16384) * 0.004f)) < 1e-2f && fabsf(pf->pos[2] - (IMP[i].z + (roll_n(before, 2) - 16384) * 0.004f)) < 1e-2f);
+            CHECK(fabsf(pf->vel[0] - (roll_n(before, 3) - 16384) * 0.004f) < 1e-3f && fabsf(pf->vel[2] - (roll_n(before, 4) - 16384) * 0.004f) < 1e-3f && fabsf(pf->vel[1] - roll_n(before, 5) * 0.003f) < 1e-3f);
+        }
         free(g);
     }
     /* soldiers within 400 of the impact are blasted after the 30 debris rolls (the soldier gets roll 31), at 401 they are not */
@@ -3797,7 +3823,7 @@ static void test_z3_move_wide(void) {
 }
 
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
     test_c1_dead_soldier_pitch(); test_c2_ownerless_shell(); test_c3_rocket_ring_alternation(); test_c4_global_wobble(); test_c6_dual_countdown();

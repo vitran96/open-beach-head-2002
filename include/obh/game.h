@@ -75,11 +75,11 @@ typedef enum {
     EV_SND_SOLDEAD, EV_SND_FLARE,
     EV_SND_ARMOUR,                  /* arg 0..7 = rand>>12 pick: Metalbig x2, Metalshort x2, Ricocht1..3 (SPEC-ENGINE-034) */
     EV_SND_CANNONFAR,               /* tank shot */
-    EV_FX_EXPLOSION, EV_FX_SMOKE, EV_FX_DUST, EV_FX_MUZZLE, EV_FX_SPARK, EV_FX_BLOOD, EV_FX_DEBRIS, EV_FX_BRASS,   /* MUZZLE arg = flash quad size; BRASS arg = 0 MG (0x1D..0x22) / 1 Pistol (0x23..0x24), yaw = view yaw */
+    EV_FX_EXPLOSION, EV_FX_SMOKE, EV_FX_DUST, EV_FX_MUZZLE, EV_FX_SPARK, EV_FX_BLOOD, EV_FX_DEBRIS, EV_FX_BRASS, EV_FX_PUFF,   /* PUFF = one ground-impact black smoke puff, pos = start, vel = its launch velocity (SPEC-ENGINE-080); MUZZLE arg = flash quad size; BRASS arg = 0 MG (0x1D..0x22) / 1 Pistol (0x23..0x24), yaw = view yaw */
     EV_LEVEL_START, EV_LEVEL_WON, EV_GAME_OVER
 } GameEventType;
 typedef struct { int type; float pos[3]; int arg; /* e.g. kind of the thing that blew up */
-                 int slot; float yaw; /* unit destruction events (EV_FX_DEBRIS / EV_FX_EXPLOSION with arg != 0): hull slot + heading for the polygon shatter */ } GameEvent;
+                 int slot; float yaw; float vel[3], aux[3]; /* PUFF launch velocity; BRASS launch velocity + spin rates (aux, degrees per tick, SPEC-ENGINE-081); unit destruction events (EV_FX_DEBRIS / EV_FX_EXPLOSION with arg != 0): hull slot + heading for the polygon shatter */ } GameEvent;
 
 typedef enum { GS_PLAY, GS_WON_COUNT, GS_LOST_COUNT, GS_END_LOST, GS_END_QUIT, GS_END_WON } GameState;
 

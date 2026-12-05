@@ -49,6 +49,25 @@ int main(void) {
     for (int k = 1; k < 60; k++) { tick(); CHECK(smoke_live() == 1); }
     tick(); CHECK(smoke_live() == 0);
 
+    /* SPEC-ENGINE-080: a ground-impact puff moves and fades once per tick: first update at spawn, x += vx, y += vy + 3, v *= (.75, .85, .75), alpha -= .02, gone after 50 updates */
+    { void eng_fx_reset(void); eng_fx_reset();
+      G->n_events = 1; G->events[0] = (GameEvent){ EV_FX_PUFF, { 10, 100, 20 }, 0, -1, 0, { 8, 40, -4 } }; eng_events(G);
+      eng_scene(G, &sc); int n = 0, k = -1; for (int i = 0; i < sc.ns; i++) if (S[i].kind == FX_SMOKEB) { n++; k = i; }
+      CHECK(n == 1 && S[k].size == 400 && fabsf(S[k].x - 18) < 1e-4f && fabsf(S[k].y - 143) < 1e-4f && fabsf(S[k].z - 16) < 1e-4f && fabsf(S[k].alpha - 0.98f) < 1e-5f);
+      tick(); eng_scene(G, &sc); for (int i = 0; i < sc.ns; i++) if (S[i].kind == FX_SMOKEB) k = i;
+      CHECK(fabsf(S[k].x - 24) < 1e-4f && fabsf(S[k].y - (143 + 34 + 3)) < 1e-3f && fabsf(S[k].alpha - 0.96f) < 1e-5f);
+      for (int t = 2; t < 50; t++) { tick(); CHECK(eng_puffs_live() == 1); }
+      tick(); CHECK(eng_puffs_live() == 0); }
+
+    /* SPEC-ENGINE-081: a casing is drawn at its launch point the tick it spawns, then: free below 720, v.xz *= 0.97, vy -= 1, move, angles += spin (persisting per slot) */
+    { void eng_fx_reset(void); eng_fx_reset();
+      G->n_events = 1; G->events[0] = (GameEvent){ EV_FX_BRASS, { 0, 810, -45 }, 0, -1, 0, { 4, 3, 2 }, { 5, -6, 7 } }; eng_events(G);
+      eng_scene(G, &sc); CHECK(sc.nm == 1 && M[0].slot == 29 && M[0].y == 810 && M[0].pitch == 0);
+      tick(); eng_scene(G, &sc);
+      CHECK(fabsf(M[0].x - 4 * 0.97f) < 1e-4f && fabsf(M[0].y - (810 + 3 - 1)) < 1e-4f && fabsf(M[0].z - (-45 + 2 * 0.97f)) < 1e-4f && M[0].pitch == 5 && M[0].yaw == -6 && M[0].roll == 7);
+      for (int k = 0; k < 400; k++) tick();
+      eng_scene(G, &sc); CHECK(sc.nm == 0); }
+
     /* FX-43: flare sound plays the missile launch sample */
     n_snd = 0; emit(EV_SND_FLARE, o, 0, 0, 0);
     CHECK(n_snd == 1 && last_snd == S_MISSILE);

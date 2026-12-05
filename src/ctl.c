@@ -26,7 +26,7 @@ typedef struct { unsigned tick; int type, arg, slot; float pos[3]; } Rec;
 static Rec ring[RING]; static unsigned ring_n;
 static const char *EVNAME[] = { "snd_mg", "snd_pistol", "snd_cannon", "snd_missile", "snd_rifle", "snd_exclose", "snd_exfar", "snd_exmuffle", "snd_hitplayer",
     "snd_crash", "snd_prize", "snd_soldead", "snd_flare", "snd_armour", "snd_cannonfar", "fx_explosion", "fx_smoke", "fx_dust", "fx_muzzle", "fx_spark", "fx_blood",
-    "fx_debris", "fx_brass", "level_start", "level_won", "game_over" };
+    "fx_debris", "fx_brass", "fx_puff", "level_start", "level_won", "game_over" };
 enum { NEV = sizeof EVNAME / sizeof *EVNAME };
 static unsigned ev_count[NEV], last_tick;   /* stats: events per type since the level (re)started */
 /* log rings (SPEC-DEBUG-060): per-tick hash with its slice of the event ring, and the last 512 command lines */

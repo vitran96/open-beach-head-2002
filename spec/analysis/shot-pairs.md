@@ -57,3 +57,31 @@ Clean pairs and their rows: b5-shatter (VIS-13 no unit shatter in the frame at t
 - fire-altgun2, ground-shadow, day-sea, banner-nextlevel, night-l22 and night-l24 images were not opened this run.
 - Smoke start-tick offset in b5-explosion could not be separated from smoke growth (needs a tick sweep, for example t=22..34 in steps of 2).
 - Original images are the cached `orig.png` from the earlier Wine run, not re-captured today.
+
+## S2-c fixes (2026-12-05, after the ranked list)
+
+Run: `node tools/trace/shotpair.mjs --batch scripts/trace/shot-pairs.json --reuse-orig --out out/trace/s2c-all.json` (no Wine run, originals cached). Before images: `out/trace/s2c-before/<pair>-ours.png`.
+
+| Rank | Pair | before | after | Spec | Status |
+|---|---|---:|---:|---|---|
+| 1 | b5-explosion | 16.88 | 13.30 | SPEC-ENGINE-080 | done (black smoke); rest = gun pose + ExplodeV streak height |
+| 1 | b5-anim-tex | 18.12 | 14.17 | SPEC-ENGINE-080 | done, same cause |
+| 4 | b5-fire-altgun | 7.47 | 3.30 | SPEC-ENGINE-081 | done (flash placement, casing launch: casing matches to the pixel) |
+| 4 | b5-fire-altgun2 | 7.18 | 3.95 | SPEC-ENGINE-081 | done |
+| 5 | b5-night-soldiers | 4.54 | 3.58 | SPEC-ENGINE-082 | done (per-vertex light) |
+| 5 | b5-heli-shadow | 1.07 | 0.94 | SPEC-ENGINE-082 | done |
+| 3 | b5-hit-taken | 7.26 | 7.27 | none | not done: see below |
+| 2 | b5-soldiers | 26.61 | 26.61 | none | not done: AI timing, not rendering |
+| 6 | b5-ramp | 14.05 | 14.05 | none | not done: needs an orig capture (Wine) |
+| 7 | b5-ramp / b5-day-sea | 14.05 / 4.71 | same | none | not done |
+| rest | b5-ground-shadow, b5-shatter, b5-banner-* | unchanged | unchanged | | |
+
+Mean over the 14 pairs of the batch: 8.79 -> 7.64 % (`out/trace/shot-s8-summary.json` vs `out/trace/s2c-all.json`).
+
+Not done, with the finding:
+- **hit-taken (VIS-21)**: in the original at L4 t=325 the crosshair and the gun are displaced about 28 px (= 2.0 degrees at 800 px) to the left while the world is pixel-equal to ours and the SHIELD bar is full, so it is not a hit-shake of the camera (SPEC-GAME-044 moves the world, not the gun). Cause unknown (a Mount yaw that differs from the view yaw by exactly the shake value, or a stuck shake); needs the original's Mount and view matrices at that tick. Over the 1 hour RE budget; ramp t=475 shows the same effect with the opposite sign (about 10 px).
+- **soldiers (VIS-09/10, rank 2)**: the soldier sprites in ours are 1.7 x taller than the original's at the same feet position, and the count is 3 against 4. L3 diverges from the original at t=1213 (tank wander, S1-b), so this pair compares different soldiers; the sprite height needs a pair with equal soldier positions (e.g. one soldier at a fixed place after the L3 fix). Not a renderer card yet.
+- **ramp (VIS-11)**: at t=475 the open APC (slot 75, ramp 120) is the one at the left rear, off screen, so the pair cannot show it; a new pair needs a Wine capture at a tick and heading where the ramp is visible (ours: APC 74 ramp opens from t=465 at (-308, 438, 1112)).
+- **terrain texture (VIS-16)**: the original shows stair-stepped texel rows in the distance and 15 % more mean gradient in the foreground; ours is smoother (bilinear, no mipmaps). A point-filter experiment did not change the image (the env switch was not reaching the game), so the filter state of the original device is still unknown.
+
+Unverified in this run: the muzzle flash and puff first-update tick (see SPEC-ENGINE-080/081), the smoke alpha path (`0x42FFEC` vertex colour copy), the bush / soldier light mask at night.

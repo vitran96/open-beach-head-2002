@@ -101,7 +101,7 @@ void dev_overlay_filter(EngScene *sc) {
     for (int i = 0; i < sc->ns; i++) {
         int f = sc->s[i].kind;
         unsigned bit = f == FX_EXPLODE_F ? HIDE_FLASH : f == FX_SHADOW ? HIDE_SHADOWS
-            : f == FX_EXPLODE_V || f == FX_EXPLODE_A || f == FX_FIRE || f == FX_DIRT || f == FX_BLOOD || f == FX_SMOKE ? HIDE_PARTICLES : 0;
+            : f == FX_EXPLODE_V || f == FX_EXPLODE_A || f == FX_FIRE || f == FX_DIRT || f == FX_BLOOD || f == FX_SMOKE || f == FX_SMOKEB ? HIDE_PARTICLES : 0;
         if (!(V.hide & bit)) sc->s[k++] = sc->s[i];
     }
     sc->ns = k;
