@@ -3,7 +3,7 @@
 // Outputs stay in out/ref/menu-*.png (gitignored). Never modifies out/wine/game.
 //   node tools/wine-ref/menu-shots.mjs [--out DIR] [--timeout SECONDS]
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { has, SOFT_GPU } from '../../scripts/lib.mjs';
@@ -105,6 +105,34 @@ export const EXTRA_SETS = {
   ],
 };
 
+// UI-15 (card U2): PLAY with progress. `titleplay` = fresh PLAY from the title; `level` = Load slot 1 (use --sav-level N), Esc out of the run,
+// then PLAY / CONTINUE / NEW GAME on the post-game menu; `cp` copies a run file (BH2Game/BeachheadIn|Out) to <out>/<name>.txt after the wait.
+const GAME_ESC = (n) => [
+  { name: `${n}-run`, waitMs: 14000, shot: `${n}-14s.png`, allowBlack: true, cp: ['BH2Game/BeachheadIn', `${n}-in`] },
+  { name: `${n}-run2`, waitMs: 8000, shot: `${n}-22s.png`, allowBlack: true, action: ['key', 'Escape'] },
+  { name: `${n}-back`, waitMs: 14000, shot: `${n}-menu.png`, allowBlack: true, cp: ['BH2Game/BeachheadOut', `${n}-out`] },
+];
+EXTRA_SETS.titleplay = [
+  { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },
+  { name: 'title', waitMs: 2500, shot: 'title.png', action: ['click', 320, 448] },
+  ...GAME_ESC('p1'),
+];
+EXTRA_SETS.level = [
+  { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },
+  { name: 'title', waitMs: 2500, action: ['click', 505, 448] },
+  { name: 'file', waitMs: 3000, shot: 'file0.png', action: ['click', 320, 213] },
+  { name: 'load', waitMs: 2000, shot: 'load.png', action: ['click', 200, 134] },
+  { name: 'picked', waitMs: 800, shot: 'load-picked.png', action: ['click', 200, 421] },
+  ...GAME_ESC('lo'),
+  { name: 'play-click', waitMs: 500, shot: 'menu-after-lo.png', action: ['click', 322, 461] },
+  ...GAME_ESC('pl'),
+  { name: 'cont-click', waitMs: 500, shot: 'menu-after-pl.png', action: ['click', 320, 240] },
+  ...GAME_ESC('co'),
+  { name: 'new-click', waitMs: 500, shot: 'menu-after-co.png', action: ['click', 320, 266] },
+  ...GAME_ESC('ne'),
+  { name: 'last', waitMs: 500, shot: 'menu-after-ne.png' },
+];
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
@@ -125,6 +153,11 @@ async function main() {
   mkdirSync(path.dirname(copyDir), { recursive: true });
   cpSync(origDir, copyDir, { recursive: true });
   rmSync(`${copyDir}/BeachheadIn`, { force: true });
+  const savLevel = opt('sav-level', null);
+  if (savLevel !== null) {   // slot 1 .sav, SPEC-UI-084 layout: name[30] level[10] width[10] MouseMode[2] MouseInvert[2]
+    const b = Buffer.alloc(54); b.write('AAAA'); b.write(String(Number(savLevel)), 30); b.write('800', 40); b.write('0', 50); b.write('1', 52);
+    writeFileSync(`${copyDir}/Save/00000001.sav`, b);
+  }
   mkdirSync(outDir, { recursive: true });
 
   const useNix = !has('wine');
@@ -196,6 +229,7 @@ async function main() {
       if (step.atS !== undefined) await sleep(Math.max(0, readyAt + step.atS * 1000 - Date.now()));
       else await sleep(step.waitMs);
       if (step.ini) spawnSync('cp', ['-f', `${copyDir}/BH2002.ini`, path.join(outDir, `${step.ini}.ini`)]);
+      if (step.cp) spawnSync('cp', ['-f', `${copyDir}/${step.cp[0]}`, path.join(outDir, `${step.cp[1]}.txt`)]);
       if (step.rec === 'start') {
         mkdirSync(`${outDir}/rec`, { recursive: true });
         recProc = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'x11grab', '-framerate', '30', '-video_size', '640x480', '-i', D, `${outDir}/rec/f%03d.png`], { stdio: 'ignore' });
