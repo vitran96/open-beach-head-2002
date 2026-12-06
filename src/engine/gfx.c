@@ -425,47 +425,43 @@ static void set_lights(const EngView *v, const float d[3], int daytime, const En
 }
 
 
-/* ---------- polygon shatter (SPEC-ENGINE-041, 0x4232FA/0x4237F2) ----------
-   A destroyed unit turns the first N drawable polygons of its hull display list into separate flying pieces: random spin of +-8 deg/tick
-   per axis, random velocity (rand-16384)/200 per axis, then (update loop 0x422D7E) gravity 3/tick, horizontal damping 0.98,
-   removed once Y <= 0. 114 piece slots (0x218..0x289), oldest overwritten. */
+/* ---------- unit shatter (SPEC-ENGINE-091, 0x4232FA/0x4237F2) ----------
+   A destroyed unit's hull display list is cut into chunks of `chunk` consecutive records (40, or 20 for APCs); every chunk is one debris
+   entity (slots 0x218..0x289) that keeps the hull's pose, spins about the hull origin and flies off. A new shatter clears all old pieces.
+   The pieces' light mask is 0, so every vertex with a normal gets no light at all and draws black. */
 #define NPIECE 114
-typedef struct { int live, n, tex; float v[8][3], uv[8][2]; Color col[8]; float pos[3], vel[3], rot[3], av[3]; } Piece;
+#define PIECE_POLYS 48
+typedef struct { int live, np, poly[PIECE_POLYS]; float pos[3], vel[3], rot[3], av[3]; } Piece;
 static Piece PC[NPIECE];
-static int pc_next;
-static int pc_rand(void) { return GetRandomValue(0, 32767); }
 
-void gfx_shatter(int slot, const float at[3], float yaw, int count) {
-    if (!ready || slot < 0 || slot >= NSLOT || !G.objects[slot].used) return;
+void gfx_shatter(int slot, const float at[3], float pitch, float yaw, float roll, int chunk, const float (*pv)[6], int npv) {
+    memset(PC, 0, sizeof PC);
+    if (!ready || slot < 0 || slot >= NSLOT || !G.objects[slot].used || chunk <= 0 || chunk > PIECE_POLYS) return;
     int cap = obh_geom_collect(&G, slot, NULL, 0);
     if (cap <= 0) return;
     int *idx = malloc((size_t)cap * sizeof *idx); if (!idx) return;
     obh_geom_collect(&G, slot, idx, cap);
-    float cy = cosf(yaw * DEG), sy = sinf(yaw * DEG);
-    for (int i = 0, made = 0; i < cap && made < count; i++) {
-        const ObhPoly *p = &G.polys[idx[i]];
-        if (!drawable(p->type) || p->n < 3 || p->n > 8) continue;
-        Piece *q = &PC[pc_next++ % NPIECE]; made++;
-        q->live = 1; q->n = p->n; q->tex = is_env(p->type) ? p->tex : group_of(p);
-        float c[3] = { 0, 0, 0 };
-        for (int k = 0; k < p->n; k++) { const ObhVert *v = &G.verts[p->first + k]; c[0] += v->x / p->n; c[1] += v->y / p->n; c[2] += v->z / p->n; }
-        for (int k = 0; k < p->n; k++) {
-            const ObhVert *v = &G.verts[p->first + k];
-            q->v[k][0] = v->x - c[0]; q->v[k][1] = v->y - c[1]; q->v[k][2] = v->z - c[2];
-            q->uv[k][0] = is_env(p->type) ? 0.5f + 0.5f * v->nx : v->u; q->uv[k][1] = is_env(p->type) ? 0.5f - 0.5f * v->ny : v->v;
-            float sh = has_normal(p->type) ? fminf(1.0f, (v->ny * 0.8165f + (-v->nx + v->nz) * 0.408f + 1) * 0.5f * 1.176f) : shade(p, v);
-            int white = q->tex >= 0;
-            q->col[k] = (Color){ (unsigned char)((white ? 255 : p->r) * sh), (unsigned char)((white ? 255 : p->g) * sh), (unsigned char)((white ? 255 : p->b) * sh), 255 };
-        }
-        q->pos[0] = at[0] + c[0] * cy + c[2] * sy; q->pos[1] = at[1] + c[1]; q->pos[2] = at[2] - c[0] * sy + c[2] * cy;
-        for (int a = 0; a < 3; a++) {
-            q->vel[a] = (pc_rand() - 16384) / 200.0f;                  /* +-82 per tick */
-            q->av[a] = (pc_rand() - 16384) / 2048.0f;                  /* +-8 deg per tick */
-            q->rot[a] = 0;
-        }
-        q->rot[1] = yaw;
+    /* record stream: every polygon is a record, and a texture or colour change adds a state record before it (shortcut: the state records are
+       counted, not read; the piece counts match the original, 13 for the APC hull) */
+    int rec = 0, np = 0;
+    for (int i = 0; i < cap && np < NPIECE; i++) {
+        const ObhPoly *p = &G.polys[idx[i]], *q = i ? &G.polys[idx[i - 1]] : NULL;
+        if (!q || p->type != q->type || p->tex != q->tex) rec++;
+        if (!q || p->r != q->r || p->g != q->g || p->b != q->b) rec++;
+        int k = rec / chunk;
+        if (k >= NPIECE) break;
+        Piece *c = &PC[k]; if (k + 1 > np) np = k + 1;
+        if (c->np < PIECE_POLYS && drawable(p->type) && p->n >= 3 && p->n <= 8) c->poly[c->np++] = idx[i];
+        rec++;
+    }
+    for (int k = 0; k < np; k++) {
+        Piece *c = &PC[k]; c->live = 1;
+        memcpy(c->pos, at, sizeof c->pos);
+        c->rot[0] = pitch; c->rot[1] = yaw; c->rot[2] = roll;
+        if (k < npv) { for (int a = 0; a < 3; a++) { c->av[a] = pv[k][a]; c->vel[a] = pv[k][3 + a]; } }
     }
     free(idx);
+    gfx_shatter_step();                                                  /* the spawn tick already runs the update loop once (0x422D7E) */
 }
 void gfx_shatter_step(void) {                                           /* once per game tick */
     for (int i = 0; i < NPIECE; i++) {
@@ -479,22 +475,27 @@ int gfx_shatter_live(void) { int n = 0; for (int i = 0; i < NPIECE; i++) n += PC
 static void draw_pieces(void) {
     for (int i = 0; i < NPIECE; i++) {
         const Piece *q = &PC[i]; if (!q->live) continue;
-        Matrix m = MatrixMultiply(MatrixMultiply(MatrixRotateXYZ((Vector3){ q->rot[0] * DEG, 0, q->rot[2] * DEG }), MatrixRotateY(q->rot[1] * DEG)), MatrixTranslate(q->pos[0], q->pos[1], q->pos[2]));
-        Texture2D tx = { 0 }; int mode = TM_OPAQUE;
-        if (q->tex >= 0) tx = gfx_tex(q->tex, &mode);
-        if (mode != TM_OPAQUE) tx.id = 0;                              /* keyed/blended textures: flat colour (shortcut) */
-        rlSetTexture(tx.id);
-        rlBegin(RL_TRIANGLES);
-        for (int k = 1; k + 1 < q->n; k++) {
-            const int ix[3] = { 0, k, k + 1 };
-            for (int c = 0; c < 3; c++) {
-                Vector3 w = Vector3Transform((Vector3){ q->v[ix[c]][0], q->v[ix[c]][1], q->v[ix[c]][2] }, m);
-                Color cc = tx.id ? WHITE : q->col[ix[c]];
-                if (tx.id) { cc.r = q->col[ix[c]].r; cc.g = q->col[ix[c]].g; cc.b = q->col[ix[c]].b; }
-                rlColor4ub(cc.r, cc.g, cc.b, 255); rlTexCoord2f(q->uv[ix[c]][0], q->uv[ix[c]][1]); rlVertex3f(w.x, w.y, w.z);
+        Matrix m = hull_matrix(q->rot[2], q->rot[0], q->rot[1], q->pos[0], q->pos[1], q->pos[2]);
+        for (int j = 0; j < q->np; j++) {
+            const ObhPoly *p = &G.polys[q->poly[j]];
+            Texture2D tx = { 0 }; int mode = TM_OPAQUE, tex = is_env(p->type) ? p->tex : group_of(p);
+            if (tex >= 0) tx = gfx_tex(tex, &mode);
+            if (mode != TM_OPAQUE) tx.id = 0;                          /* keyed/blended textures: flat colour (shortcut) */
+            rlSetTexture(tx.id);
+            rlBegin(RL_TRIANGLES);
+            for (int k = 1; k + 1 < p->n; k++) {
+                const int ix[3] = { 0, k, k + 1 };
+                for (int c = 0; c < 3; c++) {
+                    const ObhVert *v = &G.verts[p->first + ix[c]];
+                    Vector3 w = Vector3Transform((Vector3){ v->x, v->y, v->z }, m);
+                    float sh = 0.0f;                                           /* mask 0: no light reaches any vertex of a piece (every colour in the original pair is black) */
+                    int white = tex >= 0 && tx.id;
+                    rlColor4ub((unsigned char)((white ? 255 : p->r) * sh), (unsigned char)((white ? 255 : p->g) * sh), (unsigned char)((white ? 255 : p->b) * sh), 255);
+                    rlTexCoord2f(is_env(p->type) ? 0.5f + 0.5f * v->nx : v->u, is_env(p->type) ? 0.5f - 0.5f * v->ny : v->v); rlVertex3f(w.x, w.y, w.z);
+                }
             }
+            rlEnd();
         }
-        rlEnd();
         rlSetTexture(0);
     }
 }

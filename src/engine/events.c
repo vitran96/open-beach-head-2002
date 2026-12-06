@@ -91,7 +91,7 @@ void eng_events(const Game *g) {
         /* sizes = quad size x scale from BH2.exe (SPEC-ENGINE-040); one frame per tick */
         case EV_FX_EXPLOSION:
             if (e->arg) { spawn(FX_EXPLODE_A, e->pos, 1600, 32, T_FX_FPS, 0);   /* unit destroyed: ExplodeA, 400 x 4.0 */
-                          gfx_shatter(e->slot, e->pos, e->yaw, 40); }           /* aircraft: 40 pieces */
+                          gfx_shatter(e->slot, e->pos, e->aux[0], e->yaw, e->aux[1], 40, g->shatter, g->shatter_n); }   /* aircraft: chunks of 40 records */
             else { float p[3] = { e->pos[0], e->pos[1] + 400, e->pos[2] };    /* ground impact: ExplodeV (stands on the ground, 800 tall), 12 frames */
                    spawn(FX_EXPLODE_V, p, 800, 12, T_FX_FPS, 0); }
             break;
@@ -108,13 +108,16 @@ void eng_events(const Game *g) {
                            puff_step(i); break; }
         case EV_FX_BRASS: brass(e); break;
         case EV_FX_BLOOD: spawn(FX_BLOOD, e->pos, 100, 10, T_FX_FPS, 0); break;      /* Blood 200 x 0.5 */
-        case EV_FX_DEBRIS: spawn(FX_EXPLODE_V, e->pos, 260, 12, T_FX_FPS, 0);        /* ground unit: dust + 20 pieces for APCs; Tank turret blows off intact */
+        case EV_FX_DEBRIS:                                                           /* ground unit: 20 pieces for APCs; Tank turret blows off intact */
+                           if (e->arg != GK_TANK && (fabsf(e->pos[0]) > 400 || fabsf(e->pos[2]) > 400))   /* 0x4237F2: the ExplodeA fireball only beyond 400 (SPEC-ENGINE-091) */
+                               spawn(FX_EXPLODE_A, e->pos, 1600, 32, T_FX_FPS, 0);
+                           else if (e->arg == GK_TANK) spawn(FX_EXPLODE_V, e->pos, 260, 12, T_FX_FPS, 0);
                            if (e->arg == GK_TANK) {
                                int ti = nexttu++ % NTURRET;
                                TU[ti].live = 1; TU[ti].slot = e->slot; TU[ti].yaw = e->yaw;
                                memcpy(TU[ti].p, e->pos, sizeof TU[ti].p);
                                TU[ti].v[0] = 16 * rnd1(); TU[ti].v[1] = 40; TU[ti].v[2] = 16 * rnd1();
-                           } else gfx_shatter(e->slot, e->pos, e->yaw, 20);
+                           } else gfx_shatter(e->slot, e->pos, e->aux[0], e->yaw, e->aux[1], 20, g->shatter, g->shatter_n);
                            break;
         default: break;
         }

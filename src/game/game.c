@@ -195,14 +195,19 @@ static void explode_snd(Game *g, const float p[3]) {
    (soldiers count 1 each when they die). shortcut: APC vehicle/turret weights merged (5 or 6 + cargo). */
 void ev_unit(Game *g, int type, const GameEnt *e) {
     ev(g, type, e->pos, e->kind);
-    if (g->n_events && g->events[g->n_events - 1].type == type) { g->events[g->n_events - 1].slot = e->slot; g->events[g->n_events - 1].yaw = e->yaw; }
+    if (g->n_events && g->events[g->n_events - 1].type == type) { GameEvent *v = &g->events[g->n_events - 1]; v->slot = e->slot; v->yaw = e->yaw; v->aux[0] = e->pitch; v->aux[1] = e->roll; }
 }
 /* orig 0x4232fa / 0x4237f2: 6 rolls per debris piece; pieces = ceil(display-list records / chunk) of the hull (SPEC-GAME-112). Values are not kept. */
 /* shortcut: piece counts are constants read from Geometry.3D, upgrade if meshes ever become data-driven. */
 void shatter_rolls(Game *g, int kind) {
     int n = kind == GK_JET || kind == GK_C130 ? 9 : kind == GK_BOMBER ? 10 : kind == GK_COBRA ? 12
           : kind == GK_CH53 ? 15 : kind == GK_APC1 || kind == GK_APC2 || kind == GK_APC3 ? 13 : 0;
-    for (int i = 0; i < 6 * n; i++) rnd(g);
+    g->shatter_n = n < 16 ? n : 16;
+    for (int i = 0; i < n; i++) {                         /* 0x423ac0..0x423bb7: C integer divisions, order pitch, yaw, roll rate, x, z, y velocity */
+        int a = (rnd(g) - 16384) / 1000, b = (rnd(g) - 16384) / 1000, c = (rnd(g) - 16384) / 1000;
+        int x = (rnd(g) - 16384) / 800, z = (rnd(g) - 16384) / 800, y = rnd(g) / 500 + 20;
+        if (i < 16) { float *q = g->shatter[i]; q[0] = a; q[1] = b; q[2] = c; q[3] = x; q[4] = y; q[5] = z; }
+    }
 }
 static void destroy(Game *g, GameEnt *e, int instant) {
     int w = 0;
@@ -225,7 +230,7 @@ static void destroy(Game *g, GameEnt *e, int instant) {
         ev_unit(g, EV_FX_DEBRIS, e); g->events[g->n_events - 1].slot = e->slot + 0xC;   /* debris = the turret object */
         e->state = GU_WRECK; e->i[2] = 0; e->gun_pitch = -20; e->accel = -1;   /* 0x418BD2 / 0x41AC72 */
     }
-    else if (e->kind <= GK_APC3) { ev(g, EV_FX_EXPLOSION, e->pos, 0); ev_unit(g, EV_FX_DEBRIS, e); e->kind = GK_NONE; e->active = 0; }
+    else if (e->kind <= GK_APC3) { ev_unit(g, EV_FX_DEBRIS, e); e->kind = GK_NONE; e->active = 0; }
     else { ev_unit(g, EV_FX_EXPLOSION, e); e->kind = GK_NONE; e->active = 0; }
 }
 void apply_hit(Game *g, GameEnt *e, int part) {

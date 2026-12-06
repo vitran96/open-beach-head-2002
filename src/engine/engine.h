@@ -37,7 +37,7 @@ int  gfx_light_mask(int slot, float x, float z, int daytime, int spot_on, const 
 Vector3 sprite_yaw_right(Vector3 fwd);        /* horizontal right axis of a soldier quad (SPEC-ENGINE-087) */
 Color sprite_tint(int kind, int night);        /* billboard tint for a sprite kind (spec/re/day-night.md section 3) */
 int  gfx_weapon_slots(int weapon, int altgun, int out[3]);   /* Geometry.3D slots of the in-view gun models */
-void gfx_shatter(int slot, const float at[3], float yaw, int count);   /* SPEC-ENGINE-041: unit polygons -> falling pieces */
+void gfx_shatter(int slot, const float at[3], float pitch, float yaw, float roll, int chunk, const float (*pv)[6], int npv);   /* SPEC-ENGINE-091: hull display list cut into chunks of `chunk` records -> spinning pieces; pv = per piece rates + velocity */
 int  eng_puffs_live(void);                     /* live ground-impact smoke puffs (tests) */
 void gfx_shatter_step(void);                   /* one game tick of piece physics */
 int  gfx_shatter_live(void);
