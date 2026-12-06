@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { decide } from './stop-check.mjs';
+import { decide, shape } from './stop-check.mjs';
 
 const script = fileURLToPath(new URL('./stop-check.mjs', import.meta.url));
 
@@ -36,4 +36,18 @@ test('script with stop_hook_active prints nothing and exits 0', () => {
   });
   assert.equal(r.status, 0);
   assert.equal(r.stdout, '');
+});
+
+test('Antigravity payload with continuationActive prints nothing and exits 0', () => {
+  const r = spawnSync(process.execPath, [script], {
+    input: '{"hookEventName":"Stop","continuationActive":true,"cwd":"/tmp"}',
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+});
+
+test('shape: Antigravity continues, Claude blocks', () => {
+  assert.deepEqual(shape(true, 'x'), { decision: 'continue', reason: 'x' });
+  assert.deepEqual(shape(false, 'x'), { decision: 'block', reason: 'x' });
 });

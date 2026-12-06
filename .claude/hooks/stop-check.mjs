@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Claude Code Stop hook: block once if the repo has uncommitted changes or
-// leftover game processes. stop_hook_active from the payload prevents loops.
+// Claude Code / Antigravity Stop hook: block once if the repo has uncommitted changes or
+// leftover game processes. stop_hook_active (Claude) or continuationActive (Antigravity)
+// from the payload prevents loops; Antigravity gets decision "continue" instead of "block".
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -8,6 +9,10 @@ import { pathToFileURL } from 'node:url';
 const REASON =
   'Uncommitted changes and/or leftover processes. Commit after ponytail-review, ' +
   'or say why not; kill or report leftover processes (obh, wineserver).';
+
+export function shape(ag, reason) {
+  return { decision: ag ? 'continue' : 'block', reason };
+}
 
 export function decide({ stopHookActive, diffStat, procs }) {
   if (stopHookActive) return null;
@@ -44,14 +49,18 @@ function main() {
   } catch {
     process.exit(0);
   }
-  const cwd = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  const ag = payload?.hookEventName === 'Stop' || 'continuationActive' in Object(payload);
+  const cwd =
+    ag && typeof payload.cwd === 'string'
+      ? payload.cwd
+      : process.env.CLAUDE_PROJECT_DIR || process.cwd();
   const reason = decide({
-    stopHookActive: payload?.stop_hook_active === true,
+    stopHookActive: ag ? payload.continuationActive === true : payload?.stop_hook_active === true,
     diffStat: run('jj', ['diff', '--stat'], cwd),
     procs: findProcs(cwd),
   });
   if (reason) {
-    process.stdout.write(JSON.stringify({ decision: 'block', reason }) + '\n');
+    process.stdout.write(JSON.stringify(shape(ag, reason)) + '\n');
   }
   process.exit(0);
 }

@@ -4,7 +4,7 @@
       "command": "sh",
       "args": [
         "-c",
-        "REA_GHIDRA_CHECKPOINT_DIR=\"$PWD/out/rea/ghidra-checkpoint\" exec nix develop . -c mise exec -- rea mcp"
+        "cd ../../.. && REA_GHIDRA_CHECKPOINT_DIR=\"$PWD/out/rea/ghidra-checkpoint\" exec nix develop . -c mise exec -- rea mcp"
       ]
     }
   }
