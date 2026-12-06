@@ -87,6 +87,8 @@ const TOOLS = {
   obh_stats: { d: 'Counters: tick, level, game_state, enemy, enemy_total, killed, shield, ammo, active units per kind, events per type since the level started.', cmd: 'stats' },
   obh_record_start: { d: 'Write a PNG per drawn frame (every n-th tick in play) to a dir under out/ until obh_record_stop.', p: { dir: S('string', 'out/<dir>, default out/rec/<tick>'), every: S('integer', '1..1000, default 1') }, cmd: 'record_start' },
   obh_record_stop: { d: 'Stop recording; returns dir and frame count.', cmd: 'record_stop' },
+  obh_audio_record_start: { d: 'Record the final audio mix (what the sound device plays, wall-clock) to a 16-bit stereo WAV under out/ until obh_audio_record_stop.', p: { path: S('string', 'out/<dir>/<name>.wav, default out/audio/rec-<tick>.wav') }, cmd: 'audio_record_start' },
+  obh_audio_record_stop: { d: 'Stop the audio recording; returns frames written and the sample rate.', cmd: 'audio_record_stop' },
   obh_log_export: { d: 'Write the last commands plus per-tick hash/events of the last `last` ticks as JSONL under out/.', p: { path: S('string', 'out/<dir>/<name>.jsonl, default out/logs/ctl-<tick>.jsonl'), last: S('integer', 'ticks, 1..4096, default 600') }, cmd: 'log_export' },
   obh_run_test: { d: 'Run node:test play tests (`node --test --test-concurrency=1`; a separate game per test, not the attached one) and return {ok, exit, output} (the last 8000 chars of the report). target: a *.test.mjs file or dir under tests/play/ (default all).', p: { target: S('string', 'tests/play/<name>.test.mjs or dir') }, run: runTest },
   obh_quit: { d: 'Close the game (exit 0).', cmd: 'quit' },

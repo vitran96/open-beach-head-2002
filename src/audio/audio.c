@@ -77,7 +77,43 @@ void audio_init(void) {
     load_bank(); load_music();
 }
 
+/* Mixed-output recorder (SPEC-DEBUG-090): taps the final mix on the audio thread, 16-bit stereo PCM WAV.
+   shortcut: fwrite from the audio callback (no ring); the device rate has no raylib getter, so it is frames / wall time snapped to a standard rate (wrong for a recording under ~0.5 s). */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+static FILE *rec_f; static unsigned long rec_frames; static double rec_t0;
+static void rec_cb(void *buf, unsigned n) {
+    const float *f = buf; short o[2048];
+    while (n && rec_f) {
+        unsigned c = n < 1024 ? n : 1024;
+        for (unsigned i = 0; i < c * 2; i++) { float v = f[i] * 32767.f; o[i] = (short)(v > 32767.f ? 32767 : v < -32768.f ? -32768 : v); }
+        fwrite(o, 4, c, rec_f); rec_frames += c; f += c * 2; n -= c;
+    }
+}
+int audio_record_start(const char *path) {
+    if (!ok || rec_f) return -1;
+    rec_f = fopen(path, "wb"); if (!rec_f) return -1;
+    unsigned char h[44] = {0}; fwrite(h, 1, 44, rec_f); rec_frames = 0;
+    rec_t0 = GetTime(); AttachAudioMixedProcessor(rec_cb); return 0;
+}
+long audio_record_stop(int *rate) {
+    if (!rec_f) return -1;
+    DetachAudioMixedProcessor(rec_cb);   /* takes the audio lock: the callback is not running after this */
+    static const unsigned STD[] = { 22050, 32000, 44100, 48000, 88200, 96000 };
+    double est = rec_frames / (GetTime() - rec_t0 + 1e-9); unsigned r = 44100;
+    for (int i = 0; i < 6; i++) if (fabs(STD[i] - est) < fabs((double)r - est)) r = STD[i];
+    unsigned long d = rec_frames * 4; unsigned br = r * 4; unsigned short fmt = 1, ch = 2, al = 4, bits = 16; unsigned fl = 16, rl = 36 + (unsigned)d;
+    unsigned char h[44]; memcpy(h, "RIFF", 4); memcpy(h + 4, &rl, 4); memcpy(h + 8, "WAVEfmt ", 8); memcpy(h + 16, &fl, 4);
+    memcpy(h + 20, &fmt, 2); memcpy(h + 22, &ch, 2); memcpy(h + 24, &r, 4); memcpy(h + 28, &br, 4); memcpy(h + 32, &al, 2); memcpy(h + 34, &bits, 2);
+    memcpy(h + 36, "data", 4); unsigned dd = (unsigned)d; memcpy(h + 40, &dd, 4);
+    fseek(rec_f, 0, SEEK_SET); fwrite(h, 1, 44, rec_f); fclose(rec_f); rec_f = NULL;
+    if (rate) *rate = (int)r;
+    return (long)rec_frames;
+}
+
 void audio_shutdown(void) {
+    if (rec_f) audio_record_stop(NULL);
     if (!ok) return;
     for (int s = 0; s < S_COUNT; s++) for (int i = NV[s] - 1; i >= 0; i--) { if (i) UnloadSoundAlias(V[s][i]); else UnloadSound(V[s][0]); }
     for (int g = 0; g < 7; g++) if (LP[g].w.frameCount) { UnloadAudioStream(LP[g].st); UnloadWave(LP[g].w); }

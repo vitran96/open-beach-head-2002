@@ -1,5 +1,6 @@
 #include "ctl.h"
 #include "engine/jsonl.h"
+#include "audio/audio.h"
 #include "game/game_dev.h"
 #include "obh/platform.h"
 #include "ui/ui.h"
@@ -345,6 +346,17 @@ static const char *c_record_stop(const JsonObj *o) {
     (void)o; if (!rec_on) return "not recording";
     rec_on = 0; jw_str(&W, "dir", rec_dir); jw_int(&W, "frames", rec_n); return NULL;
 }
+static const char *c_audio_record_start(const JsonObj *o) {
+    char def[64], p[256]; snprintf(def, sizeof def, "out/audio/rec-%u.wav", H.g->tick);
+    const char *e = out_path(o, def, ".wav", p, sizeof p); if (e) return e;
+    MakeDirectory(GetDirectoryPath(p));
+    if (audio_record_start(p)) return "cannot record (no audio device, already recording or cannot write)";
+    jw_str(&W, "path", p); return NULL;
+}
+static const char *c_audio_record_stop(const JsonObj *o) {
+    (void)o; int rate = 0; long n = audio_record_stop(&rate); if (n < 0) return "not recording";
+    jw_int(&W, "frames", n); jw_int(&W, "rate", rate); return NULL;
+}
 static const char *c_log_export(const JsonObj *o) {
     char def[64], path[256]; snprintf(def, sizeof def, "out/logs/ctl-%u.jsonl", H.g->tick); double last;
     const char *e = out_path(o, def, ".jsonl", path, sizeof path); if (!e) e = num(o, "last", 600, 1, RING, &last);
@@ -397,7 +409,7 @@ static void push_entities(const Game *g) {
 static const Cmd CMDS[] = {
     { "hello", c_hello }, { "pause", c_pause }, { "step", c_step }, { "seed", c_seed }, { "level", c_level }, { "input", c_input }, { "key", c_key },
     { "mouse", c_mouse }, { "ui", c_ui }, { "screenshot", c_screenshot }, { "state", c_state }, { "dump", c_dump }, { "events", c_events }, { "cheat", c_cheat },
-    { "stats", c_stats }, { "record_start", c_record_start }, { "record_stop", c_record_stop }, { "log_export", c_log_export },
+    { "stats", c_stats }, { "record_start", c_record_start }, { "record_stop", c_record_stop }, { "log_export", c_log_export }, { "audio_record_start", c_audio_record_start }, { "audio_record_stop", c_audio_record_stop },
     { "subscribe", c_subscribe }, { "unsubscribe", c_unsubscribe }, { "quit", c_quit }, { NULL, NULL },
 };
 

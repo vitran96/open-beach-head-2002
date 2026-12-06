@@ -19,6 +19,8 @@ void audio_bank_play(int entry);                 /* sonidos.dat entry (UI sounds
 void audio_music(int track);                     /* -1 off, 0 intro (preludio.xm), 1 menu unseeked (Menu.xm), 2 menu seeked (12,31) */
 void audio_music_enable(int on);                 /* music option */
 void audio_music_volume(float v);                /* 0..1 multiplier on menu/intro music volume (fade-out) */
+int  audio_record_start(const char *wav);        /* tap the final mix to a 16-bit stereo WAV; -1 when no device/already recording/cannot open */
+long audio_record_stop(int *rate);               /* writes the header, returns frames (-1 when not recording) */
 void audio_master(float v);                      /* 0..1 */
 
 /* pure helpers (audio_logic.c, unit-tested) */
