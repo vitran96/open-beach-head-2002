@@ -20,4 +20,8 @@ int  ui_widescreen(void);                     /* obh.ini Widescreen (SPEC-ENGINE
 int  ui_render_pct(void);                     /* obh.ini RenderScale as percent (SPEC-ENGINE-068) */
 int  ui_textures(void);                      /* always 1: the original Texturas ini value has no consumer (SPEC-UI-090) */
 int  ui_debug_goto(const char *name);        /* --ui-screen NAME for screenshots; 0 = ok */
+void ui_set_dt(float dt);                    /* >= 0: front-end frame time in seconds instead of the wall clock; < 0 = real (control channel, SPEC-DEBUG-085) */
+const UiFlow *ui_flow_view(void);            /* read-only views for the control channel `state.ui` */
+const UiConfig *ui_config_view(void);
+int  ui_hover(void);                         /* button id under the mouse, 0 none */
 #endif

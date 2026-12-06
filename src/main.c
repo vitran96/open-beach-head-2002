@@ -118,6 +118,9 @@ static int frame(void) {
 #endif
         in_window_hotkeys();
         if (state == ST_MENU) {
+#ifdef OBH_DEV
+            ui_set_dt(ctl_menu_dt());
+#endif
             UiEvent e = ui_frame();
             if (e.act == UA_QUIT) return 1;
             if (e.act == UA_START) {

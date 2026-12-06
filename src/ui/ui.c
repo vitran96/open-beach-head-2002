@@ -192,9 +192,10 @@ static Vector2 mouse_canvas(void) {
 void ui_canvas_to_window(float cx, float cy, float *wx, float *wy) { ViewFit f = window_fit(); *wx = cx * f.s + f.x; *wy = cy * f.s + f.y; }
 
 static int hold_loading;                 /* --ui-screen loading: keep the card up for a capture instead of starting a level */
+static float dt_fixed = -1;   /* >= 0: control-channel step frame time (SPEC-DEBUG-085) */
 static UiEvent update(void) {
     UiEvent e = { 0 }, t = { 0 };
-    if (!hold_loading) t = ui_flow_tick(&F, GetFrameTime());
+    if (!hold_loading) t = ui_flow_tick(&F, dt_fixed >= 0 ? dt_fixed : GetFrameTime());
     if (t.act) e = t;
     int ch; while ((ch = in_char())) ui_flow_char(&F, ch);
     int hk = IsKeyPressed(KEY_F11) || (in_alt_down() && IsKeyPressed(KEY_ENTER));   /* window hotkeys are not menu keys */
@@ -431,6 +432,15 @@ UiEvent ui_frame(void) {
     BeginTextureMode(RT); ClearBackground(BLACK); draw_screen(); EndTextureMode();
     BeginDrawing(); eng_output_begin(); present(); pointer(); if (overlay) overlay(); eng_output_end(); EndDrawing();
     return e;
+}
+
+void ui_set_dt(float dt) { dt_fixed = dt; }
+const UiFlow *ui_flow_view(void) { return &F; }
+const UiConfig *ui_config_view(void) { return &C; }
+int ui_hover(void) {   /* id of the first button under the mouse (table order, as the click test), 0 = none */
+    UiBtn b[96]; int n = ui_buttons(&F, &C, b, 96); Vector2 m = mouse_canvas();
+    for (int i = 0; i < n; i++) if (inside(m, &b[i])) return b[i].id;
+    return 0;
 }
 
 int ui_debug_goto(const char *n) {

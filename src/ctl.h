@@ -14,6 +14,7 @@ int  ctl_open(const CtlHost *h, const char *path);   /* 0 = ok; call after the w
 void ctl_close(void);
 void ctl_frame(void);                 /* top of every frame: ends last frame's injected presses, finishes a step, reads commands */
 int  ctl_take_steps(int play);        /* ticks a pending `step` wants this frame (play), or counts one front-end frame (!play) */
+float ctl_menu_dt(void);              /* front-end frame time: 1/60 per stepped frame, 0 when paused and idle, -1 = wall clock (SPEC-DEBUG-085) */
 int  ctl_paused(void);                /* `pause` on: the wall-clock accumulator is ignored */
 void ctl_tick_input(GameInput *gi);   /* once per tick: held injected fields */
 void ctl_tick_done(const Game *g);    /* once per tick, after game_step: event ring */

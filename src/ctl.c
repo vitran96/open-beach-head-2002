@@ -112,8 +112,26 @@ static void write_ents(const JsonObj *o, int all, const Image *img) {
     jw_close(&W, ']');
 }
 
+/* SPEC-DEBUG-085: front-end state, read from the data the screen draws from. */
+static void write_ui(void) {
+    static const char *const NM[] = { "intro", "title", "main", "save", "load", "audio", "video", "controls", "slides", "vehlist", "vehdata", "scores", "final", "playing", "loading" };
+    static const char *const DK[] = { "controls", "overview", "interface", "credits" };
+    const UiFlow *f = ui_flow_view(); const UiConfig *c = ui_config_view();
+    jw_open(&W, "ui", '{');
+    jw_str(&W, "screen", NM[f->screen]); jw_int(&W, "dropdown", f->dd);
+    jw_str(&W, "deck", f->screen == US_SLIDES ? DK[f->deck] : ""); jw_int(&W, "page", f->page); jw_int(&W, "sub_page", f->sub_page);
+    jw_int(&W, "vehicle", f->vehicle); jw_int(&W, "trans", f->trans); jw_num(&W, "trans_t", f->tt);
+    jw_num(&W, "frame", ui_flow_frame(f)); jw_num(&W, "door", ui_flow_door(f)); jw_num(&W, "fade", f->fade); jw_num(&W, "alpha", f->alpha);
+    jw_int(&W, "card", f->card); jw_int(&W, "sel", f->sel); jw_int(&W, "hover", ui_hover());
+    jw_int(&W, "slot_sel", f->slot_sel); jw_int(&W, "rank", f->rank); jw_str(&W, "text", f->text);
+    jw_int(&W, "resolution", c->resolution); jw_int(&W, "music", c->music); jw_int(&W, "fx", c->fx);
+    jw_int(&W, "mouse_mode", c->mouse_mode); jw_int(&W, "mouse_invert", c->mouse_invert); jw_int(&W, "progress", c->progress);
+    jw_close(&W, '}');
+}
+
 static void write_state(const JsonObj *o, int all, const Image *img) {
     const Game *g = H.g;
+    if (*H.screen == CTL_MENU) write_ui();
     jw_int(&W, "tick", g->tick); jw_str(&W, "screen", screen_name()); jw_int(&W, "level", g->level);
     jw_int(&W, "game_state", g->state); jw_int(&W, "countdown", g->countdown); jw_int(&W, "seed", g->seed); jw_int(&W, "rng", g->rng);
     jw_int(&W, "enemy", g->enemy); jw_int(&W, "enemy_total", g->enemy_total);
@@ -438,6 +456,7 @@ static void dispatch(const char *line, int len) {
 int ctl_open(const CtlHost *h, const char *path) { H = *h; in_inject_only(1); is_open = obh_ctl_open(path) == 0; return is_open ? 0 : -1; }
 void ctl_close(void) { obh_ctl_close(); is_open = 0; }
 int ctl_paused(void) { return paused; }
+float ctl_menu_dt(void) { return is_open && paused ? (pend == P_STEP && !step_done ? 1 / 60.f : 0) : -1; }   /* SPEC-DEBUG-085 */
 int ctl_quit(void) { return quit; }
 
 void ctl_frame(void) {
