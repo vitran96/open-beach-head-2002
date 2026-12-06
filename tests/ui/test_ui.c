@@ -98,7 +98,7 @@ static void test_slots(void) {
     remove(p); rmdir(dir);
 }
 
-static void settle(UiFlow *f, UiConfig *c) { (void)c; for (int i = 0; i < 8; i++) ui_flow_tick(f, 0.25f); }
+static void settle(UiFlow *f, UiConfig *c) { (void)c; for (int i = 0; i < 20; i++) ui_flow_tick(f, 0.1f); }
 static UiEvent tick_until(UiFlow *f, int act) { UiEvent e = { 0 }; for (int i = 0; i < 400 && e.act != act; i++) e = ui_flow_tick(f, 0.05f); return e; }
 
 /* SPEC-UI-081/083: intro order, hold times, skip */
@@ -122,6 +122,10 @@ static void test_title(void) {
     CHECK(ui_flow_music(&f) == 0);
     UiBtn b[16]; int n = ui_buttons(&f, &c, b, 16); CHECK(n == 6 && b[3].id == TITLE_BASE + 3 && b[5].id == TITLE_BASE + 3 && b[5].w > 100);
     click_id(&f, &c, TITLE_BASE + 4, &e); CHECK(f.trans == TR_IN && f.post_dd == DD_FILE && ui_flow_music(&f) == 1);   /* load game: no seek on a title event (0x402351 runs once at Run entry) */
+    { int n = 0; while (f.trans == TR_IN && n < 100) { ui_flow_tick(&f, .0415f); n++; } CHECK(n == 24);   /* SPEC-UI-084b: 24 passes of 41 ms, about 0.98 s */
+      UiFlow g; ui_flow_init(&g); g.screen = US_MAIN; g.trans = TR_IN;
+      g.tt = .28f; CHECK(ui_flow_door(&g) == 0); g.tt = .30f; CHECK(ui_flow_door(&g) == .041f); g.tt = .497f; CHECK(ui_flow_door(&g) == .246f);   /* one table entry per 41 ms after 7 passes */
+      g.tt = 0; ui_flow_tick(&g, 5.f); CHECK(g.tt <= .1f); }   /* a hitch advances the transition by 100 ms only */
     settle(&f, &c); CHECK(f.screen == US_MAIN && f.dd == DD_FILE && f.trans == TR_NONE && ui_flow_music(&f) == 1);   /* main menu from the title: Menu.xm unseeked */
     ui_flow_init(&f); f.screen = US_TITLE; click_id(&f, &c, TITLE_BASE + 2, &e); CHECK(ui_flow_music(&f) == 1); settle(&f, &c); CHECK(f.dd == DD_HELP);
     ui_flow_init(&f); f.screen = US_TITLE; click_id(&f, &c, TITLE_BASE + 0, &e); CHECK(ui_flow_music(&f) == 1); settle(&f, &c); CHECK(f.screen == US_SLIDES && f.deck == DECK_CREDITS);
@@ -130,7 +134,7 @@ static void test_title(void) {
     ui_flow_init(&f); f.screen = US_TITLE; c.progress = 7;
     UiBtn *g = b; n = ui_buttons(&f, &c, b, 16); (void)g;
     e = ui_flow_click(&f, &c, 330, 300); CHECK(f.trans == TR_TITLE_PLAY && ui_flow_music(&f) == 1);           /* title PLAY -> unseeked Menu.xm */
-    CHECK(ui_flow_tick(&f, 0.4f).act == UA_NONE); e = ui_flow_tick(&f, 0.2f); CHECK(e.act == UA_NONE && f.screen == US_LOADING && ui_flow_frame(&f) == 0);   /* SPEC-UI-097: the LOADING card is drawn for one frame first */
+    for (int i = 0; i < 4; i++) CHECK(ui_flow_tick(&f, 0.1f).act == UA_NONE); e = ui_flow_tick(&f, 0.11f); CHECK(e.act == UA_NONE && f.screen == US_LOADING && ui_flow_frame(&f) == 0);   /* SPEC-UI-097: the LOADING card is drawn for one frame first */
     e = ui_flow_tick(&f, 0.016f); CHECK(e.act == UA_START && e.arg == 7 && f.screen == US_LOADING && ui_flow_music(&f) == -1);   /* the card stays up while the caller loads (SPEC-UI-097) */
     ui_flow_started(&f); CHECK(f.screen == US_PLAYING);
     ui_flow_init(&f); f.screen = US_MAIN; click_id(&f, &c, B_QUIT, &e); CHECK(f.trans == TR_QUIT && ui_flow_music(&f) == 1);
@@ -162,7 +166,7 @@ static void test_flow(void) {
     click_id(&f, &c, B_FILE, &e); CHECK(f.dd == DD_FILE && e.snd == SND_NONE);   /* the lit button is skipped by the hit loop (0x4018a5) */
     /* options: rows -> pages, transitions block input, doors open then close */
     click_id(&f, &c, B_OPTIONS, &e); click_id(&f, &c, DD_BASE + 10 * DD_OPTIONS + 1, &e); CHECK(f.screen == US_OPT_AUDIO && f.trans == TR_OPEN);
-    CHECK(ui_flow_door(&f) == .5f); ui_flow_tick(&f, .25f); CHECK(ui_flow_door(&f) > .24f && ui_flow_door(&f) < .26f);
+    CHECK(ui_flow_door(&f) == .5f); ui_flow_tick(&f, .1f); ui_flow_tick(&f, .1f); ui_flow_tick(&f, .05f); CHECK(ui_flow_door(&f) > .24f && ui_flow_door(&f) < .26f);
     UiBtn b[128]; int n = ui_buttons(&f, &c, b, 128), icons = 0, rows = 0;
     for (int i = 0; i < n; i++) { icons += b[i].id >= B_ICON && b[i].id < B_ICON + I_COUNT; rows += b[i].id >= OPT_BASE && b[i].id < SLOT_BASE; }
     CHECK(icons == 1 && rows == 4);                                                                           /* EXIT in the bottom-right slot + 4 rows */

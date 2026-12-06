@@ -17,7 +17,9 @@ static const float HOLD[4] = { 1.5f, 2.5f, 2.0f, 3.0f };   /* infogrames, digita
 #define BLANK_SECS 2.5f
 #define FRAME_RATE 0.8f                       /* frame b per second, 0..0.2 */
 #define DOOR_RATE 1.0f                        /* door offset per second, 0..0.5 */
-#define DOOR_FPS 60.f
+#define PASS_SECS 0.041f                      /* one front-end loop pass, 1000/24 ms (0x40b0b0, SPEC-UI-084b) */
+#define TR_IN_FRAME_PASSES 7                  /* passes of the frame slide before the door table starts */
+#define TR_IN_SECS ((TR_IN_FRAME_PASSES + 17) * PASS_SECS)   /* 24 passes = 0.984 s */
 #define TITLE_PLAY_SECS 0.5f
 #define FINAL_SECS 3.0f
 static const float DOOR_EASE[17] = { .041f, .082f, .123f, .164f, .205f, .246f, .287f, .328f, .364634f, .396901f, .424801f, .448335f,
@@ -287,7 +289,7 @@ float ui_flow_frame(const UiFlow *f) {
 float ui_flow_door(const UiFlow *f) {
     float d;
     switch (f->trans) {
-    case TR_IN: { float t = f->tt - .2f / FRAME_RATE; int i = t < 0 ? -1 : (int)(t * DOOR_FPS); return i < 0 ? 0 : i > 16 ? .5f : DOOR_EASE[i] > .5f ? .5f : DOOR_EASE[i]; }
+    case TR_IN: { float t = f->tt - TR_IN_FRAME_PASSES * PASS_SECS; int i = t < 0 ? -1 : (int)(t / PASS_SECS); return i < 0 ? 0 : i > 16 ? .5f : DOOR_EASE[i] > .5f ? .5f : DOOR_EASE[i]; }
     case TR_OPEN: d = .5f - f->tt * DOOR_RATE; return d < 0 ? 0 : d;
     case TR_CLOSE: d = f->tt * DOOR_RATE; return d > .5f ? .5f : d;
     case TR_PLAY: case TR_QUIT: d = .5f - f->tt * DOOR_RATE; return d < 0 ? 0 : d;
@@ -320,10 +322,10 @@ UiEvent ui_flow_tick(UiFlow *f, float dt) {
         f->arrow_a[i] = a < 0 ? 0 : a > ARROW_ALPHA_MAX ? ARROW_ALPHA_MAX : a;
     }
     if (f->trans == TR_NONE) return none;
-    f->tt += dt;
+    f->tt += dt > .1f ? .1f : dt;   /* frame time capped at 100 ms per pass (0x40cc1c, SPEC-UI-084b) */
     switch (f->trans) {
     case TR_IN:
-        if (f->tt >= .2f / FRAME_RATE + 17.f / DOOR_FPS) {
+        if (f->tt >= TR_IN_SECS) {
             f->trans = TR_NONE;
             if (f->post_screen) { int s = f->post_screen; f->post_screen = 0; enter(f, s); }
             else if (f->post_dd) { f->dd = f->post_dd; f->post_dd = 0; f->fade = FILE_FADE_SECS; }
