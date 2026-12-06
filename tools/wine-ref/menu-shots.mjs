@@ -3,7 +3,7 @@
 // Outputs stay in out/ref/menu-*.png (gitignored). Never modifies out/wine/game.
 //   node tools/wine-ref/menu-shots.mjs [--out DIR] [--timeout SECONDS]
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { has, SOFT_GPU } from '../../scripts/lib.mjs';
@@ -133,6 +133,45 @@ EXTRA_SETS.level = [
   { name: 'last', waitMs: 500, shot: 'menu-after-ne.png' },
 ];
 
+// ui-more sets (credits / help decks / score-name entry). Click map: next arrow (559,241), icons MOUSE (200,58) KEY (438,58) JOY (200,421), EXIT (438,421).
+const TO_MAIN = [
+  { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },
+  { name: 'title', waitMs: 2500, action: ['click', 505, 448] },   // LOAD GAME -> entrance + FILE pull-down
+  { name: 'entr', waitMs: 2500, action: ['click', 242, 19] },     // OPTIONS pull-down (FILE is lit and cannot be clicked)
+];
+const NEXT = ['click', 559, 241];
+const deck = (p, n, first) => Array.from({ length: n }, (_, i) => ({ name: `${p}${i + 1}`, waitMs: i ? 2500 : first, shot: `${p}${i + 1}.png`, action: NEXT }));
+EXTRA_SETS.credits = [
+  ...TO_MAIN,
+  { name: 'open', waitMs: 900, action: ['click', 319, 19] },
+  ...deck('credits', 7, 3000),
+];
+EXTRA_SETS.help = [
+  ...TO_MAIN,
+  { name: 'help-open', waitMs: 900, action: ['click', 396, 19] },
+  { name: 'ctl-open', waitMs: 1500, action: ['click', 318, 211] },
+  { name: 'mouse', waitMs: 3000, shot: 'ctl-mouse.png', action: ['click', 438, 58] },
+  { name: 'key', waitMs: 2500, shot: 'ctl-key.png', action: ['click', 200, 421] },
+  { name: 'joy', waitMs: 2500, shot: 'ctl-joy.png', action: ['click', 200, 58] },
+  { name: 'mouse2', waitMs: 2500, shot: 'ctl-mouse2.png', action: ['click', 438, 421] },
+  { name: 'ov-open', waitMs: 3000, shot: 'after-ctl-exit.png', action: ['click', 318, 237] },
+  ...deck('ov', 6, 3000),
+  { name: 'ov-exit', waitMs: 800, action: ['click', 438, 421] },
+  { name: 'if-open', waitMs: 3000, shot: 'after-ov-exit.png', action: ['click', 318, 263] },
+  { name: 'if1', waitMs: 3000, shot: 'if-interface.png', action: ['click', 438, 58] },
+  { name: 'if2', waitMs: 2500, shot: 'if-game.png', action: ['click', 200, 58] },
+  { name: 'if3', waitMs: 2500, shot: 'if-interface2.png' },
+];
+// UI-10 name entry: --seed-scores N sets all ten ini scores (copy only) so a level-1 death qualifies; PLAY from the title, no input, poll shots.
+EXTRA_SETS.scorename = [
+  { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },
+  { name: 'title', waitMs: 2500, action: ['click', 320, 448] },
+  { name: 'died', waitOut: 300, waitMs: 8000, shot: 'chart-edit.png', cp: ['BH2Game/BeachheadOut', 'out'] },   // waitOut = poll for BeachheadOut rewrite (the death), then waitMs
+  { name: 'type', waitMs: 500, action: ['type', 'ACE'] },
+  { name: 'typed', waitMs: 800, shot: 'chart-typed.png', action: ['key', 'Return'] },
+  { name: 'entered', waitMs: 1500, shot: 'chart-entered.png' },
+];
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
@@ -157,6 +196,11 @@ async function main() {
   if (savLevel !== null) {   // slot 1 .sav, SPEC-UI-084 layout: name[30] level[10] width[10] MouseMode[2] MouseInvert[2]
     const b = Buffer.alloc(54); b.write('AAAA'); b.write(String(Number(savLevel)), 30); b.write('800', 40); b.write('0', 50); b.write('1', 52);
     writeFileSync(`${copyDir}/Save/00000001.sav`, b);
+  }
+  const seed = opt('seed-scores', null);
+  if (seed !== null) {   // copy only: all ten scores = N
+    const f = `${copyDir}/BH2002.ini`;
+    writeFileSync(f, readFileSync(f, 'utf8').replace(/^(Score\d+)=.*$/gm, `$1=${Number(seed)}`));
   }
   mkdirSync(outDir, { recursive: true });
 
@@ -226,6 +270,10 @@ async function main() {
     let recProc = null;
     for (const step of STEPS) {
       if (Date.now() > deadline) throw new Error('timeout during menu capture');
+      if (step.waitOut) {
+        const f = `${copyDir}/BH2Game/BeachheadOut`;
+        while (Date.now() < readyAt + step.waitOut * 1000 && !(existsSync(f) && statSync(f).mtimeMs > readyAt)) await sleep(500);
+      }
       if (step.atS !== undefined) await sleep(Math.max(0, readyAt + step.atS * 1000 - Date.now()));
       else await sleep(step.waitMs);
       if (step.ini) spawnSync('cp', ['-f', `${copyDir}/BH2002.ini`, path.join(outDir, `${step.ini}.ini`)]);
@@ -241,7 +289,8 @@ async function main() {
         try { if (!step.allowBlack) assertCapturedPngValid(outPng, step.shot); } catch (e) { writeSync(log, `${e.message}\n`); throw e; }
       }
       if (step.action) {
-        if (step.action[0] === 'key') xd(['key', step.action[1]]);
+        if (step.action[0] === 'type') xd(['type', '--delay', '150', step.action[1]]);
+        else if (step.action[0] === 'key') xd(['key', step.action[1]]);
         else if (step.action[0] === 'click') {
           xd(['mousemove', String(step.action[1]), String(step.action[2])]);
           await sleep(100);
