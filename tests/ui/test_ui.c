@@ -124,7 +124,11 @@ static void test_title(void) {
     click_id(&f, &c, TITLE_BASE + 4, &e); CHECK(f.trans == TR_IN && f.post_dd == DD_FILE && ui_flow_music(&f) == 1);   /* load game: no seek on a title event (0x402351 runs once at Run entry) */
     { int n = 0; while (f.trans == TR_IN && n < 100) { ui_flow_tick(&f, .0415f); n++; } CHECK(n == 24);   /* SPEC-UI-084b: 24 passes of 41 ms, about 0.98 s */
       UiFlow g; ui_flow_init(&g); g.screen = US_MAIN; g.trans = TR_IN;
-      g.tt = .28f; CHECK(ui_flow_door(&g) == 0); g.tt = .30f; CHECK(ui_flow_door(&g) == .041f); g.tt = .497f; CHECK(ui_flow_door(&g) == .246f);   /* one table entry per 41 ms after 7 passes */
+      g.tt = .30f; CHECK(ui_flow_door(&g) == 0); g.tt = .33f; CHECK(ui_flow_door(&g) == .041f); g.tt = .538f; CHECK(ui_flow_door(&g) == .246f);   /* entry i is shown in pass 8+i */
+      ui_flow_init(&g); g.screen = US_MAIN; g.trans = TR_IN; g.post_dd = DD_FILE;   /* exact 41 ms passes: SPEC-UI-084b */
+      for (int k = 1; k <= 24; k++) { ui_flow_tick(&g, .041f);
+          if (k == 7) CHECK(ui_flow_door(&g) == 0); if (k == 8) CHECK(ui_flow_door(&g) == .041f);
+          if (k == 24) CHECK(ui_flow_door(&g) == .5f && g.trans == TR_NONE); else CHECK(g.trans == TR_IN); }
       g.tt = 0; ui_flow_tick(&g, 5.f); CHECK(g.tt <= .1f); }   /* a hitch advances the transition by 100 ms only */
     settle(&f, &c); CHECK(f.screen == US_MAIN && f.dd == DD_FILE && f.trans == TR_NONE && ui_flow_music(&f) == 1);   /* main menu from the title: Menu.xm unseeked */
     ui_flow_init(&f); f.screen = US_TITLE; click_id(&f, &c, TITLE_BASE + 2, &e); CHECK(ui_flow_music(&f) == 1); settle(&f, &c); CHECK(f.dd == DD_HELP);
