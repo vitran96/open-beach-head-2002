@@ -161,5 +161,80 @@
       ]
     },
     "out": "out/trace/shot-b5-night-soldiers"
+  },
+  {
+    "name": "w3-death-l22",
+    "rows": [
+      "VIS-09"
+    ],
+    "level": 22,
+    "seed": 1,
+    "tick": 1392,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 1393,
+      "events": [
+        {
+          "tick": 1362,
+          "dx": 200,
+          "dy": 60,
+          "duration": 31
+        }
+      ]
+    },
+    "out": "out/trace/shot-w3-death-l22"
+  },
+  {
+    "name": "w3-ramp-open",
+    "rows": [
+      "VIS-11"
+    ],
+    "level": 4,
+    "seed": 2,
+    "tick": 760,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 761,
+      "events": [
+        {
+          "tick": 750,
+          "dy": 60,
+          "duration": 11
+        }
+      ]
+    },
+    "out": "out/trace/shot-w3-ramp-open"
+  },
+  {
+    "name": "w3-grenade",
+    "rows": [
+      "VIS-10"
+    ],
+    "level": 4,
+    "seed": 2,
+    "tick": 1286,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 1287,
+      "events": [
+        {
+          "tick": 1276,
+          "dy": 40,
+          "duration": 11
+        }
+      ]
+    },
+    "out": "out/trace/shot-w3-grenade"
+  },
+  {
+    "name": "w3-shatter",
+    "rows": [
+      "VIS-13"
+    ],
+    "level": 3,
+    "seed": 3,
+    "tick": 785,
+    "size": "800x600",
+    "out": "out/trace/shot-w3-shatter"
   }
 ]

@@ -85,3 +85,16 @@ Not done, with the finding:
 - **terrain texture (VIS-16)**: the original shows stair-stepped texel rows in the distance and 15 % more mean gradient in the foreground; ours is smoother (bilinear, no mipmaps). A point-filter experiment did not change the image (the env switch was not reaching the game), so the filter state of the original device is still unknown.
 
 Unverified in this run: the muzzle flash and puff first-update tick (see SPEC-ENGINE-080/081), the smoke alpha path (`0x42FFEC` vertex colour copy), the bush / soldier light mask at night.
+
+## W3 pairs (2026-12-06): the thing each row names is on screen
+
+Picked by scanning the cached original traces (`out/trace/lvl-*-s*/ticks.bin`) for the entity state, then checked that our entity is in the same state at the same tick. Batch: `node tools/trace/shotpair.mjs --batch <the four w3 entries> --out out/trace/w3-all.json` (Wine, no `--reuse-orig`). Side-by-sides (orig left, ours right): `out/verify/w3-<name>.png`. View aim in these inputs is loose mode (rate = X^2/10000 deg per tick, SPEC-GAME-041); `dy` is held through the capture tick so the pitch stays.
+
+| Pair | Level / seed / tick | On screen | Diff % | Rows |
+|---|---|---|---:|---|
+| w3-death-l22 | L22 s1 t1392 | soldier slot 371 in death pose 0x42 (orig counter about 261, ours SO_DYING sub 5, timer 8), night, right of the crosshair | 0.87 | VIS-09 |
+| w3-ramp-open | L4 s2 t760 | APC slot 73 side-on, ramp open (ours state 10, ramp 120), two more APCs with open ramps at the screen edges, soldiers leaving | 4.57 | VIS-11 |
+| w3-grenade | L4 s2 t1286 | one grenade billboard in flight at about (-164, 743, 569), upper right of the crosshair, plus a squad | 5.04 | VIS-10 |
+| w3-shatter | L3 s3 t785 | APC slot 75 destroyed at t772: 14 flying pieces (orig slots 0x218..) | 12.28 | VIS-13 |
+
+Findings: the orig shows black polygon pieces (up to about 200 px, spinning) and a large orange fireball at the wreck; ours shows only specks plus the intact distant tank where the fireball covers it in the orig (VIS-13 and VIS-12 both open). Ours is not deterministic across runs at this tick (three captures differ by 0.2 to 1.4 %, pieces move).
