@@ -99,6 +99,7 @@ static Strip *strip_get(int kind) {
 /* ---------- model cache ---------- */
 typedef struct { Mesh mesh; int tex, mode, lit; } Part;   /* mode = SetTexture mode of the group's first polygon; lit = has normals */
 typedef struct { Part *p; int n, built; } Mdl;
+#define SLOT_CANOPY 294   /* SPEC-ENGINE-090: the one object drawn with back-face culling */
 static Mdl M[NSLOT];
 static GfxStats ST_PERF;                 /* per-frame counters for --perf; reset in gfx_frame, builds accumulate */
 const GfxStats *gfx_stats(void) { return &ST_PERF; }
@@ -145,7 +146,7 @@ static void build(int slot) {
     obh_geom_collect(&G, slot, idx, cap);
     static int tris[NGRP + 1];
     memset(tris, 0, sizeof tris);
-    for (int i = 0; i < cap; i++) { const ObhPoly *p = &G.polys[idx[i]]; if (drawable(p->type) && p->n >= 3 && !(cap <= 128 && repeated(idx, i))) tris[gk(p)] += p->n - 2; }
+    for (int i = 0; i < cap; i++) { const ObhPoly *p = &G.polys[idx[i]]; if (drawable(p->type) && p->n >= 3 && !(cap <= 128 && (slot != SLOT_CANOPY && repeated(idx, i)))) tris[gk(p)] += p->n - 2; }
     for (int g = 0; g <= NGRP; g++) {
         if (!tris[g]) continue;
         Mesh me = { 0 };
@@ -163,7 +164,7 @@ static void build(int slot) {
         int o = 0;
         for (int i = 0; i < cap; i++) {
             const ObhPoly *p = &G.polys[idx[i]];
-            if (!drawable(p->type) || p->n < 3 || gk(p) != g || (cap <= 128 && repeated(idx, i))) continue;
+            if (!drawable(p->type) || p->n < 3 || gk(p) != g || (cap <= 128 && (slot != SLOT_CANOPY && repeated(idx, i)))) continue;
             for (int f = 1; f + 1 < p->n; f++) {
                 const int k[3] = { 0, f, f + 1 };
                 for (int c = 0; c < 3; c++, o++) {
@@ -325,7 +326,9 @@ static void draw_slot(int slot, Matrix t, Color tint, float ox, float oz) {
         int tm = p->tex >= 0 ? MATMODE[p->tex + 1] : TM_OPAQUE;
         int special = tm == TM_ADD || tm == TM_MULT || tm == TM_INV;
         if (special) { rlDisableDepthMask(); begin_mode(tm); }
+        if (slot == SLOT_CANOPY) rlEnableBackfaceCulling();
         DrawMesh(p->mesh, *mat, t);
+        if (slot == SLOT_CANOPY) rlDisableBackfaceCulling();
         ST_PERF.draws++; ST_PERF.tris += p->mesh.triangleCount; ST_PERF.blends += 2 * special;
         if (special) { EndBlendMode(); rlEnableDepthMask(); }
     }
@@ -637,6 +640,7 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
         else DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, bh }, tint);
     }
     if (cur) EndBlendMode();
+    rlDrawRenderBatchActive();                                      /* SPEC-ENGINE-089: submit the batched sprites while the mask is still off */
     rlEnableDepthMask();
 }
 
