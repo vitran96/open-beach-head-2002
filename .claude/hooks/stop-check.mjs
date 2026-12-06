@@ -16,7 +16,7 @@ export function shape(ag, reason) {
 
 export function decide({ stopHookActive, diffStat, procs }) {
   if (stopHookActive) return null;
-  const dirty = typeof diffStat === 'string' && diffStat.trim() !== '';
+  const dirty = typeof diffStat === 'string' && diffStat.trim() !== '' && !/^0 files changed/m.test(diffStat); // jj prints '0 files changed' on a clean tree
   const leftover = Array.isArray(procs) && procs.length > 0;
   if (!dirty && !leftover) return null;
   return (

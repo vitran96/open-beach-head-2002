@@ -16,6 +16,7 @@ test('stop_hook_active allows stop even when dirty', () => {
 test('clean tree and no procs allows stop', () => {
   assert.equal(decide({ stopHookActive: false, diffStat: '', procs: [] }), null);
   assert.equal(decide({ stopHookActive: false, diffStat: '\n', procs: [] }), null);
+  assert.equal(decide({ stopHookActive: false, diffStat: '0 files changed, 0 insertions(+), 0 deletions(-)\n', procs: [] }), null);
 });
 
 test('dirty diff blocks and mentions commit', () => {
