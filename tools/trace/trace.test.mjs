@@ -404,3 +404,10 @@ test('diffProperties compares flags, counts, spawn ticks, and mapped state seque
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('tank-shot: a seed without a SHOT_AIM table throws instead of reusing seed 1', async () => {
+  const { shotInput, inputFor, SCENARIOS } = await import('../../scripts/trace/scenarios.mjs');
+  assert.throws(() => shotInput(99), /no SHOT_AIM table for seed 99/);
+  assert.throws(() => inputFor(SCENARIOS['tank-shot'], 99), /no SHOT_AIM/);
+  assert.ok(inputFor(SCENARIOS['tank-shot'], 1).events.length > 70);
+});
