@@ -70,6 +70,7 @@ if(OBH_NODE AND NOT EMSCRIPTEN)   # tracked-asset guard (ADR-0017)
   add_test(NAME no_assets COMMAND ${OBH_NODE} ${PROJECT_SOURCE_DIR}/scripts/check-no-assets.mjs)
   add_test(NAME event_names COMMAND ${OBH_NODE} ${PROJECT_SOURCE_DIR}/scripts/check-event-names.mjs)   # docs/lessons.md L1
   add_test(NAME fidelity_card COMMAND ${OBH_NODE} ${PROJECT_SOURCE_DIR}/scripts/fidelity-score.mjs --check)   # SPEC-FID-004
+  add_test(NAME lessons COMMAND ${OBH_NODE} ${PROJECT_SOURCE_DIR}/scripts/check-lessons.mjs)   # duplicate lesson IDs
 endif()
 
 if(EMSCRIPTEN)   # page shell + runtime flags (ADR-0018); assets are packed by scripts/build.mjs, not by emcc

@@ -201,12 +201,12 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 - **Caught:** `node --test tools/trace/` right after the change (11 of 22 red).
 - **Prevention:** fixtures write the "none" value (-1) explicitly for every index-like field (same shape as L18); decoding helpers treat only `>= 0` as a link.
 
-## L37 - a planned colour test sat on a mask whose radius equals the model extent, so both sides of the line look the same (2026-11-28)
+## L87 - a planned colour test sat on a mask whose radius equals the model extent, so both sides of the line look the same (2026-11-28)
 - **What:** PLAN-WAVE3 S4-a (after the L35 fix) asked for "lit at 5000 + R - 10, not lit at + 10, colours differ, per class". R2-d read the mask and the meshes: R (288 tank ... 1270 C130) is about the model's horizontal half extent, so at 5000 + R +- 10 the nearest vertex is already 5000 or more from the flare and the per-vertex term (`1 - d/5000`) is zero on both sides. Only the C130 (wing tips up to 410 inside the cutoff, horizontal measure; an earlier 483 mixed in the 3D distance) and objects outside the mask tables differ visibly.
 - **Caught:** R2-d compared the radius constants with the farthest vertex of each exported Geometry.3D mesh instead of accepting "the mask is a lit/unlit switch".
 - **Prevention:** before planning a visual test for a gate, compute whether the gated quantity is already zero at the gate (here: vertex term at the object-origin distance); put that number in the spec (`derived-2026-11-28.md` D13.4) and test the pure function plus the one case where the two models differ.
 
-## L38 - a state table does not list every state: tail-only states and a second pass hid the avoidance logic (2026-11-28)
+## L88 - a state table does not list every state: tail-only states and a second pass hid the avoidance logic (2026-11-28)
 - **What:** the tank table has 12 entries and the APC table 19, so "tank orig 0xC" and "APC orig 0x11" are not in any body; they are written by two separate passes after the unit loops (`tank_avoid_pass` 0x408092, `apc_avoid_pass` 0x408A3E) and run the tail only. Reading the jump tables and the bodies (as the earlier ground work did) leaves the port's `avoiding` block looking like a fix that has no original; it is a different mechanism (+-12 with one roll, a state, returns on the first clear tick, square 1500 test) from the port's +-24 cross-product override.
 - **Caught:** counting every write of the state field (`+0x463160`) and of the target rate (`+0x4631A4`) between the first loop and the end of the function, which showed stores outside the table range.
 - **Prevention:** to map a state machine list every store to the state field in the whole function (and callers), not only the jump-table entries; grep with `mov` only (a `cmp` also matches the address, 0x406E8C is a compare); note out-of-table values as tail-only states.
@@ -430,3 +430,18 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 
 ## L86 (2026-12-06): a pair diff of 35 % was the pair tool one tick late, a 4.9 % one a 1-unit muzzle term (SPEC-GAME-125/126)
 `shotpair.mjs` `applyInputSchedule` gave BH2I row N to the step that yields record N+1 (ours.mjs and probe.c give it to record N), so every scripted pair ran one tick short: w4-ch53-ramp yaw 147.60 against the original's 144.36 (35.25 % -> 5.53 %). Fixing it exposed that the flare launched one tick too early (the flight loop `0x41D253` runs before the launch `0x420396`; b5-night-soldiers 3.55 -> 43 % until fixed). Separately, L45 s1 soldier 380 survived because the cobra gun bullet started 600 instead of 601 ahead (extra `-1 * Col2` term, as for the jet): 0.9 unit made the bullet 299.7 instead of 300.4 from the player, an armour roll the original never made, and the rng forked at t=1226. Caught by: decoding the original yaw per tick, then first rng diff + a temporary `__func__:__LINE__` log in `rnd`, then the bullet pool rows of `extra.bin` against ours. Prevention: pair input mapping is unit-tested (`shotpair.test.mjs`); any round that passes within 1 unit of a hit radius means a 1-unit origin term matters: check the bytes for `-1 * Col` terms on every muzzle; `test_z4_cobra_gun_origin`, flare block of `test_game.c`.
+
+## L89 - general-purpose agents were used instead of the planner/elephant/goldfish swarm (2026-12-06)
+- **What:** about 95 subagents in one session were `general-purpose` (or Plan/claude) instead of the swarm types defined in `.claude/agents/`.
+- **Caught:** session review.
+- **Prevention:** global swarm-gate PreToolUse hook (`~/.claude/hooks/swarm-gate.mjs`) blocks general-purpose/Plan/claude subagents when `.claude/agents/planner.md` exists.
+
+## L90 - asked to look at black Wine windows, the agent asked back instead of taking a screenshot (2026-12-06)
+- **What:** the user asked the agent to look at the black Wine windows; the agent asked what to capture instead of capturing it.
+- **Caught:** user feedback.
+- **Prevention:** when asked to look at a window or screen, capture a screenshot yourself first (`scripts/wine-play.mjs` / screenshot tooling) before asking.
+
+## L91 - the Antigravity rea plugin ran with another cwd, splitting the Ghidra checkpoint (2026-12-06)
+- **What:** the Antigravity rea plugin MCP server ran from a different cwd, so its checkpoint went to `.agents/plugins/rea/out/rea/ghidra-checkpoint` instead of `out/rea/ghidra-checkpoint`, splitting the knowledge.
+- **Caught:** finding two checkpoint dirs.
+- **Prevention:** the plugin command must `cd` to the repo root first (ai-config wave 3, task 12); check both dirs before an RE session.

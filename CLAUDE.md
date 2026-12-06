@@ -27,6 +27,7 @@ Defined in `.claude/agents/`:
 - **goldfish** (Haiku 5.5): tiny, self-contained, stateless tasks (one function, one file, one lookup, one table). Give every goldfish a complete prompt; they remember nothing. Fan out many in parallel.
 
 Rule: **always break work into small tasks**. Planner decomposes -> Elephants own packages (breakdown, distribution, validation only) -> Goldfish do all the work (commands, edits, first validation, report). Escalate to Planner when a decision is architectural, ambiguous, or a goldfish/elephant failed twice. Goldfish never decide; they execute.
+Planning goes only through the `planner` agent (a hook enforces it); when it returns, the main agent asks the user: (1) split the plan to elephant/goldfish and apply, (2) save it to `out/session/PLAN-<topic>-<n>.md` for later, (3) continue planning.
 
 ## REA / Ghidra: checkpoint and resume context
 - Ghidra runs in checkpoint mode: the local `rea` MCP registration sets `REA_GHIDRA_CHECKPOINT_DIR=out/rea/ghidra-checkpoint` (absolute path, private, gitignored). Names and comments you add survive `close_binary` / new sessions only in that mode; `binary_session` must report checkpoints enabled (if it says ephemeral, stop and ask the user to restart the MCP server). Never switch provider or target mid-session. Names that matter also go to `spec/re/exe-names.tsv` (our own record).
