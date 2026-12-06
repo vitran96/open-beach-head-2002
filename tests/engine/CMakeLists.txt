@@ -47,3 +47,7 @@ add_test(NAME sprite_tint COMMAND test_sprite_tint)
 add_executable(test_canopy test_canopy.c)
 target_link_libraries(test_canopy obh_engine raylib)
 add_test(NAME canopy COMMAND test_canopy)
+
+add_executable(test_soldier_size test_soldier_size.c)
+target_link_libraries(test_soldier_size obh_engine raylib)
+add_test(NAME soldier_size COMMAND test_soldier_size)

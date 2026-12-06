@@ -235,3 +235,5 @@ ews:0x427a4c	menu_slide_offset	confirmed
 0x409c3e	c130_carrier_active_set	confirmed
 0x40a164	c130_drop_soldier_link_carrier_y_minus_300	confirmed
 0x40a0e5	c130_drop_crate_link_carrier_y_minus_250	confirmed
+0x403ec6	entity_matrix_set_identity	confirmed
+0x42ffec	vertex_transform_by_entity_matrix	confirmed

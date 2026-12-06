@@ -25,7 +25,8 @@
 /* sprites: world sizes = Geometry.3D quad size x the per-effect scale in BH2.exe (SPEC-ENGINE-040); shadows are draped meshes (SPEC-ENGINE-073) */
 #define T_SHADOW_LIFT  12.0f
 #define T_FX_FPS       T_TICK_HZ   /* effect frames advance one per tick (frame counters in 0x4154B7) */
-#define T_SOLDIER_W    128.0f
+#define T_SOLDIER_W    128.0f   /* Geometry.3D objects 358..453: quad x -64..64, y 0..127 (SPEC-ENGINE-086) */
+#define T_SOLDIER_H    127.0f
 
 /* HUD (SPEC-ENGINE-006) base layout */
 #define T_HUD_W        640
