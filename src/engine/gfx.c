@@ -743,6 +743,7 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
     if (!(v->hide & HIDE_SKY)) draw_slot(daytime ? 8 : 9, MatrixTranslate(0, -1000, 0), tint, 0, 0);
     rlEnableDepthTest(); rlEnableDepthMask();
     for (int t = 10; t <= 18; t++) draw_slot(t, MatrixIdentity(), tint, 0, 0);
+    draw_slot(532, MatrixTranslate(tr(&G.objects[532], 0), tr(&G.objects[532], 1), tr(&G.objects[532], 2)), tint, 0, 0);   /* sandbag ring around the player's eye (SPEC-ENGINE-088) */
     draw_slot(daytime ? 533 : 534, MatrixIdentity(), tint, 0, 0);           /* foliage / ground cover */
     for (int i = 0; i < nm; i++) {
         float dx = m[i].x - eye[0], dy = m[i].y - eye[1], dz = m[i].z - eye[2], dl = sqrtf(dx * dx + dy * dy + dz * dz);

@@ -418,3 +418,6 @@ Append-only log, newest last. Entry: **what went wrong** / **how it was caught**
 
 ## L82 (2026-12-05): a clean pair or full baseline is not proof of a row
 The plan listed rows as match candidates because a pair was clean (VIS-13: no unit shattered in the frame) or a baseline was full (AI-18: only one soldier dies in the five originals). Caught by the proofreader. Prevention: before upgrading a row, check that the trace or pair contains the row's event and name the row's remaining difference; scripted per-seed input (`SHOT_AIM`) must throw on a missing seed instead of falling back to seed 1.
+
+## L83 (2026-12-06): a terrain colour "difference" was a missing object that only shows when the view looks down
+The soldier pair (level 3, view pitched down) read as a terrain/colour problem (70 % of 23 % diff); no day pair looked down, so the never-drawn SandBags ring (slot 532, light mask handled but no draw call) stayed hidden. Cause found by listing which Geometry.3D objects carry a grey texture and the entity-active writes in the init code, not by comparing terrain textures. Prevention: when a region differs in kind (grey dome against tan ground), check that every active entity slot written at load (`0x429530` area) has a draw path; `tests/play/sandbags.test.mjs` pins this one.
