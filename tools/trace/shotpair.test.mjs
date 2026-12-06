@@ -193,6 +193,18 @@ test('applyInputSchedule holds dy through final tick so pitch moves -dy*0.2 deg 
   assert.equal(lastInput.args['game.aim_y'], 110);
 });
 
+test('applyInputSchedule gives BH2I row N to the step that yields record N (w4-ch53-ramp yaw off by one tick)', async () => {
+  let aim = 0; const seen = [];
+  const call = async (cmd, args) => {
+    if (cmd === 'input' && args['game.aim_x'] !== undefined) aim = args['game.aim_x'];
+    if (cmd === 'step') seen.push(aim);   // aim held for the step that yields record seen.length
+  };
+  await applyInputSchedule(call, 10, { ticks: 11, events: [{ tick: 5, dx: 7, duration: 3 }] });
+  assert.deepEqual(seen, [0, 0, 0, 0, 7, 7, 7, 0, 0, 0]);   // rows 5..7 -> steps 4..6
+  assert.equal(seen[4], 7);   // step 4 yields record 5 = first row of the event
+  assert.equal(seen[7], 0);
+});
+
 test('scripts/trace/ui-pairs.json aligns with MENU_STEPS front-end captures', () => {
   const shots = new Set(MENU_STEPS.filter((s) => s.shot).map((s) => `out/ref/menu-shots/${s.shot}`));
   for (const [set, dir] of [['intro', 'menu-shots-intro'], ['introblank', 'menu-shots-introblank'], ['trans', 'menu-shots-trans'], ['play', 'menu-shots-play']]) {
@@ -200,11 +212,11 @@ test('scripts/trace/ui-pairs.json aligns with MENU_STEPS front-end captures', ()
   }
   const uiRaw = JSON.parse(readFileSync(path.join(root, 'scripts/trace/ui-pairs.json'), 'utf8'));
   const uiEntries = normalizeBatchEntries(uiRaw);
-  assert.equal(uiEntries.length, 28);
+  assert.equal(uiEntries.length, 29);   // 28 menu-shots captures + ui-continue-menu (out/ref/ui15, UI-15)
   for (const e of uiEntries) {
     assert.ok(e.ui, `missing ui screen on ${e.name}`);
     assert.equal(e.size.text, '640x480');
-    assert.ok(shots.has(e.origPng) || /^out\/ref\/menu-shots-trans\/rec\/f\d{3}\.png$/.test(e.origPng), `${e.origPng} not produced by MENU_STEPS`);
+    assert.ok(shots.has(e.origPng) || /^out\/ref\/menu-shots-trans\/rec\/f\d{3}\.png$/.test(e.origPng) || e.origPng.startsWith('out/ref/ui15/'), `${e.origPng} not produced by MENU_STEPS`);
   }
 });
 

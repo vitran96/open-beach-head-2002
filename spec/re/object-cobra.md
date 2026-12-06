@@ -15,7 +15,7 @@
 - **Movement:** `0.05/0.95` smoothing on turn/pitch rates; when speed `< 30.0` applies 4-axis sinusoidal hover wobble.
 - **Health / Damage (`0x4154B7`):** `8` HP, `ShapeData` **shape `4`** (`< 590.0`, bullet `Y >= 750.0`). Part `2` = `-1` HP, part `1` = `-2` HP (`<= 0` enters crash `0xE`); part `0`, cannon shells, and missiles = instant shatter (`0x4232FA`), `-10.0` `enemy_remaining`, `ExFar.wav`.
 - **Attack (`0x4154B7`):**
-  - `cmd == 1`: spawns bullet in `0x462260` (`-600.0 * Col 2` = `+600.0` forward, `-190.0 * Col 1` down, speed `500.0`, `-64..+63` aim jitter).
+  - `cmd == 1`: spawns bullet in `0x462260` (`-600.0 * Col 2` plus the `-1.0 * Col 2` term at `0x421438..0x42156c` = `+601.0` forward (SPEC-GAME-126), `-190.0 * Col 1` down, speed `500.0`, `-64..+63` aim jitter).
   - `cmd == 2`: spawns rocket into **12-slot ring `0x1E0..0x1EB`** (`hp = 100`, speed `280.0`), alternating left/right pod (`±105.0 * Col 0` lateral, `-165.0 * Col 1` local down).
 - **Sound:** Continuous `Cobra.wav` (`0x45FB80`) when `max(|x|,|z|) < 18001`, volume `-(d >> 2)`.
 - **Derived 2026-11-26 (`derived-2026-11-26.md`):** D2 spawn order alt `1500+(rand>>5)`, lateral, distance, side (word `0x476C38`), rotation formula (`0x40CE1F`); D3 hover wobble below speed 30 from 4 global phases (+4.1/6.0/9.5/12.2 deg per tick), `k = 1/(speed+1)`: roll (s2+s3)2k, pitch (s0+s1+s2)1.5k, y (s0+s1)2k, x (s0+s2)2k, z (s1+s2)2k (`0x40E81F`).

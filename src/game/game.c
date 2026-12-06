@@ -392,7 +392,7 @@ static void fire_select(Game *g, const GameInput *in) {
             float f[3], ap = fabsf(g->pitch); mount_dir(g, f);
             float sp = ap >= 60 ? (80 - ap) * 10 : 200;   /* launch speed falls to 0 at 80 degrees pitch */
             memset(fl, 0, sizeof *fl); fl->kind = GK_FLARE; fl->slot = -1; fl->parent = -1; fl->active = 1;
-            fl->pos[1] = 800; fl->i[2] = (int)++g->flare_serial;
+            fl->pos[1] = 800; fl->i[2] = (int)++g->flare_serial; fl->i[3] = 1;
             for (int i = 0; i < 3; i++) fl->vel[i] = f[i] * sp;
             if (!g->cheat_ammo) g->flares--;
             ev(g, EV_SND_FLARE, NULL, 0);
@@ -541,6 +541,7 @@ static int missile_hit(Game *g, GameEnt *b, float ground) {
 /* Flares (0x4154B7, SPEC-GAME-031): ballistic launch (vy loses 2 per tick while still >= 0), after 20 ticks and once falling the
    flare deploys: straight down at 7.5 per tick (20 above Y=4000) as a point light; it ends on the terrain. No effect on enemies. */
 static void flare_step(Game *g, GameEnt *f) {
+    if (f->i[3]) { f->i[3] = 0; return; }   /* the flight loop (0x41D253) runs before the launch (0x420396): a new flare first moves and ages next tick (SPEC-GAME-125) */
     for (int c = 0; c < 3; c++) f->pos[c] += f->vel[c];
     if (!f->i[1] && f->vel[1] >= 0) f->vel[1] -= 2;
     f->i[0]++;

@@ -995,8 +995,8 @@ void enemy_fire(Game *g) {
         if (e->kind == GK_JET) {                                /* 801 ahead (-800*Col2 - Col2 at 0x420f29), 50 down; jitter -32..31 per axis */
             float org[3] = { e->pos[0] - c2[0] * 801 - c1[0] * 50, e->pos[1] - c2[1] * 801 - c1[1] * 50, e->pos[2] - c2[2] * 801 - c1[2] * 50 };
             fire_at_player(g, GK_EBULLET, org, 500, 32, 1, 300);
-        } else if (cmd == 1) {                                  /* 600 ahead, 190 down, at the burst aim point; jitter -64..63 */
-            float org[3] = { e->pos[0] - c2[0] * 600 - c1[0] * 190, e->pos[1] - c2[1] * 600 - c1[1] * 190, e->pos[2] - c2[2] * 600 - c1[2] * 190 };
+        } else if (cmd == 1) {                                  /* 601 ahead (-600 * Col2 plus the -1 * Col2 term, 0x421438..0x42156c, SPEC-GAME-126), 190 down, at the burst aim point; jitter -64..63 */
+            float org[3] = { e->pos[0] - c2[0] * 601 - c1[0] * 190, e->pos[1] - c2[1] * 601 - c1[1] * 190, e->pos[2] - c2[2] * 601 - c1[2] * 190 };
             fire_at(g, GK_EBULLET, org, e->vel, 500, 64, 1, 300);
         } else {
             float dir[3] = { -c2[0], -c2[1], -c2[2] };

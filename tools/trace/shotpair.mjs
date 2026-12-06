@@ -110,7 +110,8 @@ function loadInputSpec(opts) {
 }
 
 export async function applyInputSchedule(call, ticks, inputSpec) {
-  const { fireTicks, aimAtTick, keysAtTick } = compileInputSchedule(ticks, inputSpec);
+  // BH2I row N is consumed by the frame that yields record N (row 0 joins record 1): step t yields record t+1, so it takes row t+1.
+  const { fireTicks, aimAtTick, keysAtTick } = compileInputSchedule(ticks + 1, inputSpec, { tickOffset: -1 });
   let prevAimNonZero = false;
   for (let t = 0; t < ticks; t++) {
     const inp = { ticks: 1 };

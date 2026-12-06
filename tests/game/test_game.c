@@ -578,6 +578,7 @@ static void test_missile_flare_jitter(void) {
     CHECK(g->flares == 2);
     GameEnt *f = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind == GK_FLARE) f = &g->ents[i];
     CHECK(f && f->active && !f->i[1] && fabsf(f->vel[2]) > 190);   /* launched forward at 200 per tick */
+    CHECK(f->pos[2] == 0 && f->vel[1] == 0 && f->i[0] == 0);       /* SPEC-GAME-125: not moved, not aged, no gravity on the launch tick */
     steps(g, &in, 25);
     CHECK(f->kind == GK_FLARE && f->i[1] == 1 && f->vel[0] == 0 && f->vel[2] == 0 && fabsf(f->vel[1] + 7.5f) < 1e-3f);
     free(g);
@@ -3835,6 +3836,18 @@ static void test_z2_hang_swing(void) {
     CHECK(w[0] == s.pos[0] && w[1] == s.pos[1] && w[2] == s.pos[2]);   /* landed: plain position */
 }
 
+/* SPEC-GAME-126: the cobra gun bullet starts 601 ahead (-600 * Col2 and the extra -1 * Col2 term, 0x421438..0x42156c); L45 s1 t=1201: ours stood 1.0 short. */
+static void test_z4_cobra_gun_origin(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject COBRA\nDelay 9000\nEnd\n", NULL, 3);
+    GameEnt *c = spawn_unit(g, GK_COBRA, 0x8F, 0, 2000, 12000, 0);
+    c->state = 13; c->pitch = 0; c->roll = 0; c->yaw = 0; c->speed = 0;
+    c->vel[0] = 0; c->vel[1] = 800; c->vel[2] = 0;
+    c->cmd = 1; enemy_fire(g);
+    GameEnt *eb = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_EBULLET) eb = &g->ents[i];
+    CHECK(eb && fabsf(eb->pos[2] - (12000.0f - 601.0f)) < 1e-2f && fabsf(eb->pos[1] - (2000.0f - 190.0f)) < 1e-2f);
+    free(g);
+}
+
 /* Z3 (SPEC-GAME-123): apc1-long s2 t=269 -> 270: the hull z step is computed wide (orig -4077.971923828125; the float path gives -4077.97168). */
 static void test_z3_move_wide(void) {
     GameEnt e; memset(&e, 0, sizeof e);
@@ -3862,7 +3875,7 @@ int main(void) {
     /* lane-N tests */
     test_f7h_dying_stops_bullet();
     test_f9_burn();
-    test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_z3_move_wide();
+    test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_z3_move_wide(); test_z4_cobra_gun_origin();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
