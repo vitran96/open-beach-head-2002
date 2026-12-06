@@ -6,6 +6,8 @@
 
 #define UI_W 640
 #define UI_H 480
+/* SPEC-UI-105: canvas rect {x,y,w,h} of page tile i (0..3): 256x256, 256x256, 256x128, 256x128 at half-pixel origins like the original's quads */
+void ui_page_tile(int i, float r[4]);
 
 typedef enum { US_INTRO, US_TITLE, US_MAIN, US_SAVE, US_LOAD, US_OPT_AUDIO, US_OPT_VIDEO, US_OPT_CONTROLS,
                US_SLIDES, US_VEHLIST, US_VEHDATA, US_SCORES, US_FINAL, US_PLAYING,

@@ -2,7 +2,8 @@
 // Capture matched screenshot pairs (orig via bh2-probe, ours via control channel) under out/ and score with pngDiff.
 // Usage: node tools/trace/shotpair.mjs --level N [--seed S] [--tick T] [--size 800x600] [--dx N --dy N --aim-ticks K] [--input FILE.json] [--batch LIST.json] [--ui SCREEN] [--orig-png FILE] [--out DIR] [--reuse-orig] [--timeout S]
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launch } from '../../scripts/ctl-client.mjs';
@@ -132,7 +133,12 @@ export async function applyInputSchedule(call, ticks, inputSpec) {
 async function captureOurs(opts, paths, inputSpec) {
   const sock = `out/ctl/sp-${process.pid}.sock`;
   const logFile = path.join(paths.dirRel, 'ours.log');
-  const g = await launch({ level: opts.level ?? 1, seed: opts.seed, ui: Boolean(opts.ui), size: opts.size.text, sock, logFile });
+  // oursIni: obh.ini text for this pair (e.g. "[PLAYER]\nLevel=5\n"), in a private BH_CONFIG_DIR so the user's config is never read
+  let cfgDir = null; const prevCfg = process.env.BH_CONFIG_DIR;
+  if (opts.oursIni) { cfgDir = mkdtempSync(path.join(os.tmpdir(), 'obh-pair-')); writeFileSync(path.join(cfgDir, 'obh.ini'), opts.oursIni); process.env.BH_CONFIG_DIR = cfgDir; }
+  let g;
+  try { g = await launch({ level: opts.level ?? 1, seed: opts.seed, ui: Boolean(opts.ui), size: opts.size.text, sock, logFile }); }
+  finally { if (cfgDir) { if (prevCfg === undefined) delete process.env.BH_CONFIG_DIR; else process.env.BH_CONFIG_DIR = prevCfg; } }
   const call = async (cmd, args = {}) => {
     const r = await g.call(cmd, args);
     if (!r.ok) throw new Error(`${cmd} failed: ${r.error}`);
@@ -168,6 +174,7 @@ async function captureOurs(opts, paths, inputSpec) {
     g.close();
     g.kill();
     rmSync(path.resolve(root, sock), { force: true });
+    if (cfgDir) rmSync(cfgDir, { recursive: true, force: true });
   }
 }
 
@@ -262,6 +269,7 @@ export function normalizeBatchEntries(raw, defaults = {}) {
       ui,
       origPng: e.origPng ?? null,
       oursSteps: e.oursSteps ?? null,
+      oursIni: e.oursIni ?? null,
       out,
       reuseOrig: e.reuseOrig ?? Boolean(defaults.reuseOrig),
       timeout: e.timeout ?? defaults.timeout ?? 120,

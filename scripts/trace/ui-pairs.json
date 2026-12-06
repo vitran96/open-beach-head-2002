@@ -3,9 +3,9 @@
   {"name": "ui-file", "rows": ["UI-05"], "ui": "file", "size": "640x480", "origPng": "out/ref/menu-shots/file.png", "out": "out/trace/shot-b6-ui-file"},
   {"name": "ui-main", "rows": ["UI-04"], "ui": "options", "size": "640x480", "origPng": "out/ref/menu-shots/main.png", "out": "out/trace/shot-b6-ui-main"},
   {"name": "ui-options", "rows": ["UI-04"], "ui": "options", "size": "640x480", "origPng": "out/ref/menu-shots/options.png", "out": "out/trace/shot-b6-ui-options"},
-  {"name": "ui-video", "rows": ["UI-08"], "ui": "video", "size": "640x480", "origPng": "out/ref/menu-shots/video.png", "out": "out/trace/shot-b6-ui-video"},
-  {"name": "ui-audio", "rows": ["UI-08"], "ui": "audio", "size": "640x480", "origPng": "out/ref/menu-shots/audio.png", "out": "out/trace/shot-b6-ui-audio"},
-  {"name": "ui-controls", "rows": ["UI-08"], "ui": "controls", "size": "640x480", "origPng": "out/ref/menu-shots/controls.png", "out": "out/trace/shot-b6-ui-controls"},
+  {"name": "ui-video", "rows": ["UI-08"], "ui": "video", "size": "640x480", "origPng": "out/ref/menu-shots/video.png", "out": "out/trace/shot-b6-ui-video", "oursSteps": [{"cmd": "mouse", "args": {"x": 320, "y": 211}}, {"sleepMs": 150}]},
+  {"name": "ui-audio", "rows": ["UI-08"], "ui": "audio", "size": "640x480", "origPng": "out/ref/menu-shots/audio.png", "out": "out/trace/shot-b6-ui-audio", "oursSteps": [{"cmd": "mouse", "args": {"x": 320, "y": 237}}, {"sleepMs": 150}]},
+  {"name": "ui-controls", "rows": ["UI-08"], "ui": "controls", "size": "640x480", "origPng": "out/ref/menu-shots/controls.png", "out": "out/trace/shot-b6-ui-controls", "oursSteps": [{"cmd": "mouse", "args": {"x": 320, "y": 263}}, {"sleepMs": 150}]},
   {"name": "ui-help", "rows": ["UI-04"], "ui": "help", "size": "640x480", "origPng": "out/ref/menu-shots/help.png", "out": "out/trace/shot-b6-ui-help"},
   {"name": "ui-overview", "rows": ["UI-11"], "ui": "overview", "size": "640x480", "origPng": "out/ref/menu-shots/overview.png", "out": "out/trace/shot-b6-ui-overview"},
   {"name": "ui-weapons", "rows": ["UI-13"], "ui": "weapons", "size": "640x480", "origPng": "out/ref/menu-shots/weapons.png", "out": "out/trace/shot-b6-ui-weapons"},
@@ -26,5 +26,6 @@
   {"name": "ui-fade-1p5", "rows": ["UI-06"], "ui": "title", "size": "640x480", "origPng": "out/ref/menu-shots-trans/rec/f085.png", "out": "out/trace/shot-s3-ui-fade-1p5", "oursSteps": [{"cmd": "mouse", "args": {"x": 505, "y": 448, "action": "press"}}, {"sleepMs": 2030}]},
   {"name": "ui-save", "rows": ["UI-09"], "ui": "save", "size": "640x480", "origPng": "out/ref/menu-shots-trans/save.png", "out": "out/trace/shot-s3-ui-save"},
   {"name": "ui-load", "rows": ["UI-09"], "ui": "load", "size": "640x480", "origPng": "out/ref/menu-shots-trans/load.png", "out": "out/trace/shot-s3-ui-load"},
-  {"name": "ui-newgame", "rows": ["UI-15"], "ui": "file", "size": "640x480", "origPng": "out/ref/menu-shots-play/new-3s.png", "out": "out/trace/shot-s3-ui-newgame", "oursSteps": [{"cmd": "mouse", "args": {"x": 320, "y": 266, "action": "press"}}, {"sleepMs": 1500}]}
+  {"name": "ui-newgame", "rows": ["UI-15"], "ui": "file", "size": "640x480", "origPng": "out/ref/menu-shots-play/new-3s.png", "out": "out/trace/shot-s3-ui-newgame", "oursSteps": [{"cmd": "mouse", "args": {"x": 320, "y": 266, "action": "press"}}, {"sleepMs": 1500}]},
+  {"name": "ui-continue-menu", "rows": ["UI-15"], "ui": "file", "size": "640x480", "origPng": "out/ref/ui15/level/lo-menu.png", "out": "out/trace/shot-u3-ui-continue-menu", "oursIni": "[PLAYER]\nLevel=5\n", "oursSteps": [{"cmd": "mouse", "args": {"x": 400, "y": 293}}, {"sleepMs": 150}]}
 ]

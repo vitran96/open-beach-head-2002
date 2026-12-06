@@ -371,3 +371,7 @@ const char *ui_sheet(const UiFlow *f, int *x, int *y) {
     default: return NULL;
     }
 }
+
+void ui_page_tile(int i, float r[4]) {
+    r[0] = 62.5f + 256 * (i & 1); r[1] = 48.5f + 256 * (i >> 1); r[2] = 256; r[3] = i < 2 ? 256 : 128;
+}

@@ -287,7 +287,15 @@ static void test_recovered_rects(void) {
     CHECK(b[0].x == 126 && b[0].y == 124 && b[0].w == 194 && b[0].h == 20 && b[9].y == 314 && b[10].x == 321 && b[10].y == 124);
 }
 
+/* SPEC-UI-105: page tiles sit on half-pixel origins and still cover the 512x(256+128) sheet exactly */
+static void test_page_tiles(void) {
+    float r[4][4]; for (int i = 0; i < 4; i++) ui_page_tile(i, r[i]);
+    CHECK(r[0][0] == 62.5f && r[0][1] == 48.5f && r[1][0] == 318.5f && r[2][1] == 304.5f && r[3][0] == 318.5f);
+    CHECK(r[0][0] + r[0][2] == r[1][0] && r[0][1] + r[0][3] == r[2][1] && r[2][1] + r[2][3] == 432.5f);
+}
+
 int main(void) {
+    test_page_tiles();
     test_recovered_rects();
     test_config(); test_display_keys(); test_fuzz(); test_highscore(); test_slots(); test_intro(); test_title(); test_flow(); test_bar_click();
     puts(fails ? "ui: FAILED" : "ui: ok");

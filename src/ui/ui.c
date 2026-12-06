@@ -91,7 +91,7 @@ static void tiles(const char *base, const Rectangle r[4], Color c) {
     for (int i = 0; i < 4; i++) { snprintf(n, sizeof n, "%s%02d", base, i + 1); Texture2D t = tex(n); blit(t, r[i].x, r[i].y, r[i].width, r[i].height, c); }
 }
 static void page(const char *base, Color c) {
-    static const Rectangle R[4] = { { 62, 48, 256, 256 }, { 318, 48, 256, 256 }, { 62, 304, 256, 128 }, { 318, 304, 256, 128 } };
+    Rectangle R[4]; for (int i = 0; i < 4; i++) { float r[4]; ui_page_tile(i, r); R[i] = (Rectangle){ r[0], r[1], r[2], r[3] }; }
     tiles(base, R, c);
 }
 static void page512(const char *base, Color c) {            /* fondo / interface: 512x512 shown 16 px off the top and bottom */
