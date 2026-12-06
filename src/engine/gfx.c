@@ -576,6 +576,20 @@ Color sprite_tint(int kind, int night) {
     if (night && kind == FX_GRENADE) return (Color){ 64, 64, 64, 255 };
     return WHITE;
 }
+/* SPEC-ENGINE-087: a soldier quad is turned by the camera yaw only; its right axis is horizontal whatever the pitch (+X when looking straight up/down). */
+Vector3 sprite_yaw_right(Vector3 fwd) {
+    float l = sqrtf(fwd.x * fwd.x + fwd.z * fwd.z);
+    return l < 1e-6f ? (Vector3){ 1, 0, 0 } : (Vector3){ -fwd.z / l, 0, fwd.x / l };
+}
+static void draw_upright(Camera3D cam, Texture2D t, Rectangle src, Vector3 p, Vector2 size, Color tint) {
+    Vector3 r = sprite_yaw_right(Vector3Subtract(cam.target, cam.position));
+    float hw = size.x * 0.5f, hh = size.y * 0.5f, cx[4] = { -1, 1, 1, -1 }, cy[4] = { -1, -1, 1, 1 };   /* BL, BR, TR, TL */
+    float u0 = src.x / t.width, u1 = (src.x + src.width) / t.width, v0 = src.y / t.height, v1 = (src.y + src.height) / t.height;
+    float tu[4] = { u0, u1, u1, u0 }, tv[4] = { v1, v1, v0, v0 };
+    rlSetTexture(t.id); rlBegin(RL_QUADS); rlColor4ub(tint.r, tint.g, tint.b, tint.a);
+    for (int c = 0; c < 4; c++) { rlTexCoord2f(tu[c], tv[c]); rlVertex3f(p.x + cx[c] * hw * r.x, p.y + cy[c] * hh, p.z + cx[c] * hw * r.z); }
+    rlEnd(); rlSetTexture(0);
+}
 static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
     static Sorted *o; static int ocap;                              /* grown, never freed: no per-frame malloc */
     if (n > ocap) { Sorted *g = realloc(o, (size_t)n * sizeof *o); if (!g) return; o = g; ocap = n; }
@@ -619,7 +633,8 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
         BLEND(mode == TM_ADD ? 1 : mode == TM_MULT ? 3 : 2);
         Color tint = sprite_tint(s->kind, night);
         float bh = s->size_y > 0 ? s->size_y : s->size * src.height / src.width;
-        DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, bh }, tint);
+        if (s->kind == FX_SOLDIER || s->kind == FX_SOLDIER2) draw_upright(cam, t, src, p, (Vector2){ s->size, bh }, tint);
+        else DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, bh }, tint);
     }
     if (cur) EndBlendMode();
     rlEnableDepthMask();
