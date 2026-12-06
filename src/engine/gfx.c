@@ -37,7 +37,7 @@ static Texture2D load_tex(const char *file, int mode) {
     if (mode == TM_KEYED) obh_image_black_to_alpha(&r);
     t = LoadTextureFromImage(r);
     UnloadImage(r);
-    if (t.id) SetTextureFilter(t, TEXTURE_FILTER_BILINEAR);
+    if (t.id) SetTextureFilter(t, mode == TM_KEYED ? TEXTURE_FILTER_POINT : TEXTURE_FILTER_BILINEAR);
     return t;
 }
 
@@ -87,7 +87,7 @@ static Strip *strip_get(int kind) {
             int n = d->frames - f < s->cf ? d->frames - f : s->cf;
             Image part = ImageFromImage(r, (Rectangle){ 0, (float)f * s->fh, (float)s->fw, (float)n * s->fh });
             s->c[s->nc] = LoadTextureFromImage(part);
-            SetTextureFilter(s->c[s->nc], TEXTURE_FILTER_BILINEAR);
+            SetTextureFilter(s->c[s->nc], s->mode == TM_KEYED ? TEXTURE_FILTER_POINT : TEXTURE_FILTER_BILINEAR);
             UnloadImage(part);
         }
         UnloadImage(r);
