@@ -224,3 +224,11 @@ ews:0x42a6f0	menu_selected_main_button_global	confirmed
 0x42dae6	dl_material_mode5_mag_linear	confirmed
 0x42dbec	dl_material_mode6_no_filter_write	confirmed
 0x42dd07	dl_op_set_render_state_raw	confirmed
+ews:0x40cbc0	menu_frame_wait_and_dt_cap100	confirmed
+ews:0x40cbb0	menu_frame_dt_ms_get	confirmed
+ews:0x40b0b0	menu_set_frame_cap_fps	confirmed
+ews:0x4054c0	menu_frame_slide_driver_by_dt	confirmed
+ews:0x402050	menu_title_and_intro_loop	confirmed
+ews:0x42ae64	menu_frame_dt_ms	confirmed
+ews:0x42ae30	menu_frame_min_ms	confirmed
+ews:0x427a4c	menu_slide_offset	confirmed

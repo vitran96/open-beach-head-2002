@@ -106,7 +106,7 @@ UI-02	ui	Title screen: ini01..04 trench background, five buttons, gun overlay	pa
 UI-03	ui	Frame and door transitions (frame 0.8/s, door easing table, input blocked)	partial	SPEC-UI-084a from bh2.ews; door timing assumes 60 fps (KNOWN-GAPS carried-over UI list)
 UI-04	ui	Main menu bars: positions, hover art, click sound	match	SPEC-UI-060/096/096a, test_bar_click, pairs main 3.6 options 4.8 help 5.3; 2026-12-05 SPEC-GAME-124 / SPEC-UI-096a; was: SPEC-UI-060 pinned by test_recovered_rects; hover art choices inferred
 UI-05	ui	Return after a run: entrance without intro, FILE pull-down open, nothing highlighted	match	rec1 menu f01..f07 (game-over-flow-rec1.md) vs ours verify-ours.md row 8 (KG 4)
-UI-06	ui	Pull-down text fades in over about 0.7 s after the doors	partial	rec1 menu f03..f05, constants not read (game-over-flow-rec1.md REA pass 2)
+UI-06	ui	Pull-down text fades in over about 0.7 s after the doors	match	bh2.ews 0x401292 fade step 150 alpha/s, 0x40cc1c dt cap 100 ms, both match ours (SPEC-UI-095)
 UI-07	ui	EXIT GAME: doors and frame close, final.tga 3 s, process exits	match	rec1 menu f10..f13 vs ours verify-ours.md row 9 (KG 20)
 UI-08	ui	Options pages: music / sound on-off, 640 / 800 / 1024, mouse rows	partial	SPEC-UI-070 from bh2.ews, test_config
 UI-09	ui	Save / Load: 20 slots, 54-byte .sav	partial	SPEC-UI-072 / 084 from bh2.ews, test_slots
