@@ -232,3 +232,6 @@ ews:0x402050	menu_title_and_intro_loop	confirmed
 ews:0x42ae64	menu_frame_dt_ms	confirmed
 ews:0x42ae30	menu_frame_min_ms	confirmed
 ews:0x427a4c	menu_slide_offset	confirmed
+0x409c3e	c130_carrier_active_set	confirmed
+0x40a164	c130_drop_soldier_link_carrier_y_minus_300	confirmed
+0x40a0e5	c130_drop_crate_link_carrier_y_minus_250	confirmed

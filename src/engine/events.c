@@ -198,7 +198,12 @@ void eng_scene(const Game *g, EngScene *sc) {
         case GK_SOLDIER: {
             float p[3]; game_ent_pos(e, p); p[1] += 100;       /* sprite centre; frame = state/anim: guess */
             int f = eng_soldier_frame(e);
-            add_sprite(sc, f < 207 ? FX_SOLDIER : FX_SOLDIER2, p, 200, f < 207 ? f : f - 207); break; }
+            add_sprite(sc, f < 207 ? FX_SOLDIER : FX_SOLDIER2, p, 200, f < 207 ? f : f - 207);
+            if (e->state == SO_FALL) {                          /* SPEC-ENGINE-085: carrier object 294 (Parachute) 300 above the trooper, tilted by the swing */
+                GameEnt c = *e; c.pos[1] += 300; c.roll = 0;
+                add_model(sc, 294, &c, e->roll, 0);
+            }
+            break; }
         case GK_CRATE: add_model(sc, 454 + 4 * (e->sub & 3), e, 0, 0); break;   /* entity index = Geometry object: HealthBoxes 454, Ammo 458, Projectile 462, Missile 466 (4 copies each) */
         case GK_EBULLET: add_sprite(sc, FX_TRACER, e->pos, 45, 0); break;     /* TRACERS 30 x 1.5 */
         case GK_PBULLET: add_sprite(sc, FX_TRACER, e->pos, 45, 0); break;     /* TRACERS 30 x 1.5 (FX-43) */
