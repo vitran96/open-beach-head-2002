@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const CREDIT = { match: 1, partial: 0.5, differ: 0, unchecked: 0 };
+// accepted = a difference the maintainer decided is right (SPEC-FID-003): left out of the area's item count.
+export const ACCEPTED = 'accepted';
 export const GATE = { total: 0.9, area: 0.75 };
 
 // Lines: "#weight<TAB>area<TAB>N" or "id<TAB>area<TAB>item<TAB>status<TAB>evidence"; status is a CREDIT key or a fraction 0..1.
@@ -16,10 +18,10 @@ export function parse(text) {
     if (c[0] === '#weight') { const w = Number(c[2]); if (!c[1] || !(w > 0)) errors.push(`${at}: bad weight`); else weights[c[1]] = w; return; }
     if (c[0] === 'id') return;   // header row
     const [id, area, item, status, evidence = ''] = c;
-    const credit = status in CREDIT ? CREDIT[status] : /^(0(\.\d+)?|1(\.0+)?)$/.test(status ?? '') ? Number(status) : NaN;
+    const credit = status === ACCEPTED ? 0 : status in CREDIT ? CREDIT[status] : /^(0(\.\d+)?|1(\.0+)?)$/.test(status ?? '') ? Number(status) : NaN;
     if (c.length < 4 || !id || !item) errors.push(`${at}: needs id, area, item, status, evidence`);
     else if (ids.has(id)) errors.push(`${at}: duplicate id ${id}`);
-    else if (Number.isNaN(credit)) errors.push(`${at}: ${id}: status "${status}" is not match/partial/differ/unchecked or 0..1`);
+    else if (Number.isNaN(credit)) errors.push(`${at}: ${id}: status "${status}" is not match/partial/differ/accepted/unchecked or 0..1`);
     else if (status !== 'unchecked' && !evidence) errors.push(`${at}: ${id}: status ${status} needs evidence`);
     ids.add(id);
     items.push({ id, area, item, status, evidence, credit: credit || 0 });
@@ -33,7 +35,7 @@ export function parse(text) {
 export function score({ weights, items }) {
   const total = Object.values(weights).reduce((s, w) => s + w, 0);
   const areas = Object.entries(weights).map(([name, w]) => {
-    const its = items.filter((it) => it.area === name);
+    const its = items.filter((it) => it.area === name && it.status !== ACCEPTED);
     const s = its.reduce((a, it) => a + it.credit, 0) / its.length;
     const checked = its.filter((it) => it.status !== 'unchecked').length;
     return { name, weight: w, n: its.length, checked, score: s };

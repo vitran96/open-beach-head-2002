@@ -33,3 +33,9 @@ test('format errors: credit without evidence, bad status, duplicate id, area wit
   assert.equal(errors.length, 4);
   assert.match(errors.join('\n'), /needs evidence[\s\S]*not match[\s\S]*duplicate[\s\S]*no #weight/);
 });
+
+test('accepted rows are left out of the area, differ rows still count as 0', () => {
+  const r = (st) => score(parse(T([['#weight', 'ui', '1'], ['u1', 'ui', 'a', 'match', 'e'], ['u2', 'ui', 'b', st, 'e']]))).areas[0].score;
+  assert.equal(r('differ'), 0.5);
+  assert.equal(r('accepted'), 1);
+});

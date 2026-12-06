@@ -116,7 +116,7 @@ UI-12	ui	Credits deck	partial	proofread
 UI-13	ui	Weapons chart: vehicle list and data pages	partial	SPEC-UI-073 / 061; tabs absent from disc, viewer unlit (KNOWN-GAPS carried-over UI list)
 UI-14	ui	Settings round trip with BH2002.ini and BeachheadIn	match	tests/play/ui-ini.test.mjs, ini at quit SPEC-UI-020a, round-trip captures; 2026-12-05 SPEC-GAME-124 / SPEC-UI-096a; was: spec/re/menu-flow.md settings round trip, test_config; BeachheadIn order confirmed by rec1 (game-over-flow-rec1.md Run files)
 UI-15	ui	PLAY / CONTINUE / NEW GAME level choice and progress L+1	partial	SPEC-UI-040, test_flow; level right after a game not re-read (KNOWN-GAPS carried-over UI list)
-UI-16	ui	Menu always a 640x480 window (ours scales the canvas into the game window)	differ	deliberate, maintainer decision 2026-11-30 (WP7, ADR-0011)
+UI-16	ui	Menu always a 640x480 window (ours scales the canvas into the game window)	accepted	deliberate, maintainer decision 2026-11-30 (WP7, ADR-0011); maintainer 2026-12-06: ours is right (UI-16 must scale, RUL-18 must stay steady)
 UI-17	ui	No pause dialog, no quit confirmation, no level select	match	rec2 esc-play frames 163-165 (weapons-esc-rec2.md Matches) and SPEC-UI-014; ours esc-menu.test.mjs, esc-paths.test.mjs (KG 1, 13)
 AUD-01	audio	Music: preludio.xm for intro and title, Menu.xm in the menu, silent in game	match	C7 d7abdac6: preludio / Menu.xm per screen from bh2.ews bytes (verifier checked)
 AUD-02	audio	Menu.xm loops pattern orders 12..31 once the menu opens	0.6	P6 seek (12,31) only after a run (bh2.ews 0x402351), XM playback test listens through the stream; title/intro music before the first button is unproven (ctor starts MENU.XM at 0x401fbf), needs an audio capture
@@ -150,7 +150,7 @@ RUL-14	rules	Win and lose countdowns running together	match	C6 b16ba6ba: win the
 RUL-15	rules	Difficulty: Aggression line stored raw + 320 / 500 / 40 / 50, defaults 1 / 3 / 3 / 3 without it	match	KG 62; short scenarios (no Aggression line) and long ones (with it) both lockstep-equal, test_wave2a_fix
 RUL-16	rules	Bombers: B summons the raid when the level allows it	match	bomber lockstep 1500/1500 seeds 1,2 incl. key B at tick 10 (2026-12-04); SPEC-GAME-054, 113
 RUL-17	rules	Letter keys work in lower case only (ours any case)	match	lower-case letter keys only, bytes 0x40137a..0x4013ed (39e99baf, ADR-0014)
-RUL-18	rules	Start-up yaw drift	differ	deliberate, not copied (SPEC-GAME-040, KNOWN-GAPS carried-over list)
+RUL-18	rules	Start-up yaw drift	accepted	deliberate, not copied (SPEC-GAME-040, KNOWN-GAPS carried-over list); maintainer 2026-12-06: ours is right (UI-16 must scale, RUL-18 must stay steady)
 NGT-01	night	Night flag and Spotlight entity at level start	match	traces n3-lvl22 / n3-lvl24 vs ours state at ticks 0, 1, 299 (trace-weapons.md section 4, KG 22)
 NGT-02	night	Spotlight off while the shield is below 26	partial	bytes 0x4021C4, tests/play/night-visuals.test.mjs (spotlight off below shield 26); orig out/trace/lvl-24-s1..3 light slot 1 off on the first record with shield < 26 (t1545 / 1882 / 1211) and never otherwise (tools/trace/p9/ngt02.mjs); ours per-tick light not cached (rng only); verifier P9 2026-12-05
 NGT-03	night	Per-entity light masks from flare ranges and the spotlight bit	partial	SPEC-ENGINE-078 ported (gfx_light_mask), tests/engine/test_light_mask.c and night-visuals.test.mjs (C130 6220 lit vs 6320 unlit); night pairs still differ 18-20 % (spec/analysis/shot-pairs.md)
