@@ -1,5 +1,5 @@
 # 0003. Spec-driven development with a Planner/Elephant/Goldfish agent swarm
-- Status: accepted
+- Status: accepted (partly superseded by ADR-0024: agents are now global)
 - Date: 2026-11-22
 ## Context
 Large RE task; needs quality planning but cheap bulk execution, and the work must survive limit exhaustion or a crash.

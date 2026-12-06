@@ -434,7 +434,7 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 ## L89 - general-purpose agents were used instead of the planner/elephant/goldfish swarm (2026-12-06)
 - **What:** about 95 subagents in one session were `general-purpose` (or Plan/claude) instead of the swarm types defined in `.claude/agents/`.
 - **Caught:** session review.
-- **Prevention:** global swarm-gate PreToolUse hook (`~/.claude/hooks/swarm-gate.mjs`) blocks general-purpose/Plan/claude subagents when `.claude/agents/planner.md` exists.
+- **Prevention:** global swarm-gate PreToolUse hook (`~/.claude/hooks/swarm-gate.mjs`) blocks general-purpose/Plan/claude subagents when `.claude/agents/planner.md` exists. (moved to project .claude/hooks/swarm-gate.mjs, ADR-0024)
 
 ## L90 - asked to look at black Wine windows, the agent asked back instead of taking a screenshot (2026-12-06)
 - **What:** the user asked the agent to look at the black Wine windows; the agent asked what to capture instead of capturing it.

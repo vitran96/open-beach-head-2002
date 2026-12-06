@@ -12,22 +12,22 @@ Read in this order, then continue the first item under "In progress / next" in `
 4. **Build with at most 4 jobs** (`-j4` / `CMAKE_BUILD_PARALLEL_LEVEL=4`). Use `scripts/build.mjs`, never bare `ninja`/`make -j`/`cmake --build -j` without a cap.
 5. **Tooling**: ask-free to add for this project only via `mise use --pin` (in `mise.toml`) or `flake.nix`. Nothing global. Record notable choices in `adr/`.
 6. Cross-platform is a goal (Linux/Windows/macOS via CMake toolchains); for now only build/test the host OS (Fedora Linux). No platform-specific code outside `src/platform/`.
-7. **ALL agents (planner/elephant/goldfish) use the `ponytail:ponytail` skill at level `full`** for every coding/spec task, and use `ponytail:ponytail-review` to review changes before they are committed.
+7. **All agents (`global-*` and project agents) use the `ponytail:ponytail` skill at level `full`** for every coding/spec task, and use `ponytail:ponytail-review` to review changes before they are committed.
 8. Update `.gitignore` before a build introduces new artifacts.
 
 ## Workflow: spec-driven
 `spec/` is the source of truth. Flow: **RE finding -> spec -> task -> code -> verify against spec**. No code without a spec item (`spec/<area>/*.md`, each requirement has an ID like `SPEC-AUDIO-003`). Plan lives in `spec/ROADMAP.md`; layout in `spec/README.md`. Decisions go in `adr/NNNN-title.md` (template `adr/0000-template.md`).
 
-## Agent swarm (Planner / Elephant / Goldfish)
-Defined in `.claude/agents/`:
-- **planner** (Opus 5.5): critical thinking only — roadmap, architecture, spec design, ADRs, decomposition, reviewing hard results. Does not do bulk work.
-- **elephant** (Sonnet 5.5): coordinator for non-trivial work packages. Only breaks work down, distributes it to goldfish and validates results; it owns the memory of the package. It does NOT run commands, edit files or write reports itself: all of that is done by goldfish.
-- **verifier** (Opus 5.5): strict check of a finished card. Knows only the spec and the PROOF the working agent hands over; reports issues with P0..P3 priority, never fixes.
-- **proofreader** (Opus 5.5): reviews the planner's plans, analyses and specs against the true source (original bytes at the cited address, experiments, our `src/`); reports errors with priority, never fixes.
-- **goldfish** (Haiku 5.5): tiny, self-contained, stateless tasks (one function, one file, one lookup, one table). Give every goldfish a complete prompt; they remember nothing. Fan out many in parallel.
+## Agent swarm
+Generic agents are global in `~/.claude/agents/` (global-planner, global-elephant, global-goldfish, global-verifier, global-proofreader, global-spec-maintainer, global-spec-verifier); the gate `.claude/hooks/swarm-gate.mjs` blocks non-swarm subagent types.
+The only project agent is `re-goldfish` (haiku: REA checkpoint check, `out/rea/CONTEXT.md` update, `spec/re/exe-names.tsv`).
+After a plan, ask the 3-way question: (1) split to global-elephant/global-goldfish and apply, (2) save to `out/session/PLAN-<topic>-<n>.md`, (3) continue planning.
+**Always break work into small tasks**; escalate to global-planner when architectural/ambiguous or an agent failed twice (see ADR-0024).
 
-Rule: **always break work into small tasks**. Planner decomposes -> Elephants own packages (breakdown, distribution, validation only) -> Goldfish do all the work (commands, edits, first validation, report). Escalate to Planner when a decision is architectural, ambiguous, or a goldfish/elephant failed twice. Goldfish never decide; they execute.
-Planning goes only through the `planner` agent (a hook enforces it); when it returns, the main agent asks the user: (1) split the plan to elephant/goldfish and apply, (2) save it to `out/session/PLAN-<topic>-<n>.md` for later, (3) continue planning.
+## Verification sources
+Order: (1) `objdump -d -M intel` on `out/wine/game/BH2Game/BH2.exe` (read only) and REA; (2) `out/trace/`, control-channel runs, recordings under `out/`; (3) `src/` at the cited line.
+- One game/Wine instance at a time; use the CPU renderers (`SOFT_GPU` in `scripts/lib.mjs`).
+- ADR-0005 (no pasted decompiler text) and ADR-0023 apply.
 
 ## REA / Ghidra: checkpoint and resume context
 - Ghidra runs in checkpoint mode: the local `rea` MCP registration sets `REA_GHIDRA_CHECKPOINT_DIR=out/rea/ghidra-checkpoint` (absolute path, private, gitignored). Names and comments you add survive `close_binary` / new sessions only in that mode; `binary_session` must report checkpoints enabled (if it says ephemeral, stop and ask the user to restart the MCP server). Never switch provider or target mid-session. Names that matter also go to `spec/re/exe-names.tsv` (our own record).
