@@ -98,3 +98,12 @@ Picked by scanning the cached original traces (`out/trace/lvl-*-s*/ticks.bin`) f
 | w3-shatter | L3 s3 t785 | APC slot 75 destroyed at t772: 14 flying pieces (orig slots 0x218..) | 12.28 | VIS-13 |
 
 Findings: the orig shows black polygon pieces (up to about 200 px, spinning) and a large orange fireball at the wreck; ours shows only specks plus the intact distant tank where the fireball covers it in the orig (VIS-13 and VIS-12 both open). Ours is not deterministic across runs at this tick (three captures differ by 0.2 to 1.4 %, pieces move).
+
+## W4 pairs (2026-12-06): original recorded, ours pending
+
+| Pair | Level / seed / tick | On screen (orig) | Rows |
+|---|---|---|---|
+| w4-ch53-ramp | L40 s2 t490 (day) | CH53 slot 179 (state 8, ramp open, hull at 3320, 602, 2665) grounded right of the crosshair, nose right, rear ramp toward the camera side; two more helicopters in the sky | VIS-11 |
+| w4-death-day | L45 s1 t1250 (day) | soldier slot 380 in death pose 0x41 (state 65, 5 ticks in, strafe-A death) left of the crosshair with spark flecks; riflemen behind | VIS-09 |
+
+The only day 0x40/0x41 death in the cached traces is L45 s1 slot 380 (t1245..1261); no day 0x3D death in view. Orig only so far: `--reuse-orig` skips the Wine run. Aim of the ch53 pair: loose mode, dx 180 for 11 ticks is about 50 degrees to the left.
