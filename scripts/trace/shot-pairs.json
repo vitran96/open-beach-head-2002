@@ -419,5 +419,17 @@
       ]
     },
     "out": "out/trace/shot-w4-death-day"
+  },
+  {
+    "name": "shot-para",
+    "rows": [
+      "VIS-09",
+      "VIS-10"
+    ],
+    "level": 2,
+    "seed": 1,
+    "tick": 641,
+    "size": "800x600",
+    "out": "out/trace/shot-para"
   }
 ]
