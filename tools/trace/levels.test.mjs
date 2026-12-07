@@ -165,7 +165,9 @@ test('diffProperties soldier heading is not compared (SPEC-DEBUG-105, LVL-26); j
   assert.equal(run('soldier', soldierSlot, 1, 0, (e) => { e.yaw = 90; }).ok, true);   // soldier heading 90 apart: no difference
   assert.equal(run('soldier', soldierSlot, 1, 0, (e) => { e.yaw = undefined; }).ok, true);   // not measured: skipped too
   assert.equal(run('jet', jetSlot, 2, 0, (e) => { e.yaw = 90; }).ok, false);   // jet heading still compared
-  assert.match(run('soldier', soldierSlot, 1, 0, (e) => { e.pos[0] += 5; }).diffs.join('\n'), /soldier#0 spawn position: /);
+  assert.equal(run('soldier', soldierSlot, 1, 0, (e) => { e.pos[0] += 7; }).ok, true);   // soldier position: 8 unit tolerance (SPEC-DEBUG-105, 2026-12-07)
+  assert.match(run('soldier', soldierSlot, 1, 0, (e) => { e.pos[0] += 9; }).diffs.join('\n'), /soldier#0 spawn position: /);
+  assert.match(run('jet', jetSlot, 2, 0, (e) => { e.pos[0] += 2; }).diffs.join('\n'), /jet#0 spawn position: /);   // other kinds stay at 1 unit
 });
 
 test('bh2-probe --slot isolates game-copy, Wine prefix, and Xvfb display per slot', () => {

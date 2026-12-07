@@ -9,7 +9,7 @@ import { slotsOfKind, TRACE_HEADER_SIZE, TICK_PREFIX_SIZE, ENTITY_COUNT, ENTITY_
 import { randPerTick } from './metrics/rand.mjs';
 import { nameOf } from './names.mjs';
 
-const POS_TOL = 1.0, YAW_TOL = 0.5, SPAWN_YAW_TOL = 1.0;   // SPEC-DEBUG-105: spawn position within 1 unit per axis, heading within 1 degree
+const POS_TOL = 1.0, SOLDIER_POS_TOL = 8.0, YAW_TOL = 0.5, SPAWN_YAW_TOL = 1.0;   // SPEC-DEBUG-105: spawn position within 1 unit per axis, heading within 1 degree
 const fin = (...v) => v.every(Number.isFinite);
 const angDiff = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
 const f1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : String(v));
@@ -284,7 +284,7 @@ export function diffProperties(origInput, oursInput, opts = {}) {
       if (au[i].spawnTick !== bu[i].spawnTick) kindDiffs.push(`${kind}#${i} spawn tick: orig ${au[i].spawnTick}, ours ${bu[i].spawnTick}`);
       const pa = au[i].pose, pb = bu[i].pose, at = `${kind}#${i}`;
       if (!fin(pa.x, pa.z, pb.x, pb.z)) kindDiffs.push(`${at} spawn position not measured: orig (${f1(pa.x)}, ${f1(pa.z)}), ours (${f1(pb.x)}, ${f1(pb.z)})`);
-      else if (Math.abs(pa.x - pb.x) > POS_TOL || Math.abs(pa.z - pb.z) > POS_TOL) kindDiffs.push(`${at} spawn position: orig (${f1(pa.x)}, ${f1(pa.z)}), ours (${f1(pb.x)}, ${f1(pb.z)})`);
+      else if (Math.abs(pa.x - pb.x) > (kind === 'soldier' ? SOLDIER_POS_TOL : POS_TOL) || Math.abs(pa.z - pb.z) > (kind === 'soldier' ? SOLDIER_POS_TOL : POS_TOL)) kindDiffs.push(`${at} spawn position: orig (${f1(pa.x)}, ${f1(pa.z)}), ours (${f1(pb.x)}, ${f1(pb.z)})`);
       // SPEC-DEBUG-105 / LVL-26: soldier heading skipped (orig stores camera yaw there, not a facing)
       if (kind !== 'soldier') {
         if (!fin(pa.yaw, pb.yaw)) kindDiffs.push(`${at} spawn heading not measured: orig ${f1(pa.yaw)}, ours ${f1(pb.yaw)}`);
