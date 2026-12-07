@@ -431,5 +431,27 @@
     "tick": 641,
     "size": "800x600",
     "out": "out/trace/shot-para"
+  },
+  {
+    "name": "shot-night-l22",
+    "rows": [
+      "NGT-03"
+    ],
+    "level": 22,
+    "seed": 1,
+    "tick": 120,
+    "size": "800x600",
+    "out": "out/trace/shot-night-l22"
+  },
+  {
+    "name": "shot-night-l24",
+    "rows": [
+      "NGT-03"
+    ],
+    "level": 24,
+    "seed": 1,
+    "tick": 60,
+    "size": "800x600",
+    "out": "out/trace/shot-night-l24"
   }
 ]
