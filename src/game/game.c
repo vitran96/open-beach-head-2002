@@ -210,6 +210,9 @@ void shatter_rolls(Game *g, int kind) {
         if (i < 16) { float *q = g->shatter[i]; q[0] = a; q[1] = b; q[2] = c; q[3] = x; q[4] = y; q[5] = z; }
     }
 }
+/* SPEC-GAME-127: measured on tank-shot s1/s4 and L32 s2 (ticks.bin). The kill-tick sample is hull + 37, then the y step falls 3 per tick (34, 31, 28 ...), so the turret is gone the tick after its first sample below the terrain. */
+static const float TURRET_VY0 = 37.0f;   /* first rise on the kill tick */
+static const float TURRET_G = 3.0f;      /* y step loss per tick */
 static void destroy(Game *g, GameEnt *e, int instant) {
     int w = 0;
     switch (e->kind) {
@@ -229,6 +232,8 @@ static void destroy(Game *g, GameEnt *e, int instant) {
         for (int r = 0; r < 4; r++) rnd(g);         /* SPEC-GAME-118: the turret's spin / speed rolls (0x418CCB..0x418D5E shell, 0x41AD6D..0x41AE00 missile); a wreck hit again makes none */
         ev(g, EV_FX_EXPLOSION, e->pos, 0);
         ev_unit(g, EV_FX_DEBRIS, e); g->events[g->n_events - 1].slot = e->slot + 0xC;   /* debris = the turret object */
+        int ti = e->slot - 0x25;   /* SPEC-GAME-127: the attached turret is detached at the hull, rising TURRET_VY0 */
+        if (ti >= 0 && ti < 12) { g->turret[ti].parent = -1; memcpy(g->turret[ti].pos, e->pos, sizeof e->pos); g->turret[ti].vel[0] = g->turret[ti].vel[2] = 0; g->turret[ti].vel[1] = TURRET_VY0; }
         e->state = GU_WRECK; e->i[2] = 0; e->gun_pitch = -20; e->accel = -1;   /* 0x418BD2 / 0x41AC72 */
     }
     else if (e->kind <= GK_APC3) { ev_unit(g, EV_FX_DEBRIS, e); e->kind = GK_NONE; e->active = 0; }
@@ -304,7 +309,7 @@ int slot_kind(int s) {
 }
 
 static void load_level(Game *g, const ObhLevel *lv, int n) {
-    memset(g->ents, 0, sizeof g->ents);
+    memset(g->ents, 0, sizeof g->ents); memset(g->turret, 0, sizeof g->turret);
     memset(g->c130_left, 0, sizeof g->c130_left);
     memset(g->fires, 0, sizeof g->fires); g->burn_slot = 0;
     g->lv = *lv; g->level = n; g->state = GS_PLAY; g->win_emitted = 0;
@@ -320,6 +325,7 @@ static void load_level(Game *g, const ObhLevel *lv, int n) {
         if (!k || !obh_unit_exists(lv, s)) continue;
         GameEnt *e = &g->ents[s];
         e->kind = k; e->active = lv->units[s].active ? 1 : 0; e->delay = lv->units[s].delay; e->state = GU_SPAWN;
+        if (k == GK_TANK) g->turret[s - 0x25].parent = s;   /* SPEC-GAME-127: the live turret is attached to its tank (active with it) */
     }
     g->n_events = 0;
     ev(g, EV_LEVEL_START, NULL, n);
@@ -700,6 +706,16 @@ static void next_level(Game *g) {
     load_level(g, &lv, n);
 }
 
+/* shortcut: the measured horizontal drift (s1 starts near (-2.4, +9.7) per tick and decays about 0.98 per tick; the 4 rolls set it) is not modelled, so the terrain sample stays at the hull's x/z and the removal tick can be early; upgrade by porting the speed roll. */
+static void turret_step(Game *g) {
+    for (int i = 0; i < 12; i++) {
+        if (g->turret[i].parent >= 0) { g->turret[i].active = g->ents[g->turret[i].parent].active; continue; }   /* attached: shown while its tank is active, does not move */
+        if (!g->turret[i].active) continue;
+        if (g->turret[i].pos[1] < game_ground(g, g->turret[i].pos[0], g->turret[i].pos[2])) { g->turret[i].active = 0; continue; }   /* the tick after it sinks (trace: y -41 still active, gone next tick) */
+        for (int a = 0; a < 3; a++) g->turret[i].pos[a] += g->turret[i].vel[a];
+        g->turret[i].vel[1] -= TURRET_G;
+    }
+}
 void game_step(Game *g, const GameInput *in) {
     g->n_events = 0;
     if (g->state >= GS_END_LOST) return;
@@ -754,6 +770,7 @@ void game_step(Game *g, const GameInput *in) {
         }
     }
 
+    turret_step(g);
     static const float rot[4] = { 4.1f, 6.0f, 9.5f, 12.2f };
     for (int i = 0; i < 4; i++) g->rotor[i] = fmodf(g->rotor[i] + rot[i], 360);
     g->tick++;

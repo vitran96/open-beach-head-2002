@@ -3792,6 +3792,21 @@ static void test_p1_tank_kill_rolls_and_wreck_tail(void) {
     free(g);
 }
 
+/* SPEC-GAME-127: the live turret (index = tank slot - 0x25) is attached from load; a tank kill detaches it (kill-tick sample = hull + 37, then y falls 3 per tick) and it is gone the tick after its first sample below the terrain (flat ground at 0 here: y after n steps = 37n - 1.5n(n-1) is below 0 from n = 26, gone at the 27th step). */
+static void test_k4_tank_turret_entity(void) {
+    GameInput in = { 0 };
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", NULL, 1);
+    game_step(g, &in);
+    GameEnt *tk = &g->ents[0x25]; tk->hold = 0;
+    CHECK(g->turret[0].active && g->turret[0].parent == 0x25);
+    apply_hit(g, tk, 0);
+    CHECK(g->turret[0].active && g->turret[0].parent == -1 && g->turret[0].vel[1] == 37);
+    int life = 0;
+    while (g->turret[0].active && life < 500) { game_step(g, &in); life++; }
+    CHECK(life == 27 && !g->turret[0].active);
+    free(g);
+}
+
 /* P3 (SPEC-GAME-119): a cobra rocket is entity 0x1E0 + ring index and overwrites a live rocket in that slot (lvl-79 s1 t=1259: slot 0x1E2 life 56 replaced by a fresh one). */
 static void test_p3_cobra_rocket_ring_overwrite(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject COBRA\nDelay 9000\nEnd\n", NULL, 3);
@@ -3885,7 +3900,7 @@ int main(void) {
     /* lane-N tests */
     test_f7h_dying_stops_bullet();
     test_f9_burn();
-    test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_z3_move_wide(); test_z4_cobra_gun_origin();
+    test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_k4_tank_turret_entity(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_z3_move_wide(); test_z4_cobra_gun_origin();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();

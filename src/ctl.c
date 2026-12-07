@@ -109,6 +109,13 @@ static void write_ents(const JsonObj *o, int all, const Image *img) {
         }
         jw_close(&W, '}');
     }
+    for (int i = 0; i < 12; i++) {   /* SPEC-GAME-127: tank turrets, entity slot 0x31 + i, kind tank_turret */
+        if (!all && !g->turret[i].active) continue;
+        if (nk) { int hit = 0; for (int k = 0; k < nk; k++) hit |= !strcmp(json_get(o, "kinds", k)->str, "tank_turret"); if (!hit) continue; }
+        jw_open(&W, NULL, '{');
+        jw_int(&W, "slot", 0x31 + i); jw_str(&W, "kind", "tank_turret"); jw_bool(&W, "active", g->turret[i].active); jw_int(&W, "state", 0);
+        jw_close(&W, '}');
+    }
     jw_close(&W, ']');
 }
 
