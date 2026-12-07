@@ -45,7 +45,8 @@ static Texture2D tex(const char *rel) {
         Image im = LoadImage(p);
         if (im.data && !strncmp(rel, "TEXMENU/ini", 11)) ImageFormat(&im, PIXELFORMAT_UNCOMPRESSED_R8G8B8);   /* ini/fin TGAs carry alpha 0: RGB only (SPEC-UI-082a) */
         t = LoadTextureFromImage(im); UnloadImage(im);
-        if (t.id) SetTextureFilter(t, TEXTURE_FILTER_BILINEAR); }
+        /* CLAMP stops REPEAT blending each edge row with the far edge (SPEC-UI-106); credits keep REPEAT, the original's row 304 is dark there */
+        if (t.id) { SetTextureFilter(t, TEXTURE_FILTER_BILINEAR); SetTextureWrap(t, strncmp(rel, "creditos/", 9) ? TEXTURE_WRAP_CLAMP : TEXTURE_WRAP_REPEAT); } }
     if (ntc < 200) { snprintf(TC[ntc].name, sizeof TC[ntc].name, "%s", rel); TC[ntc++].t = t; }
     return t;
 }
@@ -280,7 +281,7 @@ static void draw_icons(Vector2 m) {
     UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128);
     for (int i = 0; i < n; i++) if (b[i].id >= B_ICON && b[i].id < B_ICON + I_COUNT) {
         int ic = b[i].id - B_ICON, hov = F.trans == TR_NONE && inside(m, &b[i]);
-        src_blit(sh, (Rectangle){ 80.f * (ic % 3), V0[ic / 3] + (hov ? 16 : 0), 80, 15 }, (Rectangle){ (float)b[i].x, (float)b[i].y, 80, 16 }, WHITE);
+        src_blit(sh, (Rectangle){ 80.f * (ic % 3), V0[ic / 3] + (hov ? 16 : 0), 80, 16 }, (Rectangle){ (float)b[i].x, (float)b[i].y + 1, 80, 16 }, WHITE);   /* +1: the original's label sits one row lower (measured, SPEC-UI-106) */
     }
 }
 static void draw_arrows(Vector2 m) {   /* 0x406450: flecha.tga 32x32 at (64,225) mirrored / (543,225), alpha F.arrow_a (0..150), a second pass at 150 under the mouse */
