@@ -7,22 +7,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { startGame, stopGame } from './lib/game.mjs';
 
-let g, dir, prevEnv;
+let g, dir;
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'obh-lvl-'));
-  prevEnv = [process.env.BH_CONFIG_DIR, process.env.BH_SAVE_DIR];
-  process.env.BH_CONFIG_DIR = process.env.BH_SAVE_DIR = dir;
   fs.writeFileSync(path.join(dir, 'obh.ini'), '[PLAYER]\nLevel=5\n');
 });
 afterEach(async (t) => {
   await stopGame(g, t);
-  for (const [i, k] of ['BH_CONFIG_DIR', 'BH_SAVE_DIR'].entries()) if (prevEnv[i] === undefined) delete process.env[k]; else process.env[k] = prevEnv[i];
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
 // Jump to a front-end screen, click, and return the level of the run that starts.
 async function levelAfter(t, screen, x, y) {
-  g = await startGame({ ui: true, size: '640x480' }, t);
+  g = await startGame({ ui: true, size: '640x480', cfgDir: dir, saveDir: dir }, t);
   await g.call('ui', { screen });
   await g.step(300);                                   // transitions and the pull-down fade finish (fixed 1/60 s per frame while paused)
   await g.call('mouse', { x, y, action: 'press' });

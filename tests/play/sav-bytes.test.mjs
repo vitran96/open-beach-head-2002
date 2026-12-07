@@ -35,16 +35,15 @@ it('sav-bytes-mutation: a changed byte in a copy of the original fails the compa
   assert.ok(d.some((s) => s.startsWith('offset 41 (width)')), `mutated offset 41 reported: ${d.join('; ')}`);
 });
 
-let g, dir, prevEnv;
+let g, dir;
 
 it('sav-bytes: ours saves level 1 into slot 1 and matches the original 54-byte save', { skip: fs.existsSync(ORIG) ? false : `original save absent: ${ORIG}` }, async (t) => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'obh-sav-'));
-  prevEnv = [process.env.BH_CONFIG_DIR, process.env.BH_SAVE_DIR];
-  process.env.BH_CONFIG_DIR = process.env.BH_SAVE_DIR = dir;   // ini and .sav land here, not in the user's folders
   // Settings the original save reflects: 800 wide, loose mouse (MouseInvert 1), normal mouse (MouseMode 0), level 1.
   fs.writeFileSync(path.join(dir, 'obh.ini'), '[SETTINGS]\nResolution=1\nMouseMode=0\nMouseInvert=1\n[PLAYER]\nLevel=1\n');
   try {
-    g = await startGame({ ui: true, size: '640x480' }, t);
+    // ini and .sav land in this private dir (the game's BH_CONFIG_DIR and BH_SAVE_DIR), never in the user's ~/.config or ~/.local/share
+    g = await startGame({ ui: true, size: '640x480', cfgDir: dir, saveDir: dir }, t);
     const ui = async () => (await g.state()).ui;
     const click = async (x, y) => { await g.call('mouse', { x, y, action: 'press' }); await g.step(1); };
     await g.call('ui', { screen: 'main' }); await g.step(300);
@@ -62,7 +61,6 @@ it('sav-bytes: ours saves level 1 into slot 1 and matches the original 54-byte s
     assert.deepEqual(diffs, [], `our .sav differs from the original: ${diffs.join('; ')}`);
   } finally {
     await stopGame(g, t); g = undefined;
-    for (const [i, k] of ['BH_CONFIG_DIR', 'BH_SAVE_DIR'].entries()) if (prevEnv[i] === undefined) delete process.env[k]; else process.env[k] = prevEnv[i];
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

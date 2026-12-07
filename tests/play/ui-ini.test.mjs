@@ -7,13 +7,12 @@ import path from 'node:path';
 import { startGame, stopGame } from './lib/game.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let g, dir, prev;
+let g, dir;
 beforeEach(async (t) => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'obh-ini-'));
-  prev = process.env.BH_CONFIG_DIR; process.env.BH_CONFIG_DIR = dir;   // the game inherits it: its obh.ini lands here, not in ~/.config
-  g = await startGame({ ui: true, size: '640x480' }, t);
+  g = await startGame({ ui: true, size: '640x480', cfgDir: dir }, t);   // its obh.ini lands here, not in ~/.config
 });
-afterEach(async (t) => { await stopGame(g, t); if (prev === undefined) delete process.env.BH_CONFIG_DIR; else process.env.BH_CONFIG_DIR = prev; fs.rmSync(dir, { recursive: true, force: true }); });
+afterEach(async (t) => { await stopGame(g, t); fs.rmSync(dir, { recursive: true, force: true }); });
 
 it('ui-ini-at-quit', async () => {
   await g.call('pause', { on: false });

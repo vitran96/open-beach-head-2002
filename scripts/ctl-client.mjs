@@ -1,6 +1,7 @@
 // Control-channel client for the node:test play tests (SPEC-DEBUG-063, 077). Node built-ins only.
 import net from 'node:net';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -48,22 +49,31 @@ export async function connect(addr, { onSend, onRecv } = {}) {
 }
 
 // Spawn the game through scripts/run.mjs in its own process group and attach to it.
-export async function launch({ level = 1, seed = 42, ui = false, size, sock, logFile, hooks } = {}) {
+// The game never sees the caller's BH_CONFIG_DIR/BH_SAVE_DIR: it gets private dirs (cfgDir/saveDir, or fresh temp ones),
+// so a test or trace never reads or writes the user's ~/.config/obh or ~/.local/share/obh. Removed on kill unless BH_KEEP_PLAY_DIRS is set.
+export async function launch({ level = 1, seed = 42, ui = false, size, sock, logFile, hooks, cfgDir, saveDir } = {}) {
   fs.mkdirSync(path.dirname(path.resolve(root, sock)), { recursive: true });
   fs.mkdirSync(path.dirname(path.resolve(root, logFile)), { recursive: true });
   fs.rmSync(path.resolve(root, sock), { force: true });
   const fd = fs.openSync(path.resolve(root, logFile), 'w');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'obh-play-'));
+  const cfg = cfgDir ?? path.join(tmp, 'cfg'), save = saveDir ?? path.join(tmp, 'save');
+  fs.mkdirSync(cfg, { recursive: true }); fs.mkdirSync(save, { recursive: true });
   const args = [`${root}/scripts/run.mjs`, '--control', sock, '--hidden', '--level', String(level), '--seed', String(seed), ...(ui ? ['--ui'] : []), ...(size ? ['--size', size] : [])];
-  const child = spawn(process.execPath, args, { cwd: root, env: { ...process.env, ...SOFT_GPU }, stdio: ['ignore', fd, fd], detached: true });   // CPU renderers only (VL-07)
+  const env = { ...process.env, ...SOFT_GPU, BH_CONFIG_DIR: cfg, BH_SAVE_DIR: save };   // CPU renderers only (VL-07)
+  const child = spawn(process.execPath, args, { cwd: root, env, stdio: ['ignore', fd, fd], detached: true });
   let exited = false; child.once('exit', () => { exited = true; });
   const killNow = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} };
   const onSig = () => { killNow(); process.exit(130); };   // no leaked game on exit, Ctrl-C or kill (VL-08)
   process.once('exit', killNow); process.once('SIGINT', onSig); process.once('SIGTERM', onSig);
-  const kill = () => { killNow(); process.off('exit', killNow); process.off('SIGINT', onSig); process.off('SIGTERM', onSig); };
+  const kill = () => {
+    killNow(); process.off('exit', killNow); process.off('SIGINT', onSig); process.off('SIGTERM', onSig);
+    if (!process.env.BH_KEEP_PLAY_DIRS) fs.rmSync(tmp, { recursive: true, force: true });
+  };
   for (let i = 0; i < 300; i++) {
     if (exited) throw new Error(`the game exited while starting (see ${logFile})`);
     await sleep(200);
-    try { const c = await connect(path.resolve(root, sock), hooks); return { ...c, kill, exited: () => exited }; } catch {}
+    try { const c = await connect(path.resolve(root, sock), hooks); return { ...c, kill, exited: () => exited, pid: child.pid, cfgDir: cfg, saveDir: save }; } catch {}
   }
   kill(); throw new Error(`no control socket after 60 s (see ${logFile})`);
 }

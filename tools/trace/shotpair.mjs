@@ -134,12 +134,10 @@ export async function applyInputSchedule(call, ticks, inputSpec) {
 async function captureOurs(opts, paths, inputSpec) {
   const sock = `out/ctl/sp-${process.pid}.sock`;
   const logFile = path.join(paths.dirRel, 'ours.log');
-  // oursIni: obh.ini text for this pair (e.g. "[PLAYER]\nLevel=5\n"), in a private BH_CONFIG_DIR so the user's config is never read
-  let cfgDir = null; const prevCfg = process.env.BH_CONFIG_DIR;
-  if (opts.oursIni) { cfgDir = mkdtempSync(path.join(os.tmpdir(), 'obh-pair-')); writeFileSync(path.join(cfgDir, 'obh.ini'), opts.oursIni); process.env.BH_CONFIG_DIR = cfgDir; }
-  let g;
-  try { g = await launch({ level: opts.level ?? 1, seed: opts.seed, ui: Boolean(opts.ui), size: opts.size.text, sock, logFile }); }
-  finally { if (cfgDir) { if (prevCfg === undefined) delete process.env.BH_CONFIG_DIR; else process.env.BH_CONFIG_DIR = prevCfg; } }
+  // oursIni: obh.ini text for this pair (e.g. "[PLAYER]\nLevel=5\n"), read from a private config dir; launch() gives every game one
+  let cfgDir;
+  if (opts.oursIni) { cfgDir = mkdtempSync(path.join(os.tmpdir(), 'obh-pair-')); writeFileSync(path.join(cfgDir, 'obh.ini'), opts.oursIni); }
+  const g = await launch({ level: opts.level ?? 1, seed: opts.seed, ui: Boolean(opts.ui), size: opts.size.text, sock, logFile, cfgDir });
   const call = async (cmd, args = {}) => {
     const r = await g.call(cmd, args);
     if (!r.ok) throw new Error(`${cmd} failed: ${r.error}`);

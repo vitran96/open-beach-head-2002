@@ -16,16 +16,13 @@ import { diffShotBuffers, root } from '../../tools/trace/shotpair.mjs';
 const GOLDEN = path.join(root, 'tests/play/ui-flow.golden.json');
 const TOL = +(process.env.UI_GOLDEN_TOL ?? 8);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let g, dir, prevEnv;
+let g, dir;
 beforeEach(async (t) => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'obh-flow-'));
-  prevEnv = [process.env.BH_CONFIG_DIR, process.env.BH_SAVE_DIR];
-  process.env.BH_CONFIG_DIR = process.env.BH_SAVE_DIR = dir;   // ini and .sav files land here, not in the user's folders
-  g = await startGame({ ui: true, size: '640x480' }, t);
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'obh-flow-'));   // ini and .sav files land here, not in the user's folders
+  g = await startGame({ ui: true, size: '640x480', cfgDir: dir, saveDir: dir }, t);
 });
 afterEach(async (t) => {
   await stopGame(g, t);
-  for (const [i, k] of ['BH_CONFIG_DIR', 'BH_SAVE_DIR'].entries()) if (prevEnv[i] === undefined) delete process.env[k]; else process.env[k] = prevEnv[i];
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

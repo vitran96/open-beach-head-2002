@@ -10,10 +10,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const run = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);   // one id per test process (file)
 const safe = (s) => s.replace(/[^\w.-]/g, '_');   // socket paths stay short: sun_path holds 107 bytes, test names do not
 
-export async function startGame({ level = 1, seed = 42, size, ui = false } = {}, t) {
+// cfgDir/saveDir: the game's BH_CONFIG_DIR / BH_SAVE_DIR; default is a fresh private temp dir each (never the user's).
+export async function startGame({ level = 1, seed = 42, size, ui = false, cfgDir, saveDir } = {}, t) {
   const name = safe(t?.name || `game-${process.pid}`), dir = `out/play/${run}/${name}`;
   const sockRel = `out/ctl/t-${process.pid}-${safe(name).slice(0, 24)}.sock`;
-  const raw = await launch({ level, seed, ui, size, sock: sockRel, logFile: `${dir}/game.log` });
+  const raw = await launch({ level, seed, ui, size, sock: sockRel, logFile: `${dir}/game.log`, cfgDir, saveDir });
   const g = { ...raw, name, dir, level, seed, run, sock: R(sockRel) };
   g.call = async (cmd, args = {}, timeout) => {
     const r = await raw.call(cmd, args, timeout);
