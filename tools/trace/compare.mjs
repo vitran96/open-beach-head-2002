@@ -7,6 +7,7 @@ import fs from 'node:fs'; import path from 'node:path';
 import { SCENARIOS, inputFor } from '../../scripts/trace/scenarios.mjs';
 import { recordOurs } from './ours.mjs';
 import { diffTraces } from './diff.mjs';
+import { diffEnemy } from './enemy.mjs';
 const seeds = process.env.SEEDS ? process.env.SEEDS.split(',').map(Number) : [1, 2, 3, 4, 5];
 const wineDir = path.resolve('out/wine/game/BH2Game'), dir = path.resolve('out/trace/s1-scen');
 fs.mkdirSync(dir, { recursive: true });
@@ -21,5 +22,8 @@ for (const n of (process.env.SCENARIO ?? '').split(',').filter(Boolean)) {
     const ours = await recordOurs({ level: sc.levelNo, seed, ticks: sc.ticks, assetDir: dir, input: inputFor(sc, seed) });
     const d = diffTraces(path.resolve(`out/trace/lock-${n}-s${seed}/ticks.bin`), ours, kind, { ignoreYaw: kind === 'soldier' });
     console.log(`${n}${kind !== sc.kind ? ' (' + kind + ')' : ''} s${seed}: ${d.matchedTicks}/${d.n}` + (d.firstDiv ? ` t=${d.firstDiv.tick}: ${d.firstDiv.reason}` : '') + (d.matchedLanded !== d.matchedTicks ? `; no-hang ${d.matchedLanded}` + (d.firstDivLanded ? ` t=${d.firstDivLanded.tick}: ${d.firstDivLanded.reason}` : '') : ''));
+    const e = diffEnemy(path.resolve(`out/trace/lock-${n}-s${seed}/extra.bin`), ours.trace);   // SPEC-DEBUG-108: ENEMY on every tick
+    console.log(`${n} s${seed} ENEMY: ${e.firstDiv ? `FAIL t=${e.firstDiv.tick}: ${e.firstDiv.reason}` : `PASS ${e.n}/${e.n} ticks`}`);
+    if (e.firstDiv) process.exitCode = 1;
   }
 }
