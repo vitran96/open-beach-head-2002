@@ -348,11 +348,11 @@ test('diffProperties compares flags, counts, spawn ticks, and mapped state seque
 
   const mkOurs = (mut = () => {}) => {
     const trace = [
-      { tick: 0, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 1, parent: -1 }, { slot: jetSlot, kind: 'jet', active: true, state: 1, parent: -1 }] },
-      { tick: 1, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 3, parent: -1 }, { slot: jetSlot, kind: 'jet', active: true, state: 2, parent: -1 }, { slot: c130Slot, kind: 'c130', active: true, state: 1, parent: -1 }] },
-      { tick: 2, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 6, parent: -1 }, { slot: jetSlot, kind: 'jet', active: true, state: 99, parent: -1 }, { slot: c130Slot, kind: 'c130', active: true, state: 2, parent: -1 }] },
-      { tick: 3, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 6, parent: -1 }, { slot: jetSlot, kind: 'jet', active: true, state: 99, parent: -1 }, { slot: c130Slot, kind: 'c130', active: true, state: 2, parent: -1 }] },
-      { tick: 4, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 3, parent: -1 }, { slot: c130Slot, kind: 'c130', active: true, state: 2, parent: -1 }] },
+      { tick: 0, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 1, parent: -1, pos: [0, 0, 0], yaw: 0 }, { slot: jetSlot, kind: 'jet', active: true, state: 1, parent: -1, pos: [0, 0, 0], yaw: 0 }] },
+      { tick: 1, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 3, parent: -1, pos: [0, 0, 0], yaw: 0 }, { slot: jetSlot, kind: 'jet', active: true, state: 2, parent: -1, pos: [0, 0, 0], yaw: 0 }, { slot: c130Slot, kind: 'c130', active: true, state: 1, parent: -1, pos: [0, 0, 0], yaw: 0 }] },
+      { tick: 2, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 6, parent: -1, pos: [0, 0, 0], yaw: 0 }, { slot: jetSlot, kind: 'jet', active: true, state: 99, parent: -1, pos: [0, 0, 0], yaw: 0 }, { slot: c130Slot, kind: 'c130', active: true, state: 2, parent: -1, pos: [0, 0, 0], yaw: 0 }] },
+      { tick: 3, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 6, parent: -1, pos: [0, 0, 0], yaw: 0 }, { slot: jetSlot, kind: 'jet', active: true, state: 99, parent: -1, pos: [0, 0, 0], yaw: 0 }, { slot: c130Slot, kind: 'c130', active: true, state: 2, parent: -1, pos: [0, 0, 0], yaw: 0 }] },
+      { tick: 4, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 3, parent: -1, pos: [0, 0, 0], yaw: 0 }, { slot: c130Slot, kind: 'c130', active: true, state: 2, parent: -1, pos: [0, 0, 0], yaw: 0 }] },
     ];
     const header = { t1: { spotlight: true } };
     mut(trace, header);

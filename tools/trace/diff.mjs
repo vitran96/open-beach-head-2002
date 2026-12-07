@@ -9,7 +9,7 @@ import { slotsOfKind, TRACE_HEADER_SIZE, TICK_PREFIX_SIZE, ENTITY_COUNT, ENTITY_
 import { randPerTick } from './metrics/rand.mjs';
 import { nameOf } from './names.mjs';
 
-const POS_TOL = 1.0, YAW_TOL = 0.5;
+const POS_TOL = 1.0, YAW_TOL = 0.5, SPAWN_YAW_TOL = 1.0;   // SPEC-DEBUG-105: spawn position within 1 unit per axis, heading within 1 degree
 const fin = (...v) => v.every(Number.isFinite);
 const angDiff = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
 const f1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : String(v));
@@ -167,6 +167,14 @@ function loadSide(input) {
   return { type: 'ours', trace: j.trace, tickCount: j.trace.length, header: j.header };
 }
 
+// Spawn pose (x, z, heading) of a unit. NaN = not measured. A hanging trooper's heading is carrier-relative, so it is not measured.
+const origPose = (buf, t, s) => {
+  const d = decodeSlot(buf, t, s), w = worldPos(buf, t, d);
+  if (!w) return { x: NaN, z: NaN, yaw: NaN };
+  return { x: w.pos[0], z: w.pos[2], yaw: w.parent >= 0 ? NaN : d.entity.yaw_deg };
+};
+const oursPose = (e) => ({ x: e.pos?.[0] ?? NaN, z: e.pos?.[2] ?? NaN, yaw: e.yaw ?? NaN });
+
 function extractUnits(side, kind, n) {
   const units = [];
   if (side.type === 'orig') {
@@ -177,7 +185,7 @@ function extractUnits(side, kind, n) {
         const rec = TRACE_HEADER_SIZE + t * side.recordSize;
         if (side.buf.readInt32LE(rec + TICK_PREFIX_SIZE + s * ENTITY_STRIDE + ACTIVE_OFF) === 1) {
           const st = side.buf.readInt32LE(rec + TICK_PREFIX_SIZE + ENTITY_COUNT * ENTITY_STRIDE + s * STATE_STRIDE + STATE_OFF);
-          if (!cur) { cur = { spawnTick: t, slot: s, runs: [] }; units.push(cur); }
+          if (!cur) { cur = { spawnTick: t, slot: s, runs: [], pose: origPose(side.buf, t, s) }; units.push(cur); }
           if (!cur.runs.length || cur.runs[cur.runs.length - 1].state !== st) cur.runs.push({ state: st, orig: [st], name: String(st), firstTick: t });
         } else cur = null;
       }
@@ -191,7 +199,7 @@ function extractUnits(side, kind, n) {
         const key = e.slot ?? -(idx + 1);
         seen.add(key);
         let cur = bySlot.get(key);
-        if (!cur) { cur = { spawnTick: t, slot: e.slot ?? idx, runs: [] }; bySlot.set(key, cur); units.push(cur); }
+        if (!cur) { cur = { spawnTick: t, slot: e.slot ?? idx, runs: [], pose: oursPose(e) }; bySlot.set(key, cur); units.push(cur); }
         const m = mapState(kind, e);
         if (!cur.runs.length || cur.runs[cur.runs.length - 1].key !== m.key) cur.runs.push({ ...m, rawState: e.state, firstTick: t });
       });
@@ -246,7 +254,7 @@ function spotlightFlag(side, n) {
   return side.header?.t1?.spotlight;
 }
 
-// Property comparison: flags (spotlight, and daytime/enemy_total when both sides carry t1), per-kind unit counts, spawn ticks, and mapped state sequences.
+// Property comparison: flags (spotlight, and daytime/enemy_total when both sides carry t1), per-kind unit counts, spawn ticks, spawn pose (x, z, heading; SPEC-DEBUG-105), and mapped state sequences.
 export function diffProperties(origInput, oursInput, opts = {}) {
   const a = loadSide(origInput), b = loadSide(oursInput);
   const n = Math.min(a.tickCount, b.tickCount);
@@ -274,6 +282,11 @@ export function diffProperties(origInput, oursInput, opts = {}) {
     const m = Math.min(au.length, bu.length);
     for (let i = 0; i < m; i++) {
       if (au[i].spawnTick !== bu[i].spawnTick) kindDiffs.push(`${kind}#${i} spawn tick: orig ${au[i].spawnTick}, ours ${bu[i].spawnTick}`);
+      const pa = au[i].pose, pb = bu[i].pose, at = `${kind}#${i}`;
+      if (!fin(pa.x, pa.z, pb.x, pb.z)) kindDiffs.push(`${at} spawn position not measured: orig (${f1(pa.x)}, ${f1(pa.z)}), ours (${f1(pb.x)}, ${f1(pb.z)})`);
+      else if (Math.abs(pa.x - pb.x) > POS_TOL || Math.abs(pa.z - pb.z) > POS_TOL) kindDiffs.push(`${at} spawn position: orig (${f1(pa.x)}, ${f1(pa.z)}), ours (${f1(pb.x)}, ${f1(pb.z)})`);
+      if (!fin(pa.yaw, pb.yaw)) kindDiffs.push(`${at} spawn heading not measured: orig ${f1(pa.yaw)}, ours ${f1(pb.yaw)}`);
+      else if (angDiff(pa.yaw, pb.yaw) > SPAWN_YAW_TOL) kindDiffs.push(`${at} spawn heading: orig ${pa.yaw.toFixed(2)}, ours ${pb.yaw.toFixed(2)}`);
       if (STATE_MAP[kind]) {
         const sm = compareUnitSeqs(a.type, au[i].runs, b.type, bu[i].runs);
         if (sm) kindDiffs.push(`${kind}#${i} ${sm}`);

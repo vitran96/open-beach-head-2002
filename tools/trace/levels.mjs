@@ -99,6 +99,11 @@ export function summarizeLevel(level, seedRuns) {
     if (first) stateDiffs.push(`s${r.seed}: ${first}`);
   }
   const states = stateDiffs.length ? stateDiffs.join('; ') : 'match';
+  // SPEC-DEBUG-105: first position / heading difference per seed (includes "not measured"), else match.
+  const poseCol = (tag) => {
+    const hits = seedRuns.map((r) => { const d = r.diff.diffs.find((x) => x.includes(tag)); return d ? `s${r.seed}: ${d}` : null; }).filter(Boolean);
+    return hits.length ? hits.join('; ') : 'match';
+  };
 
   return {
     level,
@@ -108,6 +113,8 @@ export function summarizeLevel(level, seedRuns) {
     spotlight,
     counts: mdSafe(counts),
     spawns: mdSafe(spawns),
+    position: mdSafe(poseCol(' spawn position')),
+    heading: mdSafe(poseCol(' spawn heading')),
     states: mdSafe(states),
     ok: seedRuns.every((r) => r.diff.ok),
   };
@@ -122,9 +129,9 @@ export function formatLevelsReport(rows, opts = {}) {
     `- Tool: \`node tools/trace/levels.mjs\` (reuses \`out/trace/lvl-<N>-s<S>/ticks.bin\` when present, else runs \`tools/bh2-probe/run.mjs\`, \`recordOurs\`, and \`diffProperties\`)`,
     `- Seeds: \`${seeds.join(', ')}\`; target ticks: \`${ticks}\``,
     '',
-    '| Level | Seeds | Ticks | ENEMY (t1) | Spotlight | Counts (orig/ours) | Spawn ticks | Mapped state sequence |',
-    '|---|---|---|---|---|---|---|---|',
-    ...rows.map((r) => `| ${r.level} | ${r.seeds} | ${r.ticks} | ${r.enemy} | ${r.spotlight} | ${r.counts} | ${r.spawns} | ${r.states} |`),
+    '| Level | Seeds | Ticks | ENEMY (t1) | Spotlight | Counts (orig/ours) | Spawn ticks | Position (x,z) | Heading | Mapped state sequence |',
+    '|---|---|---|---|---|---|---|---|---|---|',
+    ...rows.map((r) => `| ${r.level} | ${r.seeds} | ${r.ticks} | ${r.enemy} | ${r.spotlight} | ${r.counts} | ${r.spawns} | ${r.position} | ${r.heading} | ${r.states} |`),
     '',
   ];
   return lines.join('\n');

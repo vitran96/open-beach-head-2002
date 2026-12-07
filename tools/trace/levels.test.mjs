@@ -69,11 +69,12 @@ test('summarizeLevel and formatLevelsReport on matching and mismatching syntheti
 
   const mkOurs = (mut = () => {}) => {
     const trace = [
-      { tick: 0, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 1, parent: -1 }] },
+      { tick: 0, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 1, parent: -1, pos: [0, 0, 0], yaw: 0 }] },
       { tick: 1, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 3, parent: -1 }, { slot: sSlot0, kind: 'soldier', active: true, state: 9, parent: -1 }, { slot: sSlot1, kind: 'soldier', active: true, state: 9, parent: -1 }] },
       { tick: 2, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 3, parent: -1 }, { slot: sSlot0, kind: 'soldier', active: true, state: 2, parent: -1 }, { slot: sSlot1, kind: 'soldier', active: true, state: 2, parent: -1 }] },
       { tick: 3, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 7, parent: -1 }, { slot: sSlot0, kind: 'soldier', active: true, state: 2, parent: -1 }, { slot: sSlot1, kind: 'soldier', active: true, state: 2, parent: -1 }] },
     ];
+    for (const tk of trace) for (const e of tk.entities) { e.pos = [0, 0, 0]; e.yaw = 0; }   // same spawn pose as the synthetic orig
     const header = { t1: { spotlight: true, enemy_total: 10 } };
     mut(trace, header);
     return { header, trace };
@@ -88,6 +89,8 @@ test('summarizeLevel and formatLevelsReport on matching and mismatching syntheti
   assert.equal(okRow.spotlight, 'true (match)');
   assert.equal(okRow.counts, 'tank 1/1; soldier 2/2');
   assert.equal(okRow.spawns, 'match (tank 0; soldier 1x2)');
+  assert.equal(okRow.position, 'match');
+  assert.equal(okRow.heading, 'match');
   assert.equal(okRow.states, 'match');
 
   const badRow = summarizeLevel(24, [
@@ -116,9 +119,32 @@ test('summarizeLevel and formatLevelsReport on matching and mismatching syntheti
   assert.match(badRow.states, /^s2: tank#0 state ours G_WANDER \(orig 7\)/);
 
   const md = formatLevelsReport([okRow, badRow], { ticks: 4, seeds: [1, 2] });
-  assert.match(md, /\| Level \| Seeds \| Ticks \| ENEMY \(t1\) \| Spotlight \| Counts \(orig\/ours\) \| Spawn ticks \| Mapped state sequence \|/);
-  assert.match(md, /\| 22 \| 1,2 \| 4 \| 10 \| true \(match\) \| tank 1\/1; soldier 2\/2 \| match \(tank 0; soldier 1x2\) \| match \|/);
+  assert.match(md, /\| Level \| Seeds \| Ticks \| ENEMY \(t1\) \| Spotlight \| Counts \(orig\/ours\) \| Spawn ticks \| Position \(x,z\) \| Heading \| Mapped state sequence \|/);
+  assert.match(md, /\| 22 \| 1,2 \| 4 \| 10 \| true \(match\) \| tank 1\/1; soldier 2\/2 \| match \(tank 0; soldier 1x2\) \| match \| match \| match \|/);
   assert.match(md, /\| 24 \| 1,2,3 \| 4 \| 96 \|/);
+});
+
+test('diffProperties spawn pose (SPEC-DEBUG-105): position within 1 unit, heading within 1 degree wrap-aware, not measured never equal', () => {
+  const tankSlot = slotsOfKind('tank')[0], rs = tickRecordSize(2);
+  const orig = makeSyntheticOrig(2, [[[tankSlot, 3]], [[tankSlot, 3]]]);
+  for (let t = 0; t < 2; t++) {
+    const e = TRACE_HEADER_SIZE + t * rs + TICK_PREFIX_SIZE + tankSlot * ENTITY_STRIDE;
+    orig.writeFloatLE(100, e + off('pos_x')); orig.writeFloatLE(-50, e + off('pos_z')); orig.writeFloatLE(0.5, e + off('yaw_deg'));
+  }
+  const run = (mut) => {
+    const trace = [0, 1].map((t) => ({ tick: t, rng: 1, entities: [{ slot: tankSlot, kind: 'tank', active: true, state: 3, parent: -1, pos: [100, 5, -50], yaw: 359.5 }] }));
+    mut(trace[0].entities[0]);
+    return diffProperties(orig, { trace }, { kinds: ['tank'] });
+  };
+  assert.deepEqual(run(() => {}).diffs, []);   // 359.5 vs 0.5 is 1 degree apart: equal
+  const moved = run((e) => { e.pos[0] += 2; });
+  assert.equal(moved.ok, false);
+  assert.match(moved.diffs.join('\n'), /tank#0 spawn position: orig \(100\.0, -50\.0\), ours \(102\.0, -50\.0\)/);
+  const turned = run((e) => { e.yaw = 2.5; });
+  assert.equal(turned.ok, false);
+  assert.match(turned.diffs.join('\n'), /tank#0 spawn heading: orig 0\.50, ours 2\.50/);
+  assert.match(run((e) => { e.yaw = undefined; }).diffs.join('\n'), /tank#0 spawn heading not measured/);
+  assert.match(run((e) => { delete e.pos; }).diffs.join('\n'), /tank#0 spawn position not measured/);
 });
 
 test('bh2-probe --slot isolates game-copy, Wine prefix, and Xvfb display per slot', () => {
@@ -178,8 +204,8 @@ test('runLevelBatch --jobs N parallelizes across slots 1..N and preserves determ
       oursRecorder: async () => ({
         header: { t1: { spotlight: false, enemy_total: 10 } },
         trace: [
-          { tick: 0, rng: 1, entities: [{ slot: slotsOfKind('tank')[0], kind: 'tank', active: true, state: 1, parent: -1 }] },
-          { tick: 1, rng: 1, entities: [{ slot: slotsOfKind('tank')[0], kind: 'tank', active: true, state: 3, parent: -1 }] },
+          { tick: 0, rng: 1, entities: [{ slot: slotsOfKind('tank')[0], kind: 'tank', active: true, state: 1, parent: -1, pos: [0, 0, 0], yaw: 0 }] },
+          { tick: 1, rng: 1, entities: [{ slot: slotsOfKind('tank')[0], kind: 'tank', active: true, state: 3, parent: -1, pos: [0, 0, 0], yaw: 0 }] },
         ],
       }),
     });
