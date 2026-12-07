@@ -252,3 +252,8 @@ ews:0x427a4c	menu_slide_offset	confirmed
 0x40b860	ews_set_destblend	decoded
 0x40b900	ews_set_stage0_state	decoded
 0x4044e7	ews_store_label_sheet_handle_site	decoded
+ews:0x403ed0	menu_load_texmenu_sheets_incl_screenshot_frame	decoded
+ews:0x404b70	vehicle_data_models_and_data_sheets_load	decoded
+ews:0x4273b4	str_cuadro_de_screenshots_highlighted_tga	observed
+ews:0x4273f0	str_cuadro_de_screenshots_tga	observed
+ews:0x4275f8	str_FICHAS_DATA_dir	observed
