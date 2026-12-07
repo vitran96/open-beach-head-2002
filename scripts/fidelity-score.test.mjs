@@ -39,3 +39,8 @@ test('accepted rows are left out of the area, differ rows still count as 0', () 
   assert.equal(r('differ'), 0.5);
   assert.equal(r('accepted'), 1);
 });
+
+test('a match row whose evidence says ACCEPTED is a format error', () => {
+  const { errors } = parse(T([['#weight', 'ui', '1'], ['u1', 'ui', 'a', 'match', 'equal; difference ACCEPTED by the maintainer']]));
+  assert.match(errors.join('\n'), /cannot carry an accepted difference/);
+});

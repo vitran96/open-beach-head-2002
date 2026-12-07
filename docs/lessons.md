@@ -445,3 +445,18 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** the Antigravity rea plugin MCP server ran from a different cwd, so its checkpoint went to `.agents/plugins/rea/out/rea/ghidra-checkpoint` instead of `out/rea/ghidra-checkpoint`, splitting the knowledge.
 - **Caught:** finding two checkpoint dirs.
 - **Prevention:** the plugin command must `cd` to the repo root first (ai-config wave 3, task 12); check both dirs before an RE session.
+
+## L92 - a spec exemption was cited from a code comment written for another tool (2026-12-07)
+- **What:** a soldier-heading difference was called exempt, citing a comment in code for a different tool instead of a spec line; SPEC-DEBUG-105 has no such exemption.
+- **Caught:** verifier T13 looked up the cited spec line.
+- **Prevention:** an exemption exists only if a spec item or ADR says so; cite its ID and open it before writing "exempt". Otherwise list the difference as remaining.
+
+## L93 - a `match` scorecard row carried an accepted difference (VIS-16, 2026-12-07)
+- **What:** VIS-16 was `match` while its evidence said terrain minification was ACCEPTED, so a known difference earned full credit.
+- **Caught:** verifier T13 reading the evidence text.
+- **Prevention:** `scripts/fidelity-score.mjs` now rejects a `match` row whose evidence contains "accepted" (test in `scripts/fidelity-score.test.mjs`); accepted differences get their own `accepted` row (VIS-25).
+
+## L94 - made-up data was counted as proof (2026-12-07)
+- **What:** a mutation test (shift a tick by one, the checker must fail) was read as showing that ours equals the original.
+- **Caught:** verifier T13.
+- **Prevention:** a mutation test only proves the checker can fail, never that ours matches. A `match` needs a real orig-vs-ours comparison on real runs; say which parts rest on unit tests only.

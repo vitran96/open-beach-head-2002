@@ -22,6 +22,7 @@ export function parse(text) {
     if (c.length < 4 || !id || !item) errors.push(`${at}: needs id, area, item, status, evidence`);
     else if (ids.has(id)) errors.push(`${at}: duplicate id ${id}`);
     else if (Number.isNaN(credit)) errors.push(`${at}: ${id}: status "${status}" is not match/partial/differ/accepted/unchecked or 0..1`);
+    else if (status === 'match' && /accepted/i.test(evidence)) errors.push(`${at}: ${id}: a match row cannot carry an accepted difference; split it into an accepted row`);
     else if (status !== 'unchecked' && !evidence) errors.push(`${at}: ${id}: status ${status} needs evidence`);
     ids.add(id);
     items.push({ id, area, item, status, evidence, credit: credit || 0 });
