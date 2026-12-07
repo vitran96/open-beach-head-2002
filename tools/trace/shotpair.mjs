@@ -243,6 +243,21 @@ export async function runShotPair(opts) {
   return summary;
 }
 
+// steps (ui pairs): { click: [x, y] } | { key, action? } | { wait: frames } | { sleepMs } -> the oursSteps calls run after `ui`.
+export function stepsToOursSteps(steps) {
+  return steps.flatMap((s, i) => {
+    // click = move (hover) + short wait + press: a press in the same frame as the move does not register on the button
+    if (Array.isArray(s.click)) {
+      const [x, y] = s.click;
+      return [{ cmd: 'mouse', args: { x, y } }, { sleepMs: 150 }, { cmd: 'mouse', args: { x, y, action: 'press' } }];
+    }
+    if (s.key !== undefined) return [{ cmd: 'key', args: s.action ? { key: s.key, action: s.action } : { key: s.key } }];
+    if (Number.isInteger(s.wait) && s.wait > 0) return [{ cmd: 'step', args: { n: s.wait } }];
+    if (s.sleepMs > 0) return [{ sleepMs: s.sleepMs }];
+    throw new Error(`steps[${i}] needs click [x,y], key, wait (frames) or sleepMs: ${JSON.stringify(s)}`);
+  });
+}
+
 export function normalizeBatchEntries(raw, defaults = {}) {
   const list = Array.isArray(raw) ? raw : raw?.pairs;
   if (!Array.isArray(list) || !list.length) throw new Error('batch list must be a non-empty array or { pairs: [...] }');
@@ -269,7 +284,7 @@ export function normalizeBatchEntries(raw, defaults = {}) {
       inputSpec: e.inputSpec ?? null,
       ui,
       origPng: e.origPng ?? null,
-      oursSteps: e.oursSteps ?? null,
+      oursSteps: e.steps ? stepsToOursSteps(e.steps) : (e.oursSteps ?? null),
       oursIni: e.oursIni ?? null,
       out,
       reuseOrig: e.reuseOrig ?? Boolean(defaults.reuseOrig),

@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { parseArgs, parseSize, resolveOutPaths, diffShotBuffers, diffShotFiles, normalizeBatchEntries, applyInputSchedule, root } from './shotpair.mjs';
+import { parseArgs, parseSize, resolveOutPaths, diffShotBuffers, diffShotFiles, normalizeBatchEntries, stepsToOursSteps, applyInputSchedule, root } from './shotpair.mjs';
 import { compileInputSchedule } from './input.mjs';
 import { MENU_STEPS, EXTRA_SETS, assertCapturedPngValid } from '../wine-ref/menu-shots.mjs';
 
@@ -212,12 +212,25 @@ test('scripts/trace/ui-pairs.json aligns with MENU_STEPS front-end captures', ()
   }
   const uiRaw = JSON.parse(readFileSync(path.join(root, 'scripts/trace/ui-pairs.json'), 'utf8'));
   const uiEntries = normalizeBatchEntries(uiRaw);
-  assert.equal(uiEntries.length, 29);   // 28 menu-shots captures + ui-continue-menu (out/ref/ui15, UI-15)
+  assert.equal(uiEntries.length, 29 + 13);   // 28 menu-shots captures + ui-continue-menu (out/ref/ui15, UI-15) + 13 ui-more pages (K6)
   for (const e of uiEntries) {
     assert.ok(e.ui, `missing ui screen on ${e.name}`);
     assert.equal(e.size.text, '640x480');
-    assert.ok(shots.has(e.origPng) || /^out\/ref\/menu-shots-trans\/rec\/f\d{3}\.png$/.test(e.origPng) || e.origPng.startsWith('out/ref/ui15/'), `${e.origPng} not produced by MENU_STEPS`);
+    assert.ok(shots.has(e.origPng) || /^out\/ref\/menu-shots-trans\/rec\/f\d{3}\.png$/.test(e.origPng) || e.origPng.startsWith('out/ref/ui15/') || e.origPng.startsWith('out/ref/ui-more/'), `${e.origPng} not produced by MENU_STEPS`);
   }
+});
+
+test('stepsToOursSteps maps click, key, wait frames and sleep to control-channel calls', () => {
+  assert.deepEqual(stepsToOursSteps([
+    { click: [559, 241] }, { sleepMs: 2500 }, { key: 'escape' }, { key: 'enter', action: 'down' }, { wait: 30 },
+  ]), [
+    { cmd: 'mouse', args: { x: 559, y: 241 } }, { sleepMs: 150 }, { cmd: 'mouse', args: { x: 559, y: 241, action: 'press' } },
+    { sleepMs: 2500 }, { cmd: 'key', args: { key: 'escape' } },
+    { cmd: 'key', args: { key: 'enter', action: 'down' } }, { cmd: 'step', args: { n: 30 } },
+  ]);
+  assert.throws(() => stepsToOursSteps([{ click: [1, 2] }, { foo: 1 }]), /steps\[1\] needs/);
+  const [e] = normalizeBatchEntries([{ name: 'x', ui: 'credits', steps: [{ click: [559, 241] }] }]);
+  assert.equal(e.oursSteps.length, 3);
 });
 
 test('assertCapturedPngValid rejects single-colour and black+cursor captures, accepts real scenes', () => {
