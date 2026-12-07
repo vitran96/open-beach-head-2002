@@ -62,7 +62,7 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
         await g.call('step', { n: 1 });   /* t=0 matches BH2.exe pre-0x4050F1 snapshot */
       }
       const st = await g.call('state');
-      trace.push({ tick: st.tick, rng: st.rng >>> 0, entities: st.entities ?? [], ...(spec ? { player: st.player } : {}) });
+      trace.push({ tick: st.tick, rng: st.rng >>> 0, enemy: st.enemy, spotlight: st.spot_on, shield: st.player?.shield, entities: st.entities ?? [], ...(spec ? { player: st.player } : {}) });
       if (t === 1) header.t1 = { daytime: st.daytime, spotlight: st.spotlight, enemy: st.enemy, enemy_total: st.enemy_total };
     }
     if (spec) events = (await g.call('events', { since: 0 })).events ?? [];
@@ -74,14 +74,14 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
   const rand = randPerTick(trace.map((x) => x.rng));
   if (outDir) {   // header beside the trace
     mkdirSync(outDir, { recursive: true });
-    writeFileSync(path.join(outDir, 'ours.json'), JSON.stringify({ header, seed, rng: trace.map((x) => x.rng), ...(events ? { trace, events } : {}) }));
+    writeFileSync(path.join(outDir, 'ours.json'), JSON.stringify({ header, seed, rng: trace.map((x) => x.rng), trace, ...(events ? { events } : {}) }));
   }
   return { level, seed, ticks: trace.length, trace, rand, header, ...(events ? { events } : {}) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const level = Number(process.argv[2] ?? 1), seed = Number(process.argv[3] ?? 1), ticks = Number(process.argv[4] ?? 60);
-  const input = process.argv[5], outDir = process.argv[6];
+  const input = process.argv[5] || undefined, outDir = process.argv[6];
   const out = await recordOurs({ level, seed, ticks, input, outDir });
   console.log(JSON.stringify({ level: out.level, seed: out.seed, ticks: out.ticks, sample: out.rand.slice(0, 10), ...(out.events ? { events: out.events.length } : {}) }, null, 2));
 }
