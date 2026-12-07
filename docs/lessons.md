@@ -465,3 +465,13 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** SPEC-UI-106 required "the credits page shows no seam either" with no measured number and no acceptance check for it (the pair list leaves out `ui-credits`); the fix then found the original's row 304 is dark on credits (`src/ui/ui.c:48`), so the requirement asked for a difference from the original.
 - **Caught:** global-spec-verifier review of the S1 spec batch, comparing each requirement clause with its acceptance check and the fix commit.
 - **Prevention:** every clause of a requirement needs its own measured original value and a check that can fail; a page that was not measured is listed as "not measured", never given a target.
+
+## L96 - a pair difference was explained from numbers without viewing the images (UI-11 interface, 2026-12-07)
+- **What:** the 8.01 % ui-if-interface difference was explained as "original shows a cursor, ours none"; ours draws a cursor too, and the real differences are arrows, bars, screws and a tab label. The commit message carries the wrong claim (history not rewritten).
+- **Caught:** verifier V7 viewed `out/trace/shot-k6-ui-if-interface/{orig,ours}.png`.
+- **Prevention:** the card hand-off names the viewed crop path for every pair explanation; the verifier views it before accepting.
+
+## L97 - stale "remaining:" text left behind after a fix (RUL-09, AI-21, 2026-12-07)
+- **What:** RUL-09 still said ENEMY was never compared / never run after K5 had run it, and AI-21 still said ours has no turret entity after bc9c84f7 added one.
+- **Caught:** verifier V1 / V3 reading the scorecard rows against the runs.
+- **Prevention:** a card that lands rewrites the row's remaining text in the same commit.
