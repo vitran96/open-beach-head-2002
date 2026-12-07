@@ -306,10 +306,10 @@ static void draw_slots(Vector2 m, int saving) {
     }
 }
 
-static void draw_scores(void) {      /* rows y=148 + 24 i, name x=154, score right edge x=369 (0x409850) */
+static void draw_scores(void) {      /* rows y=144 + 24 i, name x=154, score right edge x=369 (0x409850) */
     page("scores/score", WHITE);
     for (int i = 0; i < UI_HS; i++) {
-        int y = 148 + 24 * i; int edit = F.rank == i;
+        int y = 144 + 24 * i; int edit = F.rank == i;
         const char *nm = edit ? TextFormat("%s_", F.text) : C.hs_name[i]; int sc = edit ? F.score : F.rank >= 0 && i > F.rank ? C.hs_score[i - 1] : C.hs_score[i];
         if (F.rank >= 0 && i > F.rank) nm = C.hs_name[i - 1];
         if (edit) DrawRectangle(154, y, 139, 22, (Color){ 50, 50, 240, 32 });
@@ -458,10 +458,13 @@ int ui_debug_goto(const char *n) {
     if (!strncmp(n, "vehicle", 7)) { F.screen = US_VEHDATA; F.vehicle = atoi(n + 7) % 9; return 0; }                               /* vehicle0..8 */
     for (unsigned i = 0; i < sizeof T / sizeof *T; i++) if (!strcmp(T[i].n, n)) {
         F.screen = T[i].s; F.dd = T[i].dd; F.deck = T[i].deck; F.sub_page = T[i].sub; F.trans = TR_NONE; F.score = 12;
-        F.rank = !strcmp(n, "name") ? 4 : -1; F.arrow_a[0] = 0; F.arrow_a[1] = F.screen == US_SLIDES && (F.deck == DECK_OVERVIEW || F.deck == DECK_CREDITS) ? ARROW_ALPHA_MAX : 0;   /* page 0: next arrow only, already faded in */ strcpy(F.text, C.name); F.text_len = (int)strlen(F.text);
+        F.rank = !strcmp(n, "name") ? 0 : -1; F.arrow_a[0] = 0; F.arrow_a[1] = F.screen == US_SLIDES && (F.deck == DECK_OVERVIEW || F.deck == DECK_CREDITS) ? ARROW_ALPHA_MAX : 0;   /* page 0: next arrow only, already faded in */ strcpy(F.text, C.name); F.text_len = (int)strlen(F.text);
         F.sel = F.dd == DD_OPTIONS || (F.screen >= US_OPT_AUDIO && F.screen <= US_OPT_CONTROLS) ? B_OPTIONS : F.dd == DD_HELP ? B_HELP   /* the button that leads to the screen */
               : F.screen == US_SLIDES ? (F.deck == DECK_CREDITS ? B_CREDITS : B_HELP) : F.screen == US_VEHLIST || F.screen == US_VEHDATA ? B_WEAPONS : F.screen == US_SCORES ? B_SCORES : B_FILE;
         if (F.screen == US_SAVE || F.screen == US_LOAD) { F.slots[0] = (UiSlot){ 1, 7, 0, "AAAA" }; F.slot_sel = -1; }
+        if (!strcmp(n, "name")) {   /* the original capture: COPY ini with all ten scores 0 (--seed-scores 0), level 1 scored 1, blank name */
+            F.score = 1; F.text[0] = 0; F.text_len = 0; for (int k = 0; k < UI_HS; k++) C.hs_score[k] = 0;
+        }
         return 0;
     }
     return 1;

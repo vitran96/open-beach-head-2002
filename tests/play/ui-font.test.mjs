@@ -17,10 +17,10 @@ it('ui-score-rows-comic-relief', async () => {
   await sleep(600);
   const { w, data, bpp } = decodePng(fs.readFileSync(await g.shot('ui-font')));
   let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
-  for (let y = 148; y < 170; y++) for (let x = 140; x < 330; x++) {
+  for (let y = 144; y < 166; y++) for (let x = 140; x < 330; x++) {   // score rows start at y 144 (draw_scores, UI-10: ui-scores pair 4.91 -> 4.47 %)
     const o = (y * w + x) * bpp;
     if (data[o] > 215 && data[o + 1] > 215 && data[o + 2] > 215) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   }
   const width = x1 - x0 + 1;
-  assert.ok(width >= 102 && width <= 106 && y0 >= 154, `first score row: ${width} px wide, ink top y ${y0} (Comic Relief: 103 wide, top 155; default font: 100 wide, top 152)`);
+  assert.ok(width >= 102 && width <= 106 && y0 >= 150, `first score row: ${width} px wide, ink top y ${y0} (Comic Relief: 103 wide, top 151; default font: 100 wide, top 148)`);
 });
