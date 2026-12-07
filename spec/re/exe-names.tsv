@@ -244,3 +244,11 @@ ews:0x427a4c	menu_slide_offset	confirmed
 0x42db95	dl_mode5_alphablend_enable	confirmed
 0x42dbb0	dl_mode5_srcblend_srcalpha	confirmed
 0x42dbcb	dl_mode5_destblend_invsrccolor	confirmed
+0x405120	ews_quad_textured_draw	decoded
+0x40f840	ews_quad_vertex_fill	decoded
+0x40b200	ews_set_stage0_texture	decoded
+0x40b7b0	ews_set_blend_factor_mapped	decoded
+0x40b7a0	ews_set_srcblend	decoded
+0x40b860	ews_set_destblend	decoded
+0x40b900	ews_set_stage0_state	decoded
+0x4044e7	ews_store_label_sheet_handle_site	decoded
