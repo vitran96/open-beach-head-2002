@@ -8,7 +8,7 @@ import { launch } from '../../scripts/ctl-client.mjs';
 import { randPerTick } from './metrics/rand.mjs';
 import { KEY_TO_CTL } from './input.mjs';
 
-const OURS_KEYS = new Set(['next_weapon', 'missile', 'flare', 'bomber', 'pistol']);   // ctl one-shot edges; sound/pause/cheat keys are not scripted on our side
+const OURS_KEYS = new Set(['next_weapon', 'missile', 'flare', 'bomber', 'pistol', 'pause']);   // ctl one-shot edges; pause toggles game_step's early return (ticks hold); sound/cheat keys are not scripted on our side
 
 // Which level file a side loads: path + sha256 of its text (L9/VL-03). Both sides must report the same sha.
 export function levelHeader(dir, level) {

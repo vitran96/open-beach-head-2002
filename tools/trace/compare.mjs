@@ -35,6 +35,8 @@ function diffTurret(origTicks, oursTrace) {
 const seeds = process.env.SEEDS ? process.env.SEEDS.split(',').map(Number) : [1, 2, 3, 4, 5];
 const wineDir = path.resolve('out/wine/game/BH2Game'), dir = path.resolve('out/trace/s1-scen');
 fs.mkdirSync(dir, { recursive: true });
+// stale scenario stubs (regular Level_NN files from an earlier run) must go: a level change (tank-shot L81 -> L82) would load them instead of the shipped level
+for (const f of fs.readdirSync(dir)) if (/^Level_\d+$/.test(f) && !fs.lstatSync(path.join(dir, f)).isSymbolicLink()) fs.rmSync(path.join(dir, f));
 for (const f of fs.readdirSync(wineDir)) { const d = path.join(dir, f); if (!fs.existsSync(d)) fs.symlinkSync(path.join(wineDir, f), d); }
 for (const n of (process.env.SCENARIO ?? '').split(',').filter(Boolean)) {
   const sc = SCENARIOS[n]; if (!sc) throw new Error(`unknown scenario ${n}`);

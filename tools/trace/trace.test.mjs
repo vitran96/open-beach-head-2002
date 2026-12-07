@@ -256,8 +256,8 @@ test('long scenarios carry Aggression, the 300-tick baseline scenarios do not (L
   const base = ['apc1', 'tank', 'squad', 'c130', 'jet'], long = ['apc1-long', 'apc2', 'apcbox', 'tank-long', 'jet-long', 'ch53', 'cobra', 'squad-long'];
   for (const n of base) { assert.doesNotMatch(SCENARIOS[n].text, /Aggression/, n); assert.equal(SCENARIOS[n].ticks, 300); assert.ok(SCENARIOS[n].levelNo >= 95); }
   for (const n of long) { assert.match(SCENARIOS[n].text, /\r\nAggression 1 3 3 3\r\n/, n); assert.ok(SCENARIOS[n].levelNo >= 85 && SCENARIOS[n].levelNo <= 94, n); }
-  const levels = Object.values(SCENARIOS).map((x) => x.levelNo);
-  assert.equal(new Set(levels).size, levels.length);
+  const textOf = new Map();   // a level number may repeat only for byte-identical text (scripts/trace/scenarios.mjs allocation)
+  for (const v of Object.values(SCENARIOS)) { assert.equal(textOf.get(v.levelNo) ?? v.text, v.text, `${v.name} shares Level_${v.levelNo} with other text`); textOf.set(v.levelNo, v.text); }
   for (const [k, v] of Object.entries(SCENARIOS)) {
     assert.equal(v.name, k); assert.match(v.text, /\r\nDelay 1\r\nEnd\r\n$/); assert.doesNotMatch(v.text, /Delay 0/);
     for (const ev of v.input?.events ?? []) if (typeof ev.key === 'string') assert.equal(ev.key, ev.key.toLowerCase(), `${k} key must be lowercase for BH2.exe 0x40216b`);
@@ -410,4 +410,19 @@ test('tank-shot: a seed without a SHOT_AIM table throws instead of reusing seed 
   assert.throws(() => shotInput(99), /no SHOT_AIM table for seed 99/);
   assert.throws(() => inputFor(SCENARIOS['tank-shot'], 99), /no SHOT_AIM/);
   assert.ok(inputFor(SCENARIOS['tank-shot'], 1).events.length > 70);
+});
+
+test('report: noDefault scenarios run only when named; a shared level number is backed up once', async () => {
+  const { selectScenarios, writeLevelTexts } = await import('./select.mjs');
+  const scen = { a: { levelNo: 5, text: 'A' }, b: { levelNo: 6, text: 'B', noDefault: true }, c: { levelNo: 5, text: 'A' } };
+  assert.deepEqual(selectScenarios(scen, undefined), ['a', 'c']);
+  assert.deepEqual(selectScenarios(scen, 'b,a'), ['b', 'a']);
+  assert.match(SRC('./report.mjs'), /selectScenarios\(SCENARIOS, process\.env\.SCENARIO\)/);
+  const files = new Map([['/d/Level_5', 'SHIPPED']]);   // a.text is written first, then c (same number) must not overwrite the backup
+  const io = { existsSync: (p) => files.has(p), readFileSync: (p) => files.get(p), writeFileSync: (p, t) => files.set(p, t) };
+  const backups = new Map();
+  writeLevelTexts(['a', 'c'], scen, '/d', backups, io);
+  assert.equal(files.get('/d/Level_5'), 'A');
+  for (const [p, buf] of backups) files.set(p, buf);   // restore()
+  assert.equal(files.get('/d/Level_5'), 'SHIPPED');
 });

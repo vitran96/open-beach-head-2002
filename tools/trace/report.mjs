@@ -8,13 +8,14 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { SCENARIOS, inputFor } from '../../scripts/trace/scenarios.mjs';
+import { selectScenarios, writeLevelTexts } from './select.mjs';
 import { buildInputBin } from './input.mjs';
 import { recordOurs, levelHeader } from './ours.mjs';
 import { diffTraces } from './diff.mjs';
 import { stateHistogram, formatHistogram } from './metrics/states.mjs';
 
 const seeds = (process.env.SEEDS ? process.env.SEEDS.split(',').map(Number) : [1, 2, 3, 4, 5]);
-const only = process.env.SCENARIO ? process.env.SCENARIO.split(',') : Object.keys(SCENARIOS);
+const only = selectScenarios(SCENARIOS, process.env.SCENARIO);
 const wineDir = path.resolve('out/wine/game/BH2Game');
 const copyDir = path.resolve('out/trace/game-copy/BH2Game');
 const scenDir = path.resolve('out/trace/scenarios');
@@ -33,10 +34,8 @@ for (const f of fs.readdirSync(wineDir)) {
 const backups = new Map();
 const restore = () => { for (const [p, buf] of backups) fs.writeFileSync(p, buf); backups.clear(); };
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { restore(); process.exit(130); });
+writeLevelTexts(only, SCENARIOS, copyDir, backups);
 for (const sc of only.map((n) => SCENARIOS[n])) {
-  const cp = path.join(copyDir, `Level_${sc.levelNo}`);
-  if (fs.existsSync(cp)) backups.set(cp, fs.readFileSync(cp));
-  fs.writeFileSync(cp, sc.text);
   const sp = path.join(scenDir, `Level_${sc.levelNo}`);
   try { fs.unlinkSync(sp); } catch {}
   fs.writeFileSync(sp, sc.text);

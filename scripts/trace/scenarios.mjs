@@ -1,3 +1,26 @@
+// LEVEL NUMBER ALLOCATION (PLAN-FIDELITY-12 W3). Numbers 1..99 are all taken by shipped levels or older scenarios.
+// New distinct level texts take 80, 79, 78 ... (max 11). Byte-identical texts share a number (same text, so one file).
+// Numbers 70..80 shadow real levels only inside out/trace/game-copy and out/trace/scenarios; run one report.mjs per process; never SIGKILL it (restore runs on SIGINT/SIGTERM only).
+//   scenario        level  shares text with / note
+//   wpn-cannon       81    tank-shot (identical text: tank, no Aggression)
+//   wpn-cannon-sold  92    squad-long (identical text)
+//   wpn-cycle        80    new text (Ammo 400 0 10 0, one empty weapon)
+//   wpn-noammo       79    new text (no Ammo line)
+//   wpn-cap          78    new text (Ammo 499 19 19 19 + mdrop 4)
+//   wpn-missile      81    tank-shot (identical text)
+//   wpn-missile-jet  89    jet-long (identical text)
+//   wpn-missile-sold 92    squad-long (identical text)
+//   pause            81    tank-shot / wpn-cannon (identical text)
+//   crate-ring       77    new text (C130, mdrop 4 plus Ammo 400 5 10 0)
+//   cobra-down       91    cobra (identical text)
+//   ch53-down        90    ch53 (identical text)
+//   c130-alt         76    new text (alternate flag, drops, far lane)
+// Status per new scenario (static only; nothing here has run on the original or on ours yet):
+//   crate-ring   77  defined; input needs CRATE_AIM (no crate tracker exists in aimtune.mjs), throws until tuned
+//   cobra-down   91  needs aim table: COBRA_AIM (tune: aimtune.mjs --kind cobra)
+//   ch53-down    90  needs aim table: CH53_AIM (tune: aimtune.mjs --kind ch53)
+//   c130-alt     76  defined; no input
+// The wpn-*, pause and wpn-missile* entries below were defined earlier and are not part of this batch.
 // Minimal single-actor Level_NN definitions for FT-07/08/11/31/32 lockstep scenarios.
 // No Delay 0 (which never spawns in BH2.exe / SPEC-GAME-003): Delay 1 spawns on tick 1.
 // Levels 95..99 (apc1, tank, squad, c130, jet) have NO Aggression line on purpose: they are the 300x5 regression baseline and test the
@@ -27,6 +50,30 @@ export const shotInput = (seed, aim = SHOT_AIM[seed]) => {
     events: [{ tick: 110, lbutton: 1, duration: 140 }, { tick: 252, key: ' ' }, { tick: 258, lbutton: 1, duration: 190 },
       ...aim.map(([tick, dx, dy]) => ({ tick, dx, dy, duration: 6 }))],
   };
+};
+// wpn-missile-jet (WPN-15): one missile press at JET_FIRE aimed by the seed's table (tuned with tools/trace/p9/aimtune.mjs --kind jet).
+// No table is tuned yet, so every seed throws; add a seed's entry to JET_AIM once its shot is confirmed on ours (shot below altitude 300).
+const JET_FIRE = 0;   // tick of the missile press; set from an ours run of jet-long (altitude below 300)
+const JET_AIM = {};
+export const jetInput = (seed, aim = JET_AIM[seed]) => {
+  if (!aim) throw new Error(`wpn-missile-jet: no JET_AIM table for seed ${seed} (have ${Object.keys(JET_AIM).join(',') || 'none'}); tune one with tools/trace/p9/aimtune.mjs --kind jet`);
+  return { ticks: 1500, events: [{ tick: JET_FIRE, key: 'm' }, ...aim.map(([tick, dx, dy]) => ({ tick, dx, dy, duration: 6 }))] };
+};
+// R7 (AI-23) cobra-down / ch53-down: one lbutton shot at a flying heli, after its WPN-07 hit gate (cobra 590, ch53 900).
+// Tables are empty until tuned on ours with aimtune.mjs --kind cobra|ch53, so every seed throws. Unverified: the ch53 kill must land before the CH53 drops its soldiers (RUL-09 item 2).
+const HELI_FIRE = { cobra: 600, ch53: 920 };   // lbutton tick, just after each gate; tune on ours
+const COBRA_AIM = {};
+const CH53_AIM = {};
+const heliInput = (kind, table) => (seed, aim = table[seed]) => {
+  if (!aim) throw new Error(`${kind}-down: no aim table for seed ${seed} (have ${Object.keys(table).join(',') || 'none'}); tune with tools/trace/p9/aimtune.mjs --kind ${kind}`);
+  return { ticks: 1500, events: [{ tick: HELI_FIRE[kind], lbutton: 1, duration: 10 }, ...aim.map(([tick, dx, dy]) => ({ tick, dx, dy, duration: 6 }))] };
+};
+// R4 (RUL-12, RUL-13) crate-ring: one shot at a falling crate during the level-end countdown. No crate tracker exists, so every seed throws until CRATE_AIM is tuned.
+const CRATE_FIRE = 100;   // placeholder: first crate shot tick, set from an ours run (the countdown is 150 ticks: game.c:768, restarted by a pickup: game.c:262)
+const CRATE_AIM = {};
+export const crateInput = (seed, aim = CRATE_AIM[seed]) => {
+  if (!aim) throw new Error(`crate-ring: no CRATE_AIM table for seed ${seed} (have ${Object.keys(CRATE_AIM).join(',') || 'none'}); tune it on ours (no tracker in aimtune.mjs yet)`);
+  return { ticks: 400, events: [{ tick: CRATE_FIRE, lbutton: 1, duration: 6 }, ...aim.map(([tick, dx, dy]) => ({ tick, dx, dy, duration: 6 }))] };
 };
 // input may be a function of the seed (the aim follows the seed's tank path)
 export const inputFor = (sc, seed) => (typeof sc.input === 'function' ? sc.input(seed) : sc.input);
@@ -90,4 +137,38 @@ export const SCENARIOS = {
   'tank-shot': { name: 'tank-shot', levelNo: 81, kind: 'tank', ticks: 450, text: `${head(false)}Object TANK\r\nDelay 1\r\nEnd\r\n`, input: shotInput },
   sides: { name: 'sides', levelNo: 84, kind: 'tank', ticks: 300, text: `${head(false)}Object TANK\r\nNorth\r\nDelay 1\r\nObject APC1\r\nEast\r\nDelay 1\r\nEnd\r\n` },
   'ch53-long': { name: 'ch53-long', levelNo: 82, kind: 'ch53', ticks: 1500, text: `${head(true)}Object CH53\r\nDelay 1\r\nEnd\r\n` },
+  // WPN scenarios (PLAN-FIDELITY-12 R1, R3). Ours-only runs: scripts/trace/run-ours.mjs. Cursor fixed at the centre (dx 0, dy 0), no aim table.
+  // wpn-cannon: a tank that does not fire (no Aggression line). Space at 20 selects the cannon, lbutton held 30..149 (120 ticks, shells every ~30).
+  'wpn-cannon': { name: 'wpn-cannon', noDefault: true, levelNo: 81, kind: 'tank', ticks: 300, text: `${head(false)}Object TANK\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 300, events: [{ tick: 1, dx: 0, dy: 40, duration: 300 }, { tick: 20, key: ' ' }, { tick: 30, lbutton: 1, duration: 120 }] } },
+  // wpn-cannon-sold: cannon into the squad-long soldier group (C130 drops 6 troops). Space at 20, lbutton held 600..719 when the group is on the ground.
+  'wpn-cannon-sold': { name: 'wpn-cannon-sold', noDefault: true, levelNo: 92, kind: 'soldier', ticks: 1500, text: `${head(true)}Object C130\r\ntroops1 6\r\npasses 1\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 1500, events: [{ tick: 20, key: ' ' }, { tick: 600, lbutton: 1, duration: 120 }] } },
+  // wpn-cycle: Space presses at 20, 50 .. 200 (7 presses), a 5-tick burst 5 ticks after each press. Cannon is empty (Ammo 400 0 10 0), so the counter that drops shows the weapon.
+  'wpn-cycle': { name: 'wpn-cycle', noDefault: true, levelNo: 80, kind: 'tank', ticks: 260, text: `Ammo 400 0 10 0\r\nDaytime\r\nObject TANK\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 260, events: [20, 50, 80, 110, 140, 170, 200].flatMap((t) => [{ tick: t, key: ' ' }, { tick: t + 5, lbutton: 1, duration: 5 }]) } },
+  // wpn-noammo: the same cycle input on a level with NO Ammo line (ours loads 0 0 0 0, the original default is unknown: spec/re gap)
+  'wpn-noammo': { name: 'wpn-noammo', noDefault: true, levelNo: 79, kind: 'tank', ticks: 260, text: `Daytime\r\nObject TANK\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 260, events: [20, 50, 80, 110, 140, 170, 200].flatMap((t) => [{ tick: t, key: ' ' }, { tick: t + 5, lbutton: 1, duration: 5 }]) } },
+  // wpn-cap: missiles at cap-1 (19 of 20); a C130 drops 4 missile crates (+2 each, capped at 20). Crate shot: see the ours run notes in the report.
+  'wpn-cap': { name: 'wpn-cap', noDefault: true, levelNo: 78, kind: 'c130', ticks: 600, text: `Ammo 499 19 19 19\r\nDaytime\r\nObject C130\r\nmdrop 4\r\npasses 1\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 600, events: [] } },
+
+  // PLAN-FIDELITY-12 R2 / R6 (WINE-A): ours-side inputs; noDefault, so they run on the original only when named in SCENARIO.
+  // pause: 'p' at 200 pauses (game_step returns early, tick holds), shots at 230 and 260 land inside the pause, 'p' at 300 resumes.
+  pause: { name: 'pause', noDefault: true, levelNo: 81, kind: 'tank', ticks: 400, text: `${head(false)}Object TANK\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 400, events: [{ tick: 200, key: 'p' }, { tick: 230, lbutton: 1, duration: 5 }, { tick: 260, lbutton: 1, duration: 5 }, { tick: 300, key: 'p' }] } },
+  // wpn-missile: missile presses at 100, 140, 180 (Ammo missiles 10 -> 7, rails alternate). Level text = tank-shot (identical).
+  'wpn-missile': { name: 'wpn-missile', noDefault: true, levelNo: 81, kind: 'tank', ticks: 300, text: `${head(false)}Object TANK\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 300, events: [{ tick: 100, key: 'm' }, { tick: 140, key: 'm' }, { tick: 180, key: 'm' }] } },
+
+  // wpn-missile-sold (WPN-17): two missile presses at the squad drop (cursor centred, as wpn-cannon-sold); level text = squad-long (identical).
+  'wpn-missile-sold': { name: 'wpn-missile-sold', noDefault: true, levelNo: 92, kind: 'soldier', ticks: 1500, text: `${head(true)}Object C130\r\ntroops1 6\r\npasses 1\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 1500, events: [{ tick: 600, key: 'm' }, { tick: 640, key: 'm' }] } },
+  // wpn-missile-jet: level text = jet-long (identical); input per seed from jetInput (throws until a seed has a JET_AIM table)
+  'wpn-missile-jet': { name: 'wpn-missile-jet', noDefault: true, levelNo: 89, kind: 'jet', ticks: 1500, text: `${head(true)}Object JET\r\nDelay 1\r\nEnd\r\n`, input: jetInput },
+  // R4 (RUL-12, RUL-13) crate-ring: two C130s (both Delay 1), mdrop 4 each = 8 missile crates in one ring key (ring of 4, the 5th overwrites the oldest).
+  // hdrop / adrop / pdrop / troops stay 0 so the carrier pick falls back to mdrop (ai.c fallback chain). passes 1 keeps the stock fixed. Comparer: tools/trace/p9/rul12b.mjs.
+  // ENEMY is 0 from tick 1 (no troops, C130 threat 0), so the level-end countdown runs from the start (game.c:768). Ticks 400 hold only if a pickup restarts it by tick ~250.
+  // Needs CRATE_AIM (crateInput) before it can run; mdrop 5 is out of range (clamp 0..4), hence two planes.
+  'crate-ring': { name: 'crate-ring', noDefault: true, levelNo: 77, kind: 'c130', ticks: 400, text: `Ammo 400 5 10 0\r\nDaytime\r\nObject C130\r\nmdrop 4\r\npasses 1\r\nDelay 1\r\nObjectInc\r\nmdrop 4\r\npasses 1\r\nDelay 1\r\nEnd\r\n`, input: crateInput },
+  // R7 (AI-23) cobra-down: cobra text (identical to 'cobra', level 91). Comparer: tools/trace/p9/ai23.mjs --scenario cobra-down (states 2 -> 0xD -> 0xE, fall tail, hit tick). Needs COBRA_AIM.
+  'cobra-down': { name: 'cobra-down', noDefault: true, levelNo: 91, kind: 'cobra', ticks: 1500, text: `${head(true)}Object COBRA\r\nDelay 1\r\nEnd\r\n`, input: heliInput('cobra', COBRA_AIM) },
+  // R7 (AI-23, RUL-09) ch53-down: ch53 text (identical to 'ch53', level 90). Must kill a CH53 in flight: rul09.mjs item 2 (ENEMY -6 on the same tick). Needs CH53_AIM.
+  'ch53-down': { name: 'ch53-down', noDefault: true, levelNo: 90, kind: 'ch53', ticks: 1500, text: `${head(true)}Object CH53\r\nDelay 1\r\nEnd\r\n`, input: heliInput('ch53', CH53_AIM) },
+  // T2 (LVL-23 part 1) c130-alt: alternate flag, drops, far lane, troops on two planes; plane 1 (Object) spawns at tick 300, plane 2 (ObjectInc, far) at tick 1 (the text must end with Delay 1). No input.
+  // Comparer: T1 compare (levels), positions for drops / far must be compared there (diffProperties has no drop or far position check yet). 2400 ticks covers both passes.
+  'c130-alt': { name: 'c130-alt', noDefault: true, levelNo: 76, kind: 'c130', ticks: 2400, text: `${head(false)}Object C130\r\nalternate\r\npasses 2\r\ntroops1 2\r\ntroops2 2\r\nhdrop 1\r\nadrop 1\r\npdrop 1\r\nmdrop 1\r\nDelay 300\r\nObjectInc\r\nfar\r\npasses 1\r\ntroops1 3\r\nmdrop 2\r\nDelay 1\r\nEnd\r\n` },
 };
