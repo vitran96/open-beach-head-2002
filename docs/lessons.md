@@ -460,3 +460,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** a mutation test (shift a tick by one, the checker must fail) was read as showing that ours equals the original.
 - **Caught:** verifier T13.
 - **Prevention:** a mutation test only proves the checker can fail, never that ours matches. A `match` needs a real orig-vs-ours comparison on real runs; say which parts rest on unit tests only.
+
+## L95 - a spec requirement named a page it never measured (SPEC-UI-106 credits, 2026-12-07)
+- **What:** SPEC-UI-106 required "the credits page shows no seam either" with no measured number and no acceptance check for it (the pair list leaves out `ui-credits`); the fix then found the original's row 304 is dark on credits (`src/ui/ui.c:48`), so the requirement asked for a difference from the original.
+- **Caught:** global-spec-verifier review of the S1 spec batch, comparing each requirement clause with its acceptance check and the fix commit.
+- **Prevention:** every clause of a requirement needs its own measured original value and a check that can fail; a page that was not measured is listed as "not measured", never given a target.
