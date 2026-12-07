@@ -36,6 +36,8 @@
 #define POOL_FLASH   0x477740u
 #define POOL_FLARES  0x477480u
 #define POOL_SMOKE   0x449700u
+#define POOL_GRENADES 0x462EE0u /* 8 x 40 B, flight pass 0x41cf75; row +0 active (==1), +0x0C..+0x14 pos, +0x18..+0x20 vel */
+#define EXTRA_VERSION 2u      /* v1 = no grenade rows (8 + record layout in tools/trace/p9/lib.mjs openExtra) */
 
 typedef struct { short dx, dy; BYTE lbutton, key, flags, pad; } InputTick;
 typedef struct { DWORD tick, addr, val; } InputPoke;
@@ -252,6 +254,7 @@ void tick_record(void) {
         WriteFile(extra_h, (void *)POOL_FLASH, 32 * 40, &w, 0);
         WriteFile(extra_h, (void *)POOL_FLARES, 4 * 40, &w, 0);
         WriteFile(extra_h, (void *)POOL_SMOKE, 120 * 40, &w, 0);
+        WriteFile(extra_h, (void *)POOL_GRENADES, 8 * 40, &w, 0);   /* v2 section */
     }
     if (shot_tick >= 0 && tick_n == (DWORD)shot_tick) {
         char done_path[512];
@@ -383,7 +386,7 @@ void patch_all(void) {
     }
     extra_h = open_out("\\extra.bin");
     if (extra_h != INVALID_HANDLE_VALUE) {
-        DWORD w = 0, ehdr[2] = { 0x58324842 /* "BH2X" */, 1 };
+        DWORD w = 0, ehdr[2] = { 0x58324842 /* "BH2X" */, EXTRA_VERSION };
         WriteFile(extra_h, ehdr, sizeof ehdr, &w, 0);
     }
     sound_h = open_out("\\sound.bin");

@@ -12,8 +12,28 @@ export function open(file) {
   return T;
 }
 export { slotsOfKind };
-// extra.bin
+// extra.bin: 8-byte header "BH2X" + version. v1 record = 56 B globals + pools; v2 appends 8 grenade rows (40 B each, 0x462EE0).
+const POOLS = (80 + 6 + 32 + 4 + 120) * 40;
+const GREN_ROWS = 8, GREN_BYTES = GREN_ROWS * 40;
 export function openExtra(file) {
-  const fd = fs.openSync(file, 'r'), rs = 56 + (80 + 6 + 32 + 4 + 120) * 40, n = (fs.fstatSync(fd).size - 8) / rs, b = Buffer.alloc(rs);
-  return { n, rs, rec(i) { fs.readSync(fd, b, 0, rs, 8 + i * rs); return b; }, g(r) { return { tick: r.readUInt32LE(0), shield: r.readInt32LE(28), enemy: r.readFloatLE(32), day: r.readInt32LE(44), ammo: [2,3,4,5].map(k=>r.readInt32LE(k*4)) }; }, close() { fs.closeSync(fd); } };
+  const fd = fs.openSync(file, 'r'), h = Buffer.alloc(8);
+  fs.readSync(fd, h, 0, 8, 0);
+  const version = h.readUInt32LE(4), v2 = version >= 2;
+  const rs = 56 + POOLS + (v2 ? GREN_BYTES : 0), n = (fs.fstatSync(fd).size - 8) / rs, b = Buffer.alloc(rs);
+  return {
+    n, rs, version,
+    rec(i) { fs.readSync(fd, b, 0, rs, 8 + i * rs); return b; },
+    g(r) { return { tick: r.readUInt32LE(0), shield: r.readInt32LE(28), enemy: r.readFloatLE(32), day: r.readInt32LE(44), ammo: [2,3,4,5].map(k=>r.readInt32LE(k*4)) }; },
+    // grenade rows of one record (null for v1 files): slot k, active flag, pos [x,y,z], vel [vx,vy,vz]
+    grenades(r) {
+      if (!v2) return null;
+      const out = [];
+      for (let k = 0; k < GREN_ROWS; k++) {
+        const o = 56 + POOLS + k * 40;
+        out.push({ slot: k, active: r.readInt32LE(o) === 1, pos: [0x0C, 0x10, 0x14].map((d) => r.readFloatLE(o + d)), vel: [0x18, 0x1C, 0x20].map((d) => r.readFloatLE(o + d)) });
+      }
+      return out;
+    },
+    close() { fs.closeSync(fd); },
+  };
 }
