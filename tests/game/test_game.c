@@ -3881,8 +3881,26 @@ static void test_z3_move_wide(void) {
     CHECK(e.pos[2] == -4077.971923828125f);
 }
 
+/* grenade ground end (SPEC-GAME-085): sphere first, so a tick inside both the 200 sphere and the ground frees it as a hit (shield -5, no explosion); a ground landing spawns the explosion at the cell height */
+static void test_grenade_order(void) {
+    GameWorld *hw = band_world(0);
+    memset(hw->hmap.v, 90, 1501 * 1501);   /* gh = 720 everywhere */
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nEnd\n", hw, 1);
+    GameInput in = { 0 };
+    g->cheat_shield = 0; g->shield = 100;
+    GameEnt *a = ent_alloc(g, GK_GRENADE); a->active = 1; a->pos[1] = 700; a->hp = 5; a->f[0] = 200;   /* after the move (0,699,0): inside 200, below 720 */
+    game_step(g, &in);
+    CHECK(a->kind == GK_NONE && g->shield == 95 && !count_ev(g, EV_FX_EXPLOSION));
+    GameEnt *b = ent_alloc(g, GK_GRENADE); b->active = 1; b->pos[0] = 300; b->pos[1] = 500; b->hp = 5; b->f[0] = 200;   /* outside the sphere, below 720 */
+    game_step(g, &in);
+    int n; const GameEvent *e = game_events(g, &n); int hit = 0;
+    for (int k = 0; k < n; k++) if (e[k].type == EV_FX_EXPLOSION) { hit++; CHECK(e[k].pos[0] == 300 && e[k].pos[1] == 720.0f); }
+    CHECK(b->kind == GK_NONE && hit == 1 && g->shield == 95);
+    free(g);
+}
+
 int main(void) {
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
     test_c1_dead_soldier_pitch(); test_c2_ownerless_shell(); test_c3_rocket_ring_alternation(); test_c4_global_wobble(); test_c6_dual_countdown();

@@ -616,6 +616,13 @@ static void fire_step(Game *g) {
         if (g->fires[i].active && ++g->fires[i].frame > 37) g->fires[i].frame = 0;
 }
 
+/* the 200 sphere around (0, 800, 0): player hit, projectile freed (SPEC-GAME-085) */
+static int proj_sphere(Game *g, const GameEnt *b) {
+    float dd = sqrtf((b->pos[0]) * (b->pos[0]) + (b->pos[1] - GAME_PLAYER_Y) * (b->pos[1] - GAME_PLAYER_Y) + (b->pos[2]) * (b->pos[2]));
+    if (!(dd < b->f[0])) return 0;
+    player_hurt(g, b->hp); return 1;
+}
+
 static void update_projectiles(Game *g) {
     static const float P[3] = { 0, GAME_PLAYER_Y, 0 };
     /* the bullet loop (0x4156d2) walks rows 0..79 and runs before the other pools; the rest keep slot order (SPEC-GAME-124) */
@@ -675,21 +682,22 @@ static void update_projectiles(Game *g) {
                 proj_pass(g, b, &ray, GK_C130, GK_C130, 0, &dead);
             }
         } else if (fabsf(b->pos[0]) > 25000 || fabsf(b->pos[2]) > 25000 || b->pos[1] > 10000) dead = 1;
-        else if (!inbox && b->pos[1] < 0) dead = 1;                         /* outside 15000: only y < 0 frees silently (L49) */
+        else if (!inbox && b->pos[1] < 0) dead = 1;                         /* outside 15000: only y < 0 frees silently (L49). shortcut: for grenades this y < 0 rule is unproven (the grenade pass has no bounds block), upgrade when the grenade pass past 0x41d253 is read */
         else if (k == GK_MISSILE) { dead = missile_hit(g, b, gh); }
         else {
-            if (b->pos[1] < gh) {
+            int sphere = k == GK_GRENADE && proj_sphere(g, b);      /* grenade: sphere first, ground only if not freed (0x41d10f); an expired rocket still falls through to the ground */
+            if (sphere) dead = 1;
+            else if (b->pos[1] < gh) {
                 dead = 1;
                 if (k == GK_BOMB || k == GK_EROCKET) {                      /* Cobra rockets/Bombs (0x41be90) & APC3 rockets (0x41c8fb): 30 debris rolls when sqrt(x^2+z^2) > 400, before soldier blast (L45) */
                     if (hypotf(b->pos[0], b->pos[2]) > 400) debris_puffs(g, b->pos, gh);
                     bomb_blast(g, b->pos, !(k == GK_EROCKET && b->sub));    /* Cobra/Bomb check horizontal < 300; APC3 checks 3D < 300 below (0x41ce5d) */
                 }
-                else if (k == GK_GRENADE) ev(g, EV_FX_EXPLOSION, b->pos, 0);
+                else if (k == GK_GRENADE) { float ep[3] = { b->pos[0], gh, b->pos[2] }; ev(g, EV_FX_EXPLOSION, ep, 0); }   /* lands on the cell height (0x41d24e) */
                 else ev(g, EV_FX_DUST, b->pos, k);
             }
-            if ((k == GK_EROCKET && b->sub) || (!dead && k >= GK_EBULLET && k <= GK_GRENADE && k != GK_EROCKET)) {
-                float dd = sqrtf((b->pos[0] - P[0]) * (b->pos[0] - P[0]) + (b->pos[1] - P[1]) * (b->pos[1] - P[1]) + (b->pos[2] - P[2]) * (b->pos[2] - P[2]));
-                if (dd < b->f[0]) { player_hurt(g, b->hp); dead = 1; }
+            if ((k == GK_EROCKET && b->sub) || (!dead && k >= GK_EBULLET && k <= GK_GRENADE && k != GK_EROCKET && k != GK_GRENADE)) {
+                if (proj_sphere(g, b)) dead = 1;
             }
         }
         if (dead) { if (k == GK_MISSILE) g->missiles_flying--; b->kind = GK_NONE; b->active = 0; }
