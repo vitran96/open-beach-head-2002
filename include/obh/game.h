@@ -151,6 +151,7 @@ void game_step(Game *g, const GameInput *in);
 static inline const GameEvent *game_events(const Game *g, int *n) { *n = g->n_events; return g->events; }
 float game_ground(const Game *g, float x, float z);   /* terrain height (bilinear), 0 outside map */
 void game_ent_pos(const GameEnt *e, float out[3]);   /* world position as drawn / traced: a hanging paratrooper swings under its carrier (SPEC-GAME-122); everything else is e->pos */
+int game_spot_on(const Game *g);   /* render-time searchlight rule: level has a Spotlight and shield >= 26 (0x4021C4); main.c view.spot and ctl.c state spot_on both use it */
 float game_cannon_recoil(const Game *g);   /* barrel offset along the cannon model's local +Z for this tick (SPEC-ENGINE-077; wired in src/main.c view.cannon_recoil; tested in test_game.c): 36,72,60,48,36,24,12,0 after the firing tick */
 float game_ground_cell(const Game *g, float x, float z);   /* 8 * nearest hmap cell (no interpolation); caller keeps |x|,|z| < 15000 */
 int game_land(const Game *g, float x, float z);       /* 1 if material byte < 0x20 (ground units may spawn) */

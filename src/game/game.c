@@ -47,6 +47,7 @@ void game_ent_pos(const GameEnt *e, float out[3]) {
     out[0] += (float)(300 * sp * sin(yw)); out[1] += (float)(300 - 300 * cp); out[2] += (float)(300 * sp * cos(yw));
 }
 
+int game_spot_on(const Game *g) { return g->lv.spotlight && g->shield >= 26; }
 float game_cannon_recoil(const Game *g) {   /* original counter set to 8 on firing, +36 on the first tick then -12 per tick (0x4155A0); cannon_cd is 30 after the firing tick */
     static const float RC[8] = { 36, 72, 60, 48, 36, 24, 12, 0 };
     int k = 30 - g->cannon_cd;

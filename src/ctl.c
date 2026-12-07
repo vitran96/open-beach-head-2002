@@ -135,7 +135,7 @@ static void write_state(const JsonObj *o, int all, const Image *img) {
     jw_int(&W, "tick", g->tick); jw_str(&W, "screen", screen_name()); jw_int(&W, "level", g->level);
     jw_int(&W, "game_state", g->state); jw_int(&W, "countdown", g->countdown); jw_int(&W, "seed", g->seed); jw_int(&W, "rng", g->rng);
     jw_int(&W, "enemy", g->enemy); jw_int(&W, "enemy_total", g->enemy_total);
-    jw_bool(&W, "daytime", g->lv.daytime); jw_bool(&W, "spotlight", g->lv.spotlight);
+    jw_bool(&W, "daytime", g->lv.daytime); jw_bool(&W, "spotlight", g->lv.spotlight); jw_bool(&W, "spot_on", game_spot_on(g));
     if (img) { ViewFit v = gfx_view_rect(); jw_open(&W, "view", '['); jw_int(&W, NULL, v.x); jw_int(&W, NULL, v.y); jw_int(&W, NULL, v.w); jw_int(&W, NULL, v.h); jw_close(&W, ']'); jw_int(&W, "image_w", img->width); jw_int(&W, "image_h", img->height); }
     { char h[12]; snprintf(h, sizeof h, "%08x", dev_state_hash(g)); jw_str(&W, "hash", h); }
     jw_open(&W, "player", '{');

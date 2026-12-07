@@ -3222,6 +3222,16 @@ static void test_c6_dual_countdown(void) {
     free(g);
 }
 
+/* SPEC-DEBUG-107 / NGT-02: the searchlight rule is false at shield 25 and true at 26 (shared by main.c and ctl.c spot_on) */
+static void test_spot_on_threshold(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nEnd\n", NULL, 1);
+    g->lv.spotlight = 1;
+    g->shield = 25; CHECK(game_spot_on(g) == 0);
+    g->shield = 26; CHECK(game_spot_on(g) == 1);
+    g->lv.spotlight = 0; CHECK(game_spot_on(g) == 0);
+    free(g);
+}
+
 /* Wave Z (AI-12, SPEC-GAME-104): 0x4045AF double-product trig precision (-157.5f -> 0xBEC3EF16 / -0.382683456f),
    C130 [-180, 180] yaw wrap (0x40A89C), and 0x409733 spawn math. */
 static void test_z_yaw_matrix(void) {
@@ -3861,7 +3871,7 @@ int main(void) {
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
     test_c1_dead_soldier_pitch(); test_c2_ownerless_shell(); test_c3_rocket_ring_alternation(); test_c4_global_wobble(); test_c6_dual_countdown();
-    test_z_yaw_matrix();
+    test_z_yaw_matrix(); test_spot_on_threshold();
     test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_w2a_ray_test(); test_w2a_tank_pose(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_f7_jet_crash(); test_f7_bullet_fallthrough_and_y();
     /* lane-G tests */
