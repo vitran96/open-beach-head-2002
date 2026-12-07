@@ -475,3 +475,18 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** RUL-09 still said ENEMY was never compared / never run after K5 had run it, and AI-21 still said ours has no turret entity after bc9c84f7 added one.
 - **Caught:** verifier V1 / V3 reading the scorecard rows against the runs.
 - **Prevention:** a card that lands rewrites the row's remaining text in the same commit.
+
+## L98 - a refining item contradicted the item and trace it refined (SPEC-GAME-132 vs 127, SPEC-DEBUG-115 vs 111, 2026-12-08)
+- **What:** SPEC-GAME-132 set a vertical drop of 2 while the samples recorded in SPEC-GAME-127 only fit a drop of 3 (start 40, gravity 3 before the move); SPEC-DEBUG-115 allowed 1 tick / 1 unit while SPEC-DEBUG-111 still said a 1 tick move must fail, so both items were live and could not both pass.
+- **Caught:** the spec-verifier recomputed 127's samples with 132's constants.
+- **Prevention:** a refining item recomputes every recorded number of the old item with its new constants and edits or supersedes each clause it contradicts in the same change.
+
+## L99 - acceptance named a gate that does not measure the requirement (turret position, UI-106, 2026-12-08)
+- **What:** SPEC-GAME-132 cited the `tank_turret` compare key for the turret position, but that key only held the active flag and state; SPEC-UI-106 pointed to SPEC-UI-107 for the EXIT / SAVE / CANCEL labels, but 107 covers only the INTERFACE tab, so the gate was circular.
+- **Caught:** the spec-verifier opened the tool and the cited item.
+- **Prevention:** an acceptance that points to a tool or item names the exact key or field it checks, and the verifier opens the tool to confirm.
+
+## L100 - spec stated a symptom and an allowlist that the cited report does not show (SPEC-GAME-134, SPEC-DEBUG-105, 2026-12-08)
+- **What:** SPEC-GAME-134 said L82/L88 spawn ticks differ but `levels-t2.md` shows them as match (the diffs are jet/c130 spawn position, L82 jet heading, L88 count); SPEC-DEBUG-105 promised heading equal on all 99 levels despite the L82 heading diff, and allowlisted L73 for a 1-unit offset the 8-unit tolerance already accepts (the report predates the tolerance).
+- **Caught:** the spec-verifier read the report row by row against each claim and the tolerance constants in `tools/trace/diff.mjs`.
+- **Prevention:** every per-level symptom or allowlist entry quotes the report cell it comes from, and the report is regenerated with the current tool before the spec cites it.

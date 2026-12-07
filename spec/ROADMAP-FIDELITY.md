@@ -133,3 +133,8 @@ Rule from the maintainer: **never modify the original file in place.** Allowed: 
 | `FX-42` | **Done (2026-11-25):** Exact bounding gate radii and full 3D inverse `Z->X->Y` `ent_hit()` (`game.c`) | `SPEC-GAME-060` | 57 | `test_fx42_ent_hit_bounds` |
 | `FX-43` | **Done (2026-11-25):** Bullet size `45`, smoke `60` ticks, rail `470/471`, cannon recoil, Pistol brass/cheat dec, flare `S_MISSILE`, per-tick clamp (`game.c`, `events.c`, `renderer.md`) | `SPEC-GAME-007/031/032/047`, `SPEC-ENGINE-040/072` | 58, 59, 60 | `test_fx43_weapons_clamps` + `fx-fixes.test.mjs` |
 | `FX-44` | **Done (2026-11-25):** Run `0x4050F1` activation countdown before `enemy_ai()` so `Delay n` spawns on tick `n` (`game.c`, `spawning.md`) | `SPEC-GAME-004` | — | `test_fx44_delay_same_tick_spawn` |
+
+## Plan 16 cards (2026-12-08)
+| Card | Goal | Spec IDs | `KNOWN-GAPS` | Verifying test |
+|---|---|---|---|---|
+| `FID-16` | **Open (plan 16, 2026-12-08):** spec batch S0: turret flight, t414 outcome, L82/L88 spawn offset, tank/APC state timing, interface page, name entry, new compare tools | `SPEC-GAME-132..135`, `SPEC-UI-107/108`, `SPEC-DEBUG-114..117` | KNOWN-GAPS 84..86 | per item acceptance |

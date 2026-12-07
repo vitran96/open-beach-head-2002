@@ -291,3 +291,5 @@ ews:0x4275f8	str_FICHAS_DATA_dir	observed
 0x43a468	const_double_1000	confirmed
 0x43a2f8	const_double_0_98	confirmed
 0x43a3b8	const_double_2_0	confirmed
+0x418bad	tank_hit_wreck_setup_gate	confirmed
+0x418c45	tank_hit_kill_gate_state_nz	confirmed
