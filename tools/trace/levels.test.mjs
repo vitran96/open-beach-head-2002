@@ -147,6 +147,27 @@ test('diffProperties spawn pose (SPEC-DEBUG-105): position within 1 unit, headin
   assert.match(run((e) => { delete e.pos; }).diffs.join('\n'), /tank#0 spawn position not measured/);
 });
 
+test('diffProperties soldier heading is not compared (SPEC-DEBUG-105, LVL-26); jet heading and soldier position still are', () => {
+  const soldierSlot = slotsOfKind('infantry')[0], jetSlot = slotsOfKind('jet')[0], rs = tickRecordSize(2);
+  const pose = (slot, state, yaw) => {
+    const orig = makeSyntheticOrig(2, [[[slot, state]], [[slot, state]]]);
+    for (let t = 0; t < 2; t++) {
+      const e = TRACE_HEADER_SIZE + t * rs + TICK_PREFIX_SIZE + slot * ENTITY_STRIDE;
+      orig.writeFloatLE(100, e + off('pos_x')); orig.writeFloatLE(-50, e + off('pos_z')); orig.writeFloatLE(yaw, e + off('yaw_deg'));
+    }
+    return orig;
+  };
+  const run = (kind, slot, state, origYaw, mut) => {
+    const trace = [0, 1].map((t) => ({ tick: t, rng: 1, entities: [{ slot, kind, active: true, state, parent: -1, pos: [100, 5, -50], yaw: 0 }] }));
+    mut(trace[0].entities[0]);
+    return diffProperties(pose(slot, state, origYaw), { trace }, { kinds: [kind] });
+  };
+  assert.equal(run('soldier', soldierSlot, 1, 0, (e) => { e.yaw = 90; }).ok, true);   // soldier heading 90 apart: no difference
+  assert.equal(run('soldier', soldierSlot, 1, 0, (e) => { e.yaw = undefined; }).ok, true);   // not measured: skipped too
+  assert.equal(run('jet', jetSlot, 2, 0, (e) => { e.yaw = 90; }).ok, false);   // jet heading still compared
+  assert.match(run('soldier', soldierSlot, 1, 0, (e) => { e.pos[0] += 5; }).diffs.join('\n'), /soldier#0 spawn position: /);
+});
+
 test('bh2-probe --slot isolates game-copy, Wine prefix, and Xvfb display per slot', () => {
   assert.deepEqual(slotPaths(undefined, '/r'), {
     copy: '/r/out/trace/game-copy',

@@ -285,8 +285,11 @@ export function diffProperties(origInput, oursInput, opts = {}) {
       const pa = au[i].pose, pb = bu[i].pose, at = `${kind}#${i}`;
       if (!fin(pa.x, pa.z, pb.x, pb.z)) kindDiffs.push(`${at} spawn position not measured: orig (${f1(pa.x)}, ${f1(pa.z)}), ours (${f1(pb.x)}, ${f1(pb.z)})`);
       else if (Math.abs(pa.x - pb.x) > POS_TOL || Math.abs(pa.z - pb.z) > POS_TOL) kindDiffs.push(`${at} spawn position: orig (${f1(pa.x)}, ${f1(pa.z)}), ours (${f1(pb.x)}, ${f1(pb.z)})`);
-      if (!fin(pa.yaw, pb.yaw)) kindDiffs.push(`${at} spawn heading not measured: orig ${f1(pa.yaw)}, ours ${f1(pb.yaw)}`);
-      else if (angDiff(pa.yaw, pb.yaw) > SPAWN_YAW_TOL) kindDiffs.push(`${at} spawn heading: orig ${pa.yaw.toFixed(2)}, ours ${pb.yaw.toFixed(2)}`);
+      // SPEC-DEBUG-105 / LVL-26: soldier heading skipped (orig stores camera yaw there, not a facing)
+      if (kind !== 'soldier') {
+        if (!fin(pa.yaw, pb.yaw)) kindDiffs.push(`${at} spawn heading not measured: orig ${f1(pa.yaw)}, ours ${f1(pb.yaw)}`);
+        else if (angDiff(pa.yaw, pb.yaw) > SPAWN_YAW_TOL) kindDiffs.push(`${at} spawn heading: orig ${pa.yaw.toFixed(2)}, ours ${pb.yaw.toFixed(2)}`);
+      }
       if (STATE_MAP[kind]) {
         const sm = compareUnitSeqs(a.type, au[i].runs, b.type, bu[i].runs);
         if (sm) kindDiffs.push(`${kind}#${i} ${sm}`);

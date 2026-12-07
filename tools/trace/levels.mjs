@@ -99,7 +99,7 @@ export function summarizeLevel(level, seedRuns) {
     if (first) stateDiffs.push(`s${r.seed}: ${first}`);
   }
   const states = stateDiffs.length ? stateDiffs.join('; ') : 'match';
-  // SPEC-DEBUG-105: first position / heading difference per seed (includes "not measured"), else match.
+  // SPEC-DEBUG-105: first position / heading difference per seed (includes "not measured"), else match. Soldier heading is skipped in diffProperties (LVL-26).
   const poseCol = (tag) => {
     const hits = seedRuns.map((r) => { const d = r.diff.diffs.find((x) => x.includes(tag)); return d ? `s${r.seed}: ${d}` : null; }).filter(Boolean);
     return hits.length ? hits.join('; ') : 'match';
