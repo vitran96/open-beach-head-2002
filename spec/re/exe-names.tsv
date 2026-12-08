@@ -319,3 +319,10 @@ ews:0x4275f8	str_FICHAS_DATA_dir	observed
 0x43a3f0	const_shell_gravity_016	confirmed
 0x43a030	const_zero_double	confirmed
 0x43a064	const_zero_float_ray_sign	confirmed
+0x4013f4	wpn_cycle_space_step	confirmed
+0x40140e	wpn_cycle_normalize_block	confirmed
+0x40157e	wpn_key_g_select_pistol	confirmed
+0x401b19	wpn_fire_mg_bullets_gate	confirmed
+0x401c9a	wpn_fire_cannon_shells_gate	confirmed
+0x401d17	wpn_fire_pistol_clip_gate	confirmed
+0x42a350	wpn_level_start_pistol_if_no_bullets	confirmed
