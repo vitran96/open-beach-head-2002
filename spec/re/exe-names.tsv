@@ -232,7 +232,6 @@ ews:0x402050	menu_title_and_intro_loop	confirmed
 ews:0x42ae64	menu_frame_dt_ms	confirmed
 ews:0x42ae30	menu_frame_min_ms	confirmed
 ews:0x427a4c	menu_slide_offset	confirmed
-0x409c3e	c130_carrier_active_set	confirmed
 0x40a164	c130_drop_soldier_link_carrier_y_minus_300	confirmed
 0x40a0e5	c130_drop_crate_link_carrier_y_minus_250	confirmed
 0x403ec6	entity_matrix_set_identity	confirmed
@@ -304,3 +303,8 @@ ews:0x4275f8	str_FICHAS_DATA_dir	observed
 0x40614c	tank_gun_aim_reversal_finish_state_a	confirmed
 0x406073	tank_gun_aim_step_dir_y_compare	confirmed
 0x40616e	tank_gun_aim_dot_finish_timer75_state_a	confirmed
+0x4108ff	carrier_pass_fall_swing_and_drop	confirmed
+0x409c2c	c130_carrier_slot_set_from_c130_pos	confirmed
+0x43a358	const_carrier_prate_damp_0992	confirmed
+0x43a360	const_carrier_prate_spring_0008	confirmed
+0x43a2a8	const_carrier_fall_step_10f	confirmed
