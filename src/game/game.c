@@ -315,7 +315,8 @@ static void load_level(Game *g, const ObhLevel *lv, int n) {
     g->lv = *lv; g->level = n; g->state = GS_PLAY; g->win_emitted = 0;
     g->shield = 100; g->enemy = g->enemy_total = lv->threat;
     g->bullets = lv->ammo[0]; g->shells = lv->ammo[1]; g->missiles = lv->ammo[2]; g->flares = lv->ammo[3];
-    g->clip = 15; g->weapon = g->bullets > 0 ? 0 : 2; g->countdown = 150; g->msg_prize = -1;
+    g->clip = 15; g->countdown = 150; g->msg_prize = -1;   /* the selected weapon carries over a level change (orig trace tank-shot s1 t414..422) */
+    if (!g->bullets && g->weapon == 0) g->weapon = 2;   /* machine gun with no rounds: pistol (behaviour-level-flow) */
     g->missiles_flying = 0; g->bomber_ready = lv->bombers;
     g->yaw = 180; g->pitch = T_START_PITCH; g->shake = 0; g->gun_phase = 1; g->cannon_cd = g->pistol_held = 0;   /* Frame 0 runs 0x401af0 before 0x4050F1 (phase 0->1) */
     g->soldier_ring = 0;   /* 0x447868/0x44786c rocket rings persist across levels (0x429201) */

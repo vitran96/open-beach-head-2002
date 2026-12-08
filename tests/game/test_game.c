@@ -3899,7 +3899,21 @@ static void test_grenade_order(void) {
     free(g);
 }
 
+/* the selected weapon survives a level change (orig: tank-shot s1, cannon held through the L81 -> L82 load, no MG rounds fired) */
+static void test_level_change_keeps_weapon(void) {
+    static ObhLevel lv;
+    Game *z = mk("Ammo 0 5 10 0\nDaytime\nEnd\n", NULL, 1); CHECK(z->weapon == 2); free(z);   /* no bullets: pistol */
+    if (obh_level_load(1, &lv) < 0 || obh_level_load(2, &lv) < 0) return;   /* needs the shipped Level_01 and Level_02 */
+    Game *g = malloc(sizeof *g);
+    CHECK(game_init(g, NULL, 1, 1) == 0 && g->weapon == 0);
+    g->weapon = 1; g->enemy = 0; g->countdown = 1;
+    GameInput in = { 0 }; game_step(g, &in);
+    CHECK(g->level == 2 && g->weapon == 1);
+    free(g);
+}
+
 int main(void) {
+    test_level_change_keeps_weapon();
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
