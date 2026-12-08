@@ -3,7 +3,22 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from './run-ours.mjs';
+import { mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { parseArgs, dropStubs } from './run-ours.mjs';
+
+test('dropStubs: regular Level_NN go, symlinked levels and other files stay', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dropstubs-'));
+  try {
+    writeFileSync(path.join(dir, 'Level_82'), 'stub');
+    writeFileSync(path.join(dir, 'Level_81'), 'stub');
+    writeFileSync(path.join(dir, 'tank-shot.bh2i'), 'in');
+    symlinkSync(path.join(dir, 'tank-shot.bh2i'), path.join(dir, 'Level_56'));
+    dropStubs(dir);
+    assert.deepEqual(readdirSync(dir).sort(), ['Level_56', 'tank-shot.bh2i']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
 
 const script = fileURLToPath(new URL('./run-ours.mjs', import.meta.url));
 

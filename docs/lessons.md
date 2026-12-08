@@ -490,3 +490,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** SPEC-GAME-134 said L82/L88 spawn ticks differ but `levels-t2.md` shows them as match (the diffs are jet/c130 spawn position, L82 jet heading, L88 count); SPEC-DEBUG-105 promised heading equal on all 99 levels despite the L82 heading diff, and allowlisted L73 for a 1-unit offset the 8-unit tolerance already accepts (the report predates the tolerance).
 - **Caught:** the spec-verifier read the report row by row against each claim and the tolerance constants in `tools/trace/diff.mjs`.
 - **Prevention:** every per-level symptom or allowlist entry quotes the report cell it comes from, and the report is regenerated with the current tool before the spec cites it.
+
+## L101 - a tool wrote a scenario level through a symlink into the shipped game dir (aimtune.mjs, 2026-12-08)
+- **What:** tools/trace/p9/aimtune.mjs wrote out/trace/scenarios/Level_77 with writeFileSync; that path is a symlink into out/wine/game/BH2Game, so the write replaced the shipped Level_77 with the crate-ring scenario text. A stale regular Level_NN stub left in a scenario dir was also loaded at a level change (tank-shot L81 -> L82, the earlier 156-vs-6 ENEMY gap).
+- **Caught:** the TOOL agent compared mtimes of every out/wine/game/BH2Game/Level_* after a failing fixture test; the stub case was found by the S1 card tracing the tank-shot level change.
+- **Prevention:** every tool that writes a level file into a scenario dir unlinks before writing and drops stale regular Level_NN files (dropStubs in scripts/trace/run-ours.mjs, tested); compare.mjs does the same. Open: a regression test that a symlinked Level file is not followed by aimtune.

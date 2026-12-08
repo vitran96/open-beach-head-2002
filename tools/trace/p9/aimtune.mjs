@@ -16,18 +16,25 @@ import { KEY_TO_CTL } from '../input.mjs';
 const seed = +process.env.SEED, Ks = (process.env.KS ?? '180000').split(',').map(Number);
 const kind = process.argv.includes('--kind') ? process.argv[process.argv.indexOf('--kind') + 1] : 'tank';
 const JET = kind === 'jet';
-const scen = SCENARIOS[{ jet: 'jet-long', cobra: 'cobra-down', ch53: 'ch53-down' }[kind]] ?? null;   // jet / cobra / ch53: own level text, 'cobra' / 'ch53' heli kinds
+const scen = SCENARIOS[{ jet: 'jet-long', cobra: 'cobra-down', ch53: 'ch53-down', crate: 'crate-ring' }[kind]] ?? null;   // jet / cobra / ch53 / crate: own level text
+const TRACK = { crate: 'crate' }[kind] ?? kind;   // entity kind tracked (crate: the first active crate of the ring)
+// Heli / crate: pitch needed = atan2(target y - PY, horizontal distance); dy = -5 * pitch in degrees (pitch = -0.2*dy on the port).
+// PY (player altitude, default 629) is derived from the tank table: K ~ 1.8e5 = 286 * 629. shortcut: not measured, PY env overrides it.
+const PY = process.env.PY ? +process.env.PY : 629;
+const aimDy = (x, y, z) => Math.max(-80, Math.min(80, Math.round(-5 * Math.atan2(y - PY, Math.hypot(x, z)) * 180 / Math.PI)));
 const fire = process.env.FIRE ? +process.env.FIRE : null;   // jet: 'm' tick; cobra / ch53: lbutton tick (after the WPN-07 gate)
-const level = scen ? scen.levelNo : 81, ticks = +(process.env.TICKS ?? (scen ? 1500 : 450));
+const level = scen ? scen.levelNo : 81, ticks = +(process.env.TICKS ?? (kind === 'crate' ? 400 : scen ? 1500 : 450));
 const ev = JET ? (fire ? [{ tick: fire, key: 'm' }] : []) : scen ? (fire ? [{ tick: fire, lbutton: 1, duration: 10 }] : []) : shotInput(seed, []).events.filter((e) => e.dx === undefined);
 if (scen) {   // level text in the shared scenario dir (report.mjs / run-ours.mjs write there too)
   fs.mkdirSync(path.resolve('out/trace/scenarios'), { recursive: true });
-  fs.writeFileSync(path.resolve(`out/trace/scenarios/Level_${level}`), scen.text);
+  const lp = path.resolve(`out/trace/scenarios/Level_${level}`);
+  fs.rmSync(lp, { force: true });   // a symlink here is the shipped level: writing through it overwrote out/wine/game Level_77 (2026-12-08)
+  fs.writeFileSync(lp, scen.text);
 }
 for (const K of Ks) {
   process.env.BH_ASSET_DIR = path.resolve(scen ? 'out/trace/scenarios' : 'out/trace/s1-scen');
   const g = await launch({ level, seed, sock: `out/ctl/aimtune-${process.pid}.sock`, logFile: `out/trace/aimtune-${process.pid}.log` });
-  const table = []; let kill = -1, aim = [0, 0];
+  const table = []; let kill = -1, aim = [0, 0], crateSeen = false;
   try {
     await g.call('hello'); await g.call('pause', { on: true }); await g.call('seed', { seed }); await g.call('level', { n: level });
     for (let t = 0; t < ticks; t++) {
@@ -35,11 +42,11 @@ for (const K of Ks) {
       let st;
       if (t % 6 === 1) {
         st = await g.call('state');
-        const e = st.entities.find((x) => x.kind === kind);
-        const [x, , z] = e?.pos ?? [0, 0, -9000];
+        const e = st.entities.find((x) => x.kind === TRACK && (kind !== 'crate' || x.active));
+        const [x, y, z] = e?.pos ?? [0, 0, -9000];
         let err = (360 - Math.atan2(x, -z) * 180 / Math.PI - st.player.yaw) % 360; if (err > 180) err -= 360; if (err < -180) err += 360;
         const rate = err / 6, dx = Math.max(-319, Math.min(319, -Math.sign(rate) * Math.round(Math.sqrt(Math.abs(rate) * 10000))));
-        const dy = process.env.DY ? +process.env.DY : Math.min(80, Math.round(K / Math.hypot(x, z)));   // DY=n: constant pitch offset (scan when K/dist misses)
+        const dy = process.env.DY ? +process.env.DY : kind === 'tank' ? Math.min(80, Math.round(K / Math.hypot(x, z))) : aimDy(x, y, z);   // DY=n: constant pitch offset (scan when K/dist misses)
         table.push([t, t === 1 ? -320 : dx, dy]);
         aim = [table.at(-1)[1], dy];
         await g.call('input', { 'game.aim_x': aim[0], 'game.aim_y': aim[1] });
@@ -49,7 +56,11 @@ for (const K of Ks) {
         if (e.key !== undefined && t === e.tick) await g.call('input', { [`game.${KEY_TO_CTL[e.key]}`]: true });
       }
       await g.call('step', { n: 1 });
-      if (kill < 0 && t > 250) { const s2 = await g.call('state'); if (JET ? !s2.entities.some((x) => x.kind === 'jet' && x.active) : s2.enemy === 0) kill = t; }
+      if (kill < 0 && t > (JET ? 1 : 250) && kind !== 'crate') { /* jet: from tick 1, a kill before 250 was reported late */ const s2 = await g.call('state'); if (JET ? !s2.entities.some((x) => x.kind === 'jet' && x.active) : s2.enemy === 0) kill = t; }
+      if (kind === 'crate' && kill < 0) {   // crate shot: a crate that was active is gone (tick reported as kill@)
+        const s2 = await g.call('state'); const on = s2.entities.some((x) => x.kind === 'crate' && x.active);
+        if (on) crateSeen = true; else if (crateSeen) kill = t;
+      }
     }
     await g.call('quit').catch(() => {});
   } finally { g.close(); g.kill(); }

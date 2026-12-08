@@ -22,6 +22,7 @@ const withTurret = (last, grow = 0) => {
   try {
     let z0 = null;
     j.trace.forEach((r, t) => {
+      r.entities = r.entities.filter((e) => e.kind !== 'tank_turret');   // ours now reports its own turret: replace it, do not add a second
       if (t < 1 || t > last) return;
       const o = T.ent(T.tick(t), 0x31), det = o.parent === -1;
       let pos = [0, 0, 0];

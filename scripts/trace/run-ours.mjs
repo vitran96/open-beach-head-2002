@@ -26,6 +26,11 @@ export function parseArgs(argv) {
   return { name, seed };
 }
 
+// Regular Level_NN files (stubs of earlier scenarios) must go: a level change (tank-shot L81 -> L82) would load them. Symlinks (shipped levels) stay.
+export function dropStubs(dir) {
+  for (const f of fs.readdirSync(dir)) if (/^Level_\d+$/.test(f) && !fs.lstatSync(path.join(dir, f)).isSymbolicLink()) fs.rmSync(path.join(dir, f));
+}
+
 async function main(argv) {
   const args = parseArgs(argv);
   if (args.help) { console.log(USAGE); return 0; }
@@ -40,6 +45,7 @@ async function main(argv) {
     const dst = path.join(scenDir, f);
     if (!fs.existsSync(dst)) fs.symlinkSync(path.join(wineDir, f), dst);
   }
+  dropStubs(scenDir);
   const lp = path.join(scenDir, `Level_${sc.levelNo}`);
   try { fs.unlinkSync(lp); } catch {}   // a symlink here would write through into out/wine/game
   fs.writeFileSync(lp, sc.text);
