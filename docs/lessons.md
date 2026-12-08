@@ -510,3 +510,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** SPEC-UI-109 (a)/(b) cited `tests/play/` checks that do not exist, and (c) had no number, pair id or tool for the check; (d) had neither a pair id nor a threshold.
 - **Caught:** spec-verifier.
 - **Prevention:** an acceptance check names an existing test file or command, or `NEW: <file> by card X`, plus the pair id and a numeric threshold; a requirement that only records what the original does says it is record-only and points to the follow-up card.
+
+## L105 - a dev-only link dependency hid a release-build failure (events.c -> game_ent_pos, 2026-12-08)
+- **What:** `events.c` started calling `game_ent_pos` (defined in the sim library) but `obh_engine` linked `obh_game` only when `OBH_DEV` was on, so the release configuration (`OBH_DEV=OFF`, used by `scripts/package.mjs`) failed to link the engine tests; the debug build and ctest were green.
+- **Caught:** building the Windows package (`node scripts/package.mjs --win`) after the weapon and C130 work.
+- **Prevention:** a library dependency a source file really needs is linked unconditionally; `obh_engine` now links `obh_game` always. Before saying a card is done after touching link or include graphs, build the release configuration once (`scripts/package.mjs` or `BUILD_TYPE=Release OBH_DEV=OFF scripts/build.mjs`).

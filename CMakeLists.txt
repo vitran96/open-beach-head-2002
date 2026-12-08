@@ -32,9 +32,9 @@ target_include_directories(obh_jsonl PUBLIC ${PROJECT_SOURCE_DIR}/src/engine)
 target_link_libraries(obh_jsonl PUBLIC ${OBH_M})
 target_compile_options(obh_jsonl PRIVATE $<$<NOT:$<C_COMPILER_ID:MSVC>>:-Wall -Wextra>)
 add_library(obh_engine STATIC src/engine/gfx.c src/engine/view_fit.c src/engine/hud.c src/engine/input.c src/engine/sfx.c src/engine/events.c)
+target_link_libraries(obh_engine PUBLIC obh_game)   # events.c reads game_ent_pos; the dev action table lives here too
 if(OBH_DEV)
   target_sources(obh_engine PRIVATE src/engine/dev_overlay.c)
-  target_link_libraries(obh_engine PUBLIC obh_game)   # the dev action table lives in the sim library
 endif()
 target_include_directories(obh_engine PUBLIC ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(obh_engine PUBLIC obh_jsonl obh_assets_rl obh_audio ${OBH_M})
