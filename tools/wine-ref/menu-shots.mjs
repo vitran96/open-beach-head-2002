@@ -172,6 +172,74 @@ EXTRA_SETS.scorename = [
   { name: 'entered', waitMs: 1500, shot: 'chart-entered.png' },
 ];
 
+// R5a (RUL-06/11): level-1 Escape then the score chart. Run with --seed-scores 0. ~34 ticks/s (spec/game/camera-input.md), so t200 is ~5.9 s after level start.
+EXTRA_SETS.scoreesc = [
+  { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },
+  { name: 'title', waitMs: 2500, action: ['click', 320, 448] },                    // PLAY
+  { name: 'level', waitFile: ['BH2Game/BeachheadIn', 300], waitMs: 5900, action: ['key', 'Escape'] },
+  { name: 'menu', waitFile: ['BH2Game/BeachheadOut', 300], waitMs: 2500, shot: 'menu.png', action: ['click', 425, 461] }, // SCORE CHART
+  { name: 'chart', waitMs: 1500, shot: 'chart.png', ini: 'ini', cp: ['BH2Game/BeachheadOut', 'out'] },
+];
+
+// R13 (UI-02): title hover. Centres from SPEC-UI-082 rects (CREDITS 512,259 / HELP 100,416 / EXIT 0,416 hit 80x30 / LOAD 441,416, 128x64); PLAY and LOAD as used elsewhere.
+const TITLE_BTNS = [['credits', 576, 291], ['exit', 40, 431], ['help', 164, 448], ['play', 320, 448], ['load', 505, 448]];
+EXTRA_SETS.titlehover = [
+  { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },
+  { name: 'title', waitMs: 2500, shot: 'title-base.png' },
+  ...TITLE_BTNS.flatMap(([n, x, y]) => [
+    { name: `m-${n}`, waitMs: 600, action: ['move', x, y] },
+    { name: `hover-${n}`, waitMs: 300, shot: `hover-${n}.png` },
+  ]),
+];
+
+// K23 (UI-13): WEAPONS CHART is a main-bar button (SPEC-UI-060, x155 w128 y448), so the title must reach the main bar first:
+// LOAD GAME -> entrance. (219,461) on the bare title would hit HELP (SPEC-UI-082 rect 100..228 x 416..480). Grid cells per the K23 card.
+const WEAP_OPEN = [
+  { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },
+  { name: 'title', waitMs: 2500, action: ['click', 505, 448] },
+  { name: 'weapons-open', waitMs: 2500, action: ['click', 219, 461] },
+];
+const WEAP_CELLS = [197, 320, 443].flatMap((x) => [134, 239, 345].map((y) => [x, y]));
+EXTRA_SETS.weapdata = [
+  ...WEAP_OPEN,
+  ...WEAP_CELLS.flatMap(([x, y], i) => [
+    { name: `c${i + 1}-open`, waitMs: 900, action: ['click', x, y] },
+    { name: `c${i + 1}`, waitMs: 2500, shot: `cell${i + 1}.png`, action: ['click', 438, 421] },   // EXIT
+    { name: `c${i + 1}-back`, waitMs: 900, shot: `cell${i + 1}-back.png` },
+  ]),
+];
+
+// First data page (cell 1), then one shot before each candidate tab / arrow click.
+EXTRA_SETS.weapprobe = [
+  ...WEAP_OPEN,
+  { name: 'open-cell', waitMs: 2500, action: ['click', 197, 134] },
+  ...[['tab-mouse', 200, 58], ['tab-hdr', 438, 58], ['tab-joy', 200, 421], ['arrow-prev', 64, 225], ['arrow-next', 543, 225]]
+    .map(([n, x, y]) => ({ name: n, waitMs: 1500, shot: `probe-${n}.png`, action: ['click', x, y] })),
+  { name: 'probe-end', waitMs: 1500, shot: 'probe-end.png' },
+];
+
+// Shape check for one step (coordinates are not checked). Returns a problem string or null.
+const ACTION_ARGS = { click: 2, move: 2, key: 1, type: 1 };
+export function stepProblem(st) {
+  if (typeof st.name !== 'string') return 'name';
+  if (typeof st.waitMs !== 'number' && typeof st.atS !== 'number') return 'needs waitMs or atS';
+  if (st.waitFile !== undefined && !(Array.isArray(st.waitFile) && typeof st.waitFile[0] === 'string' && st.waitFile[1] > 0)) return 'waitFile must be [relPath, seconds]';
+  if (st.waitOut !== undefined && !(st.waitOut > 0)) return 'waitOut must be seconds';
+  if (st.shot !== undefined && !/\.png$/.test(st.shot)) return 'shot must be .png';
+  if (st.action !== undefined && !(Array.isArray(st.action) && ACTION_ARGS[st.action[0]] === st.action.length - 1)) return 'bad action';
+  if (st.cp !== undefined && !(Array.isArray(st.cp) && st.cp.length === 2)) return 'cp must be [src, name]';
+  if (st.ini !== undefined && typeof st.ini !== 'string') return 'ini must be a name';
+  if (st.rec !== undefined && !['start', 'stop'].includes(st.rec)) return 'rec must be start or stop';
+  return null;
+}
+
+// Game-copy file and timeout (seconds) a step waits for: waitFile, or the legacy waitOut (BeachheadOut).
+export function waitTarget(st) {
+  if (st.waitFile) return st.waitFile;
+  if (st.waitOut) return ['BH2Game/BeachheadOut', st.waitOut];
+  return null;
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
@@ -182,6 +250,7 @@ async function main() {
   const setName = opt('set', null);
   const STEPS = setName ? EXTRA_SETS[setName] : MENU_STEPS;
   if (!STEPS) throw new Error(`unknown --set ${setName}`);
+  for (const st of STEPS) { const p = stepProblem(st); if (p) throw new Error(`bad step ${st.name}: ${p}`); }
   if (!outDir.startsWith(`${root}/out/`)) throw new Error('--out must stay under out/');
   if (!(timeoutS > 0)) throw new Error(`bad --timeout: ${timeoutS}`);
 
@@ -270,9 +339,11 @@ async function main() {
     let recProc = null;
     for (const step of STEPS) {
       if (Date.now() > deadline) throw new Error('timeout during menu capture');
-      if (step.waitOut) {
-        const f = `${copyDir}/BH2Game/BeachheadOut`;
-        while (Date.now() < readyAt + step.waitOut * 1000 && !(existsSync(f) && statSync(f).mtimeMs > readyAt)) await sleep(500);
+      const wt = waitTarget(step);
+      if (wt) {
+        const f = `${copyDir}/${wt[0]}`;
+        while (Date.now() < readyAt + wt[1] * 1000 && !(existsSync(f) && statSync(f).mtimeMs > readyAt)) await sleep(500);
+        if (!(existsSync(f) && statSync(f).mtimeMs > readyAt)) throw new Error(`step ${step.name}: ${wt[0]} not rewritten within ${wt[1]} s`);
       }
       if (step.atS !== undefined) await sleep(Math.max(0, readyAt + step.atS * 1000 - Date.now()));
       else await sleep(step.waitMs);
@@ -291,6 +362,7 @@ async function main() {
       if (step.action) {
         if (step.action[0] === 'type') xd(['type', '--delay', '150', step.action[1]]);
         else if (step.action[0] === 'key') xd(['key', step.action[1]]);
+        else if (step.action[0] === 'move') xd(['mousemove', String(step.action[1]), String(step.action[2])]);   // hover only, no button
         else if (step.action[0] === 'click') {
           xd(['mousemove', String(step.action[1]), String(step.action[2])]);
           await sleep(100);
