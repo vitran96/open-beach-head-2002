@@ -5,7 +5,7 @@
 
 ## Per-tick order (one game tick)
 1. Read the pending keyboard message and the mouse position; update weapon state, camera yaw/pitch.
-2. Wait until at least 29 ms since the last tick when the frame limiter flag is on (it is on by default: roughly 34 ticks/s). With the limiter off the game runs as fast as the machine allows (speeds are per tick, so the game would run too fast).
+2. Wait until at least 29 ms since the last tick when the frame limiter flag is on (it is on by default: Wine measured about 34.5 ticks/s, Windows 32 ticks/s, ours 32, SPEC-GAME-049). With the limiter off the game runs as fast as the machine allows (speeds are per tick, so the game would run too fast).
 3. Clear the back buffer and Z-buffer; update the camera and entities (`0x403CA9`, `0x403D26`), enemy AI and movement (`0x4051C8`), projectiles, collisions and kills (`0x4154B7`), draw scene and meters (`0x4021C4`), draw HUD text (`0x402A1C`), flip to the primary surface.
 4. Advance fixed animation counters (cycles of 2..6 ticks and four rotation phases at 4.1, 6.0, 9.5, 12.2 degrees per tick used for rotors/props) and run end-of-tick housekeeping (`0x4050F1`).
 

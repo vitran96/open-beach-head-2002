@@ -3,7 +3,7 @@
 - Evidence: `BH2.exe` level loader 0x429201, per-tick activation helper 0x4050F1, enemy-AI first-tick blocks in 0x4051C8. Behaviour read statically (ADR-0008); tags: **confirmed** (read directly), **likely**, **guess**.
 - Related: `spec/re/fmt-level.md` (file grammar), `spec/re/exe-map.md` (slot ranges), `spec/game/enemy-ai.md`.
 
-Terms. A *slot* is one fixed entry of the entity table; each enemy kind owns a contiguous slot range (table in `exe-map.md`; capacities TANK 12, APC1 4, APC2 4, APC3 4, JET 16, BOMBER 9, COBRA 12, CH53 8, C130 8). A *tick* is one simulation step (~34 per second).
+Terms. A *slot* is one fixed entry of the entity table; each enemy kind owns a contiguous slot range (table in `exe-map.md`; capacities TANK 12, APC1 4, APC2 4, APC3 4, JET 16, BOMBER 9, COBRA 12, CH53 8, C130 8). A *tick* is one simulation step (the original under Wine ~34.5 per second, ours 32 per second: SPEC-GAME-049).
 
 ## Requirements
 

@@ -10,7 +10,7 @@ Units: positions are in game units; the world is roughly +-16000 units wide (hei
 |---|---|
 | Mouse move | aim (see below) |
 | Left mouse button | fire current weapon |
-| Space | next weapon (cycle machine gun, cannon, pistol; the exact skip rules for empty weapons were not fully traced) |
+| Space | next weapon: gun -> cannon always; cannon -> gun if bullets > 0, else pistol if the clip > 0, else gun; pistol -> cannon always; shells are never tested (SPEC-GAME-137) |
 | `M` | launch a missile (needs missile count > 0; only when a launcher slot is free, two launchers shown on the HUD) |
 | `F` | fire a flare (night levels only; needs flares > 0) |
 | `B` | call the bomber air strike (one per level, only if the level file has `Bombers`; then disabled) |

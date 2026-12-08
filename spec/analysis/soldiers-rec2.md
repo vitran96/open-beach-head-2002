@@ -13,7 +13,7 @@ Evidence format: `<recording folder> f<frame> <ms>`. Frame and ms come from each
 
 ## Not observable
 - **APC ramp angle and sign** (SPEC-ENGINE-075, ours RotateX(+a)). The rear face is never on screen in `vid-2026-11-23T18-16-09-068Z` (f988-1120, 35.4-39.2 s). The ramp is under 15 px, and the camera yaws (dx=45 turns). Start/end angle and swing direction are unknown.
-- **Exit spacing** (SPEC-GAME-080: 10 +-1 ticks, about 290 ms at ~34.5 ticks/s). The first exit happens off-screen to the right while the camera yaws, so no two exits are measured.
+- **Exit spacing** (SPEC-GAME-080: 10 +-1 ticks, about 290 ms at the Wine rate of ~34.5 ticks/s; ours runs 32/s, SPEC-GAME-049). The first exit happens off-screen to the right while the camera yaws, so no two exits are measured.
 - **Where soldiers appear against the hull** (SPEC-GAME-080 offsets 110 to -190). Soldiers are first seen at f1048 (37782 ms) already grouped beside the APC. The exits before that are out of view.
 - **Run versus strafe look** (SPEC-GAME-084: 8.0 and 4.0 per tick). Soldiers in `vid-2026-11-23T18-29-40-067Z` are under ~4 px. No walking figure was identified.
 - **Settling radius ~700** (SPEC-GAME-083). Same cause as above: no soldier was resolved, so no approach or stop point was seen.

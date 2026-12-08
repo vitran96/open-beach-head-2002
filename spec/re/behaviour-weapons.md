@@ -3,7 +3,7 @@
 - Sources: `BH2.exe` 0x4154B7 (fire + bullet update + hit test, decompile lines ~300-2000), 0x40101D (trigger/cooldown), 0x423D9D (hit test), 0x429201 (ammo limits), `README.TXT`
 - Status: draft. **Superseded in part by `behaviour-damage.md` (REA pass 2026-11-23): the hit-and-damage rules below marked CORRECTED are wrong or incomplete; read that file first.**
 
-Ticks are about 34 per second. Speeds are units per tick; gravity pulls shells down.
+Ticks run at 32 per second in the port (SPEC-GAME-049; Wine measured 34.5 per second). Speeds are units per tick; gravity pulls shells down.
 
 | Weapon (key) | Ammo store (cap) | Fire rule | Projectile | Notes |
 |---|---|---|---|---|
