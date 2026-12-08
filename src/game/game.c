@@ -310,7 +310,7 @@ int slot_kind(int s) {
 
 static void load_level(Game *g, const ObhLevel *lv, int n) {
     memset(g->ents, 0, sizeof g->ents); memset(g->turret, 0, sizeof g->turret);
-    memset(g->c130_left, 0, sizeof g->c130_left);
+    memset(g->c130_left, 0, sizeof g->c130_left); memset(g->carrier, 0, sizeof g->carrier);
     memset(g->fires, 0, sizeof g->fires); g->burn_slot = 0;
     g->lv = *lv; g->level = n; g->state = GS_PLAY; g->win_emitted = 0;
     g->shield = 100; g->enemy = g->enemy_total = lv->threat;

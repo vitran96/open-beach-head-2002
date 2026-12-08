@@ -99,7 +99,7 @@ static void write_ents(const JsonObj *o, int all, const Image *img) {
         float wp[3]; game_ent_pos(e, wp);
         jw_open(&W, "pos", '['); for (int k = 0; k < 3; k++) jw_num(&W, NULL, wp[k]); jw_close(&W, ']');
         jw_num(&W, "yaw", e->yaw);
-        jw_int(&W, "anim", e->anim); jw_int(&W, "sub", e->sub); jw_int(&W, "parent", e->parent); jw_num(&W, "speed", e->speed);
+        jw_int(&W, "anim", e->anim); jw_int(&W, "sub", e->sub); jw_int(&W, "parent", e->parent >= 0 && (e->kind == GK_CRATE || (e->kind == GK_SOLDIER && e->state == SO_FALL)) ? 0x126 + e->parent : e->parent); jw_num(&W, "speed", e->speed);   /* carrier children: original carrier slot 0x126 + ring index */
         jw_num(&W, "turret_yaw", e->turret_yaw); jw_num(&W, "gun_pitch", e->gun_pitch); jw_num(&W, "ramp", e->ramp);
         float sp[2];
         if (img && gfx_project(wp, sp)) {   /* where it is on screen and the colour really drawn there (SPEC-DEBUG-084) */

@@ -92,6 +92,7 @@ static void test_kill_and_prize(void) {
     /* prize crate */
     GameEnt *c = &g->ents[GAME_LEVEL_ENTS]; memset(c, 0, sizeof *c);
     c->kind = GK_CRATE; c->active = 1; c->sub = PRIZE_SHELLS; c->pos[2] = 3000; c->pos[1] = 800; c->slot = -1;
+    c->parent = 0; g->carrier[0].active = 1; g->carrier[0].pos[1] = 1050; g->carrier[0].pos[2] = 3000;   /* crate hangs 250 under its carrier (SPEC-GAME-136) */
     g->shells = 1; g->pitch = 0; steps(g, &in, 12);
     CHECK(g->shells == 5 && g->countdown > 0);
     free(g);
@@ -1109,6 +1110,30 @@ static void test_fx36_paratrooper_fall(void) {
     pb->pos[0] = s->pos[0]; pb->pos[1] = s->pos[1] + 290; pb->pos[2] = s->pos[2] - 200; pb->vel[2] = 500;
     game_step(g, &in);
     CHECK(s->kind == GK_NONE && g->enemy == 0 && count_ev(g, EV_FX_BLOOD));
+    free(g);
+}
+
+/* SPEC-GAME-136 (a, d, e): a crate drop overwrites carrier 0 under a hanging trooper; the trooper follows the NEW carrier (x, z), lands under it and releases it. */
+static void test_s12b_carrier_reparent(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    GameEnt *c = spawn_unit(g, GK_C130, 0xD2, 0, 4000, 2000, 0);   /* 800+ from the centre: the drop is due */
+    c->state = 3; c->speed = 0; c->yaw = 0; c->timer = 1; c->i[0] = 1;
+    g->c130_left[0][4] = 1; g->enemy = 1;
+    game_step(g, &in);
+    GameEnt *s = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_SOLDIER) s = &g->ents[i];
+    CHECK(s && s->state == SO_FALL && s->parent == 0 && g->carrier[0].active && g->carrier_ring == 1);
+    /* the next drop is a crate at (2000, 3000); the ring is wound back so it takes carrier 0 */
+    c->pos[0] = 2000; c->pos[2] = 3000; c->timer = 1; g->carrier_ring = 0;
+    g->c130_left[0][4] = 0; g->c130_left[0][0] = 1;
+    game_step(g, &in);
+    CHECK(g->carrier[0].active && g->carrier[0].pos[0] == 2000 && g->carrier[0].pos[2] == 3000 && s->parent == 0);
+    CHECK(fabsf(s->pos[0] - 2000) < 1e-3f && fabsf(s->pos[2] - 3000) < 1e-3f);
+    for (int t = 0; t < 2000 && s->state == SO_FALL; t++) {
+        game_step(g, &in);
+        if (s->state == SO_FALL) CHECK(fabsf(s->pos[0] - 2000) < 1e-3f && fabsf(s->pos[2] - 3000) < 1e-3f);
+    }
+    CHECK(s->state == SO_LAND && fabsf(s->pos[0] - 2000) < 1e-3f && fabsf(s->pos[2] - 3000) < 1e-3f);
+    CHECK(!g->carrier[0].active && s->parent == -1);
     free(g);
 }
 
@@ -2244,7 +2269,9 @@ static void test_s3_soldier(void) {
     /* the landing state (orig 2) keeps its height; the hang lands by the nearest cell: x 8990 (nearest 0, interpolated 160) keeps falling from y 165, x 9010 (column 1200, 320) lands */
     { Game *g = s3_game(band_world(40)); GameEnt *s = s3_sol(g, 8990, 0, SO_LAND, 0, 0, 235); s->pos[1] = 77; s->timer = 10; game_step(g, &in); CHECK(s->pos[1] == 77); free(g); }
     for (int k = 0; k < 2; k++) {
-        Game *g = s3_game(band_world(40)); GameEnt *s = s3_sol(g, k ? 9010 : 8990, 0, SO_FALL, 0, 0, 230); s->pos[1] = 165; game_step(g, &in);
+        Game *g = s3_game(band_world(40)); GameEnt *s = s3_sol(g, k ? 9010 : 8990, 0, SO_FALL, 0, 0, 230); s->pos[1] = 165;
+        s->parent = 0; g->carrier[0].active = 1; g->carrier[0].pos[0] = s->pos[0]; g->carrier[0].pos[1] = 465; g->carrier[0].pos[2] = 0;   /* 300 above the trooper, falls 10 (SPEC-GAME-136) */
+        game_step(g, &in);
         CHECK((s->state == SO_LAND) == k && (k ? s->pos[1] == 320 : fabsf(s->pos[1] - 155) < 1e-3f)); free(g);
     }
     /* nearest cell, not the interpolated height: x 8990 lies between column 1199 (0) and 1200 (wall 40); the settled soldier takes cell 0, interpolation would give 160 */
@@ -2858,9 +2885,9 @@ static void test_a10_wpn_and_lvl23(void) {
     g->world = band_world(40);                                    /* cell 6 = 0, cell 7 (x>=9000) = 320; bilinear at 8999 is ~318 */
     game_step(g, &in);                                            /* spawns at y=365-250=115, carrier drops to 105: 105-50=55 >= 0 (survives) */
     GameEnt *cr = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_CRATE) cr = &g->ents[i];
-    CHECK(cr && fabsf(cr->pos[1] - 105.0f) < 1e-4f && fabsf(cr->prate - (-45.0f * 0.008f)) < 1e-5f && fabsf(cr->pitch - (45.0f - 45.0f * 0.008f)) < 1e-4f);
+    CHECK(cr && fabsf(cr->pos[1] - 105.0f) < 1e-4f && fabsf(g->carrier[cr->parent].prate - (-45.0f * 0.008f)) < 1e-5f && fabsf(g->carrier[cr->parent].pitch - (45.0f - 45.0f * 0.008f)) < 1e-4f);
     c130->active = 0;
-    cr->pos[0] = 9001; cr->pos[1] = 375;   /* drops to 365: 365-50=315 < nearest cell 320 -> lands/clears */
+    g->carrier[cr->parent].pos[0] = 9001; g->carrier[cr->parent].pos[1] = 625;   /* carrier drops to 615: crate 365, 365-50=315 < nearest cell 320 -> lands/clears */
     game_step(g, &in);
     CHECK(cr->kind == GK_NONE);
     g->world = NULL;
@@ -3946,7 +3973,7 @@ int main(void) {
     /* lane-N tests */
     test_f7h_dying_stops_bullet();
     test_f9_burn();
-    test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_k4_tank_turret_entity(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_z3_move_wide(); test_z4_cobra_gun_origin();
+    test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_k4_tank_turret_entity(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_s12b_carrier_reparent(); test_z3_move_wide(); test_z4_cobra_gun_origin();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();

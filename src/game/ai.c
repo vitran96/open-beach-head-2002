@@ -445,6 +445,9 @@ static void so_common(Game *g, GameEnt *s) {
     }
 }
 
+/* a child lands: its carrier becomes inactive (the carrier it follows now, after any overwrite, SPEC-GAME-136 d, e) */
+static void carrier_release(Game *g, GameEnt *e) { if (e->parent >= 0) { g->carrier[e->parent].active = 0; e->parent = -1; } }
+
 static void ai_soldier(Game *g, GameEnt *s) {
     switch (s->state) {
     case SO_DEAD:
@@ -452,7 +455,7 @@ static void ai_soldier(Game *g, GameEnt *s) {
         break;
     case SO_FALL:                                                /* carrier_pass (0x4108ff) updates pitch swing and y -= 10 before soldier pass (0x410b67) */
         s->anim++;
-        { float gh = game_ground_cell(g, s->pos[0], s->pos[2]); if (s->pos[1] < gh) { s->pos[1] = gh; s->state = SO_LAND; s->timer = 10; s->speed = 0; } }
+        { float gh = game_ground_cell(g, s->pos[0], s->pos[2]); if (s->pos[1] < gh) { carrier_release(g, s); s->pos[1] = gh; s->state = SO_LAND; s->timer = 10; s->speed = 0; } }
         break;
     case SO_LAND:
         s->anim++;
@@ -1017,9 +1020,12 @@ static int c130_drop(Game *g, GameEnt *e, int idx) {
     if (st[k] <= 0) k = st[4] > 0 ? 4 : st[0] > 0 ? 0 : st[1] > 0 ? 1 : st[2] > 0 ? 2 : st[3] > 0 ? 3 : -1;
     if (k < 0) { st[4] = st[5]; st[5] = 0; return 0; }
     st[k]--;
+    /* every drop takes the next carrier of the shared ring; the oldest is overwritten in place (SPEC-GAME-136 a, b). carrier_pass makes it swing and fall. */
+    int ci = g->carrier_ring++ & 63;
+    g->carrier[ci].active = 1; g->carrier[ci].pos[0] = e->pos[0]; g->carrier[ci].pos[1] = e->pos[1]; g->carrier[ci].pos[2] = e->pos[2];
+    g->carrier[ci].yaw = e->yaw; g->carrier[ci].pitch = 45.0f; g->carrier[ci].prate = 0.0f;
     if (k == 4) {
-        GameEnt *s = spawn_soldier(g, e->pos[0], e->pos[2], e->pos[1] - 300, SO_FALL, e->slot);   /* local offset (0, -300, 0) under the carrier, no rolls (0x40A164) */
-        if (s) { s->pitch = 45.0f; s->prate = 0.0f; s->roll = e->yaw; }   /* carrier yaw (copied from the plane) for the swing, SPEC-GAME-122 */
+        spawn_soldier(g, e->pos[0], e->pos[2], e->pos[1] - 300, SO_FALL, ci);   /* local offset (0, -300, 0) under the carrier, no rolls (0x40A164) */
     }
     else {
         /* BH2.exe 0x40A059..0x40A13A / 0x409E0D: each prize kind has a ring of 4 slots; a new drop overwrites the oldest, there is no cap.
@@ -1031,8 +1037,7 @@ static int c130_drop(Game *g, GameEnt *e, int idx) {
         if (cnt < 4) c = ent_alloc(g, GK_CRATE);
         if (c) {
             int ring = g->crate_ring[k]++ & 3;
-            c->pos[0] = e->pos[0]; c->pos[1] = e->pos[1] - 250; c->pos[2] = e->pos[2]; c->sub = k; c->active = 1; c->parent = e->slot;
-            c->pitch = 45.0f; c->prate = 0.0f;
+            c->pos[0] = e->pos[0]; c->pos[1] = e->pos[1] - 250; c->pos[2] = e->pos[2]; c->sub = k; c->active = 1; c->parent = ci;
             c->i[0] = (int)g->crate_ring[k]; c->i[1] = k == 3 && ring == 3;
         }
     }
@@ -1125,18 +1130,25 @@ static void ai_bomber(Game *g, GameEnt *e) {
     move_fwd(e);
 }
 
-static void ai_crate(Game *g, GameEnt *c) {   /* carrier_pass (0x4108ff) already dropped y by 10; 0x410a76 tests carrier_y - 300 (c->pos[1] - 50) < nearest cell */
-    if (c->pos[1] - 50.0f < game_ground_cell(g, c->pos[0], c->pos[2])) { c->kind = GK_NONE; c->active = 0; }
+static void ai_crate(Game *g, GameEnt *c) {   /* carrier_pass (0x4108ff) already dropped the carrier by 10; 0x410a76 tests carrier_y - 300 (c->pos[1] - 50) < nearest cell */
+    if (c->pos[1] - 50.0f < game_ground_cell(g, c->pos[0], c->pos[2])) { carrier_release(g, c); c->kind = GK_NONE; c->active = 0; }
 }
 
-static void carrier_pass(Game *g) {   /* BH2.exe @ 0x4108ff..0x4109c3: parachute carriers (0x126..0x165) run before crates and soldiers */
+static void carrier_pass(Game *g) {   /* BH2.exe @ 0x4108ff..0x4109c3: carriers swing and fall, then their children (crates, hanging troopers) follow the carrier they are linked to */
+    for (int ci = 0; ci < 64; ci++) {
+        if (!g->carrier[ci].active) continue;
+        g->carrier[ci].prate = (float)((double)g->carrier[ci].prate * 0.992 + (double)(-g->carrier[ci].pitch) * 0.008);
+        g->carrier[ci].pitch += g->carrier[ci].prate;
+        g->carrier[ci].pos[1] -= 10.0f;
+    }
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) {
         GameEnt *e = &g->ents[i];
-        if (!e->active || e->hold == 1) continue;
-        if (e->kind != GK_CRATE && !(e->kind == GK_SOLDIER && e->state == SO_FALL)) continue;
-        e->prate = (float)((double)e->prate * 0.992 + (double)(-e->pitch) * 0.008);
-        e->pitch += e->prate;
-        e->pos[1] -= 10.0f;
+        int crate = e->kind == GK_CRATE;
+        if (!e->active || e->hold == 1 || e->parent < 0 || !(crate || (e->kind == GK_SOLDIER && e->state == SO_FALL))) continue;
+        const int ci = e->parent;   /* local offset (0, -250) crate, (0, -300) trooper; the trooper's swing is game_ent_pos */
+        e->pos[0] = g->carrier[ci].pos[0]; e->pos[1] = g->carrier[ci].pos[1] - (crate ? 250.0f : 300.0f); e->pos[2] = g->carrier[ci].pos[2];
+        e->pitch = g->carrier[ci].pitch;
+        if (!crate) e->roll = g->carrier[ci].yaw;   /* the trooper keeps the carrier yaw in roll while it hangs (game_ent_pos) */
     }
 }
 
