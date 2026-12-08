@@ -3,7 +3,9 @@
 // node tools/trace/p9/rul07.mjs --scenario <name> --seed <n> [--orig <ticks.bin>] [--ours <ours.json>] [--pause-tick 200] [--window 30]
 // Dirs default to out/trace/lock-<scenario>-s<seed>/. --help prints this. Exit 0 only when all items PASS; 1 on mismatch or missing original data; 2 on usage error.
 // Span: from the first record at/after the pause tick, the run of records whose tick value repeats the previous one (no tick advance).
-// (1) same span (first tick, last tick, record count) on both sides
+// The original probe writes no record while paused, so its records jump over ours' span (a gap, empty span): they go from the span value to the next tick.
+// Its resume window is indexed from the gap, ours from its span: the two sides are compared tick by tick, not by record index.
+// (1) same span (first tick, last tick, record count) on both sides; a gap on the original matches ours' span value
 // (2) inside the span (after its first record) rng and every active entity's position / state unchanged, on each side
 // (3) the window of records after the span resumes: tick +1 per record, rng equal, active set / state / position (within 1.0) equal across sides
 // Out of scope: shot-pixel equality (paused frames 0 px).
@@ -34,7 +36,7 @@ export function oursRec(rec) {
 
 // { s, e } record indices of the span, or null when no span starts at or after pauseTick.
 export function spanOf(recs, pauseTick) {
-  const first = recs.findIndex((r) => r.tick >= pauseTick);
+  const first = recs.findIndex((r) => r.tick >= pauseTick - 1);   // ours holds the tick it had when P was pressed (P-1): the run starts there
   if (first < 0) return null;   // trace never reaches the pause tick: no span, not a repeat earlier in the run
   const i0 = Math.max(1, first);
   if (i0 >= recs.length) return null;
@@ -44,6 +46,14 @@ export function spanOf(recs, pauseTick) {
   let e = s;
   while (e + 1 < recs.length && recs[e + 1].tick === recs[e].tick) e++;
   return { s, e };
+}
+
+// Original side without a span: the pause writes no record, so the records jump over ours' span value (value -> value+1).
+// Empty range { s, e: s-1 } at the jump; null when the records do not jump there.
+export function gapOf(recs, value) {
+  const i = recs.findIndex((r) => r.tick > value);
+  if (i < 1 || recs[i - 1].tick !== value) return null;
+  return { s: i, e: i - 1, gap: true };
 }
 
 const sameTuple = (a, b) => a.x === b.x && a.y === b.y && a.z === b.z && a.state === b.state;
@@ -60,12 +70,13 @@ function zeroAdvance(recs, { s, e }) {
 }
 
 // Item 3 across sides: window after the span, length limited by both sides.
-function resumeCheck(orig, ours, { e }, window) {
-  const last = Math.min(e + window, orig.length - 1, ours.length - 1);
+function resumeCheck(orig, ours, oe, ue, window) {   // oe / ue: last record of the span (or gap) on each side
+  const n = Math.min(window, orig.length - 1 - oe, ours.length - 1 - ue);
   const rows = [];
-  for (let k = e + 1; k <= last; k++) {
-    const o = orig[k], u = ours[k];
-    const adv = o.tick === orig[k - 1].tick + 1 && u.tick === ours[k - 1].tick + 1;
+  for (let j = 1; j <= n; j++) {
+    const k = oe + j, m = ue + j;
+    const o = orig[k], u = ours[m];
+    const adv = o.tick === orig[k - 1].tick + 1 && u.tick === ours[m - 1].tick + 1;
     let why = null;
     if (!adv) why = 'tick did not advance by 1';
     else if (o.tick !== u.tick) why = `tick orig ${o.tick}, ours ${u.tick}`;
@@ -76,18 +87,19 @@ function resumeCheck(orig, ours, { e }, window) {
       if (Math.abs(ov.x - uv.x) > POS_TOL || Math.abs(ov.y - uv.y) > POS_TOL || Math.abs(ov.z - uv.z) > POS_TOL) { why = `slot 0x${slot.toString(16)} position differs`; break; }
       if (!stateMatches(kind, ov.state, uv.raw)) { why = `slot 0x${slot.toString(16)} state orig ${ov.state}, ours ${uv.state}`; break; }
     }
-    rows.push({ k, tick: u.tick, why });
+    rows.push({ k, m, tick: u.tick, why });
   }
   return { rows, firstBad: rows.find((r) => r.why) ?? null, count: rows.length };
 }
 
-const range = (sp, recs) => (sp ? `ticks ${recs[sp.s].tick}..${recs[sp.e].tick} (${sp.e - sp.s + 1} records)` : 'no span');
+const range = (sp, recs) => (!sp ? 'no span' : sp.gap ? 'no records while paused (gap P-1 -> P)' : `ticks ${recs[sp.s].tick}..${recs[sp.e].tick} (${sp.e - sp.s + 1} records)`);
 
 // Pure check. orig / ours are arrays of normalized records (origRec / oursRec). Returns items and the per-record rows.
 export function check(orig, ours, { pauseTick = 200, window = 30 } = {}) {
-  const so = spanOf(orig, pauseTick), su = spanOf(ours, pauseTick);
+  const su = spanOf(ours, pauseTick);
+  const so = spanOf(orig, pauseTick) ?? (su ? gapOf(orig, ours[su.s].tick) : null);
   const items = [];
-  const sameSpan = !!so && !!su && orig[so.s].tick === ours[su.s].tick && orig[so.e].tick === ours[su.e].tick && so.e - so.s === su.e - su.s;
+  const sameSpan = !!so && !!su && (so.gap || (orig[so.s].tick === ours[su.s].tick && orig[so.e].tick === ours[su.e].tick && so.e - so.s === su.e - su.s));
   items.push({ id: 1, pass: sameSpan, text: `pause span: orig ${range(so, orig)} | ours ${range(su, ours)}${sameSpan ? '' : ' | span differs or missing'}` });
 
   const zo = so ? zeroAdvance(orig, so) : null, zu = su ? zeroAdvance(ours, su) : null;
@@ -97,13 +109,13 @@ export function check(orig, ours, { pauseTick = 200, window = 30 } = {}) {
   items.push({ id: 2, pass: pass2, text: `zero advance in span: orig ${zo ? fmt(zo) : 'no span'} | ours ${zu ? fmt(zu) : 'no span'}${bad2 !== null && !pass2 ? ` | FAIL at tick ${bad2}` : ''}` });
 
   let rs = null;
-  if (so && su && so.e + 1 < orig.length && su.e + 1 < ours.length) rs = resumeCheck(orig, ours, so, window);
+  if (so && su && so.e + 1 < orig.length && su.e + 1 < ours.length) rs = resumeCheck(orig, ours, so.e, su.e, window);
   const pass3 = !!rs && rs.count > 0 && !rs.firstBad;
   items.push({ id: 3, pass: pass3, text: !rs ? 'no records after unpause on one side' : `resume window ${rs.count} records from tick ${orig[so.e + 1].tick}: ${rs.firstBad ? `first mismatch at tick ${rs.firstBad.tick} (${rs.firstBad.why})` : 'equal'}` });
 
   const rows = [];
   if (so) for (let i = so.s; i <= so.e; i++) rows.push({ where: 'span', tick: orig[i].tick, o: `rng 0x${orig[i].rng.toString(16)}, ${orig[i].ents.size} ents`, u: ours[i] ? `rng 0x${ours[i].rng.toString(16)}, ${ours[i].ents.size} ents` : 'none' });
-  if (rs) for (const r of rs.rows) rows.push({ where: 'resume', tick: r.tick, o: `rng 0x${orig[r.k].rng.toString(16)}`, u: `rng 0x${ours[r.k].rng.toString(16)}`, why: r.why });
+  if (rs) for (const r of rs.rows) rows.push({ where: 'resume', tick: r.tick, o: `rng 0x${orig[r.k].rng.toString(16)}`, u: `rng 0x${ours[r.m].rng.toString(16)}`, why: r.why });
   return { items, rows, pass: items.every((x) => x.pass) };
 }
 

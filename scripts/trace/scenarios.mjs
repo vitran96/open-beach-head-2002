@@ -153,8 +153,9 @@ export const SCENARIOS = {
   'wpn-cap': { name: 'wpn-cap', noDefault: true, levelNo: 78, kind: 'c130', ticks: 600, text: `Ammo 499 19 19 19\r\nDaytime\r\nObject C130\r\nmdrop 4\r\npasses 1\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 600, events: [] } },
 
   // PLAN-FIDELITY-12 R2 / R6 (WINE-A): ours-side inputs; noDefault, so they run on the original only when named in SCENARIO.
-  // pause: 'p' at 200 pauses (game_step returns early, tick holds), shots at 230 and 260 land inside the pause, 'p' at 300 resumes.
-  pause: { name: 'pause', noDefault: true, levelNo: 81, kind: 'tank', ticks: 400, text: `${head(false)}Object TANK\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 400, events: [{ tick: 200, key: 'p' }, { tick: 230, lbutton: 1, duration: 5 }, { tick: 260, lbutton: 1, duration: 5 }, { tick: 300, key: 'p' }] } },
+  // pause: 'p' at 200 pauses (game_step returns early, tick holds; the original records nothing meanwhile). hold: ours resumes at tick 300
+  // (100 held rows); the original waits 3 s wall-clock (probe.c INPUT_HOLD) and resumes at tick 200. No shots: the original cannot fire while paused.
+  pause: { name: 'pause', noDefault: true, levelNo: 81, kind: 'tank', ticks: 400, text: `${head(false)}Object TANK\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 400, events: [{ tick: 200, key: 'p', hold: 100 }] } },
   // wpn-missile: missile presses at 100, 140, 200 (Ammo missiles 10 -> 7). Two rails: a press at 180 is refused while both launched missiles are still in flight (ours: missile 218 frees at 190), so the third press waits to 200. Level text = tank-shot (identical).
   'wpn-missile': { name: 'wpn-missile', noDefault: true, levelNo: 81, kind: 'tank', ticks: 300, text: `${head(false)}Object TANK\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 300, events: [{ tick: 100, key: 'm' }, { tick: 140, key: 'm' }, { tick: 200, key: 'm' }] } },
 

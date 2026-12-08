@@ -26,6 +26,11 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
     const k = ev.tick | 0;
     if (!byTick.has(k)) byTick.set(k, []);
     byTick.get(k).push(ev);
+    // hold: N = ours unpauses N ticks later (ticks hold meanwhile); the original unpauses by wall clock (probe.c INPUT_HOLD)
+    if (ev.hold !== undefined) {
+      if (!byTick.has(k + ev.hold)) byTick.set(k + ev.hold, []);
+      byTick.get(k + ev.hold).push({ tick: k + ev.hold, key: ev.key });
+    }
   }
   const aimAt = (t) => {   // cursor offset of row t: the probe reads it afresh every row, so it returns to 0 when no event covers the row
     let a = { dx: 0, dy: 0 };

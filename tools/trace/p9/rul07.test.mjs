@@ -79,9 +79,23 @@ test('mutation item 3: ours tank state changes after unpause FAILs (3) at tick 2
   assert.match(r.stdout, /\(3\) FAIL[^\n]*tick 202/);
 }, (x) => { x.trace[207].entities[0].state = 7; return x; }));
 
+test('original with no records while paused (gap over ours span) passes; resume is compared by tick', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'rul07-'));
+  try {
+    const rs = tickRecordSize(1), full = origBuf();   // drop the five paused records (indices 201..205): records go 200 -> 201
+    writeFileSync(path.join(dir, 'ticks.bin'), Buffer.concat([full.subarray(0, 28 + 201 * rs), full.subarray(28 + 206 * rs)]));
+    writeFileSync(path.join(dir, 'ours.json'), JSON.stringify(oursObj()));
+    const r = run(path.join(dir, 'ticks.bin'), path.join(dir, 'ours.json'));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /no records while paused/);
+    for (const id of [1, 2, 3]) assert.match(r.stdout, new RegExp(`\\(${id}\\) PASS`));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('spanOf ignores a tick repeat before the pause tick and a trace that never reaches it', () => {
   assert.equal(spanOf([{ tick: 0 }, { tick: 1 }, { tick: 1 }, { tick: 2 }], 200), null);
   assert.equal(spanOf([{ tick: 0 }, { tick: 1 }, { tick: 2 }, { tick: 2 }, { tick: 200 }], 200), null);
+  assert.deepEqual(spanOf([{ tick: 198 }, { tick: 199 }, { tick: 199 }, { tick: 199 }, { tick: 200 }], 200), { s: 2, e: 3 });   // real ours: holds P-1
 });
 
 test('--help exits 0 and a missing original is FAIL with exit 1', () => {

@@ -68,6 +68,11 @@ static InputPoke *in_pokes;
 static DWORD in_n_ticks, in_n_pokes;
 static BYTE prev_lbutton, pending_key;
 static DWORD last_key_tick = 0xFFFFFFFFu;
+/* flags bit 0x01 on a key row: after the key is delivered the game is paused and the tick stays put, so the probe
+   waits PAUSE_HOLD_MS wall-clock ms and presses the key again (the unpause). Ticks cannot drive this: a paused game records nothing. */
+#define INPUT_HOLD 0x01u
+#define PAUSE_HOLD_MS 3000
+static BYTE hold_next;
 typedef BOOL (WINAPI *PeekMsgFn)(MSG *, void *, DWORD, DWORD, DWORD);
 typedef BOOL (WINAPI *GetMsgFn)(MSG *, void *, DWORD, DWORD);
 static PeekMsgFn orig_peek;
@@ -171,6 +176,12 @@ static BOOL WINAPI fake_cursor(POINT *p) {
 static BOOL WINAPI fake_peek_msg(MSG *m, void *w, DWORD mn, DWORD mx, DWORD rm) {
     if (!in_ticks || tick_n >= in_n_ticks) return orig_peek(m, w, mn, mx, rm);
     InputTick *it = &in_ticks[tick_n];
+    if (hold_next) {   /* the held key has been dispatched: wait, then unpause with the same key */
+        hold_next = 0;
+        Sleep(PAUSE_HOLD_MS);
+        it->flags &= ~INPUT_HOLD;
+        last_key_tick = 0xFFFFFFFFu;
+    }
     m->hwnd = w; m->lParam = 0; m->time = 29 * tick_calls; m->pt.x = 320 + it->dx; m->pt.y = 240 + it->dy;
     if (it->lbutton != prev_lbutton) {
         prev_lbutton = it->lbutton;
@@ -182,6 +193,7 @@ static BOOL WINAPI fake_peek_msg(MSG *m, void *w, DWORD mn, DWORD mx, DWORD rm) 
         m->hwnd = w; m->message = 0x0102u; /* WM_CHAR */
         m->wParam = pending_key; m->lParam = 0;
         pending_key = 0;
+        if (it->flags & INPUT_HOLD) hold_next = 1;
         return 1;
     }
     if (it->key && last_key_tick != tick_n) {

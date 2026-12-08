@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Convert a JSON input script to a binary BH2I file for bh2-probe (FT-06).
-// JSON format: { ticks: N, events?: [{ tick, dx?, dy?, lbutton?, key? }], pokes?: [{ tick, addr, val }] }
+// JSON format: { ticks: N, events?: [{ tick, dx?, dy?, lbutton?, key?, hold? }], pokes?: [{ tick, addr, val }] }
+// hold (with key): the probe waits PAUSE_HOLD_MS wall-clock after the key and presses it again. The ours side reads hold as a tick count (ours.mjs).
 // Binary format: u32 magic 'BH2I', u32 n_ticks, u32 n_pokes,
 //   n_ticks * { i16 dx, i16 dy, u8 lbutton, u8 key, u16 pad } (8 bytes each),
 //   n_pokes * { u32 tick, u32 addr, u32 val } (12 bytes each).
@@ -48,7 +49,7 @@ export function compileInputSchedule(ticks, inputSpec, { tickOffset = 0 } = {}) 
 export function buildInputBin(spec) {
   const nTicks = spec.ticks | 0;
   const pokes = spec.pokes ?? [];
-  const ticks = Array.from({ length: nTicks }, () => ({ dx: 0, dy: 0, lbutton: 0, key: 0 }));
+  const ticks = Array.from({ length: nTicks }, () => ({ dx: 0, dy: 0, lbutton: 0, key: 0, flags: 0 }));
   for (const ev of spec.events ?? []) {
     const start = ev.tick | 0;
     const dur = ev.duration ?? 1;
@@ -57,6 +58,7 @@ export function buildInputBin(spec) {
       if (ev.dy !== undefined) ticks[t].dy = ev.dy | 0;
       if (ev.lbutton !== undefined) ticks[t].lbutton = ev.lbutton ? 1 : 0;
       if (ev.key !== undefined && t === start) ticks[t].key = typeof ev.key === 'string' ? ev.key.charCodeAt(0) : (ev.key & 0xff);
+      if (ev.hold !== undefined && t === start) ticks[t].flags = 1;   // probe.c INPUT_HOLD: wall-clock pause hold after this key
     }
   }
   const buf = Buffer.alloc(12 + nTicks * 8 + pokes.length * 12);
@@ -69,7 +71,8 @@ export function buildInputBin(spec) {
     buf.writeInt16LE(t.dy, off + 2);
     buf.writeUInt8(t.lbutton, off + 4);
     buf.writeUInt8(t.key, off + 5);
-    buf.writeUInt16LE(0, off + 6);
+    buf.writeUInt8(t.flags, off + 6);
+    buf.writeUInt8(0, off + 7);
     off += 8;
   }
   for (const p of pokes) {
