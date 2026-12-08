@@ -114,6 +114,7 @@ static void write_ents(const JsonObj *o, int all, const Image *img) {
         if (nk) { int hit = 0; for (int k = 0; k < nk; k++) hit |= !strcmp(json_get(o, "kinds", k)->str, "tank_turret"); if (!hit) continue; }
         jw_open(&W, NULL, '{');
         jw_int(&W, "slot", 0x31 + i); jw_str(&W, "kind", "tank_turret"); jw_bool(&W, "active", g->turret[i].active); jw_int(&W, "state", 0);
+        jw_open(&W, "pos", '['); for (int k = 0; k < 3; k++) jw_num(&W, NULL, g->turret[i].pos[k]); jw_close(&W, ']');   /* SPEC-DEBUG-117 */
         jw_close(&W, '}');
     }
     jw_close(&W, ']');

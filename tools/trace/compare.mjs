@@ -28,6 +28,13 @@ function diffTurret(origTicks, oursTrace) {
         const hex = (a) => `[${a.map((s) => '0x' + s.toString(16)).join(',')}]`;
         return { n: T.n, firstDiv: { tick: t, reason: `tank_turret active slots: orig ${hex(orig)}, ours ${hex(ours)}` + (oursAny ? '' : ' (ours reports no tank_turret entity)') } };
       }
+      // SPEC-DEBUG-117: position of each detached (parent -1) turret, x y z within 1 unit
+      for (const s of orig) {
+        const o = T.ent(rec, s);
+        if (o.parent !== -1) continue;
+        const u = oursTrace[t].entities.find((e) => e.kind === 'tank_turret' && e.slot === s);
+        for (const [i, ax] of ['x', 'y', 'z'].entries()) if (Math.abs(o[ax] - u.pos[i]) > 1) return { n: T.n, firstDiv: { tick: t, reason: `tank_turret 0x${s.toString(16)} ${ax}: orig ${o[ax].toFixed(2)}, ours ${u.pos[i].toFixed(2)}` } };
+      }
     }
     return { n: T.n, firstDiv: null };
   } finally { T.close(); }

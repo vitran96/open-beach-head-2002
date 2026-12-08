@@ -210,9 +210,9 @@ void shatter_rolls(Game *g, int kind) {
         if (i < 16) { float *q = g->shatter[i]; q[0] = a; q[1] = b; q[2] = c; q[3] = x; q[4] = y; q[5] = z; }
     }
 }
-/* SPEC-GAME-127: measured on tank-shot s1/s4 and L32 s2 (ticks.bin). The kill-tick sample is hull + 37, then the y step falls 3 per tick (34, 31, 28 ...), so the turret is gone the tick after its first sample below the terrain. */
-static const float TURRET_VY0 = 37.0f;   /* first rise on the kill tick */
-static const float TURRET_G = 3.0f;      /* y step loss per tick */
+/* SPEC-GAME-127 / 132: the flight starts at vy 40; each tick subtracts 3 then moves, so the kill-tick sample is hull + 37 and the steps are 34, 31, 28 ... */
+static const float TURRET_VY0 = 40.0f;
+static const float TURRET_G = 3.0f;
 static void destroy(Game *g, GameEnt *e, int instant) {
     int w = 0;
     switch (e->kind) {
@@ -229,11 +229,13 @@ static void destroy(Game *g, GameEnt *e, int instant) {
     shatter_rolls(g, e->kind);
     ev(g, EV_SND_EXFAR, e->pos, 0);
     if (e->kind == GK_TANK) {                       /* the turret is blown off, the hull stays as an inert wreck (SPEC-GAME-015) */
-        for (int r = 0; r < 4; r++) rnd(g);         /* SPEC-GAME-118: the turret's spin / speed rolls (0x418CCB..0x418D5E shell, 0x41AD6D..0x41AE00 missile); a wreck hit again makes none */
+        /* SPEC-GAME-118 / 132: the turret's four rolls, in draw order: pitch rate, roll rate (no turret attitude is kept, so not stored), x speed, z speed. A wreck hit again makes none. */
+        (void)rnd(g); (void)rnd(g);
+        int vx = rnd(g) - 16384, vz = rnd(g) - 16384;
         ev(g, EV_FX_EXPLOSION, e->pos, 0);
         ev_unit(g, EV_FX_DEBRIS, e); g->events[g->n_events - 1].slot = e->slot + 0xC;   /* debris = the turret object */
         int ti = e->slot - 0x25;   /* SPEC-GAME-127: the attached turret is detached at the hull, rising TURRET_VY0 */
-        if (ti >= 0 && ti < 12) { g->turret[ti].parent = -1; memcpy(g->turret[ti].pos, e->pos, sizeof e->pos); g->turret[ti].vel[0] = g->turret[ti].vel[2] = 0; g->turret[ti].vel[1] = TURRET_VY0; }
+        if (ti >= 0 && ti < 12) { g->turret[ti].parent = -1; memcpy(g->turret[ti].pos, e->pos, sizeof e->pos); g->turret[ti].vel[0] = vx / 1000.0f; g->turret[ti].vel[2] = vz / 1000.0f; g->turret[ti].vel[1] = TURRET_VY0; }
         e->state = GU_WRECK; e->i[2] = 0; e->gun_pitch = -20; e->accel = -1;   /* 0x418BD2 / 0x41AC72 */
     }
     else if (e->kind <= GK_APC3) { ev_unit(g, EV_FX_DEBRIS, e); e->kind = GK_NONE; e->active = 0; }
@@ -720,9 +722,10 @@ static void turret_step(Game *g) {
     for (int i = 0; i < 12; i++) {
         if (g->turret[i].parent >= 0) { g->turret[i].active = g->ents[g->turret[i].parent].active; continue; }   /* attached: shown while its tank is active, does not move */
         if (!g->turret[i].active) continue;
-        if (g->turret[i].pos[1] < game_ground(g, g->turret[i].pos[0], g->turret[i].pos[2])) { g->turret[i].active = 0; continue; }   /* the tick after it sinks (trace: y -41 still active, gone next tick) */
-        for (int a = 0; a < 3; a++) g->turret[i].pos[a] += g->turret[i].vel[a];
+        if (g->turret[i].pos[1] < 0) { g->turret[i].active = 0; continue; }   /* SPEC-GAME-132: flat ground 0, gone the tick after y first goes below 0 */
+        g->turret[i].vel[0] *= 0.98f; g->turret[i].vel[2] *= 0.98f;   /* shortcut: 0.98 from REA, to confirm by the position compare */
         g->turret[i].vel[1] -= TURRET_G;
+        for (int a = 0; a < 3; a++) g->turret[i].pos[a] += g->turret[i].vel[a];
     }
 }
 void game_step(Game *g, const GameInput *in) {

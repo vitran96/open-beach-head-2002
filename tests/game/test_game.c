@@ -3841,10 +3841,32 @@ static void test_k4_tank_turret_entity(void) {
     GameEnt *tk = &g->ents[0x25]; tk->hold = 0;
     CHECK(g->turret[0].active && g->turret[0].parent == 0x25);
     apply_hit(g, tk, 0);
-    CHECK(g->turret[0].active && g->turret[0].parent == -1 && g->turret[0].vel[1] == 37);
+    CHECK(g->turret[0].active && g->turret[0].parent == -1 && g->turret[0].vel[1] == 40);
     int life = 0;
     while (g->turret[0].active && life < 500) { game_step(g, &in); life++; }
-    CHECK(life == 27 && !g->turret[0].active);
+    CHECK(life == 30 && !g->turret[0].active);   /* hull y 100: y = 40n - 1.5n(n+1) + 100 first below 0 at n = 29 */
+    free(g);
+}
+
+/* SPEC-GAME-132: the turret's four kill rolls (pitch, roll, x, z) set the flight; y = 40n - 3n(n+1)/2 after n steps, x and z scaled by 0.98 per step, removed on the step after y < 0. */
+static void test_s2_turret_flight(void) {
+    GameInput in = { 0 };
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nEnd\n", NULL, 1);
+    game_step(g, &in);
+    GameEnt *tk = &g->ents[0x25]; tk->hold = 0;
+    g->rng = 12345u;
+    unsigned s = g->rng; int r[4];
+    for (int i = 0; i < 4; i++) { s = s * 214013u + 2531011u; r[i] = (int)((s >> 16) & 0x7fff) - 16384; }   /* the four kill rolls, in draw order */
+    apply_hit(g, tk, 0);
+    CHECK(fabsf(g->turret[0].vel[0] - r[2] / 1000.0f) < 1e-6f && fabsf(g->turret[0].vel[2] - r[3] / 1000.0f) < 1e-6f && g->rng == s);
+    float x0 = g->turret[0].pos[0], z0 = g->turret[0].pos[2], y0 = g->turret[0].pos[1], vx = g->turret[0].vel[0], vz = g->turret[0].vel[2];
+    float sum = 0, p = 1;
+    for (int n = 1; n <= 5; n++) {
+        game_step(g, &in);
+        p *= 0.98f; sum += p;
+        CHECK(g->turret[0].active && fabsf(g->turret[0].pos[1] - (y0 + 40.0f * n - 1.5f * n * (n + 1))) < 1e-3f);
+        CHECK(fabsf(g->turret[0].pos[0] - (x0 + vx * sum)) < 1e-3f && fabsf(g->turret[0].pos[2] - (z0 + vz * sum)) < 1e-3f);
+    }
     free(g);
 }
 
@@ -3973,7 +3995,7 @@ int main(void) {
     /* lane-N tests */
     test_f7h_dying_stops_bullet();
     test_f9_burn();
-    test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_k4_tank_turret_entity(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_s12b_carrier_reparent(); test_z3_move_wide(); test_z4_cobra_gun_origin();
+    test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_k4_tank_turret_entity(); test_s2_turret_flight(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_s12b_carrier_reparent(); test_z3_move_wide(); test_z4_cobra_gun_origin();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
