@@ -388,7 +388,7 @@ static void fire_select(Game *g, const GameInput *in) {
             if (g->ents[i].active && g->ents[i].kind == GK_MISSILE) used[g->ents[i].sub & 1] = 1;
         int rail = used[0] ? 1 : used[1] ? 0 : (g->missile_rail & 1);
         GameEnt *m = pshot(g, GK_MISSILE, MISSILE_SPEED, 0, rail ? 100 : -100, 0, 0);
-        if (m) { m->pos[1] = GAME_PLAYER_Y; m->sub = rail; m->i[0] = 130; /* life 130 ticks (0x4154B7, 0x420233) */ g->missiles_flying++; g->missile_rail = rail ^ 1; if (!g->cheat_ammo) g->missiles--; ev(g, EV_SND_MISSILE, m->pos, 0); }
+        if (m) { m->pos[1] = GAME_PLAYER_Y; m->sub = rail; m->i[0] = 130; m->i[3] = 1; /* life 130 ticks (0x4154B7, 0x420233); i[3]: launch tick, no move */ g->missiles_flying++; g->missile_rail = rail ^ 1; if (!g->cheat_ammo) g->missiles--; ev(g, EV_SND_MISSILE, m->pos, 0); }
     }
     if (in->flare && g->lv.daytime == 0 && g->flares > 0) {   /* a flare is only a light (SPEC-GAME-031); at most 4 in flight, the oldest is replaced */
         GameEnt *fl = NULL; int live = 0; unsigned best = ~0u;
@@ -651,7 +651,8 @@ static void update_projectiles(Game *g) {
             b->vel[1] -= 1.5f; if ((b->f[1] -= 1) < 0) b->f[1] = 0;
         } else {
             if (k == GK_GRENADE) b->vel[1] -= 1;                 /* grenade: gravity first, then the move (SPEC-GAME-085) */
-            for (int c = 0; c < 3; c++) b->pos[c] += b->vel[c];
+            if (k == GK_MISSILE && b->i[3]) b->i[3] = 0;         /* launch tick: the record shows the muzzle, first move next tick (as flares, SPEC-GAME-125) */
+            else for (int c = 0; c < 3; c++) b->pos[c] += b->vel[c];
         }
         GameRay ray = { { a[0], a[1], a[2] }, { 0 }, k == GK_PSHELL || k == GK_ESHELL ? 400 : 500 };   /* SPEC-GAME-108: velocity before this tick's gravity */
         { const double K = ray.len == 400 ? 0.0025 : 0.002; for (int c = 0; c < 3; c++) ray.d[c] = (float)((double)b->vel[c] * K); }
