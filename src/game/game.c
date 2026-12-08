@@ -317,8 +317,8 @@ static void load_level(Game *g, const ObhLevel *lv, int n) {
     g->lv = *lv; g->level = n; g->state = GS_PLAY; g->win_emitted = 0;
     g->shield = 100; g->enemy = g->enemy_total = lv->threat;
     g->bullets = lv->ammo[0]; g->shells = lv->ammo[1]; g->missiles = lv->ammo[2]; g->flares = lv->ammo[3];
-    g->clip = 15; g->countdown = 150; g->msg_prize = -1;   /* the selected weapon carries over a level change (orig trace tank-shot s1 t414..422) */
-    if (!g->bullets && g->weapon == 0) g->weapon = 2;   /* machine gun with no rounds: pistol (behaviour-level-flow) */
+    g->clip = 15; g->countdown = 150; g->msg_prize = -1;
+    g->weapon = g->bullets ? 0 : 2;   /* every level load selects the MG (0x429201 wmode=0; orig tank-shot s1 t414: 1 -> 0), pistol when no rounds (0x42A350) */
     g->missiles_flying = 0; g->bomber_ready = lv->bombers;
     g->yaw = 180; g->pitch = T_START_PITCH; g->shake = 0; g->gun_phase = 1; g->cannon_cd = g->pistol_held = 0;   /* Frame 0 runs 0x401af0 before 0x4050F1 (phase 0->1) */
     g->soldier_ring = 0;   /* 0x447868/0x44786c rocket rings persist across levels (0x429201) */
@@ -357,8 +357,6 @@ int game_init(Game *g, const GameWorld *w, int level, unsigned seed) {
 }
 
 /* ---------------- player ---------------- */
-static int cur_ammo(const Game *g, int w) { return w == 0 ? g->bullets : w == 1 ? g->shells : g->clip; }
-
 /* flash = world size of the muzzle flash quad (0 = none), drawn `rise` above the bullet's start: SPEC-ENGINE-072 / 081 */
 static GameEnt *pshot(Game *g, int kind, float speed, float ahead, float side, int flash, float rise) {
     GameEnt *b = ent_alloc(g, kind); if (!b) return NULL;
@@ -378,7 +376,8 @@ static GameEnt *pshot(Game *g, int kind, float speed, float ahead, float side, i
 
 static void fire_select(Game *g, const GameInput *in) {
     if (in->next_weapon) {
-        for (int k = 1; k <= 3; k++) { int w = (g->weapon + k) % 3; if (cur_ammo(g, w) > 0) { g->weapon = w; break; } }
+        /* REA 0x4013F4..0x401480: MG -> cannon; pistol -> cannon; cannon -> MG if rounds, else pistol if clip, else MG. Shells are never read. */
+        g->weapon = g->weapon != 1 ? 1 : g->bullets > 0 ? 0 : g->clip > 0 ? 2 : 0;
         g->gun_phase = 0;   /* 0x401404: Spacebar weapon cycle resets phase */
     }
     if (in->pistol) g->weapon = 2;
