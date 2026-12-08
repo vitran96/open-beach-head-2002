@@ -1082,8 +1082,8 @@ static void ai_c130(Game *g, GameEnt *e) {
         else if (e->i[0] == 1 && --e->timer <= 0 && d > 800) { if (c130_drop(g, e, idx)) e->timer = 8; else e->i[0] = 2; }
     }
     e->yaw = wrap180(e->yaw);                                      /* 0x40A89C..0x40A90D: [-180, 180] wrap before 0x4045AF yaw matrix & move */
-    move_fwd(e);
     int *st = g->c130_left[idx];
+    /* the pass end tests the pre-move pose: the original's record shows |Z| 48039 still in state 4 at the crossing tick (ticks 603/604, seed 1 c130-alt) */
     if (e->state && e->i[0] && (fabsf(e->pos[0]) > 48000 || fabsf(e->pos[2]) > 48000)) {
         if (--e->i[1] <= 0) {   /* passes only (0x40A2F6); an empty plane still flies its passes; sets state = 0 (0x40A35E) for one final orig-0 tail tick */
             g->enemy -= st[4] + st[5]; if (g->enemy < 0) g->enemy = 0;   /* undelivered troops never land */
@@ -1092,6 +1092,7 @@ static void ai_c130(Game *g, GameEnt *e) {
             e->yaw = wrap180(e->yaw + 180); e->i[0] = 0;
         }
     }
+    move_fwd(e);
 }
 
 /* ---- friendly bomber (key B), states from the table at 0x415264: 2 inbound, 3 random delay, 4 four drops, 5 fly out ---- */

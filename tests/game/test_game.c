@@ -3332,7 +3332,7 @@ static void test_z_yaw_matrix(void) {
     CHECK(fabsf(c->pos[0] - (-2561.057617f)) < 1e-5f);
 
     /* 3. C130 pass turnaround keeps yaw in [-180, 180] (90 + 180 -> -90, not 270) */
-    c->pos[0] = -47900.0f; c->pos[2] = 0; c->yaw = 90.0f; c->speed = 140.0f; c->state = 2; c->i[0] = 1; c->i[1] = 2;
+    c->pos[0] = -48100.0f; c->pos[2] = 0; c->yaw = 90.0f; c->speed = 140.0f; c->state = 2; c->i[0] = 1; c->i[1] = 2;   /* pass end tests the pre-move pose: start beyond 48000 */
     game_step(g, &in);
     CHECK(c->yaw == -90.0f);
     free(g);
@@ -4020,9 +4020,24 @@ static void test_wpn_cycle_table(void) {
     }
 }
 
+/* SPEC-GAME-052 pass end: |X| or |Z| > 48000 is tested on the pre-move pose (orig c130-alt seed 1: z 48039 still state 4 at tick 603, state 0 at 604, inactive at 605) */
+static void test_c130_exit_pre_move(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject C130\nEnd\n", NULL, 5);
+    GameInput in = { 0 }; game_step(g, &in);
+    GameEnt *e = spawn_unit(g, GK_C130, 0xD2, 0, 4000, 47990, 2);   /* yaw 180 heads +Z: pre-move 47990, post-move 48130 */
+    e->hp = 8; e->speed = 140; e->yaw = 180; e->i[0] = 2; e->i[1] = 1; e->timer = 0;
+    game_step(g, &in);
+    CHECK(e->state == 2 && e->pos[2] > 48000);                        /* the crossing tick still moves, the pass ends next tick */
+    game_step(g, &in);
+    CHECK(e->state == 0 && e->active == 1);                           /* orig 0 tail runs on the following tick */
+    game_step(g, &in);
+    CHECK(e->active == 0);
+    free(g);
+}
+
 int main(void) {
     test_level_change_resets_weapon(); test_wpn_cycle_table();
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_missile_flight_length(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_c130_exit_pre_move(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_missile_flight_length(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
     test_c1_dead_soldier_pitch(); test_c2_ownerless_shell(); test_c3_rocket_ring_alternation(); test_c4_global_wobble(); test_c6_dual_countdown();
