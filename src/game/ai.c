@@ -97,8 +97,9 @@ static void turret_return(Game *g, GameEnt *e) {
 /* Shared tail of tank and APC (0x40620E, 0x407CEF): rate smoothing toward the held target f[3], yaw with the speed from before this tick's acceleration
    (the body, which runs first, may have set accel and f[3]), speed update, one move step, the turret return after a body that ended in state 3, placement. */
 static void ground_tail(Game *g, GameEnt *e) {
-    e->f[2] = 0.1f * e->f[3] + 0.9f * e->f[2];
-    e->yaw += e->f[2] * e->speed * 0.0035f;
+    double rate = 0.9 * e->f[2] + 0.1 * e->f[3];      /* double chain (0x43A1B0, 0x43A010, yaw step 0x43A1B8), one float store each */
+    e->f[2] = (float)rate;
+    e->yaw = (float)(e->yaw + rate * e->speed * 0.0035);
     if (e->yaw > 180) e->yaw -= 360; else if (e->yaw < -180) e->yaw += 360;      /* the original keeps [-180, 180] */
     e->speed += e->accel;
     if (e->speed > 20) { e->speed = 20; e->accel = 0; }

@@ -1016,6 +1016,20 @@ static void test_fx31_aim_dice_apc3(void) {
     free(g);
 }
 
+/* ground_tail chain (SPEC-GAME-135): rate = 0.9*rate + 0.1*target and yaw += rate*speed*0.0035 in double, one float store each.
+   f2 = 0.404599994f, target 12 gives a float-only rate 1.56414008 vs the double-chain 1.56413996 (last bit). */
+static void test_ground_rate_double_chain(void) {
+    Game *g = so_game();
+    GameEnt *t = spawn_unit(g, GK_TANK, 0x30, 0, 100, 3000, 6);   /* G_WANDER with a long timer: the body leaves f[3] and the state alone */
+    t->timer = 1000; t->f[2] = 0.404599994f; t->f[3] = 12.0f; t->yaw = 33.1f; t->speed = 20; t->accel = 0;
+    float ff = 0.1f * t->f[3] + 0.9f * t->f[2];
+    double rate = 0.9 * (double)t->f[2] + 0.1 * (double)t->f[3];
+    float yw = (float)((double)t->yaw + rate * t->speed * 0.0035);
+    ai_unit(g, t);
+    CHECK(ff != (float)rate && t->f[2] == (float)rate && t->yaw == yw);
+    free(g);
+}
+
 /* FX-32: Tank inward spawn (0,0) straight line, 0xC avoidance away from obstacle + (+-200,+-200), GU_WRECK missile spark + ExFar */
 static void test_fx32_avoid_wreck(void) {
     Game *g = so_game(); GameInput in = { 0 };
@@ -3919,7 +3933,7 @@ int main(void) {
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
     test_c1_dead_soldier_pitch(); test_c2_ownerless_shell(); test_c3_rocket_ring_alternation(); test_c4_global_wobble(); test_c6_dual_countdown();
     test_z_yaw_matrix(); test_spot_on_threshold();
-    test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_w2a_ray_test(); test_w2a_tank_pose(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
+    test_fx31_aim_dice_apc3(); test_fx32_avoid_wreck(); test_ground_rate_double_chain(); test_fx33_34_40_destroy_events(); test_fx36_paratrooper_fall(); test_fx37_39_air_smoothing_geometry(); test_fx38_air_crash(); test_fx41_c130_mdrop_cap(); test_fx42_ent_hit_bounds(); test_fx42_gate_radii(); test_fx42_ent_hit_3d(); test_w2a_ray_test(); test_w2a_tank_pose(); test_fx43_weapons_clamps(); test_fx44_delay_same_tick_spawn();
     test_f7_jet_crash(); test_f7_bullet_fallthrough_and_y();
     /* lane-G tests */
     test_f6c_apc3_fixed_slots();
