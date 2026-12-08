@@ -180,12 +180,21 @@ EXTRA_SETS.scoreesc = [
   { name: 'menu', waitFile: ['BH2Game/BeachheadOut', 300], waitMs: 2500, shot: 'menu.png', action: ['click', 425, 461] }, // SCORE CHART
   { name: 'chart', waitMs: 1500, shot: 'chart.png', ini: 'ini', cp: ['BH2Game/BeachheadOut', 'out'] },
 ];
+// R5b tie (RUL-11, strict beat vs >=): scorename's first steps, then one death and a shot every 1.5 s for ~20 s after it (d00..d13).
+EXTRA_SETS.scoretie = [
+  ...EXTRA_SETS.scorename.slice(0, 2),
+  { name: 'died', waitOut: 300, waitMs: 1000, shot: 'd00.png', cp: ['BH2Game/BeachheadOut', 'out'] },
+  ...Array.from({ length: 13 }, (_, i) => ({ name: `d${i + 1}`, waitMs: 1500, shot: `d${String(i + 1).padStart(2, '0')}.png` })),
+  { name: 'ini', waitMs: 300, ini: 'ini' },
+];
 
 // R13 (UI-02): title hover. Centres from SPEC-UI-082 rects (CREDITS 512,259 / HELP 100,416 / EXIT 0,416 hit 80x30 / LOAD 441,416, 128x64); PLAY and LOAD as used elsewhere.
 const TITLE_BTNS = [['credits', 576, 291], ['exit', 40, 431], ['help', 164, 448], ['play', 320, 448], ['load', 505, 448]];
 EXTRA_SETS.titlehover = [
   { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },
   { name: 'title', waitMs: 2500, shot: 'title-base.png' },
+  { name: 'm-off', waitMs: 600, action: ['move', 320, 100] },   // baseline: mouse off all buttons
+  { name: 'title-off', waitMs: 300, shot: 'title-off.png' },
   ...TITLE_BTNS.flatMap(([n, x, y]) => [
     { name: `m-${n}`, waitMs: 600, action: ['move', x, y] },
     { name: `hover-${n}`, waitMs: 300, shot: `hover-${n}.png` },
@@ -216,6 +225,21 @@ EXTRA_SETS.weapprobe = [
   ...[['tab-mouse', 200, 58], ['tab-hdr', 438, 58], ['tab-joy', 200, 421], ['arrow-prev', 64, 225], ['arrow-next', 543, 225]]
     .map(([n, x, y]) => ({ name: n, waitMs: 1500, shot: `probe-${n}.png`, action: ['click', x, y] })),
   { name: 'probe-end', waitMs: 1500, shot: 'probe-end.png' },
+];
+
+// Data page arrows (next 560,240 / prev 80,240) and a coarse hover grid over the top bar (move, then shot; hover frames only).
+EXTRA_SETS.weapprobe2 = [
+  ...WEAP_OPEN,
+  { name: 'open-cell', waitMs: 2500, action: ['click', 197, 134] },
+  { name: 'cell1', waitMs: 1500, shot: 'cell1.png' },
+  { name: 'next', waitMs: 1500, action: ['click', 560, 240] },
+  { name: 'after-next', waitMs: 1500, shot: 'after-next.png' },
+  { name: 'prev', waitMs: 1500, action: ['click', 80, 240] },
+  { name: 'after-prev', waitMs: 1500, shot: 'after-prev.png' },   // plain page reference for the grid
+  ...[20, 60, 100].flatMap((y) => Array.from({ length: 15 }, (_, i) => 40 + i * 40).flatMap((x) => [
+    { name: `mv-${y}-${x}`, waitMs: 300, action: ['move', x, y] },
+    { name: `g-${y}-${x}`, waitMs: 300, shot: `g-${y}-${x}.png` },
+  ])),
 ];
 
 // Shape check for one step (coordinates are not checked). Returns a problem string or null.

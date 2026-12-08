@@ -34,7 +34,7 @@ test('new sets have the intended shape', () => {
   const scoreesc = EXTRA_SETS.scoreesc;
   assert.ok(scoreesc.some((s) => s.action && s.action[0] === 'key' && s.action[1] === 'Escape'));
   assert.ok(scoreesc.some((s) => s.waitFile && s.waitFile[0] === 'BH2Game/BeachheadIn'));
-  assert.equal(EXTRA_SETS.titlehover.filter((s) => s.action && s.action[0] === 'move').length, 5);
+  assert.equal(EXTRA_SETS.titlehover.filter((s) => s.action && s.action[0] === 'move').length, 6);
   assert.equal(EXTRA_SETS.weapdata.filter((s) => /^c\d$/.test(s.name)).length, 9);
   assert.ok(EXTRA_SETS.weapprobe.some((s) => s.action && s.action[1] === 200 && s.action[2] === 58));
 });
