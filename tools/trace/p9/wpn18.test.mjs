@@ -31,6 +31,7 @@ function extraBuf(rows) {
     const o = 8 + t * RS;
     buf.writeUInt32LE(t, o);
     [['bullets', 8], ['shells', 12], ['missiles', 16], ['flares', 20], ['clip', 24]].forEach(([k, off]) => buf.writeInt32LE(r[k], o + off));
+    buf.writeInt32LE(r.weapon ?? WEAPON[t], o + 36);
   });
   return buf;
 }
@@ -45,9 +46,9 @@ function withDir(fn) {
   const dir = mkdtempSync(path.join(tmpdir(), 'wpn18-'));
   try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
-function writePair(dir, mut) {
+function writePair(dir, mut, mutOrig = (b) => b) {
   const o = path.join(dir, 'extra.bin'), u = path.join(dir, 'ours.json');
-  writeFileSync(o, extraBuf(ORIG)); writeFileSync(u, JSON.stringify(oursJson(mut)));
+  writeFileSync(o, mutOrig(extraBuf(ORIG))); writeFileSync(u, JSON.stringify(oursJson(mut)));
   return { o, u };
 }
 function runScript(o, u) { return spawnSync(process.execPath, [script, '--orig', o, '--ours', u], { encoding: 'utf8' }); }
@@ -84,6 +85,14 @@ test('mutation WPN-19 pickup: ours bullets after the pickup tick 4 set to 600 mu
   assert.equal(r.status, 1);
   assert.match(r.stdout, /WPN-19 \(3\) pickup over cap: FAIL/);
   assert.match(r.stdout, /^4 \| bullets \| 500 \| 600 \| FAIL/m);
+}));
+
+test('mutation WPN-18 (4): shifting extra.bin byte 36 on non-shot tick 2 must FAIL and name tick 2', () => withDir((dir) => {
+  const { o, u } = writePair(dir, undefined, (buf) => { buf.writeInt32LE(2, 8 + 2 * RS + 36); return buf; });
+  const r = runScript(o, u);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /WPN-18 \(4\) weapon_mode per tick: FAIL/);
+  assert.match(r.stdout, /^2 \| weapon_mode \| 2 \| 1 \| FAIL/m);
 }));
 
 test('--help exits 0 and prints usage', () => {
