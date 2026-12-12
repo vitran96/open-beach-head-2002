@@ -29,3 +29,24 @@ it('paratroop-drop', { timeout: 400000 }, async () => {
   e = (await soldiers()).find((x) => x.slot === id);
   assert(e && e.state !== LAND && e.state !== FALL, 'soldier did not leave the land state after 10 ticks');
 });
+
+// SPEC-ENGINE-093 (W2-C7b): hanging trooper offset from carrier equals C.mat * (0, -300, 0) with C.yaw = C130.yaw.
+it('hang_offset_matches_carrier_mat', { timeout: 120000 }, async () => {
+  let prevC130 = null, s = null, c130 = null;
+  for (let i = 0; i < 3500; i++) {
+    const st = await g.state({ kinds: ['soldier', 'c130'] });
+    s = st.entities.find((e) => e.kind === 'soldier' && e.state === FALL);
+    c130 = st.entities.find((e) => e.kind === 'c130');
+    if (s && prevC130) break;
+    prevC130 = c130 || prevC130;
+    await g.step(c130 ? 1 : 5);
+  }
+  assert(s && prevC130, 'no paratrooper dropped while C130 active');
+  const yw = (prevC130.yaw * Math.PI) / 180;
+  const p = (44.64 * Math.PI) / 180; // carrier_pass first tick: 45 -> 44.64 deg
+  const dx = s.pos[0] - prevC130.pos[0], dy = s.pos[1] - (prevC130.pos[1] - 10), dz = s.pos[2] - prevC130.pos[2];
+  const proj = dx * Math.sin(yw) + dz * Math.cos(yw);
+  const expHoriz = 300 * Math.sin(p), expY = -300 * Math.cos(p);
+  assert(Math.abs(proj - expHoriz) < 40, `horizontal swing ${proj.toFixed(1)} != ${expHoriz.toFixed(1)} (unrotated or yaw+180)`);
+  assert(Math.abs(dy - expY) < 20, `vertical hang offset ${dy.toFixed(1)} != ${expY.toFixed(1)}`);
+});

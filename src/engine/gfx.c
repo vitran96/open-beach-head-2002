@@ -196,11 +196,28 @@ static void build(int slot) {
 static Material MAT[3][NTEX + 1];                        /* [0 baked, 1 lit, 2 env-mapped][texture slot + 1]; maps == NULL = not made yet */
 static int MATMODE[NTEX + 1];
 
-/* The original has no pure additive mode: its glow states are src*alpha + dst*(1-src colour) = "screen" (SPEC-ENGINE-009). */
-static void begin_screen(void) { rlSetBlendFactors(RL_ONE, RL_ONE_MINUS_SRC_COLOR, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM); }
+/* D3D7 blend modes (SPEC-ENGINE-009/092/094): .t24 tex_alpha=1.0 -> mode 5 (ADD/screen) SRC=ONE, DST=1-src; mode 2 (INV) SRC=ZERO, DST=1-src; mode 3 (MULT) SRC=ZERO, DST=src. */
+void gfx_blend_factors(int d3d_mode, int *src, int *dst) {
+    if (d3d_mode == 5) { *src = RL_ONE; *dst = RL_ONE_MINUS_SRC_COLOR; }
+    else if (d3d_mode == 2) { *src = RL_ZERO; *dst = RL_ONE_MINUS_SRC_COLOR; }
+    else if (d3d_mode == 3) { *src = RL_ZERO; *dst = RL_SRC_COLOR; }
+    else { *src = RL_ONE; *dst = RL_ZERO; }
+}
+static float blend_fac(int f, float s, float d) { return f == RL_ONE ? 1.0f : f == RL_ZERO ? 0.0f : f == RL_SRC_COLOR ? s : f == RL_ONE_MINUS_SRC_COLOR ? 1.0f - s : d; }
+Color gfx_blend_eval(int d3d_mode, Color src, Color dst) {
+    int sf, df; gfx_blend_factors(d3d_mode, &sf, &df);
+    unsigned char sc[3] = { src.r, src.g, src.b }, dc[3] = { dst.r, dst.g, dst.b }, oc[3];
+    for (int i = 0; i < 3; i++) {
+        float s = sc[i] / 255.0f, d = dc[i] / 255.0f;
+        float v = s * blend_fac(sf, s, d) + d * blend_fac(df, s, d);
+        oc[i] = (unsigned char)(v <= 0 ? 0 : v >= 1 ? 255 : v * 255.0f + 0.5f);
+    }
+    return (Color){ oc[0], oc[1], oc[2], 255 };
+}
+static void begin_screen(void) { int sf, df; gfx_blend_factors(5, &sf, &df); rlSetBlendFactors(sf, df, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM); }
 static void begin_mode(int tm) {                                  /* opaque-alpha forms of modes 2, 3, 5 */
-    if (tm == TM_ADD) begin_screen();
-    else { rlSetBlendFactors(RL_ZERO, tm == TM_MULT ? RL_SRC_COLOR : RL_ONE_MINUS_SRC_COLOR, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM); }
+    int sf, df; gfx_blend_factors(tm == TM_ADD ? 5 : tm == TM_MULT ? 3 : 2, &sf, &df);
+    rlSetBlendFactors(sf, df, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM);
 }
 
 /* Lighting (SPEC-ENGINE-007), model-space light formulas of the display-list compiler (0x42E325 SmoothL, 0x42EA07 TexturedL):
@@ -563,7 +580,7 @@ static void draw_puff(Camera3D cam, Texture2D t, const EngSprite *s) {
     Matrix v = GetCameraMatrix(cam);
     Vector3 r = { v.m0, v.m4, v.m8 }, u = { v.m1, v.m5, v.m9 };
     float h = s->size * 0.5f, cx[4] = { -1, -1, 1, 1 }, cy[4] = { 1, -1, -1, 1 };   /* corners in file order: TL, BL, BR, TR */
-    rlSetTexture(t.id); rlBegin(RL_QUADS); rlColor4f(1, 1, 1, s->alpha);
+    rlSetTexture(t.id); rlBegin(RL_QUADS); rlColor4f(s->alpha, s->alpha, s->alpha, 1);
     for (int c = 0; c < 4; c++) {
         rlTexCoord2f(PUV[s->frame % 36][c][0], PUV[s->frame % 36][c][1]);
         rlVertex3f(s->x + h * (cx[c] * r.x + cy[c] * u.x), s->y + h * (cx[c] * r.y + cy[c] * u.y), s->z + h * (cx[c] * r.z + cy[c] * u.z));
@@ -608,7 +625,7 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
     qsort(o, (size_t)n, sizeof *o, by_far);
     rlDisableDepthMask();
     unsigned last_tex = 0; int cur = 0;                                                     /* 0 none, 1 screen, 2 alpha, 3 multiply: switch only on change (each switch flushes the batch) */
-    #define BLEND(w) do { int _w = (w); if (_w != cur) { ST_PERF.blends++; if (cur) EndBlendMode(); cur = _w; if (_w == 1) begin_screen(); else if (_w == 4) { rlSetBlendFactors(RL_ONE_MINUS_SRC_ALPHA, RL_ONE_MINUS_SRC_COLOR, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM); } else BeginBlendMode(_w == 2 ? BLEND_ALPHA : BLEND_MULTIPLIED); } } while (0)
+    #define BLEND(w) do { int _w = (w); if (_w != cur) { ST_PERF.blends++; if (cur) EndBlendMode(); cur = _w; if (_w == 1) begin_screen(); else if (_w == 4) begin_mode(TM_INV); else BeginBlendMode(_w == 2 ? BLEND_ALPHA : BLEND_MULTIPLIED); } } while (0)
     for (int i = 0; i < n; i++) {
         const EngSprite *s = o[i].s; Vector3 p = { s->x, s->y, s->z };
         if (s->kind == FX_SHADOW) {

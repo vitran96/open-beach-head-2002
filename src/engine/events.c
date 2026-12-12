@@ -199,7 +199,11 @@ void eng_scene(const Game *g, EngScene *sc) {
             add_shadow(sc, e, yaw); break;
         case GK_JET: case GK_BOMBER: case GK_C130: add_model(sc, e->slot, e, yaw, g->rotor[1]); break;
         case GK_SOLDIER: {
-            float p[3]; game_ent_pos(e, p); p[1] += T_SOLDIER_H * 0.5f;   /* SPEC-ENGINE-086: quad x -64..64, y 0..127 on the entity position, no scale, every state */
+            float p[3]; game_ent_pos(e, p);
+            if (e->state == SO_FALL) {                          /* SPEC-ENGINE-093: S.mat = C.mat * S.mat tilts the bottom-anchored (0..127) quad center (0, +63.5, 0) */
+                double d2r = 3.14159265358979323846 / 180.0, sp = sin(e->pitch * d2r), cp = cos(e->pitch * d2r), yw = e->roll * d2r, h = T_SOLDIER_H * 0.5;
+                p[0] -= (float)(h * sp * sin(yw)); p[1] += (float)(h * cp); p[2] -= (float)(h * sp * cos(yw));
+            } else p[1] += T_SOLDIER_H * 0.5f;                  /* SPEC-ENGINE-086: quad x -64..64, y 0..127 on the entity position, no scale */
             int f = eng_soldier_frame(e);
             add_sprite_xy(sc, f < 207 ? FX_SOLDIER : FX_SOLDIER2, p, T_SOLDIER_W, T_SOLDIER_H, f < 207 ? f : f - 207);
             if (e->state == SO_FALL) {                          /* SPEC-ENGINE-085: carrier object 294 (Parachute) 300 above the trooper, tilted by the swing */

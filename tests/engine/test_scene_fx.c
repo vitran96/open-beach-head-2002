@@ -1,9 +1,11 @@
 /* VF-04/08/13: eng_scene / eng_events data path without a window. Hull pose copy (FX-30), bullet sprite 45, smoke life 60 ticks,
    missile model 470 + (sub & 1), flare sound = S_MISSILE (FX-43), tank turret fly-off, C130 prop flag (FX-41/33). */
 #include "engine/engine.h"
+#include <rlgl.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, #c); return 1; } } while (0)
 
@@ -104,5 +106,26 @@ int main(void) {
     G->enemy = 10; CHECK(eng_banners(G) == HUD_BANNER_LOST);
     G->level = GAME_DEBUG_LEVEL; G->enemy = 0; G->shield = 100; CHECK(eng_banners(G) == 0);
     G->shield = 0; CHECK(eng_banners(G) == HUD_BANNER_LOST);
+
+    /* W2-C7a (SPEC-ENGINE-092): mode-5 crosshair ring blend dst' = src + dst * (1 - src) over bright and dark backgrounds */
+    void gfx_blend_factors(int d3d_mode, int *src, int *dst);
+    Color gfx_blend_eval(int d3d_mode, Color src, Color dst);
+    { int sf = 0, df = 0; gfx_blend_factors(5, &sf, &df);
+      CHECK(sf == RL_ONE && df == RL_ONE_MINUS_SRC_COLOR);
+      Color ring = { 255, 0, 32, 255 }, mid = { 128, 0, 16, 255 }, bright = { 240, 240, 240, 255 }, dark = { 20, 20, 20, 255 };
+      Color ob = gfx_blend_eval(5, ring, bright), od = gfx_blend_eval(5, ring, dark), om = gfx_blend_eval(5, mid, bright);
+      CHECK(ob.r == 255 && ob.g == 240 && ob.b == 242);
+      CHECK(od.r == 255 && od.g == 20 && od.b == 49);
+      CHECK(om.r == 248 && om.g == 240 && om.b == 241); }
+
+    /* W2-C7c (SPEC-ENGINE-094): SMOKEBLACK mode-2 subtractive blend dst' = dst * (1 - SmokeW * row.alpha), 6 fire streaks at 4 ground-hit sites, 0 on shatter */
+    { void eng_fx_reset(void);
+      int sf = 0, df = 0; gfx_blend_factors(2, &sf, &df);
+      CHECK(sf == RL_ZERO && df == RL_ONE_MINUS_SRC_COLOR);
+      Color sub = gfx_blend_eval(2, (Color){ 100, 100, 100, 255 }, (Color){ 200, 160, 120, 255 });
+      CHECK(sub.r == 122 && sub.g == 97 && sub.b == 73);
+      eng_fx_reset(); *G = (Game){ 0 };
+      emit(EV_FX_DEBRIS, (float[3]){ 600, 0, 600 }, GK_APC1, 73, 0);
+      CHECK(eng_puffs_live() == 0); }
     free(G); puts("scene fx ok"); return 0;
 }

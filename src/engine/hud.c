@@ -43,7 +43,9 @@ void hud_draw(const EngHud *h, int crosshair, int banners) {
         { float a = h->shake * (float)(M_PI / 180), c = cosf(a), sn = sinf(a), z = 14000 * c + 8 * sn;   /* the Mount keeps the unshaken yaw, the camera is shaken: Mount frame turned by `shake` about Y (SPEC-ENGINE-083) */
           ox = F * (8 * c - 14000 * sn) / z; }
         if (t.id) {
-            rlSetBlendFactors(RL_ONE, RL_ONE_MINUS_SRC_COLOR, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM);
+            void gfx_blend_factors(int d3d_mode, int *src, int *dst);
+            int sf, df; gfx_blend_factors(5, &sf, &df);
+            rlSetBlendFactors(sf, df, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM);
             DrawTexturePro(t, (Rectangle){ 0, 0, t.width, t.height }, (Rectangle){ W / 2 + ox, H / 2 + oy, sz, sz }, (Vector2){ sz / 2, sz / 2 }, 0, (Color){ 255, 0, 32, 255 });
             EndBlendMode();
         } else { DrawLine(W / 2 - 10, H / 2, W / 2 + 10, H / 2, GREEN); DrawLine(W / 2, H / 2 - 10, W / 2, H / 2 + 10, GREEN); }
