@@ -73,6 +73,29 @@ static void test_highscore(void) {
     for (int i = 1; i < UI_HS; i++) CHECK(c.hs_score[i - 1] >= c.hs_score[i]);
 }
 
+/* SPEC-UI-109 a,b: score 0 (Esc) and <= lowest of an all-equal chart never enter; strictly beating enters */
+static void test_highscore_strict(void) {
+    UiConfig c; ui_config_default(&c);
+    UiFlow f;
+    for (int i = 0; i < UI_HS; i++) c.hs_score[i] = 0;
+    ui_flow_init(&f); ui_flow_game_over(&f, &c, 0, 0);
+    CHECK(f.rank == -1); while (f.trans != TR_NONE) ui_flow_tick(&f, .05f); CHECK(f.screen == US_MAIN);
+    ui_flow_init(&f); ui_flow_game_over(&f, &c, 0, 1);
+    CHECK(ui_hs_rank(&c, 0) == -1 && f.rank == -1); while (f.trans != TR_NONE) ui_flow_tick(&f, .05f); CHECK(f.screen == US_MAIN);
+
+    for (int eq = 1; eq <= 2; eq++) {
+        for (int i = 0; i < UI_HS; i++) c.hs_score[i] = eq;
+        CHECK(ui_hs_rank(&c, 1) == -1);
+        ui_flow_init(&f); ui_flow_game_over(&f, &c, 1, 1);
+        CHECK(f.rank == -1); while (f.trans != TR_NONE) ui_flow_tick(&f, .05f); CHECK(f.screen == US_MAIN);
+    }
+
+    for (int i = 0; i < UI_HS; i++) c.hs_score[i] = 1;
+    CHECK(ui_hs_rank(&c, 2) == 0);
+    ui_flow_init(&f); ui_flow_game_over(&f, &c, 2, 1);
+    CHECK(f.rank == 0); while (f.trans != TR_NONE) ui_flow_tick(&f, .05f); CHECK(f.screen == US_SCORES);
+}
+
 /* SPEC-UI-084: byte layout of the original .sav, built by hand */
 static void test_slots(void) {
     char dir[64]; snprintf(dir, sizeof dir, "obh_ui_slots_%d", (int)getpid());
@@ -299,7 +322,7 @@ static void test_page_tiles(void) {
 int main(void) {
     test_page_tiles();
     test_recovered_rects();
-    test_config(); test_display_keys(); test_fuzz(); test_highscore(); test_slots(); test_intro(); test_title(); test_flow(); test_bar_click();
+    test_config(); test_display_keys(); test_fuzz(); test_highscore(); test_highscore_strict(); test_slots(); test_intro(); test_title(); test_flow(); test_bar_click();
     puts(fails ? "ui: FAILED" : "ui: ok");
     return fails != 0;
 }

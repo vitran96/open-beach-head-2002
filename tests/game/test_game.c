@@ -4020,6 +4020,18 @@ static void test_wpn_cycle_table(void) {
     }
 }
 
+/* SPEC-GAME-137 c: firing with 0 ammo does not auto-switch weapon */
+static void test_empty_fire_keeps_weapon(void) {
+    for (int w = 0; w < 3; w++) {
+        Game *g = mk("Ammo 0 0 0 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
+        g->weapon = w; g->gun_phase = 0;
+        g->bullets = w == 0 ? 0 : 10; g->shells = w == 1 ? 0 : 5; g->clip = w == 2 ? 0 : 10;
+        GameInput in = { 0 }; in.fire = 1;
+        for (int t = 0; t < 16; t++) { game_step(g, &in); CHECK(g->weapon == w); }
+        free(g);
+    }
+}
+
 /* SPEC-GAME-052 pass end: |X| or |Z| > 48000 is tested on the pre-move pose (orig c130-alt seed 1: z 48039 still state 4 at tick 603, state 0 at 604, inactive at 605) */
 static void test_c130_exit_pre_move(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject C130\nEnd\n", NULL, 5);
@@ -4036,7 +4048,7 @@ static void test_c130_exit_pre_move(void) {
 }
 
 int main(void) {
-    test_level_change_resets_weapon(); test_wpn_cycle_table();
+    test_level_change_resets_weapon(); test_wpn_cycle_table(); test_empty_fire_keeps_weapon();
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_c130_exit_pre_move(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_missile_flight_length(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();

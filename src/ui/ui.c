@@ -306,15 +306,18 @@ static void draw_slots(Vector2 m, int saving) {
     }
 }
 
-static void draw_scores(void) {      /* rows y=144 + 24 i, name x=154, score right edge x=369 (0x409850) */
+static void draw_scores(void) {      /* rows y=148 + 24 i, name x=154, score right edge x=369 (0x409850, 0x409B70) */
+    static int caret_on;
+    caret_on = !caret_on;
     page("scores/score", WHITE);
     for (int i = 0; i < UI_HS; i++) {
-        int y = 144 + 24 * i; int edit = F.rank == i;
-        const char *nm = edit ? TextFormat("%s_", F.text) : C.hs_name[i]; int sc = edit ? F.score : F.rank >= 0 && i > F.rank ? C.hs_score[i - 1] : C.hs_score[i];
-        if (F.rank >= 0 && i > F.rank) nm = C.hs_name[i - 1];
-        if (edit) DrawRectangle(154, y, 139, 22, (Color){ 50, 50, 240, 32 });
-        ftext(nm, 154, y + 2, WHITE);
-        const char *s = TextFormat("%d", sc); ftext(s, 369 - fwidth(s), y + 2, WHITE);
+        int y = 148 + 24 * i; int edit = F.rank == i;
+        const char *nm = edit ? F.text : (F.rank >= 0 && i > F.rank ? C.hs_name[i - 1] : C.hs_name[i]);
+        int sc = edit ? F.score : (F.rank >= 0 && i > F.rank ? C.hs_score[i - 1] : C.hs_score[i]);
+        if (edit) DrawRectangle(154, y, 139, 22, (Color){ 33, 33, 160, 191 });   /* dst' = 0.25*dst + 0.50*(50,50,240) */
+        ftext(nm, 154, y, WHITE);
+        if (edit && caret_on) ftext("|", 154 + fwidth(F.text), y, WHITE);
+        const char *s = TextFormat("%d", sc); ftext(s, 369 - fwidth(s), y, WHITE);
     }
 }
 
