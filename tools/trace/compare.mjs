@@ -14,6 +14,8 @@ import { diffEnemy } from './enemy.mjs';
 import { slotsOfKind } from './layout.mjs';
 import { open } from './p9/lib.mjs';
 import { randPerTick } from './metrics/rand.mjs';
+import { helpOnly } from '../../scripts/lib.mjs';
+helpOnly(import.meta.url);
 // SPEC-DEBUG-106 tank_turret key: active turret slots (0x31..0x3C) per tick, orig vs ours. Ours has no turret entity yet (the blown
 // turret is a debris object, events.c TU[], not in the ctl state), so a missing ours turret shows as a divergence at its first tick.
 function diffTurret(origTicks, oursTrace) {

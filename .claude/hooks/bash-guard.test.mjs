@@ -91,3 +91,30 @@ test('script allows a safe command silently; bad JSON fails open', () => {
   const bad = spawnSync(process.execPath, [SCRIPT], { input: '{not json', encoding: 'utf8' });
   assert.equal(bad.status, 0);
 });
+
+test('game and Wine runs need the game lock (L103)', () => {
+  denied('node tools/trace/compare.mjs');
+  denied('SCENARIO=pause SEEDS=1,2 node tools/trace/report.mjs');
+  denied('env SCENARIO=x node tools/trace/report.mjs');
+  denied('cd /r && node scripts/trace/run-ours.mjs pause --seed 1');
+  denied('node tools/wine-ref/menu-shots.mjs --set intro --out out/ref/x');
+  denied('node tools/bh2-probe/run.mjs --level 76 --seed 2');
+  denied('node --test --test-concurrency=1 tests/play/');
+  denied('out/build/obh --level 3');
+  denied('timeout 60 out/build/obh --hidden');
+  allowed('flock /tmp/obh-run.lock node tools/trace/compare.mjs');
+  allowed('flock -w 900 /tmp/obh-run.lock env SCENARIO=x SEEDS=1 node tools/trace/report.mjs');
+  allowed('flock /tmp/obh-run.lock sh -c "node tools/trace/compare.mjs; node tools/trace/levels.mjs --all"');
+  allowed('flock /tmp/obh-run.lock node --test --test-concurrency=1 tests/play/');
+});
+
+test('reading, testing and --help of game tools stay allowed', () => {
+  allowed('node tools/trace/report.mjs --help');
+  allowed('node tools/trace/compare.mjs -h');
+  allowed('cat tools/trace/report.mjs');
+  allowed('grep -n x tools/trace/compare.mjs');
+  allowed('node --test tools/trace/ tools/trace/p9/ scripts/trace/');
+  allowed('node --test tools/trace/compare.test.mjs');
+  allowed('ps aux | grep [o]ut/build/obh');
+  allowed('node tools/trace/p9/wpn14.mjs --scenario wpn-missile --seed 1');
+});

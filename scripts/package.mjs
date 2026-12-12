@@ -7,8 +7,9 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { copyAssets, ensureToolchain, haveAssets } from './lib.mjs';
+import { copyAssets, ensureToolchain, haveAssets, helpOnly } from './lib.mjs';
 import { emitLicenses } from './licenses.mjs';
+helpOnly(import.meta.url);
 
 ensureToolchain(fileURLToPath(import.meta.url), process.argv.slice(2));   // cmake -E tar zips the package
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

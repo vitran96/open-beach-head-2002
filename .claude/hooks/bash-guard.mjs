@@ -1,9 +1,27 @@
 #!/usr/bin/env node
 // PreToolUse guard for Bash commands (Claude and Antigravity payloads).
-// Denies: wine-wide pkill, uncapped ninja/cmake --build/make, git commit/push.
+// Denies: wine-wide pkill, uncapped ninja/cmake --build/make, git commit/push, and starting the game, Wine or a
+// trace/capture tool outside `flock /tmp/obh-run.lock` (one game at a time; unlocked runs spoiled lockstep results, L103).
 import { pathToFileURL } from 'node:url';
 
 const JOBS_OK = (n) => n >= 1 && n <= 4;
+// Scripts that start our game or the original under Wine. Their --help is side-effect free (scripts/lib.mjs helpOnly).
+const GAME_SCRIPT = /(?:^|\/)(?:tools\/trace\/(?:report|compare|shotpair|levels)|tools\/trace\/p9\/aimtune|scripts\/trace\/run-ours|tools\/wine-ref\/menu-shots|tools\/bh2-probe\/run)\.mjs$/;
+const LOCKED = /\bflock\b[^\n]*\/tmp\/obh-run\.lock/;
+export const LOCK_REASON = 'Start the game, Wine or trace/capture tools under `flock -w 900 /tmp/obh-run.lock ...` (one game at a time; L103).';
+
+// true when the segment starts a game or Wine run (node <game script>, node --test tests/play, out/build*/obh, wine)
+export function startsGame(seg) {
+  let tok = seg.trim().split(/\s+/).map((x) => x.replace(/^["']|["']$/g, ''));
+  while (tok.length && (/^\w+=/.test(tok[0]) || tok[0] === 'env' || tok[0] === 'timeout' || /^\d+[smh]?$/.test(tok[0]))) tok = tok.slice(1);
+  if (tok.some((x) => x === '--help' || x === '-h')) return false;
+  const [head] = tok;
+  if (/(?:^|\/)out\/build[^/]*\/obh(?:\.exe)?$/.test(head ?? '') || head === 'wine' || head === 'wine64') return true;
+  if (head !== 'node') return false;
+  if (tok.includes('--test')) return tok.some((x) => /(?:^|\/)tests\/play(?:\/|$)/.test(x));
+  const script = tok.slice(1).find((x) => !x.startsWith('-'));
+  return GAME_SCRIPT.test(script ?? '');
+}
 
 function judge(seg) {
   const t = seg.trim().replace(/^(\w+=\S*\s+)+/, '');
@@ -48,9 +66,10 @@ function judge(seg) {
 }
 
 export function check(cmd) {
+  const locked = LOCKED.test(cmd);
   for (const seg of cmd.split(/;|&&|\|\||\||\n/)) {
     if (!seg.trim()) continue;
-    const reason = judge(seg);
+    const reason = judge(seg) ?? (!locked && startsGame(seg) ? LOCK_REASON : null);
     if (reason) return reason;
   }
   return null;

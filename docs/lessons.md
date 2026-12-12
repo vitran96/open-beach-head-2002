@@ -515,3 +515,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** `events.c` started calling `game_ent_pos` (defined in the sim library) but `obh_engine` linked `obh_game` only when `OBH_DEV` was on, so the release configuration (`OBH_DEV=OFF`, used by `scripts/package.mjs`) failed to link the engine tests; the debug build and ctest were green.
 - **Caught:** building the Windows package (`node scripts/package.mjs --win`) after the weapon and C130 work.
 - **Prevention:** a library dependency a source file really needs is linked unconditionally; `obh_engine` now links `obh_game` always. Before saying a card is done after touching link or include graphs, build the release configuration once (`scripts/package.mjs` or `BUILD_TYPE=Release OBH_DEV=OFF scripts/build.mjs`).
+
+## L106 - `--help` on scripts without it started real runs (report.mjs, build.mjs, package.mjs, 2026-12-08)
+- **What:** an agent ran `node tools/trace/report.mjs --help`; the script had no `--help`, ran its default scenario and started a Wine session for about 2 minutes outside the game lock. `build.mjs --help` and `package.mjs --help` started builds the same way.
+- **Caught:** the WINE-A part 2 agent reported it; the main agent saw the same with build/package.
+- **Prevention:** `helpOnly` in `scripts/lib.mjs` prints the header and exits before any side effect (report, compare, build, package; `scripts/help.test.mjs`); `bash-guard.mjs` denies game and Wine tools outside `flock /tmp/obh-run.lock` (tests in `.claude/hooks/bash-guard.test.mjs`); CLAUDE.md: read the header of a script without `--help` instead of trying it.

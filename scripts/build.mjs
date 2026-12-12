@@ -6,9 +6,10 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { ensureToolchain, haveAssets } from './lib.mjs';
+import { ensureToolchain, haveAssets, helpOnly } from './lib.mjs';
 import { packageWeb } from './web-package.mjs';
 import { emitLicenses } from './licenses.mjs';
+helpOnly(import.meta.url);
 
 const wantWeb = process.argv.some(a => /^--(web|web-static|all-web)$/.test(a));
 ensureToolchain(fileURLToPath(import.meta.url), process.argv.slice(2), wantWeb ? 'emcc' : 'cmake');   // native cmake/ninja/cc on PATH are used as-is

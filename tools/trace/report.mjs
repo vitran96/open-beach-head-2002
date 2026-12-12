@@ -13,6 +13,8 @@ import { buildInputBin } from './input.mjs';
 import { recordOurs, levelHeader } from './ours.mjs';
 import { diffTraces } from './diff.mjs';
 import { stateHistogram, formatHistogram } from './metrics/states.mjs';
+import { helpOnly } from '../../scripts/lib.mjs';
+helpOnly(import.meta.url);
 
 const seeds = (process.env.SEEDS ? process.env.SEEDS.split(',').map(Number) : [1, 2, 3, 4, 5]);
 const only = selectScenarios(SCENARIOS, process.env.SCENARIO);

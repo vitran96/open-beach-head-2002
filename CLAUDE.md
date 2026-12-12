@@ -3,7 +3,7 @@
 Clean-room-style reverse-engineering and reimplementation of *Beach Head 2002* in **C + raylib**, built with **CMake + Ninja**. Reverse engineering uses the REA MCP (`rea`, Ghidra) — see `.claude/skills/reverse-engineer-anything`.
 
 ## Start here (fresh session or new agent in this folder)
-Read in this order, then continue the first item under "In progress / next" in `out/session/STATE.md`: (1) this file, (2) `out/session/STATE.md` (current state, next steps, commands, gotchas), (3) `out/rea/CONTEXT.md` before any REA/Ghidra call, (4) `spec/ROADMAP-FIDELITY.md` (fidelity plan) and `spec/KNOWN-GAPS.md` (open gaps), (5) `jj log -n 20` and `jj st` (uncommitted work), (6) `docs/lessons.md` (mistakes made before and the rule that prevents each; read it, do not repeat them). `out/session/RESUME-LATEST.md` is only written by the limit watcher; if it is older than STATE.md, ignore it. Update `STATE.md` at the end of every task so the next session starts from it.
+Read in this order, then continue the first item under "In progress / next" in `out/session/STATE.md`: (1) this file, (2) `out/session/STATE.md` (current state, next steps, commands, gotchas), (3) `out/rea/CONTEXT.md` before any REA/Ghidra call, (4) `spec/ROADMAP-FIDELITY.md` (fidelity plan) and `spec/KNOWN-GAPS.md` (open gaps), (5) `jj log -n 20` and `jj st` (uncommitted work), (6) `docs/lessons.md` (mistakes made before and the rule that prevents each; read it, do not repeat them). `out/session/RESUME-LATEST.md` is only written by the limit watcher; if it is older than STATE.md, ignore it. The newest `out/session/HANDOFF-*.md` (if any) is the long-form briefing for a new agent. Update `STATE.md` at the end of every task so the next session starts from it.
 
 ## Hard rules
 1. **VCS = `jj`** (not git unless jj cannot do it). 
@@ -23,10 +23,14 @@ Generic agents are global in `~/.claude/agents/` (global-planner, global-elephan
 The only project agent is `re-goldfish` (haiku: REA checkpoint check, `out/rea/CONTEXT.md` update, `spec/re/exe-names.tsv`).
 After a plan, ask the 3-way question: (1) split to global-elephant/global-goldfish and apply, (2) save to `out/session/PLAN-<topic>-<n>.md`, (3) continue planning.
 **Always break work into small tasks**; escalate to global-planner when architectural/ambiguous or an agent failed twice (see ADR-0024).
+Lanes (one agent per lane at a time unless marked parallel): RUN (the only lane that starts Wine or the game outside short ours-only checks, always under the lock), SRC (`src/`, `include/`, `tests/*.c`), TOOL (`tools/`, `scripts/`, `tests/play/`), REA (`re-goldfish`), SPEC (`global-spec-maintainer`), RO (reviews, parallel). Agents never commit. The main agent commits each card by path after the agent's report and checks, never another agent's half-done files. Every dispatch prompt names the lane, the paths it may write, a time cap, and what to report. An agent blocked on the lock, a permission or a silent helper reports what it has instead of waiting.
 
 ## Verification sources
 Order: (1) `objdump -d -M intel` on `out/wine/game/BH2Game/BH2.exe` (read only) and REA; (2) `out/trace/`, control-channel runs, recordings under `out/`; (3) `src/` at the cited line.
-- One game/Wine instance at a time; use the CPU renderers (`SOFT_GPU` in `scripts/lib.mjs`).
+- One game/Wine instance at a time; use the CPU renderers (`SOFT_GPU` in `scripts/lib.mjs`). Every command that starts our game, Wine, a trace/capture tool or `tests/play` runs under `flock -w 900 /tmp/obh-run.lock ...` (`.claude/hooks/bash-guard.mjs` denies it otherwise). An unlocked run spoils lockstep results that run at the same time (L103). Never queue on the lock for more than 15 minutes, and never leave a queued `flock` behind. A full lockstep chain holds the lock for hours, so plan Wine sessions around it.
+- Scripts answer `--help` without side effects (`helpOnly` in `scripts/lib.mjs`); if a script has no `--help`, read its header instead of trying it (a missing `--help` once started a Wine run).
+- Agent shells: `rm` may be aliased to a missing `safe-rm`, so use `/bin/rm`. `wineserver -k` needs the absolute prefix (`WINEPREFIX=$PWD/out/wine/prefix`, inside `nix develop`). `pkill -f`/`pgrep -f` with a pattern from your own command line kills your shell; use `ps aux | grep '[p]attern'`.
+- The original game folder `out/wine/game` is read-only for tools: scenario levels go to copies. Never write through a symlink into it (L56, L101); restore from `out/assets` and check sha256 if it changes.
 - ADR-0005 (no pasted decompiler text) and ADR-0023 apply.
 
 ## REA / Ghidra: checkpoint and resume context
@@ -59,7 +63,7 @@ Examples: `spec(audio): document XM music and WAV sfx loading` · `feat(gfx): lo
 Claude format is the source of truth; Codex, Gemini CLI and Antigravity only get pointer files (`AGENTS.md`, `GEMINI.md`, `.agents/skills/`, `.agents/agents/`, `.codex/agents/`). Never copy rules into them; run `ai-agnostic-sync` after editing `CLAUDE.md` or `.claude/`.
 
 ## Lessons
-When a mistake is caught (by you, a verifier, a test, the maintainer), append an entry to `docs/lessons.md` (what went wrong, how it was caught, prevention) in the same commit as the fix; prefer a mechanical check (test/script) over a written rule. **Before saying a card is done, run ctest AND `node --test --test-concurrency=1 tests/play/` and report both**; ctest alone has missed regressions.
+When a mistake is caught (by you, a verifier, a test, the maintainer), append an entry to `docs/lessons.md` (what went wrong, how it was caught, prevention) in the same commit as the fix; prefer a mechanical check (test/script) over a written rule. **Before saying a card is done, run ctest AND `flock /tmp/obh-run.lock node --test --test-concurrency=1 tests/play/` and report both**; ctest alone has missed regressions. After a CMake or link change, also build the release configuration once (`node scripts/package.mjs --win`, or `BUILD_TYPE=Release OBH_DEV=OFF node scripts/build.mjs`): dev-only links hid a release break (L105). A counter that stays constant in a trace proves nothing until you check the input that would change it, and the code (L102).
 
 ## Layout
 `src/` game code · `include/` headers · `cmake/` toolchains/modules · `scripts/` extract/build/tools · `spec/` specs · `adr/` decisions · `docs/` process notes (`lessons.md`) · `out/` ALL temp/extracted/build output (ignored).

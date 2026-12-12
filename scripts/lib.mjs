@@ -1,5 +1,14 @@
 // Shared helpers for scripts: use the tools on PATH (native build), else fall back to the project's nix shell.
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+
+// --help / -h: print the script's leading // comment block and exit, before any side effect (a missing --help once started a Wine run).
+export function helpOnly(url, argv = process.argv) {
+  if (!argv.includes('--help') && !argv.includes('-h')) return;
+  const head = readFileSync(new URL(url), 'utf8').match(/^(?:#!.*\n)?((?:\/\/.*\n)+)/);
+  console.log(head ? head[1].replace(/^\/\/ ?/gm, '').trimEnd() : 'no usage text');
+  process.exit(0);
+}
 
 export const has = (cmd, arg = '--version') => !spawnSync(cmd, [arg], { stdio: 'ignore' }).error;
 // 7-Zip binary: 7zz (maintained, nix _7zz), 7z (p7zip or distro), 7za, whichever is on PATH.
