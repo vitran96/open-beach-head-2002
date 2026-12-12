@@ -64,6 +64,14 @@ static void ent_axes(const GameEnt *e, float c0[3], float c1[3], float c2[3]) {
 static float toward(const GameEnt *e, float x, float z) { return bearing(x - e->pos[0], z - e->pos[2]); }
 static float dist2(const GameEnt *e, float x, float z) { return hypotf(x - e->pos[0], z - e->pos[2]); }
 
+/* BH2.exe 0x414b87/414c5e: acos(span / (float)sqrt(span^2 + d^2)) * 57.2957795, negated when a < b (keeps 0 when d^2 < float ulp). */
+static float align_deg(float a, float b, float span) {
+    float d = a - b, hyp = (float)sqrt((double)span * span + (double)d * d);
+    double c = (double)span / hyp;
+    float deg = (float)(acos(c > 1.0 ? 1.0 : c) * 57.2957795);
+    return a < b ? -deg : deg;
+}
+
 /* ---- ground units (tank, APC1-3) ---- */
 /* Vehicle placement (spec SPEC-GAME-091, BH2.exe 0x414344): four CORNER samples at (+-100 side, +-150 ahead); y = their mean. */
 static void ground_align(Game *g, GameEnt *e) {
@@ -73,7 +81,7 @@ static void ground_align(Game *g, GameEnt *e) {
     for (int i = 0; i < 4; i++) h[i] = game_ground(g, e->pos[0] + SIDE[i] * rx + AHEAD[i] * fx, e->pos[2] + SIDE[i] * rz + AHEAD[i] * fz);
     float front = (h[0] + h[1]) / 2, back = (h[2] + h[3]) / 2, right = (h[0] + h[3]) / 2, left = (h[1] + h[2]) / 2;
     e->pos[1] = (right + left) / 2;
-    e->pitch = R2D(atan2f(front - back, 300)); e->roll = R2D(atan2f(right - left, 200));
+    e->pitch = align_deg(front, back, 300.0f); e->roll = align_deg(right, left, 200.0f);
 }
 
 /* Ground unit states use the original's numbers (derived-2026-11-28.md D14, D15; spec SPEC-GAME-097). Tank and APC share 2..6 and the avoidance

@@ -4114,6 +4114,25 @@ static void test_c130_exit_pre_move(void) {
     free(g);
 }
 
+/* SPEC-GAME-135 / LVL-22 (L88 t1182/t1183): ground_align uses acos(span / float(sqrt(span^2 + d^2))) so small slopes round pitch to 0 and roll to -0.02238116, keeping the 4e-7 gun-aim tie below 0.9996 at gun_pitch 3.5 */
+static void test_ground_align_acos_tie(void) {
+    GameWorld w; if (!game_world_load(&w)) return;
+    Game *g = calloc(1, sizeof *g); game_init(g, &w, 88, 1);
+    GameEnt *e = &g->ents[40];
+    e->active = 1; e->kind = GK_TANK; e->state = 7; e->speed = 0; e->accel = 0;
+    e->pos[0] = -7245.9526367f; e->pos[2] = 204.4483643f;
+    e->yaw = -1.9343739f; e->f[0] = 0; e->f[1] = 0; e->f[2] = 0; e->f[3] = 0;
+    GameInput in = { 0 };
+    game_step(g, &in);   /* ground_align sets pitch=0, roll=-0.02238116 */
+    CHECK(e->pitch == 0.0f && fabsf(e->roll - (-0.02238116f)) < 1e-6f);
+    e->state = 9; e->timer = 7; e->turret_yaw = -86.4494247f; e->gun_pitch = 3.5f;
+    game_step(g, &in);
+    CHECK(e->state == 9 && e->gun_pitch == 4.0f);
+    game_step(g, &in);
+    CHECK(e->state == 10 && e->timer == 75);
+    free(g); game_world_free(&w);
+}
+
 int main(void) {
     test_level_change_resets_weapon(); test_wpn_cycle_table(); test_empty_fire_keeps_weapon();
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_c130_exit_pre_move(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_missile_flight_length(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
@@ -4136,6 +4155,7 @@ int main(void) {
     test_f9_burn();
     test_f8_shell_blast();
     test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_k4_tank_turret_entity(); test_s2_turret_flight(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_s12b_carrier_reparent(); test_s12d_canopy_carrier_pose(); test_crate_canopy_carrier_pose(); test_z3_move_wide(); test_z4_cobra_gun_origin();
+    test_ground_align_acos_tie();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
