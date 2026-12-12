@@ -120,6 +120,45 @@ export function summarizeLevel(level, seedRuns) {
   };
 }
 
+// SPEC-DEBUG-105 allowlist from out/trace/levels-t3.md (W2-T3).
+const CRATE_POS_LEVELS = [
+  6, 9, 12, 13, 14, 15, 17, 18, 19, 21, 23, 24, 25, 30, 31, 32, 33, 34, 35, 36,
+  37, 38, 39, 41, 42, 43, 44, 45, 47, 48, 50, 51, 52, 53, 54, 55, 58, 59, 60,
+  62, 63, 64, 65, 67, 68, 69, 70, 71, 72, 73, 75, 77, 78, 79, 80, 81, 82, 83,
+  84, 85, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99,
+];
+export const DIFF_ALLOWLIST = {
+  ...Object.fromEntries(CRATE_POS_LEVELS.map((l) => [l, ['position']])),
+  61: ['spawns'],
+  76: ['spawns', 'position'],
+  86: ['spawns', 'position'],
+  87: ['spawns', 'position'],
+  88: ['spawns', 'position', 'states'],
+};
+
+const DIFF_FIELDS = [
+  ['spotlight', (r) => r.spotlight.startsWith('DIFF')],
+  ['spawns', (r) => r.spawns.startsWith('DIFF:')],
+  ['position', (r) => r.position !== 'match'],
+  ['heading', (r) => r.heading !== 'match'],
+  ['states', (r) => r.states !== 'match'],
+];
+
+export function checkAllowlist(rows, allowlist = DIFF_ALLOWLIST) {
+  const failures = [];
+  for (const row of rows) {
+    const allowed = new Set(allowlist[row.level] ?? []);
+    const actual = DIFF_FIELDS.filter(([, pred]) => pred(row)).map(([name]) => name);
+    for (const f of actual) {
+      if (!allowed.has(f)) failures.push(`level ${row.level}: unallowlisted ${f} diff`);
+    }
+    for (const f of allowed) {
+      if (!actual.includes(f)) failures.push(`level ${row.level}: stale allowlist entry for ${f}`);
+    }
+  }
+  return failures;
+}
+
 export function formatLevelsReport(rows, opts = {}) {
   const ticks = opts.ticks ?? DEFAULT_TICKS;
   const seeds = opts.seeds ?? DEFAULT_SEEDS;
@@ -250,4 +289,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const opts = parseArgs(process.argv.slice(2));
   const rows = await runLevelBatch(opts);
   console.log(`wrote ${opts.out} (${rows.length} levels)`);
+  const failures = checkAllowlist(rows);
+  if (failures.length) {
+    for (const f of failures) console.error(`FAIL: ${f}`);
+    process.exitCode = 1;
+  }
 }

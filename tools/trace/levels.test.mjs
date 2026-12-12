@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { diffProperties } from './diff.mjs';
 import { TRACE_HEADER_SIZE, TICK_PREFIX_SIZE, ENTITY_COUNT, ENTITY_STRIDE, ENTITY_FIELDS, STATE_FIELDS, TRACE_MAGIC, tickRecordSize, slotsOfKind } from './layout.mjs';
-import { DEFAULT_LEVELS, DEFAULT_SEEDS, DEFAULT_TICKS, formatLevelsReport, parseArgs, runLevelBatch, summarizeLevel } from './levels.mjs';
+import { DEFAULT_LEVELS, DEFAULT_SEEDS, DEFAULT_TICKS, DIFF_ALLOWLIST, checkAllowlist, formatLevelsReport, parseArgs, runLevelBatch, summarizeLevel } from './levels.mjs';
 import { parseArgs as parseProbeArgs, slotPaths } from '../bh2-probe/run.mjs';
 
 const off = (name) => ENTITY_FIELDS.find((f) => f.name === name).off;
@@ -242,4 +242,54 @@ test('runLevelBatch --jobs N parallelizes across slots 1..N and preserves determ
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('SPEC-DEBUG-105 allowlist gate: exact allowlist passes, unallowlisted diff and stale allowlist fail', () => {
+  const mkRow = (level, over = {}) => ({
+    level,
+    spotlight: 'false (match)',
+    spawns: 'match (tank 0)',
+    position: 'match',
+    heading: 'match',
+    states: 'match',
+    ...over,
+  });
+
+  // Exact allowlist across all 99 levels passes with 0 failures.
+  const exactRows = Array.from({ length: 99 }, (_, i) => {
+    const lvl = i + 1;
+    const allowed = DIFF_ALLOWLIST[lvl] ?? [];
+    return mkRow(lvl, {
+      ...(allowed.includes('spawns') ? { spawns: 'DIFF: s1 crate count 16/0' } : {}),
+      ...(allowed.includes('position') ? { position: 's1: crate#0 spawn position: orig (0.0, 0.0), ours (10.0, 10.0)' } : {}),
+      ...(allowed.includes('states') ? { states: 's1: tank#0 state ours G_WANDER (orig 7) @orig t=1, ours t=1' } : {}),
+    });
+  });
+  assert.deepEqual(checkAllowlist(exactRows), []);
+  assert.deepEqual(DIFF_ALLOWLIST[73], ['position']);
+  assert.deepEqual(DIFF_ALLOWLIST[82], ['position']);
+  assert.deepEqual(DIFF_ALLOWLIST[88], ['spawns', 'position', 'states']);
+
+  // New diff outside allowlist fails and names the level.
+  for (const [field, val] of [
+    ['position', 's1: tank#0 spawn position: orig (0.0, 0.0), ours (5.0, 0.0)'],
+    ['heading', 's1: tank#0 spawn heading: orig 0.00, ours 5.00'],
+    ['spawns', 'DIFF: s1 tank count 1/0'],
+    ['states', 's1: tank#0 state ours G_DRIVE (orig 1) @orig t=0, ours t=0'],
+  ]) {
+    const f = checkAllowlist([mkRow(1, { [field]: val })]);
+    assert.equal(f.length, 1);
+    assert.match(f[0], /level 1/);
+    assert.match(f[0], new RegExp(field));
+  }
+
+  // Allowlisted level with an extra unallowlisted diff fails and names the level.
+  const extra = checkAllowlist([mkRow(6, { position: 's1: crate#0 spawn position: diff', heading: 's1: c130#0 spawn heading: diff' })]);
+  assert.equal(extra.length, 1);
+  assert.match(extra[0], /level 6.*heading/);
+
+  // Stale allowlist entry (allowlisted level that now matches) fails and names the level.
+  const stale = checkAllowlist([mkRow(6)]);
+  assert.equal(stale.length, 1);
+  assert.match(stale[0], /level 6.*stale.*position/);
 });
