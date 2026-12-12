@@ -233,6 +233,25 @@ static void test_flow(void) {
     n = ui_buttons(&f, &c, b, 128); int cells = 0; for (int i = 0; i < n; i++) cells += b[i].id >= CELL_BASE;
     CHECK(cells == 9 && b[0].x == 141 && b[0].y == 87 && b[0].w == 113 && b[0].h == 95 && b[4].x == 264 && b[4].y == 192);
     click_id(&f, &c, CELL_BASE + 5, &e); CHECK(f.screen == US_VEHDATA && f.vehicle == 5 && !strcmp(UI_VEH_PAGES[3], "data/MBT70"));
+    /* US_VEHDATA arrows: PREV (64,225,32,32) and NEXT (543,225,32,32) step 0..8, absent at ends (SPEC-UI-092, SPEC-UI-109d) */
+    for (int i = 5; i < 8; i++) {
+        e = ui_flow_click(&f, &c, 559, 241); CHECK(e.snd == SND_CLICK && f.vehicle == i + 1);
+    }
+    n = ui_buttons(&f, &c, b, 128); arrows = 0;
+    for (int i = 0; i < n; i++) if (b[i].id == B_ARROW_L || b[i].id == B_ARROW_R) { CHECK(b[i].id == B_ARROW_L && b[i].x == 64 && b[i].y == 225 && b[i].w == 32 && b[i].h == 32); arrows++; }
+    CHECK(arrows == 1);                                                                                                  /* cell 8: no NEXT */
+    e = ui_flow_click(&f, &c, 559, 241); CHECK(e.snd == SND_NONE && f.vehicle == 8);
+    e = ui_flow_key(&f, &c, UK_RIGHT); CHECK(e.snd == SND_NONE && f.vehicle == 8);
+    for (int i = 8; i > 0; i--) {
+        e = ui_flow_click(&f, &c, 80, 241); CHECK(e.snd == SND_CLICK && f.vehicle == i - 1);
+    }
+    n = ui_buttons(&f, &c, b, 128); arrows = 0;
+    for (int i = 0; i < n; i++) if (b[i].id == B_ARROW_L || b[i].id == B_ARROW_R) { CHECK(b[i].id == B_ARROW_R && b[i].x == 543 && b[i].y == 225 && b[i].w == 32 && b[i].h == 32); arrows++; }
+    CHECK(arrows == 1);                                                                                                  /* cell 0: no PREV */
+    e = ui_flow_click(&f, &c, 80, 241); CHECK(e.snd == SND_NONE && f.vehicle == 0);
+    e = ui_flow_key(&f, &c, UK_LEFT); CHECK(e.snd == SND_NONE && f.vehicle == 0);
+    e = ui_flow_key(&f, &c, UK_RIGHT); CHECK(e.snd == SND_CLICK && f.vehicle == 1);
+    ui_flow_tick(&f, .1f); CHECK(f.arrow_a[0] == 40.f && f.arrow_a[1] == 40.f);
     ui_flow_key(&f, &c, UK_ESC); CHECK(f.screen == US_VEHLIST); ui_flow_key(&f, &c, UK_ESC); settle(&f, &c); CHECK(f.screen == US_MAIN);
 
     /* PLAY: doors open, frame retracts, then UA_START at the saved level; no level grid in the original */

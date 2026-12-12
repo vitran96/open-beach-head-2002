@@ -180,7 +180,14 @@ it('ui-flow-walk: every screen by its real control, back and Esc, each drawn', a
   for (let i = 0; i < 9; i++) {
     await click(...CELL(i)); await g.step(5);
     assert.deepEqual([(await ui()).screen, (await ui()).vehicle], ['vehdata', i], `vehicle cell ${i}`);
-    if (i === 0) await look('vehdata');
+    if (i === 0) {
+      await look('vehdata');
+      await click(...ARROW.prev); assert.equal((await ui()).vehicle, 0, 'vehdata prev clamped at 0');
+      await click(...ARROW.next); assert.equal((await ui()).vehicle, 1, 'vehdata next -> 1');
+      await click(...ARROW.prev); assert.equal((await ui()).vehicle, 0, 'vehdata prev -> 0');
+    } else if (i === 8) {
+      await click(...ARROW.next); assert.equal((await ui()).vehicle, 8, 'vehdata next clamped at 8');
+    }
     await key('ESCAPE'); await g.step(2); assert.equal((await ui()).screen, 'vehlist', `Esc leaves vehicle ${i}`);
   }
   await click(...SLOT[3]); await expect('main', {}, 'EXIT leaves the vehicle list');

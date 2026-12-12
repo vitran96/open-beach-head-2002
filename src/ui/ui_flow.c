@@ -57,8 +57,9 @@ static const int CELL_X[3] = { 141, 264, 387 }, CELL_Y[3] = { 87, 192, 298 };
 static int put(UiBtn *o, int n, int max, UiBtn b) { if (n < max) o[n] = b; return n + 1; }
 static UiBtn rect(int id, int x, int y, int w, int h) { return (UiBtn){ id, x, y, w, h, 0, 0, 0, 0 }; }
 
-/* Page arrows exist only on the overview and credits decks, prev from page 1, next until the last page (0x406450). */
+/* Page arrows exist on the overview and credits decks (0x406450) and the vehicle data page (0x4068c0). */
 static int arrow_on(const UiFlow *f, int next) {
+    if (f->screen == US_VEHDATA) return next ? f->vehicle < 8 : f->vehicle > 0;
     if (f->screen != US_SLIDES || (f->deck != DECK_OVERVIEW && f->deck != DECK_CREDITS)) return 0;
     return next ? f->page < ui_deck_len(f->deck) - 1 : f->page > 0;
 }
@@ -99,13 +100,11 @@ int ui_buttons(const UiFlow *f, const UiConfig *c, UiBtn *o, int max) {
     case US_VEHLIST:
         for (int i = 0; i < 9; i++) n = put(o, n, max, rect(CELL_BASE + i, CELL_X[i % 3], CELL_Y[i / 3], 113, 95));
         break;
-    case US_SLIDES:
-        if (f->deck == DECK_OVERVIEW || f->deck == DECK_CREDITS) {      /* page arrows: shown only where a page exists (0x406450) */
-            if (arrow_on(f, 0)) n = put(o, n, max, rect(B_ARROW_L, PX(.1f, .46875f, .05f, .0667f)));
-            if (arrow_on(f, 1)) n = put(o, n, max, rect(B_ARROW_R, PX(.8484375f, .46875f, .05f, .0667f)));
-        }
+    case US_SLIDES: case US_VEHDATA:
+        if (arrow_on(f, 0)) n = put(o, n, max, rect(B_ARROW_L, PX(.1f, .46875f, .05f, .0667f)));
+        if (arrow_on(f, 1)) n = put(o, n, max, rect(B_ARROW_R, PX(.8484375f, .46875f, .05f, .0667f)));
         break;
-    case US_SCORES: case US_VEHDATA: break;
+    case US_SCORES: break;
     default: return 0;
     }
     for (int i = 0; i < NMAIN; i++) n = put(o, n, max, MAIN[i]);     /* the bar is clickable wherever it is drawn (SPEC-UI-096a) */
@@ -204,7 +203,11 @@ static UiEvent press(UiFlow *f, UiConfig *c, int id) {
         }
         return e;
     }
-    if (id == B_ARROW_L || id == B_ARROW_R) { f->page += id == B_ARROW_R ? 1 : -1; return ev(UA_NONE, 0, SND_CLICK); }
+    if (id == B_ARROW_L || id == B_ARROW_R) {
+        int d = id == B_ARROW_R ? 1 : -1;
+        if (f->screen == US_VEHDATA) f->vehicle += d; else f->page += d;
+        return ev(UA_NONE, 0, SND_CLICK);
+    }
     if (id >= B_FILE && id <= B_SCORES) {
         int dd = id == B_FILE ? DD_FILE : id == B_OPTIONS ? DD_OPTIONS : id == B_HELP ? DD_HELP : 0;
         /* 0x4018a5: the lit button is skipped by the hit loop; ours also lets a closed pull-down (click outside) reopen */
@@ -265,7 +268,11 @@ UiEvent ui_flow_key(UiFlow *f, UiConfig *c, UiKey k) {
     case US_LOAD: case US_VEHLIST: case US_OPT_AUDIO: case US_OPT_VIDEO: case US_OPT_CONTROLS:
         if (k == UK_ESC) return press(f, c, B_ICON + I_EXIT);
         break;
-    case US_VEHDATA: if (k == UK_ESC) f->screen = US_VEHLIST; break;
+    case US_VEHDATA:
+        if (k == UK_LEFT && f->vehicle > 0) { f->vehicle--; return ev(UA_NONE, 0, SND_CLICK); }
+        if ((k == UK_RIGHT || k == UK_ENTER) && f->vehicle < 8) { f->vehicle++; return ev(UA_NONE, 0, SND_CLICK); }
+        if (k == UK_ESC) f->screen = US_VEHLIST;
+        break;
     default: break;
     }
     return ev(UA_NONE, 0, SND_NONE);

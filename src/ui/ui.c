@@ -405,7 +405,7 @@ static void draw_screen(void) {
         doors(d); frame(b);
         if (!cover && scr == US_SLIDES && F.deck == DECK_INTERFACE && F.sub_page == 0 && F.trans == TR_NONE)
             page512(UI_DECKS[F.deck][F.sub_page], WHITE);   /* 0x405820: over borders/screws/corner bars, under main bars (SPEC-UI-107) */
-        if (!cover && scr == US_SLIDES) draw_arrows(m);                  /* after the frame, over it (0x4054c0 then 0x406450) */
+        if (!cover && (scr == US_SLIDES || scr == US_VEHDATA)) draw_arrows(m);   /* after the frame, over it (0x4054c0 then 0x406450 / 0x4068c0) */
         if (scr == US_MAIN && F.trans == TR_NONE) { draw_main_buttons(b); draw_dropdown(m); }
         else if (!cover && is_sub(scr)) draw_main_buttons(b);              /* every screen with the frame draws the bar (0x4038aa -> 0x401130, rows only on main) */
     }
@@ -466,7 +466,11 @@ int ui_debug_goto(const char *n) {
     if (!strcmp(n, "loading")) { F.screen = US_LOADING; F.trans = TR_NONE; hold_loading = 1; return 0; }
     if (!strcmp(n, "introblank")) { F.screen = US_INTRO; F.card = -1; F.tt = 1; return 0; }                                         /* the 2.5 s blank stage */
     if (!strncmp(n, "intro", 5)) { F.screen = US_INTRO; F.card = atoi(n + 5) % 4; F.phase = 1; F.alpha = 255; return 0; }          /* intro0..3 */
-    if (!strncmp(n, "vehicle", 7)) { F.screen = US_VEHDATA; F.vehicle = atoi(n + 7) % 9; return 0; }                               /* vehicle0..8 */
+    if (!strncmp(n, "vehicle", 7)) {
+        F.screen = US_VEHDATA; F.vehicle = atoi(n + 7) % 9; F.trans = TR_NONE; F.sel = B_WEAPONS;
+        F.arrow_a[0] = F.vehicle > 0 ? ARROW_ALPHA_MAX : 0; F.arrow_a[1] = F.vehicle < 8 ? ARROW_ALPHA_MAX : 0;
+        return 0;
+    } /* vehicle0..8 */
     for (unsigned i = 0; i < sizeof T / sizeof *T; i++) if (!strcmp(T[i].n, n)) {
         F.screen = T[i].s; F.dd = T[i].dd; F.deck = T[i].deck; F.sub_page = T[i].sub; F.trans = TR_NONE; F.score = 12;
         F.rank = !strcmp(n, "name") ? 0 : -1; F.arrow_a[0] = 0; F.arrow_a[1] = F.screen == US_SLIDES && (F.deck == DECK_OVERVIEW || F.deck == DECK_CREDITS) ? ARROW_ALPHA_MAX : 0;   /* page 0: next arrow only, already faded in */ strcpy(F.text, C.name); F.text_len = (int)strlen(F.text);
