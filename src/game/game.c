@@ -568,20 +568,16 @@ static void proj_pass(Game *g, GameEnt *b, const GameRay *ray, int kind_lo, int 
         if (mode != 2 && !targetable(t)) continue;   /* mode 2 has its own gate: dying and blasted soldiers stop bullets too (SPEC-GAME-086) */
         int part;
         if (mode == 1) {
-            if (t->kind == GK_CRATE) {   /* the carrier slot's parachute is tested (0x415f2b, 0x4186b4), the crate hangs 250 below it (0x40a0e5); bullets and shells alike */
-                float pc[3] = { t->pos[0], t->pos[1] + 250, t->pos[2] };
-                part = ent_hit_shape(g, t, 7, pc, 700, b->pos, ray);
-            } else if (t->kind == GK_SOLDIER && t->state == SO_FALL) {
-                /* the original tests the CARRIER entity: centre, gate and pose (pitch, yaw; roll 0) are the carrier's own (SPEC-GAME-082, 0x418a36).
-                   shortcut: a trooper with no carrier keeps its own pose, the old test, until a carrier-less SO_FALL is shown to exist. */
-                GameEnt cr = *t; float pc[3] = { t->pos[0], t->pos[1] + 300, t->pos[2] };
-                if (t->parent >= 0) {
-                    const int ci = t->parent;
-                    cr.pitch = g->carrier[ci].pitch; cr.yaw = g->carrier[ci].yaw; cr.roll = 0;
-                    memcpy(pc, g->carrier[ci].pos, sizeof pc);
-                }
-                part = ent_hit_shape(g, &cr, 7, pc, 700, b->pos, ray);
-            } else continue;
+            if (t->kind != GK_CRATE && !(t->kind == GK_SOLDIER && t->state == SO_FALL)) continue;
+            /* the original tests the CARRIER entity: centre, gate and pose (pitch, yaw; roll 0) are the carrier's own (SPEC-GAME-082, SPEC-GAME-136, 0x415f2b, 0x4186b4, 0x418a36).
+               shortcut: a carrier-less crate/trooper keeps its own pose and +250/+300 fallback. */
+            GameEnt cr = *t; float pc[3] = { t->pos[0], t->pos[1] + (t->kind == GK_CRATE ? 250 : 300), t->pos[2] };
+            if (t->parent >= 0) {
+                const int ci = t->parent;
+                cr.pitch = g->carrier[ci].pitch; cr.yaw = g->carrier[ci].yaw; cr.roll = 0;
+                memcpy(pc, g->carrier[ci].pos, sizeof pc);
+            }
+            part = ent_hit_shape(g, &cr, 7, pc, 700, b->pos, ray);
         } else if (mode == 2) {
             if (!t->active || t->kind != GK_SOLDIER || t->state == SO_DEAD || t->state == SO_FALL) continue;   /* state >= 2 (0x4249e9) */
             part = soldier_hit(t, b->pos, b->vel) ? 0 : -1;

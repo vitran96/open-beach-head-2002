@@ -1170,6 +1170,22 @@ static void test_s12d_canopy_carrier_pose(void) {
     free(g);
 }
 
+/* SPEC-GAME-136 (W2-C5): a shell at a prize crate's canopy (shape 7) is tested in the CARRIER's pose (pitch 45, yaw 90, roll 0), not the crate's (yaw 0, pitch 0). */
+static void test_crate_canopy_carrier_pose(void) {
+    static float verts[12] = { -40, -200, 0,  40, -200, 0,  40, 200, 0,  -40, 200, 0 };
+    static ObhShapePoly polys[1] = { { 0, 4, 1 } };
+    static ObhShape shapes[8] = { [7] = { 0, 1, 1 } };
+    GameWorld w = { 0 }; w.have_shapes = 1; w.shapes.n_shapes = 8; w.shapes.shapes = shapes; w.shapes.polys = polys; w.shapes.verts = verts;
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nEnd\n", &w, 1); GameInput in = { 0 };
+    g->carrier[0].active = 1; g->carrier[0].pos[0] = 0; g->carrier[0].pos[1] = 1000; g->carrier[0].pos[2] = 3000;
+    g->carrier[0].yaw = 90; g->carrier[0].pitch = 45; g->carrier[0].prate = 0;
+    GameEnt *c = ent_alloc(g, GK_CRATE); c->active = 1; c->sub = PRIZE_SHELLS; c->parent = 0; c->pos[0] = 0; c->pos[1] = 750; c->pos[2] = 3000;
+    GameEnt *sh = ent_alloc(g, GK_PSHELL); sh->active = 1; sh->pos[0] = 20; sh->pos[1] = 1060; sh->pos[2] = 3020; sh->vel[0] = 200;
+    game_step(g, &in);
+    CHECK(c->kind == GK_NONE && g->shells == 9);   /* hits only when carrier yaw=90, pitch=45 are applied */
+    free(g);
+}
+
 /* FX-37/39: Jet/Cobra 0.08/0.92 & 0.05/0.95 smoothing, Cobra <30 4-axis wobble, Jet J_AIM->J_FIRE, 3D Col0/Col1/Col2 */
 static void test_fx37_39_air_smoothing_geometry(void) {
     Game *g = so_game(); GameInput in = { 0 };
@@ -4067,7 +4083,7 @@ int main(void) {
     /* lane-N tests */
     test_f7h_dying_stops_bullet();
     test_f9_burn();
-    test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_k4_tank_turret_entity(); test_s2_turret_flight(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_s12b_carrier_reparent(); test_s12d_canopy_carrier_pose(); test_z3_move_wide(); test_z4_cobra_gun_origin();
+    test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_k4_tank_turret_entity(); test_s2_turret_flight(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_s12b_carrier_reparent(); test_s12d_canopy_carrier_pose(); test_crate_canopy_carrier_pose(); test_z3_move_wide(); test_z4_cobra_gun_origin();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
