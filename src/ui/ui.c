@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <raylib.h>
+#include <rlgl.h>
 
 static UiFlow F;
 static UiConfig C;
@@ -95,8 +96,8 @@ static void page(const char *base, Color c) {
     Rectangle R[4]; for (int i = 0; i < 4; i++) { float r[4]; ui_page_tile(i, r); R[i] = (Rectangle){ r[0], r[1], r[2], r[3] }; }
     tiles(base, R, c);
 }
-static void page512(const char *base, Color c) {            /* fondo / interface: 512x512 shown 16 px off the top and bottom */
-    static const Rectangle R[4] = { { 64, -16, 256, 256 }, { 320, -16, 256, 256 }, { 64, 240, 256, 256 }, { 320, 240, 256, 256 } };
+static void page512(const char *base, Color c) {            /* fondo / interface: 512x512 shown 16 px off the top and bottom (+0.5 D3D7 pixel center, SPEC-UI-107) */
+    static const Rectangle R[4] = { { 64.5f, -15.5f, 256, 256 }, { 320.5f, -15.5f, 256, 256 }, { 64.5f, 240.5f, 256, 256 }, { 320.5f, 240.5f, 256, 256 } };
     tiles(base, R, c);
 }
 static void fullpage(const char *base, Color c) {           /* ini / fin: 2x2 tiles over the whole canvas */
@@ -281,7 +282,7 @@ static void draw_icons(Vector2 m) {
     UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128);
     for (int i = 0; i < n; i++) if (b[i].id >= B_ICON && b[i].id < B_ICON + I_COUNT) {
         int ic = b[i].id - B_ICON, hov = F.trans == TR_NONE && inside(m, &b[i]);
-        src_blit(sh, (Rectangle){ 80.f * (ic % 3), V0[ic / 3] + (hov ? 16 : 0), 80, 16 }, (Rectangle){ (float)b[i].x, (float)b[i].y + 1, 80, 16 }, WHITE);   /* +1: the original's label sits one row lower (measured, SPEC-UI-106) */
+        src_blit(sh, (Rectangle){ 80.f * (ic % 3), V0[ic / 3] + (hov ? 16 : 0), 80, 16 }, (Rectangle){ (float)b[i].x + 0.5f, (float)b[i].y + 1, 80, 16 }, WHITE);   /* +0.5 x, +1 y: D3D7 pixel-center + measured row offset (SPEC-UI-106/107) */
     }
 }
 static void draw_arrows(Vector2 m) {   /* 0x406450: flecha.tga 32x32 at (64,225) mirrored / (543,225), alpha F.arrow_a (0..150), a second pass at 150 under the mouse */
@@ -341,7 +342,8 @@ static void draw_vehlist(Vector2 m) {   /* 0x407880: fondo, frame square + thumb
 
 static void draw_slide(void) {
     const char *pg = UI_DECKS[F.deck][F.deck == DECK_CONTROLS || F.deck == DECK_INTERFACE ? F.sub_page : F.page];
-    if (F.deck == DECK_INTERFACE && F.sub_page == 0) { page512("TEXMENU/fondo", WHITE); page512(pg, WHITE); } else page(pg, WHITE);
+    if (F.deck == DECK_INTERFACE && F.sub_page == 0) page512("TEXMENU/fondo", WHITE);
+    else page(pg, WHITE);
 }
 
 /* title screen (SPEC-UI-082): machine gun, five 128x64 buttons, hover extras */
@@ -401,6 +403,8 @@ static void draw_screen(void) {
     }
     if (b > 0) {
         doors(d); frame(b);
+        if (!cover && scr == US_SLIDES && F.deck == DECK_INTERFACE && F.sub_page == 0 && F.trans == TR_NONE)
+            page512(UI_DECKS[F.deck][F.sub_page], WHITE);   /* 0x405820: over borders/screws/corner bars, under main bars (SPEC-UI-107) */
         if (!cover && scr == US_SLIDES) draw_arrows(m);                  /* after the frame, over it (0x4054c0 then 0x406450) */
         if (scr == US_MAIN && F.trans == TR_NONE) { draw_main_buttons(b); draw_dropdown(m); }
         else if (!cover && is_sub(scr)) draw_main_buttons(b);              /* every screen with the frame draws the bar (0x4038aa -> 0x401130, rows only on main) */
@@ -415,12 +419,16 @@ static void present(void) {                    /* canvas -> output through the s
         static int rn;
         if (rn != n) { if (rn) UnloadRenderTexture(RT2); RT2 = LoadRenderTexture(UI_W * n, UI_H * n); SetTextureFilter(RT2.texture, TEXTURE_FILTER_BILINEAR); rn = n; }
         SetTextureFilter(RT.texture, TEXTURE_FILTER_POINT);
-        BeginTextureMode(RT2); DrawTexturePro(RT.texture, sr, (Rectangle){ 0, 0, UI_W * n, UI_H * n }, (Vector2){ 0 }, 0, WHITE); EndTextureMode();
+        BeginTextureMode(RT2); rlSetBlendFactors(RL_ONE, RL_ZERO, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM);
+        DrawTexturePro(RT.texture, sr, (Rectangle){ 0, 0, UI_W * n, UI_H * n }, (Vector2){ 0 }, 0, WHITE);
+        EndBlendMode(); EndTextureMode();
         SetTextureFilter(RT.texture, TEXTURE_FILTER_BILINEAR);
         src = RT2.texture; sr = (Rectangle){ 0, 0, (float)UI_W * n, -(float)UI_H * n };
     } else SetTextureFilter(RT.texture, f.s == n ? TEXTURE_FILTER_POINT : TEXTURE_FILTER_BILINEAR);
     ClearBackground(BLACK);
+    rlSetBlendFactors(RL_ONE, RL_ZERO, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM);
     DrawTexturePro(src, sr, (Rectangle){ (float)f.x, (float)f.y, (float)f.w, (float)f.h }, (Vector2){ 0 }, 0, WHITE);
+    EndBlendMode();
 }
 static void pointer(void) {                  /* the cursor is the arrow in cuadrados.tga (u .754..1, v 0...25), 64 canvas px = 64*s output px (main loop tail of 0x402050) */
     Vector2 m; in_mouse_pos(&m.x, &m.y); Texture2D t = tex("TEXMENU/cuadrados"); float k = window_fit().s;
