@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Capture matched screenshot pairs (orig via bh2-probe, ours via control channel) under out/ and score with pngDiff.
-// Usage: node tools/trace/shotpair.mjs --level N [--seed S] [--tick T] [--size 800x600] [--dx N --dy N --aim-ticks K] [--input FILE.json] [--batch LIST.json] [--ui SCREEN] [--orig-png FILE] [--out DIR] [--reuse-orig] [--timeout S]
+// Usage: node tools/trace/shotpair.mjs --level N [--seed S] [--tick T] [--size 800x600] [--dx N --dy N --aim-ticks K] [--input FILE.json] [--batch LIST.json] [--ui SCREEN] [--orig-png FILE] [--mask x,y,w,h] [--out DIR] [--reuse-orig] [--timeout S]
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -20,9 +20,17 @@ export function parseSize(s) {
   return { w, h, text: `${w}x${h}` };
 }
 
+export function parseMask(v) {
+  const parts = Array.isArray(v) ? v.map(String) : String(v ?? '').split(',');
+  if (parts.length !== 4 || !parts.every((p) => /^\d+$/.test(p))) throw new Error(`bad --mask "${v}": expected x,y,w,h`);
+  const [x, y, w, h] = parts.map(Number);
+  if (w <= 0 || h <= 0) throw new Error(`--mask ${x},${y},${w},${h} must have w,h > 0`);
+  return { x, y, w, h };
+}
+
 export function parseArgs(argv) {
   const vals = {}, flags = new Set();
-  const VALUE_OPTS = new Set(['level', 'seed', 'tick', 'size', 'dx', 'dy', 'aim-ticks', 'input', 'batch', 'ui', 'orig-png', 'out', 'timeout']);
+  const VALUE_OPTS = new Set(['level', 'seed', 'tick', 'size', 'dx', 'dy', 'aim-ticks', 'input', 'batch', 'ui', 'orig-png', 'mask', 'out', 'timeout']);
   const BOOL_OPTS = new Set(['reuse-orig']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -33,11 +41,12 @@ export function parseArgs(argv) {
     if (i + 1 >= argv.length) throw new Error(`missing value for ${a}`);
     vals[k] = argv[++i];
   }
+  const mask = vals.mask !== undefined ? parseMask(vals.mask) : null;
   const batch = vals.batch ?? null;
   if (batch) {
     const timeout = vals.timeout !== undefined ? Number(vals.timeout) : 120;
     if (!(timeout > 0)) throw new Error(`bad --timeout: ${vals.timeout}`);
-    return { batch, out: vals.out ?? null, reuseOrig: flags.has('reuse-orig'), timeout };
+    return { batch, out: vals.out ?? null, reuseOrig: flags.has('reuse-orig'), mask, timeout };
   }
   const int = (k, def, lo, hi) => {
     if (vals[k] === undefined) return def;
@@ -63,7 +72,7 @@ export function parseArgs(argv) {
     throw new Error(`--size ${size.text} must be 4:3 when capturing orig via bh2-probe`);
   }
   const defaultOut = ui ? `out/shotpair/ui-${ui}` : `out/shotpair/lvl${level}-s${seed}-t${tick}`;
-  return { level, seed, tick, size, dx, dy, aimTicks, input, inputSpec: null, ui, origPng, out: vals.out ?? defaultOut, reuseOrig: flags.has('reuse-orig'), timeout };
+  return { level, seed, tick, size, dx, dy, aimTicks, input, inputSpec: null, ui, origPng, mask, out: vals.out ?? defaultOut, reuseOrig: flags.has('reuse-orig'), timeout };
 }
 
 // Enforce all generated PNGs/artifacts stay inside <baseRoot>/out/ (never committed, ADR-0017).
@@ -85,9 +94,26 @@ export function resolveOutPaths(outDir, baseRoot = root) {
   };
 }
 
-export function diffShotBuffers(origBuf, oursBuf) {
+export function diffShotBuffers(origBuf, oursBuf, mask = null) {
   const a = decodePng(origBuf), b = decodePng(oursBuf);
-  const diff = pngDiff(a, b);
+  let diff;
+  if (!mask) {
+    diff = pngDiff(a, b);
+  } else if (a.w !== b.w || a.h !== b.h) {
+    diff = 1;
+  } else {
+    const mx0 = mask.x, my0 = mask.y, mx1 = mask.x + mask.w, my1 = mask.y + mask.h;
+    let bad = 0, total = 0;
+    for (let y = 0; y < a.h; y++) {
+      for (let x = 0; x < a.w; x++) {
+        if (x >= mx0 && x < mx1 && y >= my0 && y < my1) continue;
+        total++;
+        const p = y * a.w + x;
+        for (let c = 0; c < 3; c++) if (Math.abs(a.data[p * a.bpp + c] - b.data[p * b.bpp + c]) > 24) { bad++; break; }
+      }
+    }
+    diff = total ? bad / total : 0;
+  }
   return {
     diff,
     diffPct: Number((diff * 100).toFixed(2)),
@@ -97,8 +123,8 @@ export function diffShotBuffers(origBuf, oursBuf) {
   };
 }
 
-export function diffShotFiles(origPath, oursPath) {
-  return diffShotBuffers(readFileSync(origPath), readFileSync(oursPath));
+export function diffShotFiles(origPath, oursPath, mask = null) {
+  return diffShotBuffers(readFileSync(origPath), readFileSync(oursPath), mask);
 }
 
 function loadInputSpec(opts) {
@@ -220,7 +246,7 @@ export async function runShotPair(opts) {
   mkdirSync(paths.dirAbs, { recursive: true });
   const hasOrig = captureOrig(opts, paths, inputSpec);
   await captureOurs(opts, paths, inputSpec);
-  const comparison = hasOrig ? diffShotFiles(paths.origPath, paths.oursPath) : null;
+  const comparison = hasOrig ? diffShotFiles(paths.origPath, paths.oursPath, opts.mask ?? null) : null;
   const summary = {
     ...(opts.name ? { name: opts.name } : {}),
     ...(opts.rows ? { rows: opts.rows } : {}),
@@ -233,6 +259,7 @@ export async function runShotPair(opts) {
     dy: opts.dy,
     aimTicks: opts.aimTicks,
     hasInput: Boolean(inputSpec),
+    ...(opts.mask ? { mask: opts.mask } : {}),
     orig: hasOrig ? path.relative(root, paths.origPath) : null,
     ours: paths.oursRel,
     comparison,
@@ -282,6 +309,7 @@ export function normalizeBatchEntries(raw, defaults = {}) {
       inputSpec: e.inputSpec ?? null,
       ui,
       origPng: e.origPng ?? null,
+      mask: e.mask !== undefined ? parseMask(e.mask) : (defaults.mask ?? null),
       oursSteps: e.steps ? stepsToOursSteps(e.steps) : (e.oursSteps ?? null),
       oursIni: e.oursIni ?? null,
       out,

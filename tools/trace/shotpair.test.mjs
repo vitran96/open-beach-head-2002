@@ -212,12 +212,32 @@ test('scripts/trace/ui-pairs.json aligns with MENU_STEPS front-end captures', ()
   }
   const uiRaw = JSON.parse(readFileSync(path.join(root, 'scripts/trace/ui-pairs.json'), 'utf8'));
   const uiEntries = normalizeBatchEntries(uiRaw);
-  assert.equal(uiEntries.length, 29 + 13 + 3);   // 28 menu-shots captures + ui-continue-menu (out/ref/ui15, UI-15) + 13 ui-more pages (K6) + 3 name-entry pairs (UI-10, out/ref/ui-more/scorename)
+  assert.equal(uiEntries.length, 29 + 13 + 3 + 7);   // + 4 title hover + 3 weapdata (W2-T2, out/ref/wine-b)
   for (const e of uiEntries) {
     assert.ok(e.ui, `missing ui screen on ${e.name}`);
     assert.equal(e.size.text, '640x480');
-    assert.ok(shots.has(e.origPng) || /^out\/ref\/menu-shots-trans\/rec\/f\d{3}\.png$/.test(e.origPng) || e.origPng.startsWith('out/ref/ui15/') || e.origPng.startsWith('out/ref/ui-more/'), `${e.origPng} not produced by MENU_STEPS`);
+    assert.ok(shots.has(e.origPng) || /^out\/ref\/menu-shots-trans\/rec\/f\d{3}\.png$/.test(e.origPng) || e.origPng.startsWith('out/ref/ui15/') || e.origPng.startsWith('out/ref/ui-more/') || e.origPng.startsWith('out/ref/wine-b/'), `${e.origPng} not produced by MENU_STEPS`);
   }
+});
+
+test('--mask ignores differing pixels inside mask and still fails outside', () => {
+  const m = parseArgs(['--level', '1', '--mask', '1,1,2,2']).mask;
+  assert.deepEqual(m, { x: 1, y: 1, w: 2, h: 2 });
+  assert.throws(() => parseArgs(['--level', '1', '--mask', '1,2,3']), /bad --mask/);
+  assert.throws(() => parseArgs(['--level', '1', '--mask', '1,2,0,3']), /w,h > 0/);
+
+  const base = makePng(4, 4, () => [100, 120, 140]);
+  const inMask = makePng(4, 4, (x, y) => (x >= 1 && x < 3 && y >= 1 && y < 3 ? [255, 0, 0] : [100, 120, 140]));
+  assert.ok(diffShotBuffers(base, inMask).diff > 0);
+  assert.equal(diffShotBuffers(base, inMask, m).diff, 0);
+
+  const outMask = makePng(4, 4, (x, y) => (x === 0 && y === 0 ? [255, 0, 0] : [100, 120, 140]));
+  const r = diffShotBuffers(base, outMask, m);
+  assert.equal(r.diff, 1 / 12);
+  assert.equal(r.diffPct, 8.33);
+
+  const [b] = normalizeBatchEntries([{ name: 'm', ui: 'weapons', mask: '80,115,310,205' }]);
+  assert.deepEqual(b.mask, { x: 80, y: 115, w: 310, h: 205 });
 });
 
 test('stepsToOursSteps maps click, key, wait frames and sleep to control-channel calls', () => {
