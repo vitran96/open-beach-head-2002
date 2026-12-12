@@ -53,7 +53,7 @@ export const STATE_MAP = {
     18: ['SO_BURN', range(0x32, 0x3B)],
   },
 };
-const PROPERTY_KINDS = [...Object.keys(STATE_MAP), 'bomber'];
+const PROPERTY_KINDS = [...Object.keys(STATE_MAP), 'bomber', 'crate'];
 
 export function mapState(kind, ent) {
   const st = typeof ent === 'number' ? ent : ent?.state;
@@ -178,7 +178,7 @@ const oursPose = (e) => ({ x: e.pos?.[0] ?? NaN, z: e.pos?.[2] ?? NaN, yaw: e.ya
 function extractUnits(side, kind, n) {
   const units = [];
   if (side.type === 'orig') {
-    const slots = slotsOfKind(kind === 'soldier' ? 'infantry' : kind);
+    const slots = slotsOfKind(kind === 'soldier' ? 'infantry' : kind === 'crate' ? 'prize' : kind);
     for (const s of slots) {
       let cur = null;
       for (let t = 0; t < n; t++) {
@@ -284,9 +284,9 @@ export function diffProperties(origInput, oursInput, opts = {}) {
       if (au[i].spawnTick !== bu[i].spawnTick) kindDiffs.push(`${kind}#${i} spawn tick: orig ${au[i].spawnTick}, ours ${bu[i].spawnTick}`);
       const pa = au[i].pose, pb = bu[i].pose, at = `${kind}#${i}`;
       if (!fin(pa.x, pa.z, pb.x, pb.z)) kindDiffs.push(`${at} spawn position not measured: orig (${f1(pa.x)}, ${f1(pa.z)}), ours (${f1(pb.x)}, ${f1(pb.z)})`);
-      else if (Math.abs(pa.x - pb.x) > (kind === 'soldier' ? SOLDIER_POS_TOL : POS_TOL) || Math.abs(pa.z - pb.z) > (kind === 'soldier' ? SOLDIER_POS_TOL : POS_TOL)) kindDiffs.push(`${at} spawn position: orig (${f1(pa.x)}, ${f1(pa.z)}), ours (${f1(pb.x)}, ${f1(pb.z)})`);
-      // SPEC-DEBUG-105 / LVL-26: soldier heading skipped (orig stores camera yaw there, not a facing)
-      if (kind !== 'soldier') {
+      else if (Math.abs(pa.x - pb.x) > (kind === 'soldier' || kind === 'crate' ? SOLDIER_POS_TOL : POS_TOL) || Math.abs(pa.z - pb.z) > (kind === 'soldier' || kind === 'crate' ? SOLDIER_POS_TOL : POS_TOL)) kindDiffs.push(`${at} spawn position: orig (${f1(pa.x)}, ${f1(pa.z)}), ours (${f1(pb.x)}, ${f1(pb.z)})`);
+      // SPEC-DEBUG-105 / LVL-26: soldier heading skipped (orig stores camera yaw there, not a facing); crates have no heading
+      if (kind !== 'soldier' && kind !== 'crate') {
         if (!fin(pa.yaw, pb.yaw)) kindDiffs.push(`${at} spawn heading not measured: orig ${f1(pa.yaw)}, ours ${f1(pb.yaw)}`);
         else if (angDiff(pa.yaw, pb.yaw) > SPAWN_YAW_TOL) kindDiffs.push(`${at} spawn heading: orig ${pa.yaw.toFixed(2)}, ours ${pb.yaw.toFixed(2)}`);
       }

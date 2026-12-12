@@ -213,6 +213,7 @@ static BOOL WINAPI fake_get_msg(MSG *m, void *w, DWORD mn, DWORD mx) {
         m->hwnd = w; m->message = 0x0102u; /* WM_CHAR */
         m->wParam = pending_key; m->lParam = 0;
         pending_key = 0;
+        if (in_ticks[tick_n].flags & INPUT_HOLD) hold_next = 1;
         return 1;
     }
     return 0;

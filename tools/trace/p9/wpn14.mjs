@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // WPN-14 / WPN-15 / WPN-17: player missile compare, original (run dir: ticks.bin, extra.bin, optional sound.bin) vs ours (ours.json).
-// Scenarios: wpn-missile (items 1-3: presses, rails, speed), wpn-missile-jet (item 4: jet shatter + ExFar below 300),
+// Scenarios: wpn-missile (items 1-3: presses, rails, speed), wpn-missile-jet (item 4: missile-vs-jet < 300 sphere shatter + ExFar),
 // wpn-missile-sold (item 5: soldier blast states 0x46..0x4A). Each scenario runs only its items.
 // node tools/trace/p9/wpn14.mjs --scenario <name> [--seed <n>] [--orig <run dir>] [--ours <ours.json>] [--input <spec.json>]
 // Exit 0 when every item of the scenario PASSes, 1 on any mismatch or missing data, 2 on usage error.
@@ -13,13 +13,13 @@ import { parseSoundBin, origOneShots } from '../sound.mjs';
 
 export const TOL = 1;                        // position / speed tolerance, units per tick
 export const MISSILE_SLOTS = [0x1d6, 0x1d7]; // orig player missile entity slots (spec/analysis/trace-weapons.md section 3)
-export const ALT_MAX = 300;                  // jet altitude below which a shatter must carry ExFar (WPN-15)
+export const HIT_RADIUS = 300;               // missile-vs-jet 3D sphere shatter radius at Y >= 800 (SPEC-GAME-032)
 export const BLAST_LO = 0x46, BLAST_HI = 0x4a; // orig soldier blast states (WPN-17)
 export const OURS_BLAST = 8;                 // ours SO_BLAST (include/obh/game.h, SO_DEAD = 0)
 export const EXFAR_LO = 0x32, EXFAR_HI = 0x35; // orig sound slots of ExFar.wav (tools/trace/sound.mjs)
 export const ITEMS = { 'wpn-missile': [1, 2, 3], 'wpn-missile-jet': [4], 'wpn-missile-sold': [5] };
 const NAMES = { 1: 'missile presses: AMMO -1 per press, same tick', 2: 'rails alternate, launch rail per press equal',
-  3: `missile speed per tick within ${TOL} unit`, 4: 'jet shatter below 300 + ExFar on the same tick', 5: 'soldier blast states 0x46..0x4A: transition ticks equal' };
+  3: `missile speed per tick within ${TOL} unit`, 4: 'missile-vs-jet < 300 sphere shatter + ExFar on the same tick', 5: 'soldier blast states 0x46..0x4A: transition ticks equal' };
 
 // View = one side (orig or ours) behind the same small interface, so each item is a pure function.
 // posAt(kind,t,slot) -> [x,y,z] | null, stateAt(kind,t,slot) -> state | null, slotsOf(kind), isBlast(state), ammo(t) -> int | null, exfar -> ticks | null.
@@ -134,11 +134,18 @@ export function speedCheck(o, u) {
   return { ok, lines };
 }
 
-// Item 4: jet shatter = live run ends before the last tick; shatter tick = first dead tick. Keep altitude < ALT_MAX
-// (y of the last live tick). Each such shatter needs the same slot and tick on the other side, and an ExFar on that tick on both sides.
+// Item 4: missile-vs-jet < 300 sphere shatter = jet and missile both end on the same tick t < v.n, with extrapolated
+// tick-t positions within HIT_RADIUS (300, SPEC-GAME-032). Each such shatter needs the same slot and tick on both sides, and ExFar on that tick.
 export function jetCheck(o, u) {
-  const shatters = (v) => flightsOf(v, 'jet').filter((f) => f.track.at(-1).tick < v.n - 1)
-    .map((f) => ({ slot: f.slot, tick: f.track.at(-1).tick + 1, alt: f.track.at(-1).pos[1] })).filter((s) => s.alt < ALT_MAX);
+  const nextPos = (f) => { const a = f.track.at(-1).pos, b = f.track.length >= 2 ? f.track.at(-2).pos : a; return a.map((v, k) => v + (v - b[k])); };
+  const shatters = (v) => {
+    const ms = flightsOf(v, 'missile').filter((m) => m.track.at(-1).tick < v.n - 1);
+    return flightsOf(v, 'jet').filter((j) => j.track.at(-1).tick < v.n - 1).flatMap((j) => {
+      const tick = j.track.at(-1).tick + 1, jp = nextPos(j);
+      const hit = ms.find((m) => m.track.at(-1).tick + 1 === tick && dist(nextPos(m), jp) < HIT_RADIUS);
+      return hit ? [{ slot: j.slot, tick, dist: dist(nextPos(hit), jp) }] : [];
+    });
+  };
   const so = shatters(o), su = shatters(u), lines = [];
   const keys = [...new Set([...so, ...su].map((s) => `${s.slot}@${s.tick}`))].sort();
   let ok = keys.length > 0;
@@ -147,9 +154,9 @@ export function jetCheck(o, u) {
     const exO = o.exfar == null ? null : !!a && o.exfar.includes(a.tick), exU = !!b && (u.exfar?.includes(b.tick) ?? false);
     const good = !!a && !!b && exO === true && exU === true;
     ok = ok && good;
-    lines.push(`  jet slot 0x${(a ?? b).slot.toString(16)} t=${a?.tick ?? 'none'}/${b?.tick ?? 'none'} alt ${(a ?? b).alt.toFixed(1)} | ExFar orig ${exO === null ? 'missing' : exO} ours ${exU} | ${good ? 'PASS' : 'FAIL'}`);
+    lines.push(`  jet slot 0x${(a ?? b).slot.toString(16)} t=${a?.tick ?? 'none'}/${b?.tick ?? 'none'} dist ${(a ?? b).dist.toFixed(1)} | ExFar orig ${exO === null ? 'missing' : exO} ours ${exU} | ${good ? 'PASS' : 'FAIL'}`);
   }
-  if (!keys.length) lines.push('  no jet shatter below 300 in either run');
+  if (!keys.length) lines.push('  no missile-vs-jet < 300 shatter in either run');
   return { ok, lines };
 }
 

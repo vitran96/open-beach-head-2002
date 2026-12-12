@@ -31,15 +31,23 @@ const origMissile = () => origView({
   ammo: (t) => ammoAt(t),
 });
 
-// wpn-missile-jet: one jet on slot 0x75 at Y 250, alive t=0..7, shattered on t=8 with ExFar on t=8.
+// wpn-missile-jet: one jet on slot 0x75 at (0, 2000, 2000) alive t=0..7, and one missile on 0x1d6 moving +280/tick in +Z
+// (at z=1520 on t=6, z=1800 on t=7 -> extrapolated z=2080 on t=8, dist 80 < 300), both shattered on t=8 with ExFar on t=8.
 const jetOrig = () => origView({
   n: N, exfar: [8],
-  ent: (t, s) => (s === 0x75 && t < 8 ? { active: 1, x: 0, y: 250, z: 0 } : { active: 0, x: 0, y: 0, z: 0 }),
+  ent: (t, s) => {
+    if (s === 0x75 && t < 8) return { active: 1, x: 0, y: 2000, z: 2000 };
+    if (s === 0x1d6 && t < 8) return { active: 1, x: 0, y: 2000, z: 1800 - 280 * (7 - t) };
+    return { active: 0, x: 0, y: 0, z: 0 };
+  },
   st: () => ({ state: 0 }), ammo: () => 20,
 });
 const oursJet = (mut = () => {}) => {
   const trace = [];
-  for (let t = 0; t < N; t++) trace.push({ tick: t, entities: t < 8 ? [{ slot: 0x75, kind: 'jet', active: true, state: 0, pos: [0, 250, 0] }] : [] });
+  for (let t = 0; t < N; t++) trace.push({ tick: t, entities: t < 8 ? [
+    { slot: 0x75, kind: 'jet', active: true, state: 0, pos: [0, 2000, 2000] },
+    { slot: 300, kind: 'missile', active: true, state: 0, pos: [0, 2000, 1800 - 280 * (7 - t)] },
+  ] : [] });
   const j = { trace, events: [{ tick: 8, type: 'snd_exfar', arg: 0 }] }; mut(j); return j;
 };
 
@@ -95,6 +103,14 @@ test('item 4 FAILs and names tick 8 when our ExFar is one tick late', () => {
   const r = item(run('wpn-missile-jet', jetOrig(), oursJet((j) => { j.events[0].tick = 9; }), []), 4);
   assert.equal(r.ok, false);
   assert.match(r.lines.join('\n'), /t=8\/8 .*ExFar orig true ours false.*FAIL/);
+});
+
+test('item 4 FAILs when the missile misses the < 300 sphere around the jet', () => {
+  const r = item(run('wpn-missile-jet', jetOrig(), oursJet((j) => {
+    for (let t = 0; t < 8; t++) j.trace[t].entities[1].pos[0] = 500;
+  }), []), 4);
+  assert.equal(r.ok, false);
+  assert.match(r.lines.join('\n'), /t=8\/none .*FAIL/);
 });
 
 test('item 4 FAILs when the original has no ExFar record (sound.bin not recorded)', () => {
