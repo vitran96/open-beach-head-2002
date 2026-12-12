@@ -1,7 +1,8 @@
 // node --test tools/trace/diff.test.mjs   (LVL-23 c130-alt crate drop & far lane position checks in diffProperties)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diffProperties } from './diff.mjs';
+import { diffProperties, worldPos } from './diff.mjs';
+import { decodeSlot } from './decode.mjs';
 import {
   TRACE_MAGIC, TRACE_VERSION, TRACE_HEADER_SIZE, TICK_PREFIX_SIZE,
   ENTITY_COUNT, ENTITY_STRIDE, STATE_COUNT, STATE_STRIDE, ENTITY_FIELDS, STATE_FIELDS, slotsOfKind, tickRecordSize,
@@ -31,9 +32,14 @@ function makeOrig(ticks) {
       buf.writeFloatLE(u.pos[2], eb + off(ENTITY_FIELDS, 'pos_z'));
       buf.writeFloatLE(u.yaw ?? 0, eb + off(ENTITY_FIELDS, 'yaw_deg'));
       if (u.carrier) {
-        buf.writeFloatLE(1, eb + off(ENTITY_FIELDS, 'm00'));
-        buf.writeFloatLE(1, eb + off(ENTITY_FIELDS, 'm11'));
-        buf.writeFloatLE(1, eb + off(ENTITY_FIELDS, 'm22'));
+        buf.writeFloatLE(u.pitch ?? 0, eb + off(ENTITY_FIELDS, 'pitch_deg'));
+        buf.writeFloatLE(u.yaw ?? 0, eb + off(ENTITY_FIELDS, 'yaw_deg'));
+        buf.writeFloatLE(u.roll ?? 0, eb + off(ENTITY_FIELDS, 'roll_deg'));
+        buf.writeFloatLE(u.m?.[0] ?? 1, eb + off(ENTITY_FIELDS, 'm00'));
+        buf.writeFloatLE(u.m?.[1] ?? 0, eb + off(ENTITY_FIELDS, 'm01'));
+        buf.writeFloatLE(u.m?.[4] ?? 1, eb + off(ENTITY_FIELDS, 'm11'));
+        buf.writeFloatLE(u.m?.[7] ?? 0, eb + off(ENTITY_FIELDS, 'm21'));
+        buf.writeFloatLE(u.m?.[8] ?? 1, eb + off(ENTITY_FIELDS, 'm22'));
       }
       const sb = rec + TICK_PREFIX_SIZE + ENTITY_COUNT * ENTITY_STRIDE + u.slot * STATE_STRIDE;
       buf.writeInt32LE(u.state ?? 1, sb + off(STATE_FIELDS, 'state'));
@@ -87,4 +93,18 @@ test('diffProperties checks c130-alt crate drop positions (parented prize slots)
   const badCount = diffProperties(orig, mkOurs((tr) => { tr[2].entities.pop(); }));
   assert.equal(badCount.ok, false);
   assert.match(badCount.diffs[0], /crate count: orig 1, ours 0/);
+});
+
+test('worldPos reconstructs carrier orientation from pitch/yaw/roll and ignores shake in m00..m22', () => {
+  const car = 0x131, sol = slotsOfKind('infantry')[0];
+  const pitch = -30.26, yaw = 127.97;
+  // Perturb m01/m11/m21 with camera shake as BH2.exe 0x403d8c does; worldPos must ignore m00..m22.
+  const buf = makeOrig([[
+    { slot: car, pos: [1000, 2000, -3000], pitch, yaw, roll: 0, carrier: true, m: [1, 0.5, 0, 0, 0.2, 0, 0, -0.4, 1] },
+    { slot: sol, parent: car, pos: [0, -300, 0], state: 1 },
+  ]]);
+  const w = worldPos(buf, 0, decodeSlot(buf, 0, sol));
+  const p = pitch * Math.PI / 180, y = yaw * Math.PI / 180;
+  const want = [1000 + 300 * Math.sin(p) * Math.sin(y), 2000 - 300 * Math.cos(p), -3000 + 300 * Math.sin(p) * Math.cos(y)];
+  want.forEach((v, i) => assert.ok(Math.abs(w.pos[i] - v) < 1e-3, `axis ${i}: ${w.pos[i]} vs ${v}`));
 });

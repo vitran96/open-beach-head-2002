@@ -73,9 +73,8 @@ export function stateMatches(kind, origState, ent) {
 }
 
 // World position of an original entity. A parented entity (a hanging paratrooper: parent = the carrier slot, e.g. 0x126, position = offset in
-// the carrier's frame, (0,-300,0) for the whole hang) is carrier position + M * offset; M = the carrier's stored 3x3 column-basis matrix
-// (Z -> X -> Y rotation, Col 2 = -forward; layout.mjs). Checked on squad seed 1 t208..: the step of the soldier's render position per tick has the
-// length of the step of this world position (12.9), not the 10.0 of the offset alone.
+// the carrier's frame, (0,-300,0) for the whole hang) is carrier position + R_y(yaw) * R_x(pitch) * R_z(roll) * offset.
+// Reconstructed from pitch_deg/yaw_deg/roll_deg instead of stored m00..m22 because BH2.exe 0x403d8c perturbs m00..m22 with camera shake.
 // shortcut: one level of parent only; a parented carrier returns null (reported, never matched).
 export function worldPos(buf, t, d) {
   const e = d.entity, v = [e.pos_x, e.pos_y, e.pos_z];
@@ -83,9 +82,12 @@ export function worldPos(buf, t, d) {
   if (e.parent >= ENTITY_COUNT) return null;
   const p = decodeSlot(buf, t, e.parent).entity;
   if (p.parent >= 0) return null;
-  const m = [p.m00, p.m01, p.m02, p.m10, p.m11, p.m12, p.m20, p.m21, p.m22];
-  const base = [p.pos_x, p.pos_y, p.pos_z];
-  return { pos: base.map((b, r) => b + m[r * 3] * v[0] + m[r * 3 + 1] * v[1] + m[r * 3 + 2] * v[2]), parent: e.parent };
+  const D2R = Math.PI / 180;
+  const r = p.roll_deg * D2R, px = p.pitch_deg * D2R, yw = p.yaw_deg * D2R;
+  const cr = Math.cos(r), sr = Math.sin(r), cp = Math.cos(px), sp = Math.sin(px), cy = Math.cos(yw), sy = Math.sin(yw);
+  const x1 = v[0] * cr - v[1] * sr, y1 = v[0] * sr + v[1] * cr;
+  const y2 = y1 * cp + v[2] * sp, z2 = -y1 * sp + v[2] * cp;
+  return { pos: [p.pos_x + x1 * cy + z2 * sy, p.pos_y + y2, p.pos_z - x1 * sy + z2 * cy], parent: e.parent };
 }
 
 // Which rand() call to blame on a tick where the rng states differ. The tick starts from equal rng states (earlier ticks matched), so the
