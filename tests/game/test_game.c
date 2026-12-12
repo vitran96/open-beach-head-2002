@@ -3793,6 +3793,57 @@ static void test_f9_burn(void) {
     }
 }
 
+/* W2-C6 (SPEC-GAME-140, F8 / WPN-12): all 4 ground-impact soldier-blast sites, radii (<400 / <500),
+   [2, 0x29] eligibility (SO_FALL skipped, SO_RIFLE blasted), |x|,|z|<=400 shell gate, vel/rrate/0x46..0x4A. */
+static void test_f8_shell_blast(void) {
+    static const struct { int kind, sub; float px, pz, rad; } S[] = {
+        { GK_PSHELL,  0,  100,  100, 400 },   /* |x|,|z| <= 400 skips debris_puffs only, still blasts soldiers */
+        { GK_MISSILE, 0, 2000, 2000, 400 },
+        { GK_EROCKET, 0, 3000, 3000, 500 },
+        { GK_BOMB,    0, 4000, 4000, 500 },
+        { GK_EROCKET, 1, 5000, 5000, 500 },
+    };
+    GameInput in = { 0 };
+    for (int i = 0; i < (int)(sizeof S / sizeof *S); i++) {
+        Game *g = so_game();
+        GameEnt *s_in = idle_soldier(g, S[i].px + S[i].rad - 1.0f, S[i].pz);
+        GameEnt *s_out = idle_soldier(g, S[i].px + S[i].rad, S[i].pz);
+        GameEnt *s_hang = spawn_soldier(g, S[i].px + 50.0f, S[i].pz, 900.0f, SO_FALL, -1);
+        GameEnt *s_rifle = spawn_soldier(g, S[i].px, S[i].pz + 50.0f, 100.0f, SO_RIFLE, -1);
+        s_rifle->i[2] = 1; s_rifle->timer = 60;
+        GameEnt *s_dying = spawn_soldier(g, S[i].px, S[i].pz - 50.0f, 100.0f, SO_DYING, -1);
+        s_dying->timer = 14;
+        GameEnt *p = ent_alloc(g, S[i].kind);
+        p->active = 1; p->sub = S[i].sub; p->pos[0] = S[i].px; p->pos[1] = 99.0f; p->pos[2] = S[i].pz; p->vel[1] = -10.0f;
+        if (S[i].kind == GK_MISSILE || S[i].kind == GK_EROCKET) p->i[0] = 50;
+        if (S[i].kind == GK_MISSILE) g->missiles_flying = 1;
+        if (S[i].kind == GK_BOMB) p->f[0] = -10.0f;
+        int e0 = g->enemy;
+        game_step(g, &in);
+        CHECK(p->kind == GK_NONE && g->enemy == e0 - 2);
+        CHECK(s_in->state == SO_BLAST && s_rifle->state == SO_BLAST);
+        CHECK(s_out->state == SO_IDLE && s_hang->state == SO_FALL && s_dying->state == SO_DYING);
+        free(g);
+    }
+
+    static const int POSE[8][2] = { { 138, 145 }, { 138, 145 }, { 146, 153 }, { 146, 153 }, { 154, 161 }, { 154, 161 }, { 222, 229 }, { 270, 274 } };
+    int seen = 0;
+    for (unsigned seed = 1; seed <= 200 && seen != 0xFF; seed++) {
+        Game *g = so_game(); g->rng = seed;
+        GameEnt *s = idle_soldier(g, 120, 80);
+        float p[3] = { 100, 100, 100 };
+        unsigned r1 = roll_n(seed, 1), r2 = roll_n(seed, 2), r3 = roll_n(seed, 3);
+        int b = (int)(r3 >> 12), e0 = g->enemy;
+        soldier_blast(g, s, p);
+        CHECK(g->enemy == e0 - 1 && s->state == SO_BLAST && s->vel[0] == 1.0f && s->vel[2] == -1.0f);
+        CHECK(s->vel[1] == 20.0f + (int)r1 * 0.0005f && s->rrate == ((int)r2 - 16384) * 0.0005f);
+        CHECK(s->anim == POSE[b][0] && s->timer == POSE[b][1]);
+        seen |= 1 << b;
+        free(g);
+    }
+    CHECK(seen == 0xFF);
+}
+
 /* W2-A (SPEC-GAME-107..111): nearest polygon wins, both ends strict, direction need not be unit. */
 static void test_w2a_ray_test(void) {
     static float V[18] = { -500, -500, 0,  500, -500, 0,  0, 500, 0,   -500, -500, -200,  500, -500, -200,  0, 500, -200 };
@@ -4083,6 +4134,7 @@ int main(void) {
     /* lane-N tests */
     test_f7h_dying_stops_bullet();
     test_f9_burn();
+    test_f8_shell_blast();
     test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_k4_tank_turret_entity(); test_s2_turret_flight(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_s12b_carrier_reparent(); test_s12d_canopy_carrier_pose(); test_crate_canopy_carrier_pose(); test_z3_move_wide(); test_z4_cobra_gun_origin();
     /* ---- */
     /* ---- */

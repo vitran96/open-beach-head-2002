@@ -182,7 +182,7 @@ void soldier_blast(Game *g, GameEnt *t, const float p[3]) {
     static const int POSE[8][2] = { { 138, 145 }, { 138, 145 }, { 146, 153 }, { 146, 153 }, { 154, 161 }, { 154, 161 }, { 222, 229 }, { 270, 274 } };
     enemy_sub(g, 1);
     t->vel[0] = (t->pos[0] - p[0]) * 0.05f; t->vel[2] = (t->pos[2] - p[2]) * 0.05f;
-    t->vel[1] = 20 + rnd(g) * 0.0005f; rnd(g);
+    t->vel[1] = 20 + rnd(g) * 0.0005f; t->rrate = (rnd(g) - 16384) * 0.0005f;
     int r = rnd(g) >> 12;
     t->state = SO_BLAST; t->anim = POSE[r][0]; t->timer = POSE[r][1]; t->speed = 0;
 }
@@ -474,19 +474,24 @@ static void player_input(Game *g, const GameInput *in) {
 }
 
 /* ---------------- projectiles ---------------- */
+static float blast_soldiers(Game *g, const float p[3], float radius) {
+    float d = (float)sqrt((double)p[0] * p[0] + (double)p[2] * p[2]);   /* 0x41BDEA..0x41BE0C: horizontal distance to the player */
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) {
+        GameEnt *t = &g->ents[i];
+        if (t->kind != GK_SOLDIER || t->state == SO_FALL || !targetable(t)) continue;   /* orig states 2..0x29 */
+        float dx = t->pos[0] - p[0], dz = t->pos[2] - p[2];
+        d = (float)sqrt((double)dx * dx + (double)dz * dz);             /* 0x41C0C7 stores into the same local before the < radius test */
+        if (d < radius) soldier_blast(g, t, p);
+    }
+    return d;
+}
+
 /* Ordnance impact (0x4154B7 loop A, SPEC-GAME-033): only live ground soldiers within 500 (horizontal) are killed; vehicles are not
    scanned by this routine. An impact costs 5 shield and shakes the view when the shared distance local is under 300: that local is the
    horizontal distance to the player, overwritten by the distance to every soldier in states 2..0x29 (slot order), so the last one decides. */
 static void bomb_blast(Game *g, const float p[3], int player_horiz) {
     explode_snd(g, p);
-    float d = (float)sqrt((double)p[0] * p[0] + (double)p[2] * p[2]);   /* 0x41BDEA..0x41BE0C: horizontal distance to the player */
-    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) {
-        GameEnt *t = &g->ents[i];
-        if (t->kind != GK_SOLDIER || t->state == SO_FALL || !targetable(t)) continue;   /* orig states 2..0x29 (0x41C05E, 0x41C071) */
-        float dx = t->pos[0] - p[0], dz = t->pos[2] - p[2];
-        d = (float)sqrt((double)dx * dx + (double)dz * dz);             /* 0x41C0C7 stores into the same local before the < 500 test: the player test below reads the LAST such soldier (L66) */
-        if (d < 500) soldier_blast(g, t, p);
-    }
+    float d = blast_soldiers(g, p, 500);
     if (player_horiz && d < 300) player_hurt(g, 5);                     /* 0x41C3EE */
 }
 
@@ -523,10 +528,7 @@ static int missile_hit(Game *g, GameEnt *b, float ground) {
     if (b->pos[1] < ground) {
         if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) debris_puffs(g, b->pos, ground);   /* 6x5 debris rolls before soldier blast (0x41a583..0x41a73d) */
         ev(g, EV_FX_EXPLOSION, b->pos, 0); ev(g, EV_SND_EXMUFFLE, b->pos, 0);   /* 0x41a55d: unconditional ExMuffle */
-        for (int j = 0; j < GAME_MAX_ENTS; j++) {
-            GameEnt *t = &g->ents[j];
-            if (t->kind == GK_SOLDIER && targetable(t) && hypotf(t->pos[0] - b->pos[0], t->pos[2] - b->pos[2]) < 400) soldier_blast(g, t, b->pos);
-        }
+        blast_soldiers(g, b->pos, 400);
         return 1;
     }
     GameRay ray = { { 0 }, { 0 }, 280 };                      /* heading as is, origin 280 behind the post-move pos (SPEC-GAME-108, 0x41AACA) */
@@ -665,10 +667,7 @@ static void update_projectiles(Game *g) {
                 if (is_shell) {
                     if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) debris_puffs(g, b->pos, gh);
                     ev(g, EV_FX_EXPLOSION, b->pos, 0); ev(g, EV_SND_EXMUFFLE, b->pos, 0);
-                    for (int j = GAME_LEVEL_ENTS; j < GAME_MAX_ENTS; j++) {
-                        GameEnt *t = &g->ents[j];
-                        if (t->kind == GK_SOLDIER && targetable(t) && hypotf(t->pos[0] - b->pos[0], t->pos[2] - b->pos[2]) < 400) soldier_blast(g, t, b->pos);
-                    }
+                    blast_soldiers(g, b->pos, 400);
                 }
             }
             proj_pass(g, b, &ray, GK_CH53, GK_CH53, 0, &dead);
