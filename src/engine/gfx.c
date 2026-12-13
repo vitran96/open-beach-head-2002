@@ -591,10 +591,11 @@ static void draw_puff(Camera3D cam, Texture2D t, const EngSprite *s) {
 typedef struct { const EngSprite *s; float d; } Sorted;
 static int by_far(const void *a, const void *b) { float d = ((const Sorted *)b)->d - ((const Sorted *)a)->d; return d > 0 ? 1 : d < 0 ? -1 : 0; }
 
-/* spec/re/day-night.md section 3: soldiers 0x282828 at night (215 by day), grenade 0x404040 at night, rest untinted */
+/* spec/re/day-night.md section 3: soldiers 0x282828 at night (215 by day), grenade 0x404040 at night, DirtHit 0.5 day / 0.25 night (0x4159AA..0x4159CF), rest untinted */
 Color sprite_tint(int kind, int night) {
     if (kind == FX_SOLDIER || kind == FX_SOLDIER2) return night ? (Color){ 40, 40, 40, 255 } : (Color){ 215, 215, 215, 255 };
     if (night && kind == FX_GRENADE) return (Color){ 64, 64, 64, 255 };
+    if (kind == FX_DIRT) { unsigned char v = night ? 64 : 128; return (Color){ v, v, v, 255 }; }
     return WHITE;
 }
 /* SPEC-ENGINE-087: a soldier quad is turned by the camera yaw only; its right axis is horizontal whatever the pitch (+X when looking straight up/down). */

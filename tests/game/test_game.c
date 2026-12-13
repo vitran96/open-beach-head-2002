@@ -388,6 +388,14 @@ static void test_flash_brass_launch(void) {
     int last4 = rolls_between(before, g->rng) - 3;   /* the casing's 4 rolls come last in the tick */
     CHECK(last4 >= 1 && br->vel[1] > 0 && fabsf(br->vel[1] / sqrtf(br->vel[0] * br->vel[0] + br->vel[2] * br->vel[2]) - roll_n(before, last4) / 16384.0f) < 1e-3f);
     for (int i = 0; i < 3; i++) CHECK(br->aux[i] == (float)((roll_n(before, last4 + 1 + i) - 0x4000) >> 10));
+    /* VIS-06: pistol brass spin shifts by >> 9 (-32..31 deg/tick) */
+    g->weapon = 2; g->gun_phase = 0; g->pistol_held = 0; g->clip = 5;
+    before = g->rng; game_step(g, &in);
+    e = game_events(g, &n); br = NULL;
+    for (int i = 0; i < n; i++) if (e[i].type == EV_FX_BRASS) br = &e[i];
+    CHECK(br && br->arg == 1);
+    last4 = rolls_between(before, g->rng) - 3;
+    for (int i = 0; i < 3; i++) CHECK(br->aux[i] == (float)((roll_n(before, last4 + 1 + i) - 0x4000) >> 9));
     free(g);
 }
 
@@ -4136,6 +4144,27 @@ static void test_ground_align_acos_tie(void) {
     free(g); game_world_free(&w);
 }
 
+static void test_w3_polish_src(void) {
+    /* VIS-20: EV_FX_DUST spawns at nearest-cell gh, not b->pos[1] below gh */
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 90000\nEnd\n", band_world(40), 1);
+    GameInput in = { 0 };
+    GameEnt *b = ent_alloc(g, GK_PBULLET);
+    b->active = 1; b->pos[0] = 9010; b->pos[1] = 330; b->pos[2] = 0; b->vel[1] = -100;
+    game_step(g, &in);
+    int n; const GameEvent *e = game_events(g, &n), *du = NULL;
+    for (int i = 0; i < n; i++) if (e[i].type == EV_FX_DUST) du = &e[i];
+    CHECK(du && du->pos[1] == 320.0f);
+
+    /* NGT-04: flare_step terminates against game_ground_cell (0 at x=8999, 320 at x=9001), not bilinear game_ground (~318 at x=8999) */
+    GameEnt *f0 = ent_alloc(g, GK_FLARE);
+    f0->active = 1; f0->i[1] = 1; f0->pos[0] = 8999; f0->pos[1] = 100; f0->pos[2] = 0; f0->vel[1] = -7.5f;
+    GameEnt *f1 = ent_alloc(g, GK_FLARE);
+    f1->active = 1; f1->i[1] = 1; f1->pos[0] = 9001; f1->pos[1] = 100; f1->pos[2] = 0; f1->vel[1] = -7.5f;
+    game_step(g, &in);
+    CHECK(f0->active && f0->kind == GK_FLARE && !f1->active && f1->kind == GK_NONE);
+    free(g);
+}
+
 int main(void) {
     test_level_change_resets_weapon(); test_wpn_cycle_table(); test_empty_fire_keeps_weapon();
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_c130_exit_pre_move(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_missile_flight_length(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
@@ -4159,6 +4188,7 @@ int main(void) {
     test_f8_shell_blast();
     test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_k4_tank_turret_entity(); test_s2_turret_flight(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_s12b_carrier_reparent(); test_s12d_canopy_carrier_pose(); test_crate_canopy_carrier_pose(); test_z3_move_wide(); test_z4_cobra_gun_origin();
     test_ground_align_acos_tie();
+    test_w3_polish_src();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();

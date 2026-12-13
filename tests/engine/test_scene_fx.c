@@ -127,5 +127,9 @@ int main(void) {
       eng_fx_reset(); *G = (Game){ 0 };
       emit(EV_FX_DEBRIS, (float[3]){ 600, 0, 600 }, GK_APC1, 73, 0);
       CHECK(eng_puffs_live() == 0); }
+
+    /* VIS-20: DirtHit alpha 0.5 day / 0.25 night through sprite_tint */
+    { Color td = sprite_tint(FX_DIRT, 0), tn = sprite_tint(FX_DIRT, 1);
+      CHECK(td.r == 128 && td.g == 128 && td.b == 128 && tn.r == 64 && tn.g == 64 && tn.b == 64); }
     free(G); puts("scene fx ok"); return 0;
 }

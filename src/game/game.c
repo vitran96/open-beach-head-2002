@@ -428,7 +428,8 @@ static void brass_launch(Game *g) {
     for (int i = g->n_events - 1; i >= 0 && !e; i--) if (g->events[i].type == EV_FX_BRASS) e = &g->events[i];
     float a = D2R(g->yaw), h[3] = { cosf(a) * 16384, (float)rnd(g), -sinf(a) * 16384 };
     float n = 6 / sqrtf(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]), sp[3];
-    for (int i = 0; i < 3; i++) sp[i] = (float)((rnd(g) - 0x4000) >> 10);
+    int sh = e && e->arg ? 9 : 10;
+    for (int i = 0; i < 3; i++) sp[i] = (float)((rnd(g) - 0x4000) >> sh);
     if (!e) return;
     for (int i = 0; i < 3; i++) { e->vel[i] = h[i] * n; e->aux[i] = sp[i]; }
     e->pos[0] += e->vel[0] * 2; e->pos[2] += e->vel[2] * 2;
@@ -559,7 +560,7 @@ static void flare_step(Game *g, GameEnt *f) {
     if (!f->i[1] && f->i[0] > 20 && f->vel[1] < 0) { f->i[1] = 1; f->vel[0] = f->vel[2] = 0; f->vel[1] = f->pos[1] > 4000 ? -20.0f : -7.5f; }
     int dead = 0;
     if (fabsf(f->pos[0]) >= 15000 || fabsf(f->pos[2]) >= 15000) dead = f->pos[1] < 0;
-    else dead = f->pos[1] < game_ground(g, f->pos[0], f->pos[2]);
+    else dead = f->pos[1] < game_ground_cell(g, f->pos[0], f->pos[2]);
     if (dead) { f->kind = GK_NONE; f->active = 0; }
 }
 
@@ -663,7 +664,8 @@ static void update_projectiles(Game *g) {
             else if (!inbox) { if (b->pos[1] < 0) dead = 1; }
             else if (b->pos[1] < gh) {
                 dead = 1;
-                ev(g, EV_FX_DUST, b->pos, k);
+                float dp[3] = { b->pos[0], gh, b->pos[2] };
+                ev(g, EV_FX_DUST, dp, k);
                 if (is_shell) {
                     if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) debris_puffs(g, b->pos, gh);
                     ev(g, EV_FX_EXPLOSION, b->pos, 0); ev(g, EV_SND_EXMUFFLE, b->pos, 0);

@@ -162,7 +162,8 @@ static int frame(void) {
 #endif
                 game_step(&G, &gi); ticks++;
                 if (G.sound_on != sfx_on()) audio_fx(G.sound_on);   /* keep audio_fx in lockstep with sim (S key, paused S, level restart) */
-                eng_events(&G); eng_loops(&G);
+                if (!G.paused) eng_events(&G);
+                eng_loops(&G);
 #ifdef OBH_DEV
                 ctl_tick_done(&G);
 #endif
