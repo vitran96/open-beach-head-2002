@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // DirectSound trace parser, sample<->EV_SND_* mapping, per-tick diff, and AUD-01..15 report (T2).
-// CLI: node tools/trace/sound.mjs --level N [--ticks T] [--seed S] [--input FILE.json] [--run NAME] [--orig SOUND_BIN] [--out MD]
+// CLI: node tools/trace/sound.mjs --level N [--ticks T] [--seed S] [--input FILE.json] [--run NAME] [--orig SOUND_BIN] [--ours OURS_JSON] [--out MD]
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { helpOnly } from '../../scripts/lib.mjs';
 import { launch } from '../../scripts/ctl-client.mjs';
 import { buildInputBin, compileInputSchedule } from './input.mjs';
 import { ensureAssetDir } from './levels.mjs';
@@ -53,6 +54,14 @@ export const SOUND_SLOTS = [
 const ARMOUR_WAVS = ['Metalbig.wav', 'Metalbig.wav', 'Metalshort.wav', 'Metalshort.wav', 'Ricocht1.wav', 'Ricocht2.wav', 'Ricocht3.wav', 'Ricocht3.wav'];
 const EVENT_WAV = Object.fromEntries(SOUND_SLOTS.filter((s) => s.kind === 'oneshot' && s.arg === undefined && !s.args).map((s) => [s.event, s.wav]));
 EVENT_WAV.snd_flare = 'Missile.wav';
+const SLOT_BY_WAV = new Map(SOUND_SLOTS.map((s) => [s.wav, s]));
+const hex2 = (n) => `0x${n.toString(16).padStart(2, '0')}`;
+export const slotLabel = (s) => (s.lo === s.hi ? hex2(s.lo) : `${hex2(s.lo)}..${hex2(s.hi)}`);
+
+// Named known voice-count differences between orig sound.bin and ours EV_SND_* (SPEC-DEBUG-114).
+export const KNOWN_VOICE_DIFFS = Object.freeze(
+  Object.fromEntries(SOUND_SLOTS.filter((s) => s.kind === 'loop').map((s) => [s.wav, 'ours loops via eng_loops, no EV_SND_*'])),
+);
 
 export function slotInfo(slot) {
   return SOUND_SLOTS.find((s) => slot >= s.lo && slot <= s.hi) ?? null;
@@ -207,16 +216,56 @@ export async function recordOursSound({ level, seed = 1, ticks = 300, inputSpec 
   return { level, seed, ticks, events, finalRng };
 }
 
-export function summarizeVoices(records) {
+export function summarizeVoices(records, oursEvents = [], { ticks = Infinity } = {}) {
   const seenBySlot = new Set(records.map((r) => r.slot));
+  const uShots = oursOneShots(oursEvents).filter((x) => x.tick < ticks);
   const groups = SOUND_SLOTS.map((s) => {
     const capacity = s.hi - s.lo + 1;
     let observed = 0;
     for (let slot = s.lo; slot <= s.hi; slot++) if (seenBySlot.has(slot)) observed++;
-    const plays = records.filter((r) => r.slot >= s.lo && r.slot <= s.hi && r.op === SOUND_OP.PLAY).length;
-    return { wav: s.wav, kind: s.kind, lo: s.lo, hi: s.hi, capacity, observed, plays };
+    const plays = records.filter((r) => r.slot >= s.lo && r.slot <= s.hi && r.op === SOUND_OP.PLAY && r.tick < ticks).length;
+    const oursPlays = uShots.filter((x) => x.wav === s.wav).length;
+    const oursObserved = s.kind === 'oneshot' ? Math.min(oursPlays, capacity) : 0;
+    return { wav: s.wav, slot: slotLabel(s), kind: s.kind, lo: s.lo, hi: s.hi, capacity, observed, plays, oursObserved, oursPlays };
   });
-  return { observedTotal: seenBySlot.size, totalSlots: 67, groups };
+  const oursObservedTotal = groups.reduce((a, g) => a + g.oursObserved, 0);
+  return { observedTotal: seenBySlot.size, oursObservedTotal, totalSlots: 67, groups };
+}
+
+export function compareVoiceWindows(origRecords, oursEvents, { ticks = Infinity, knownDiffs = KNOWN_VOICE_DIFFS } = {}) {
+  const byTickSlot = new Map();
+  const bump = (tick, s, side) => {
+    const k = `${tick}:${s.lo}`;
+    let row = byTickSlot.get(k);
+    if (!row) {
+      row = { tick, slot: slotLabel(s), lo: s.lo, hi: s.hi, wav: s.wav, kind: s.kind, orig: 0, ours: 0 };
+      byTickSlot.set(k, row);
+    }
+    row[side]++;
+  };
+
+  for (const r of origRecords) {
+    if (r.op !== SOUND_OP.PLAY || r.tick >= ticks) continue;
+    const s = slotInfo(r.slot);
+    if (s) bump(r.tick, s, 'orig');
+  }
+  for (const x of oursOneShots(oursEvents)) {
+    if (x.tick >= ticks) continue;
+    const s = SLOT_BY_WAV.get(x.wav) ?? { lo: -1, hi: -1, wav: `${x.event}:unknown`, kind: 'unknown' };
+    bump(x.tick, s, 'ours');
+  }
+
+  const windows = [...byTickSlot.values()]
+    .sort((a, b) => a.tick - b.tick || a.lo - b.lo)
+    .map((w) => {
+      const equal = w.orig === w.ours;
+      const reason = !equal ? (knownDiffs[w.wav] ?? null) : null;
+      return { ...w, equal, knownDiff: Boolean(reason), reason };
+    });
+  const diffs = windows.filter((w) => !w.equal);
+  const known = diffs.filter((w) => w.knownDiff);
+  const unnamed = diffs.filter((w) => !w.knownDiff);
+  return { windows, diffs, known, unnamed, ok: unnamed.length === 0 };
 }
 
 export function summarizeSetVol(records) {
@@ -239,6 +288,8 @@ export function summarizeSetVol(records) {
 
 export function summarizeAudRows(runs) {
   const allOrig = runs.flatMap((r) => r.origRecords);
+  const allOrigWin = runs.flatMap((r) => r.origRecords.filter((x) => x.tick < (r.ticks ?? Infinity)));
+  const allOursWin = runs.flatMap((r) => r.oursEvents.filter((x) => x.tick < (r.ticks ?? Infinity)));
   const allDiffs = runs.map((r) => r.diff);
   const mergeEv = (ev) => allDiffs.reduce((a, d) => {
     const s = d.byEvent[ev];
@@ -258,8 +309,13 @@ export function summarizeAudRows(runs) {
   const loopSlots = [...new Set(loops.map((r) => slotInfo(r.slot)?.wav))].filter(Boolean);
   const setVols = allOrig.filter((r) => r.op === SOUND_OP.SETVOL);
   const crashPlays = origOneShots(allOrig).filter((r) => r.event === 'snd_crash');
-  const voices = summarizeVoices(allOrig);
-  const voiceGroups = voices.groups.filter((g) => g.observed > 0 && g.capacity > 1).map((g) => `${g.wav.replace('.wav', '')} ${g.observed}/${g.capacity}`).join(', ');
+  const voices = summarizeVoices(allOrigWin, allOursWin);
+  const voiceGroups = voices.groups.filter((g) => g.observed > 0 && g.capacity > 1).map((g) => `${g.wav.replace('.wav', '')} ${g.observed}/${g.capacity} (ours ${g.oursObserved}/${g.capacity})`).join(', ');
+  const voiceWin = runs.map((r) => ({ run: r.name, ...(r.voiceWindows ?? compareVoiceWindows(r.origRecords, r.oursEvents, { ticks: r.ticks ?? Infinity })) }));
+  const unnamedVoiceDiffs = voiceWin.flatMap((vw) => vw.unnamed);
+  const knownVoiceDiffs = voiceWin.flatMap((vw) => vw.known);
+  const aud03Result = unnamedVoiceDiffs.length ? 'DIFF' : (voices.observedTotal || voices.oursObservedTotal ? (knownVoiceDiffs.length ? 'match (known diffs)' : 'match') : 'not triggered');
+  const aud03Known = knownVoiceDiffs.length ? `; known diffs: ${[...new Set(knownVoiceDiffs.map((d) => `${d.wav} (${d.reason})`))].join(', ')}` : '';
   const setVolSummary = summarizeSetVol(allOrig);
   const solDeads = origOneShots(allOrig).filter((r) => r.event === 'snd_soldead');
   const oursSolDeads = runs.flatMap((r) => oursOneShots(r.oursEvents).filter((x) => x.event === 'snd_soldead'));
@@ -295,7 +351,7 @@ export function summarizeAudRows(runs) {
   return [
     { id: 'AUD-01', item: 'Front-end music (preludio.xm / Menu.xm)', result: 'not traced', detail: 'BH2002.exe only (BH2.exe has 0 music refs)' },
     { id: 'AUD-02', item: 'Menu.xm pattern loop 12..31', result: 'not traced', detail: 'BH2002.exe only' },
-    { id: 'AUD-03', item: 'Sound set and voice counts (slots 0..66)', result: 'traced (orig)', detail: `${voices.observedTotal}/${voices.totalSlots} slots observed${voiceGroups ? ` (${voiceGroups})` : ''}` },
+    { id: 'AUD-03', item: 'Sound set and voice counts (slots 0..66)', result: aud03Result, detail: `${voices.observedTotal}/${voices.totalSlots} slots observed (orig), ${voices.oursObservedTotal}/${voices.totalSlots} (ours)${voiceGroups ? ` (${voiceGroups})` : ''}${aud03Known}` },
     { id: 'AUD-04', item: 'Explosion sample by distance (ExClose/ExFar/ExMuffle)', result: diffSummary(['snd_exclose', 'snd_exfar', 'snd_exmuffle']), detail: ['snd_exclose', 'snd_exfar', 'snd_exmuffle'].map(fmtEv).join('; ') },
     { id: 'AUD-05', item: 'Engine loops with distance gain', result: loops.length ? 'traced (orig only)' : 'not triggered', detail: loops.length ? `${loopSlots.join(', ')}: ${loops.filter((r) => r.op === 1).length} Play(loop), ${loops.filter((r) => r.op === 2).length} SetVol, ${loops.filter((r) => r.op === 3).length} Stop (ours loops via eng_loops, no EV_SND_*)` : 'no vehicles entered loop radius' },
     { id: 'AUD-06', item: 'Kill sounds (ExFar instant kill, ExBig crash)', result: diffSummary(['snd_exfar', 'snd_crash']), detail: `${fmtEv('snd_exfar')}; ${fmtEv('snd_crash')}${crashPlays.length ? ` (vols: ${crashPlays.map((x) => x.volume).join(',')})` : ''}` },
@@ -312,6 +368,14 @@ export function summarizeAudRows(runs) {
 }
 
 export function formatSoundReport(runs, audRows = summarizeAudRows(runs)) {
+  const allOrigWin = runs.flatMap((r) => r.origRecords.filter((x) => x.tick < (r.ticks ?? Infinity)));
+  const allOursWin = runs.flatMap((r) => r.oursEvents.filter((x) => x.tick < (r.ticks ?? Infinity)));
+  const voices = summarizeVoices(allOrigWin, allOursWin);
+  const activeGroups = voices.groups.filter((g) => g.observed > 0 || g.oursObserved > 0 || g.plays > 0 || g.oursPlays > 0);
+  const winRows = runs.flatMap((r) => {
+    const vw = r.voiceWindows ?? compareVoiceWindows(r.origRecords, r.oursEvents, { ticks: r.ticks ?? Infinity });
+    return vw.windows.map((w) => ({ run: r.name, ...w }));
+  });
   const lines = [
     '# Sound Trace Comparison (`T2`)',
     '',
@@ -329,6 +393,26 @@ export function formatSoundReport(runs, audRows = summarizeAudRows(runs)) {
     '| ID | Item | Trace result | Detail |',
     '|---|---|---|---|',
     ...audRows.map((a) => `| ${a.id} | ${a.item} | ${a.result} | ${a.detail.replace(/\|/g, '/')} |`),
+    '',
+    '## Voice counts per slot',
+    '',
+    '| Slot | Sample | Kind | Cap | Orig voices | Ours voices | Orig plays | Ours plays | Status |',
+    '|---|---|---|---|---|---|---|---|---|',
+    ...activeGroups.map((g) => {
+      const hasTickDiff = winRows.some((w) => w.lo === g.lo && !w.equal);
+      const known = KNOWN_VOICE_DIFFS[g.wav];
+      const st = !hasTickDiff ? 'match' : (known ? `known diff: ${known}` : 'DIFF');
+      return `| ${g.slot} | ${g.wav} | ${g.kind} | ${g.capacity} | ${g.observed} | ${g.oursObserved} | ${g.plays} | ${g.oursPlays} | ${st} |`;
+    }),
+    '',
+    '## Voice counts per tick window (1 tick)',
+    '',
+    '| Run | Tick | Slot | Sample | Orig voices | Ours voices | Status |',
+    '|---|---|---|---|---|---|---|',
+    ...winRows.map((w) => {
+      const st = w.equal ? 'match' : (w.knownDiff ? `known diff: ${w.reason}` : 'DIFF');
+      return `| ${w.run} | ${w.tick} | ${w.slot} | ${w.wav} | ${w.orig} | ${w.ours} | ${st} |`;
+    }),
     '',
   ];
   for (const r of runs) {
@@ -376,18 +460,19 @@ export const DEFAULT_SUITE = [
 
 export function parseArgs(argv) {
   const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : undefined; };
-  const batch = argv.includes('--batch') || (!opt('level') && !opt('orig'));
+  const batch = argv.includes('--batch') || (!opt('level') && !opt('orig') && !opt('ours'));
   const level = Number(opt('level') ?? 1);
   const seed = Number(opt('seed') ?? 1);
   const ticks = Number(opt('ticks') ?? 120);
   const input = opt('input');
   const run = opt('run') ?? `snd-l${level}-s${seed}`;
   const orig = opt('orig');
+  const ours = opt('ours');
   const out = opt('out');
   if (!Number.isInteger(level) || level < 1 || level > 99) throw new Error(`invalid level: ${level}`);
   if (!Number.isInteger(seed) || seed < 0) throw new Error(`invalid seed: ${seed}`);
   if (!Number.isInteger(ticks) || ticks < 1) throw new Error(`invalid ticks: ${ticks}`);
-  return { batch, level, seed, ticks, input, run, orig, out };
+  return { batch, level, seed, ticks, input, run, orig, ours, out };
 }
 
 /* The loop steps once per tick from t = 0, so the state read at iteration ticks-1 is after ticks-1 steps: the probe's last ticks.bin record (taken before each tick, record k = after k ticks). */
@@ -426,12 +511,22 @@ export async function runSoundTrace(opts) {
     const hdr = parseTrace(tbuf);
     if (hdr.tickCount > 0) origFinalRng = tbuf.readUInt32LE(TRACE_HEADER_SIZE + (hdr.tickCount - 1) * hdr.recordSize + 4);
   }
-  const ours = await recordOursSound({ level: opts.level, seed: opts.seed, ticks, inputSpec });
+  let ours;
+  if (opts.ours) {
+    if (!existsSync(opts.ours)) throw new Error(`missing ours json: ${opts.ours}`);
+    const data = JSON.parse(readFileSync(opts.ours, 'utf8'));
+    const events = Array.isArray(data) ? data : (data.events ?? []);
+    ours = { events, finalRng: data.finalRng ?? null };
+  } else {
+    ours = await recordOursSound({ level: opts.level, seed: opts.seed, ticks, inputSpec });
+  }
   const diff = diffSoundEvents(parsed.records, ours.events, { ticks });
-  return { name: opts.run, level: opts.level, seed: opts.seed, ticks, muted: Boolean(opts.muted), origRecords: parsed.records, oursEvents: ours.events, origFinalRng, oursFinalRng: ours.finalRng, diff };
+  const voiceWindows = compareVoiceWindows(parsed.records, ours.events, { ticks });
+  return { name: opts.run, level: opts.level, seed: opts.seed, ticks, muted: Boolean(opts.muted), origRecords: parsed.records, oursEvents: ours.events, origFinalRng, oursFinalRng: ours.finalRng, diff, voiceWindows };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  helpOnly(import.meta.url);
   const opts = parseArgs(process.argv.slice(2));
   const runs = opts.batch
     ? await (async () => { const out = []; for (const s of DEFAULT_SUITE) out.push(await runSoundTrace({ ...s, reuse: true })); return out; })()
@@ -443,5 +538,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.log(`wrote ${opts.out}`);
   } else {
     console.log(report);
+  }
+  const unnamed = runs.flatMap((r) => r.voiceWindows.unnamed.map((d) => `${r.name} tick ${d.tick} slot ${d.slot} (${d.wav}): orig ${d.orig} vs ours ${d.ours}`));
+  if (unnamed.length) {
+    console.error(`voice-count diff:\n${unnamed.join('\n')}`);
+    process.exitCode = 1;
   }
 }

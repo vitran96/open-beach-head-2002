@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   SOUND_MAGIC, SOUND_VERSION, SOUND_RECORD_SIZE, SOUND_OP, SOUND_SLOTS,
   slotInfo, origEventOf, oursWavOf, parseSoundBin, diffSoundEvents,
-  summarizeVoices, summarizeSetVol, summarizeAudRows, formatSoundReport, parseArgs, DEFAULT_SUITE, finalRngStep,
+  summarizeVoices, compareVoiceWindows, summarizeSetVol, summarizeAudRows, formatSoundReport, parseArgs, DEFAULT_SUITE, finalRngStep,
 } from './sound.mjs';
 
 test('finalRngStep reads rng after ticks-1 steps, like the last ticks.bin record', () => {
@@ -148,7 +153,8 @@ test('summarizeAudRows and formatSoundReport render AUD-01..15', () => {
 
 test('parseArgs validates cli flags', () => {
   const p = parseArgs(['--level', '24', '--seed', '3', '--ticks', '300', '--run', 'r1']);
-  assert.deepEqual(p, { batch: false, level: 24, seed: 3, ticks: 300, input: undefined, run: 'r1', orig: undefined, out: undefined });
+  assert.deepEqual(p, { batch: false, level: 24, seed: 3, ticks: 300, input: undefined, run: 'r1', orig: undefined, ours: undefined, out: undefined });
+  assert.equal(parseArgs(['--level', '1', '--ours', 'out/x/ours.json']).ours, 'out/x/ours.json');
   assert.equal(parseArgs(['--out', 'spec/analysis/trace-sound.md']).batch, true);
   assert.throws(() => parseArgs(['--level', '0']), /invalid level/);
 });
@@ -207,4 +213,68 @@ test('diffSoundEvents ignores our step labelled `ticks` (the original ran frames
   const ours = [{ tick: 5, type: 'snd_mg', arg: 1 }, { tick: 20, type: 'snd_pistol', arg: 0 }];
   assert.equal(diffSoundEvents(orig, ours, { ticks: 20 }).diffs.length, 0);
   assert.equal(diffSoundEvents(orig, ours, { ticks: 21 }).diffs.length, 1);
+});
+
+test('SPEC-DEBUG-114: voice-count columns for both sides, known loop diffs pass, and mutated ours voice count fails naming slot and tick', () => {
+  const soundScript = path.join(path.dirname(fileURLToPath(import.meta.url)), 'sound.mjs');
+  const origBuf = makeSoundBin([
+    { tick: 6, slot: 10, op: SOUND_OP.PLAY, flags: 0, caller: 0x41f49c }, // MachineGun.wav (0x0a..0x13)
+    { tick: 10, slot: 34, op: SOUND_OP.PLAY, flags: 0, caller: 0x420106 }, // Pistol.wav (0x22..0x23)
+    { tick: 12, slot: 20, op: SOUND_OP.PLAY, flags: 1, volume: -2000, caller: 0x424c33 }, // Tank.wav loop (known diff)
+  ]);
+  const baseEvents = [
+    { tick: 6, type: 'snd_mg', arg: 1 },
+    { tick: 10, type: 'snd_pistol', arg: 0 },
+  ];
+
+  // Unit check of compareVoiceWindows & summarizeVoices for both sides
+  const parsed = parseSoundBin(origBuf);
+  const vSum = summarizeVoices(parsed.records, baseEvents, { ticks: 20 });
+  assert.equal(vSum.observedTotal, 3);
+  assert.equal(vSum.oursObservedTotal, 2);
+  const vwOk = compareVoiceWindows(parsed.records, baseEvents, { ticks: 20 });
+  assert.equal(vwOk.ok, true);
+  assert.equal(vwOk.known.length, 1);
+  assert.equal(vwOk.known[0].wav, 'Tank.wav');
+  assert.equal(vwOk.unnamed.length, 0);
+
+  const dir = mkdtempSync(path.join(tmpdir(), 'sound-114-'));
+  try {
+    const origPath = path.join(dir, 'sound.bin');
+    const oursPath = path.join(dir, 'ours.json');
+    const mutAddPath = path.join(dir, 'ours-add.json');
+    const mutDropPath = path.join(dir, 'ours-drop.json');
+    writeFileSync(origPath, origBuf);
+    writeFileSync(oursPath, JSON.stringify({ events: baseEvents }));
+    writeFileSync(mutAddPath, JSON.stringify({ events: [...baseEvents, { tick: 6, type: 'snd_mg', arg: 1 }] }));
+    writeFileSync(mutDropPath, JSON.stringify({ events: [baseEvents[0]] }));
+
+    const runCli = (uPath) => spawnSync(
+      process.execPath,
+      [soundScript, '--orig', origPath, '--ours', uPath, '--ticks', '20', '--run', 'test-114'],
+      { encoding: 'utf8' },
+    );
+
+    // 1. Unmodified pair + known loop diff exits 0 and prints voice-count column headers for both sides
+    const ok = runCli(oursPath);
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+    assert.match(ok.stdout, /\| Slot \| Sample \| Kind \| Cap \| Orig voices \| Ours voices \| Orig plays \| Ours plays \| Status \|/);
+    assert.match(ok.stdout, /\| Run \| Tick \| Slot \| Sample \| Orig voices \| Ours voices \| Status \|/);
+    assert.match(ok.stdout, /Tank\.wav.*known diff: ours loops via eng_loops/);
+    assert.match(ok.stdout, /\| test-114 \| 6 \| 0x0a\.\.0x13 \| MachineGun\.wav \| 1 \| 1 \| match \|/);
+
+    // 2a. Mutating ours voice count (+1 on MachineGun at tick 6) exits non-zero and names slot and tick
+    const add = runCli(mutAddPath);
+    assert.notEqual(add.status, 0);
+    assert.match(add.stdout, /\| test-114 \| 6 \| 0x0a\.\.0x13 \| MachineGun\.wav \| 1 \| 2 \| DIFF \|/);
+    assert.match(add.stderr, /tick 6 slot 0x0a\.\.0x13 \(MachineGun\.wav\): orig 1 vs ours 2/);
+
+    // 2b. Mutating ours voice count (drop Pistol at tick 10) exits non-zero and names slot and tick
+    const drop = runCli(mutDropPath);
+    assert.notEqual(drop.status, 0);
+    assert.match(drop.stdout, /\| test-114 \| 10 \| 0x22\.\.0x23 \| Pistol\.wav \| 1 \| 0 \| DIFF \|/);
+    assert.match(drop.stderr, /tick 10 slot 0x22\.\.0x23 \(Pistol\.wav\): orig 1 vs ours 0/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
