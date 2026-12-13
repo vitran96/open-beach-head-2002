@@ -1157,7 +1157,7 @@ static void carrier_pass(Game *g) {   /* BH2.exe @ 0x4108ff..0x4109c3: carriers 
         const int ci = e->parent;   /* local offset (0, -250) crate, (0, -300) trooper; the trooper's swing is game_ent_pos */
         e->pos[0] = g->carrier[ci].pos[0]; e->pos[1] = g->carrier[ci].pos[1] - (crate ? 250.0f : 300.0f); e->pos[2] = g->carrier[ci].pos[2];
         e->pitch = g->carrier[ci].pitch;
-        if (!crate) e->roll = g->carrier[ci].yaw;   /* the trooper keeps the carrier yaw in roll while it hangs (game_ent_pos) */
+        e->roll = g->carrier[ci].yaw;   /* hanging children (trooper, crate) keep carrier yaw in roll while hanging (game_ent_pos) */
     }
 }
 
