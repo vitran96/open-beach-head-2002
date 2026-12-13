@@ -4209,6 +4209,32 @@ static void test_p103c_tank_shatter_and_turret_rates(void) {
     free(g);
 }
 
+/* P2-01 (SPEC-GAME-133): held fire across level win -> next level is suppressed until released and pressed again */
+static void test_p201_held_fire_across_level_win(void) {
+    static ObhLevel lv;
+    if (obh_level_load(1, &lv) < 0 || obh_level_load(2, &lv) < 0) return;
+    Game *g = malloc(sizeof *g);
+    CHECK(game_init(g, NULL, 1, 1) == 0);
+    g->enemy = 0; g->countdown = 1;
+    GameInput in = { .fire = 1 };
+    game_step(g, &in);
+    CHECK(g->level == 2 && g->state == GS_PLAY);
+    int b0 = g->bullets;
+    for (int t = 0; t < 5; t++) game_step(g, &in);
+    CHECK(g->bullets == b0);
+    in.fire = 0; game_step(g, &in);
+    in.fire = 1;
+    int fired = 0;
+    for (int t = 0; t < 5; t++) { game_step(g, &in); if (g->bullets < b0) { fired = 1; break; } }
+    CHECK(fired);
+    /* Fresh game_init with fire already held on tick 0 still fires */
+    CHECK(game_init(g, NULL, 1, 1) == 0);
+    b0 = g->bullets;
+    for (int t = 0; t < 5; t++) game_step(g, &in);
+    CHECK(g->bullets < b0);
+    free(g);
+}
+
 int main(void) {
     test_level_change_resets_weapon(); test_wpn_cycle_table(); test_empty_fire_keeps_weapon();
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_c130_exit_pre_move(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_missile_flight_length(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
@@ -4234,6 +4260,7 @@ int main(void) {
     test_ground_align_acos_tie();
     test_w3_polish_src();
     test_p103c_tank_shatter_and_turret_rates();
+    test_p201_held_fire_across_level_win();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();

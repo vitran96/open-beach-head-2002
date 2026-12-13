@@ -124,7 +124,7 @@ typedef struct {
     int cheat_ammo, cheat_shield, sound_on, loose, invert;
     /* view */
     float yaw, pitch, shake, view_shake; /* camera yaw = yaw + view_shake (CamMatrix runs before AI/projectiles, SPEC-GAME-044) */
-    int gun_phase, cannon_cd, pistol_held; /* weapon cadence internals */
+    int gun_phase, cannon_cd, pistol_held, fire_suppressed; /* weapon cadence internals */
     unsigned flare_serial;          /* internal: launch order of in-flight flares */
     unsigned grenade_serial;        /* internal: launch order of soldier grenades (a ring of 8 rows, SPEC-GAME-085) */
     float rotor[4];                 /* rotor phase accumulators in degrees (+4.1, +6.0, +9.5, +12.2) */

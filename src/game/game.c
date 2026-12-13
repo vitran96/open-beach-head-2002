@@ -442,11 +442,11 @@ static void brass_launch(Game *g) {
     e->pos[0] += e->vel[0] * 2; e->pos[2] += e->vel[2] * 2;
 }
 static int fire_shots(Game *g, const GameInput *in) {   /* returns 1 when a brass casing was ejected (SPEC-GAME-120: its 4 rolls come last in the tick) */
-    int brass = 0, dec = g->cheat_ammo ? 0 : 1;
+    int brass = 0, dec = g->cheat_ammo ? 0 : 1, fire = in->fire && !g->fire_suppressed;
     if (g->weapon == 0) {
         int alt = g->lv.altgun, shot = alt ? g->gun_phase == 0 : (g->gun_phase == 0 || g->gun_phase == 3);
         g->gun_phase = (g->gun_phase + 1) % (alt ? 3 : 7);   /* free-running phase (0x44784c, 0x401af0..0x401c5f) */
-        if (shot && g->bullets > 0 && in->fire) {
+        if (shot && g->bullets > 0 && fire) {
             float side = alt ? 8 : (g->gun_phase == 1 ? -30 : 30);   /* barrels alternate */
             if (pshot(g, GK_PBULLET, 500, alt ? 81 : 221, side, 30, alt ? 10 : 0)) {
                 g->bullets -= dec; ev(g, EV_SND_MG, NULL, alt);
@@ -455,18 +455,18 @@ static int fire_shots(Game *g, const GameInput *in) {   /* returns 1 when a bras
             }
         }
     } else if (g->weapon == 1) {
-        if (in->fire && g->shells > 0 && g->gun_phase == 0) {
+        if (fire && g->shells > 0 && g->gun_phase == 0) {
             int live = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) live += g->ents[i].kind == GK_PSHELL;
             if (live < 6 && pshot(g, GK_PSHELL, 400, 266, 0, 120, 10)) { g->shells -= dec; g->gun_phase = 1; g->cannon_cd = 30; ev(g, EV_SND_CANNON, NULL, 0); }
         }
         if (g->gun_phase > 0 && ++g->gun_phase > 30) g->gun_phase = 0;   /* 0x401cc6..0x401cee */
     } else if (g->weapon == 2) {
-        if (in->fire && !g->pistol_held && g->clip > 0 && g->gun_phase == 0 && pshot(g, GK_PBULLET, 400, 101, 0, 50, 4)) {
+        if (fire && !g->pistol_held && g->clip > 0 && g->gun_phase == 0 && pshot(g, GK_PBULLET, 400, 101, 0, 50, 4)) {
             g->pistol_held = 1; g->clip--; brass = 1; ev(g, EV_SND_PISTOL, NULL, 0);   /* clip decrements even under cheat_ammo (0x4154B7) */
             float f[3], br[3]; mount_dir(g, f);
             br[0] = f[0] * 90; br[1] = f[1] * 90 + 800; br[2] = f[2] * 90; ev(g, EV_FX_BRASS, br, 1); g->events[g->n_events - 1].yaw = g->yaw;
         }
-        if (!in->fire) g->pistol_held = 0;
+        if (!fire) g->pistol_held = 0;
         if (++g->gun_phase > 3) g->gun_phase = 0;   /* 0x401d63..0x401d82 */
     }
     return brass;
@@ -747,6 +747,7 @@ void game_step(Game *g, const GameInput *in) {
     if (in->quit) { g->state = GS_END_QUIT; g->end_state = 1; return; }   /* before the pause test: Esc works while paused */
     if (in->pause) g->paused = !g->paused;
     if (g->paused) return;
+    if (!in->fire) g->fire_suppressed = 0;
     if (in->loose_toggle) g->loose = !g->loose;
     if (in->invert) { g->invert = !g->invert; g->pitch = -g->pitch; }
     if (in->sound_toggle) g->sound_on = !g->sound_on;
@@ -780,6 +781,7 @@ void game_step(Game *g, const GameInput *in) {
     /* Win & lose checks run sequentially on shared countdown 0x447d24 (0x402978..0x402a18, SPEC-GAME-103) */
     int won = g->level != GAME_DEBUG_LEVEL && g->enemy <= 0;
     if (won) {
+        if (in->fire) g->fire_suppressed = 1;   /* BH2.exe @ 0x402978..0x40299B: clear held-fire latch ds:0x4478dc on enemy < 0.5 until button release */
         if (!g->win_emitted) { g->win_emitted = 1; ev(g, EV_LEVEL_WON, NULL, g->level); }
         if (--g->countdown <= 0) { next_level(g); won = -1; }
     }

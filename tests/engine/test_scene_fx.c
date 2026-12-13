@@ -141,5 +141,15 @@ int main(void) {
     /* VIS-20: DirtHit alpha 0.5 day / 0.25 night through sprite_tint */
     { Color td = sprite_tint(FX_DIRT, 0), tn = sprite_tint(FX_DIRT, 1);
       CHECK(td.r == 128 && td.g == 128 && td.b == 128 && tn.r == 64 && tn.g == 64 && tn.b == 64); }
+
+    /* P3-02c (KG 82a): parented GK_CRATE emits Parachute (294) at y + 250 with carrier yaw and swings crate via game_ent_pos; unparented does not */
+    *G = (Game){ 0 };
+    G->ents[0x1c6] = (GameEnt){ .kind = GK_CRATE, .active = 1, .slot = -1, .sub = 2, .parent = 0, .pos = { 10, 500, 20 }, .pitch = 30, .roll = 90 };
+    eng_scene(G, &sc);
+    CHECK(sc.nm == 2 && M[0].slot == 294 && fabsf(M[0].y - 750) < 1e-4f && M[0].yaw == 90 && M[0].pitch == 30 && M[0].roll == 0);
+    CHECK(M[1].slot == 462 && fabsf(M[1].x - (10 - 125)) < 1e-3f && fabsf(M[1].y - (500 + 250 - 250 * cosf(30 * 3.14159265f / 180))) < 1e-3f && M[1].yaw == 90 && M[1].pitch == 30 && M[1].roll == 0);
+    G->ents[0x1c6].parent = -1;
+    eng_scene(G, &sc);
+    CHECK(sc.nm == 1 && M[0].slot == 462 && M[0].x == 10 && M[0].y == 500 && M[0].z == 20 && M[0].yaw == 0);
     free(G); puts("scene fx ok"); return 0;
 }

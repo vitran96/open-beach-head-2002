@@ -218,7 +218,15 @@ void eng_scene(const Game *g, EngScene *sc) {
                 add_model(sc, 294, &c, e->roll, 0);
             }
             break; }
-        case GK_CRATE: { GameEnt c = *e; c.roll = 0; add_model(sc, 454 + 4 * (e->sub & 3), &c, 0, 0); } break;   /* entity index = Geometry object: HealthBoxes 454, Ammo 458, Projectile 462, Missile 466 (4 copies each) */
+        case GK_CRATE: {
+            GameEnt c = *e; c.roll = 0;
+            if (e->parent >= 0) {
+                c.pos[1] += 250;
+                add_model(sc, 294, &c, e->roll, 0);
+                game_ent_pos(e, c.pos);
+            }
+            add_model(sc, 454 + 4 * (e->sub & 3), &c, e->parent >= 0 ? e->roll : 0, 0);
+        } break;   /* entity index = Geometry object: HealthBoxes 454, Ammo 458, Projectile 462, Missile 466 (4 copies each) */
         case GK_EBULLET: add_sprite(sc, FX_TRACER, e->pos, 45, 0); break;     /* TRACERS 30 x 1.5 */
         case GK_PBULLET: add_sprite(sc, FX_TRACER, e->pos, 45, 0); break;     /* TRACERS 30 x 1.5 (FX-43) */
         case GK_ESHELL: case GK_PSHELL: add_model(sc, 29, e, v, 0); break;
