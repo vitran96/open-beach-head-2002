@@ -41,7 +41,7 @@ typedef enum {
 /* SO_DEAD = corpse (orig 0, freed when pitch > 20.0f); SO_WALK = walk (0x13), SO_IDLE = settled (0x24); SO_CHOOSE / SO_FAR / SO_NEAR = 0x11 / 0x12 / 0x14 (SPEC-GAME-083). anim is the sprite counter. */
 typedef enum { SO_DEAD = 0, SO_FALL = 1, SO_WALK, SO_IDLE, SO_RIFLE, SO_CROUCH, SO_GRENADE, SO_DYING, SO_BLAST,
                     SO_EXIT /* leaving an APC or CH53 at the rear door (SPEC-GAME-080/081) */,
-                    SO_LAND /* parachutist touching down, 10 ticks (SPEC-GAME-082) */,
+                    SO_LAND /* parachutist touching down, 9 ticks (SPEC-GAME-082) */,
                     SO_CHOOSE, SO_FAR, SO_NEAR,
                     SO_AIM, SO_STRAFE, SO_RUN, SO_RECOVER /* aim raise, tangent loops, fire-and-recover (SPEC-GAME-084); i[3] = 0 sense A, 1 sense B */,
                     SO_BURN } GameSoldierState;
@@ -125,6 +125,7 @@ typedef struct {
     /* view */
     float yaw, pitch, shake, view_shake; /* camera yaw = yaw + view_shake (CamMatrix runs before AI/projectiles, SPEC-GAME-044) */
     int gun_phase, cannon_cd, pistol_held, fire_suppressed; /* weapon cadence internals */
+    int altgun2_spin; float altgun2_roll; /* AltGun2 barrel spin counter & roll angle in deg (VIS-19, 0x415695) */
     unsigned flare_serial;          /* internal: launch order of in-flight flares */
     unsigned grenade_serial;        /* internal: launch order of soldier grenades (a ring of 8 rows, SPEC-GAME-085) */
     float rotor[4];                 /* rotor phase accumulators in degrees (+4.1, +6.0, +9.5, +12.2) */

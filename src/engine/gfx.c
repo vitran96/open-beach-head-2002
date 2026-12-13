@@ -413,6 +413,9 @@ int gfx_weapon_slots(int weapon, int altgun, int out[3]) {
     return n;
 }
 
+static float altgun2_roll;
+void gfx_set_altgun2_roll(float roll) { altgun2_roll = roll; }
+
 static void draw_weapons(const EngView *v, Color tint) {
     int s[3], n = gfx_weapon_slots(v->weapon, v->altgun, s);
     Matrix mount = MatrixMultiply(MatrixMultiply(MatrixRotateX(v->pitch * DEG), MatrixRotateY((v->yaw + v->shake) * DEG)), MatrixTranslate(0, 800, 0));
@@ -421,6 +424,7 @@ static void draw_weapons(const EngView *v, Color tint) {
         for (int k = s[i], g = 0; k >= 0 && k != 19 && g < 4; k = G.objects[k].link, g++)    /* link chain up to the Mount */
             m = MatrixMultiply(MatrixTranslate(tr(&G.objects[k], 0), tr(&G.objects[k], 1), tr(&G.objects[k], 2)), m);
         if (s[i] == 24 && v->cannon_recoil > 0) m = MatrixMultiply(MatrixTranslate(0, 0, v->cannon_recoil), m);
+        if (s[i] == 25 && altgun2_roll != 0) m = MatrixMultiply(MatrixRotateZ(altgun2_roll * DEG), m);
         draw_slot(s[i], m, tint, 0, 0);
     }
 }

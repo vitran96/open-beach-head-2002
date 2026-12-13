@@ -5,6 +5,8 @@
 #include <string.h>
 #include <raylib.h>
 
+extern void gfx_set_altgun2_roll(float roll);   /* ponytail: set via eng_scene rather than widening EngView in engine.h/main.c */
+
 /* rand>>12 -> offset from S_METALBIG: Metalbig, Metalbig, Metalshort, Metalshort, Ricocht1..3 (0x21 also loads Ricocht3.wav) */
 static const unsigned char ARMOUR_PICK[8] = { 0, 0, 1, 1, 2, 3, 4, 4 };
 int eng_armour_sound(int arg) { return S_METALBIG + ARMOUR_PICK[arg & 7]; }
@@ -111,7 +113,7 @@ void eng_events(const Game *g) {
         case EV_FX_DEBRIS:                                                           /* ground unit: 20 pieces for APCs; Tank turret blows off intact */
                            if (e->arg != GK_TANK && (fabsf(e->pos[0]) > 400 || fabsf(e->pos[2]) > 400))   /* 0x4237F2: the ExplodeA fireball only beyond 400 (SPEC-ENGINE-091) */
                                spawn(FX_EXPLODE_A, e->pos, 1600, 32, T_FX_FPS, 0);
-                           else if (e->arg == GK_TANK) spawn(FX_EXPLODE_V, e->pos, 260, 12, T_FX_FPS, 0);
+                           else if (e->arg == GK_TANK) spawn(FX_EXPLODE_F, e->pos, 800, 16, T_FX_FPS, 0);
                            if (e->arg == GK_TANK) {
                                int ti = nexttu++ % NTURRET, k = e->slot - 0x31;
                                TU[ti].live = 1; TU[ti].slot = e->slot; TU[ti].yaw = e->yaw;
@@ -156,7 +158,7 @@ void eng_loops(const Game *g) {                 /* SPEC-ENGINE-033: nearest acti
 int eng_soldier_frame(const GameEnt *e) {
     switch (e->state) {
     case SO_FALL: return 230;                                    /* hanging under the parachute */
-    case SO_LAND: { int k = 10 - e->timer; return 231 + (k < 0 ? 0 : k > 8 ? 8 : k); }                /* touch-down 231..239, one frame per tick, the last held */
+    case SO_LAND: { int k = 9 - e->timer; return 231 + (k < 0 ? 0 : k > 8 ? 8 : k); }                /* touch-down 231..239, 9 ticks (0x410D72..0x410DC6) */
     case SO_CHOOSE: case SO_FAR: case SO_WALK: case SO_NEAR: case SO_IDLE: case SO_RIFLE: case SO_CROUCH:
     case SO_AIM: case SO_STRAFE: case SO_RUN: case SO_RECOVER: case SO_GRENADE:
         return e->anim;                                          /* the AI keeps the counter: walk and rest loop 79..92, stand fire 125..137, crouch 118..124..118 */
@@ -191,6 +193,7 @@ static void add_shadow(EngScene *sc, const GameEnt *e, float yaw) {
 }
 
 void eng_scene(const Game *g, EngScene *sc) {
+    gfx_set_altgun2_roll(g->altgun2_roll);
     sc->nm = sc->ns = 0;
     for (int i = 0; i < GAME_MAX_ENTS; i++) {
         const GameEnt *e = &g->ents[i];

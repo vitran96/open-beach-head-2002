@@ -74,13 +74,19 @@ int main(void) {
     n_snd = 0; emit(EV_SND_FLARE, o, 0, 0, 0);
     CHECK(n_snd == 1 && last_snd == S_MISSILE);
 
-    /* FX-33: an intact tank turret flies off: vertical speed 40 (-2 gravity per tick), horizontal within +-16, slot and gun pitch kept */
+    /* FX-33 / P3-02a: tank kill spawns ExplodeF 800 (16 frames 0..15, NOT ExplodeV 260) + flying turret (vy 40, -2 gravity/tick) */
     float tp[3] = { 100, 3000, 200 };
     emit(EV_FX_DEBRIS, tp, GK_TANK, 55, 30);
-    eng_scene(G, &sc); CHECK(sc.nm == 1 && M[0].slot == 55 && M[0].yaw == 30 && M[0].gun_pitch == -20 && M[0].y == 3000);
+    eng_scene(G, &sc);
+    CHECK(sc.nm == 1 && M[0].slot == 55 && M[0].yaw == 30 && M[0].gun_pitch == -20 && M[0].y == 3000);
+    CHECK(sc.ns == 1 && S[0].kind == FX_EXPLODE_F && S[0].size == 800 && S[0].frame == 0);
     tick(); eng_scene(G, &sc);
     CHECK(sc.nm == 1 && fabsf(M[0].y - 3038) < 1e-3f && fabsf(M[0].x - 100) <= 16 && fabsf(M[0].z - 200) <= 16);
+    CHECK(sc.ns == 1 && S[0].kind == FX_EXPLODE_F && S[0].frame == 1);
     tick(); eng_scene(G, &sc); CHECK(fabsf(M[0].y - (3038 + 36)) < 1e-3f);
+    for (int k = 2; k < 15; k++) tick();
+    eng_scene(G, &sc); CHECK(sc.ns == 1 && S[0].kind == FX_EXPLODE_F && S[0].frame == 15);
+    tick(); eng_scene(G, &sc); CHECK(sc.ns == 0);
 
     /* P1-03c: detached g->turret[k] supplies seeded velocity and SPEC-GAME-132 pitch/roll rates */
     eng_fx_reset(); *G = (Game){ 0 };

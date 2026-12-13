@@ -760,7 +760,7 @@ static void test_ch53_exit_queue(void) {
     free(g);
 }
 
-/* SPEC-GAME-082: the paratrooper falls 10 per tick with its carrier, lands on the terrain, shows the touch-down for 10 ticks, then chooses */
+/* SPEC-GAME-082 / P3-03: the paratrooper falls 10 per tick with its carrier, lands on the terrain, shows the touch-down for 9 ticks (231..239), then chooses */
 static void test_paratrooper_fall(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject C130\ntroops1 1\nEnd\n", NULL, 3); GameInput in = { 0 }; game_step(g, &in);
     g->c130_left[0][0] = g->c130_left[0][1] = g->c130_left[0][2] = g->c130_left[0][3] = 0;
@@ -772,7 +772,7 @@ static void test_paratrooper_fall(void) {
     while (s->state == SO_FALL && t < 1000) { game_step(g, &in); t++; }
     CHECK(abs(t - (int)ceilf((y0 - h) / 10)) <= 1 && s->state == SO_LAND && s->pos[1] == h);
     int land = 0; while (s->state == SO_LAND && land < 20) { game_step(g, &in); land++; }
-    CHECK(land == 10 && s->state == SO_CHOOSE && s->anim == 87);
+    CHECK(land == 9 && s->state == SO_CHOOSE && s->anim == 87);
     free(g);
 }
 
@@ -4235,6 +4235,25 @@ static void test_p201_held_fire_across_level_win(void) {
     free(g);
 }
 
+/* P3-02d (VIS-19): AltGun2 shot sets 2-tick barrel spin (-30 deg/tick on slot 25) */
+static void test_p302d_altgun2_spin(void) {
+    Game *g = mk("Ammo 400 5 10 0\nAltGun2\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
+    GameInput in = { 0 }, fire = { .fire = 1 };
+    CHECK(g->altgun2_roll == 0 && g->altgun2_spin == 0);
+    game_step(g, &in);   /* gun_phase 1 -> 2 */
+    game_step(g, &in);   /* gun_phase 2 -> 0 */
+    CHECK(g->altgun2_roll == 0);
+    game_step(g, &fire); /* gun_phase 0 fires -> spin=2, roll=-30, spin=1 */
+    CHECK(g->altgun2_roll == -30.0f && g->altgun2_spin == 1);
+    game_step(g, &in);   /* next tick -> roll=-60, spin=0 */
+    CHECK(g->altgun2_roll == -60.0f && g->altgun2_spin == 0);
+    game_step(g, &in);   /* 3rd tick -> held at -60 */
+    CHECK(g->altgun2_roll == -60.0f && g->altgun2_spin == 0);
+    game_step(g, &fire); /* next shot at phase 0 -> roll=-90 */
+    CHECK(g->altgun2_roll == -90.0f && g->altgun2_spin == 1);
+    free(g);
+}
+
 int main(void) {
     test_level_change_resets_weapon(); test_wpn_cycle_table(); test_empty_fire_keeps_weapon();
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_c130_exit_pre_move(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_missile_flight_length(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
@@ -4261,6 +4280,7 @@ int main(void) {
     test_w3_polish_src();
     test_p103c_tank_shatter_and_turret_rates();
     test_p201_held_fire_across_level_win();
+    test_p302d_altgun2_spin();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();

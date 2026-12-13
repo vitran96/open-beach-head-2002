@@ -463,7 +463,7 @@ static void ai_soldier(Game *g, GameEnt *s) {
         break;
     case SO_FALL:                                                /* carrier_pass (0x4108ff) updates pitch swing and y -= 10 before soldier pass (0x410b67) */
         s->anim++;
-        { float gh = game_ground_cell(g, s->pos[0], s->pos[2]); if (s->pos[1] < gh) { carrier_release(g, s); s->pos[1] = gh; s->state = SO_LAND; s->timer = 10; s->speed = 0; } }
+        { float gh = game_ground_cell(g, s->pos[0], s->pos[2]); if (s->pos[1] < gh) { carrier_release(g, s); s->pos[1] = gh; s->state = SO_LAND; s->timer = 9; s->speed = 0; } }
         break;
     case SO_LAND:
         s->anim++;

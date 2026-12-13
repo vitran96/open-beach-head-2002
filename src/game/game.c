@@ -235,8 +235,7 @@ static void destroy(Game *g, GameEnt *e, int instant) {
         /* SPEC-GAME-118 / 132: the turret's four rolls, in draw order: pitch rate, roll rate (/8000), x speed, z speed (/1000). A wreck hit again makes none. */
         int pr = rnd(g) - 16384, rr = rnd(g) - 16384;
         int vx = rnd(g) - 16384, vz = rnd(g) - 16384;
-        ev(g, EV_FX_EXPLOSION, e->pos, 0);
-        ev_unit(g, EV_FX_DEBRIS, e); g->events[g->n_events - 1].slot = e->slot + 0xC;   /* debris = the turret object */
+        ev_unit(g, EV_FX_DEBRIS, e); g->events[g->n_events - 1].slot = e->slot + 0xC;   /* debris = the turret object + ExplodeF 800 flash (VIS-12) */
         int ti = e->slot - 0x25;   /* SPEC-GAME-127 / 132: the attached turret is detached at the hull, rising TURRET_VY0 */
         if (ti >= 0 && ti < 12) {
             g->turret[ti].parent = -1; memcpy(g->turret[ti].pos, e->pos, sizeof e->pos);
@@ -328,6 +327,7 @@ static void load_level(Game *g, const ObhLevel *lv, int n) {
     g->weapon = g->bullets ? 0 : 2;   /* every level load selects the MG (0x429201 wmode=0; orig tank-shot s1 t414: 1 -> 0), pistol when no rounds (0x42A350) */
     g->missiles_flying = 0; g->bomber_ready = lv->bombers;
     g->yaw = 180; g->pitch = T_START_PITCH; g->shake = 0; g->gun_phase = 1; g->cannon_cd = g->pistol_held = 0;   /* Frame 0 runs 0x401af0 before 0x4050F1 (phase 0->1) */
+    g->altgun2_spin = 0; g->altgun2_roll = 0;
     g->soldier_ring = 0;   /* 0x447868/0x44786c rocket rings persist across levels (0x429201) */
     for (int i = 0; i < GAME_MAX_ENTS; i++) { g->ents[i].slot = i < GAME_LEVEL_ENTS ? i : -1; g->ents[i].parent = -1; }
     for (int s = 0; s < GAME_LEVEL_ENTS; s++) {
@@ -450,6 +450,7 @@ static int fire_shots(Game *g, const GameInput *in) {   /* returns 1 when a bras
             float side = alt ? 8 : (g->gun_phase == 1 ? -30 : 30);   /* barrels alternate */
             if (pshot(g, GK_PBULLET, 500, alt ? 81 : 221, side, 30, alt ? 10 : 0)) {
                 g->bullets -= dec; ev(g, EV_SND_MG, NULL, alt);
+                if (alt == 2) g->altgun2_spin = 2;
                 if (alt) { brass = 1; float f[3], br[3]; mount_dir(g, f);   /* brass: 45 ahead of the mount, height 810 (+ launch velocity x 2 in brass_launch) */
                     br[0] = f[0] * 45; br[1] = f[1] * 45 + 810; br[2] = f[2] * 45; ev(g, EV_FX_BRASS, br, 0); g->events[g->n_events - 1].yaw = g->yaw; }
             }
@@ -798,6 +799,7 @@ void game_step(Game *g, const GameInput *in) {
     }
 
     turret_step(g);
+    if (g->altgun2_spin > 0) { g->altgun2_roll -= 30.0f; g->altgun2_spin--; }
     static const float rot[4] = { 4.1f, 6.0f, 9.5f, 12.2f };
     for (int i = 0; i < 4; i++) g->rotor[i] = fmodf(g->rotor[i] + rot[i], 360);
     g->tick++;
