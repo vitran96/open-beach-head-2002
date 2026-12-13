@@ -41,7 +41,7 @@ typedef enum {
 /* SO_DEAD = corpse (orig 0, freed when pitch > 20.0f); SO_WALK = walk (0x13), SO_IDLE = settled (0x24); SO_CHOOSE / SO_FAR / SO_NEAR = 0x11 / 0x12 / 0x14 (SPEC-GAME-083). anim is the sprite counter. */
 typedef enum { SO_DEAD = 0, SO_FALL = 1, SO_WALK, SO_IDLE, SO_RIFLE, SO_CROUCH, SO_GRENADE, SO_DYING, SO_BLAST,
                     SO_EXIT /* leaving an APC or CH53 at the rear door (SPEC-GAME-080/081) */,
-                    SO_LAND /* parachutist touching down, 9 ticks (SPEC-GAME-082) */,
+                    SO_LAND /* parachutist touching down, 10 ticks (SPEC-GAME-082) */,
                     SO_CHOOSE, SO_FAR, SO_NEAR,
                     SO_AIM, SO_STRAFE, SO_RUN, SO_RECOVER /* aim raise, tangent loops, fire-and-recover (SPEC-GAME-084); i[3] = 0 sense A, 1 sense B */,
                     SO_BURN } GameSoldierState;

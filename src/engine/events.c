@@ -158,7 +158,7 @@ void eng_loops(const Game *g) {                 /* SPEC-ENGINE-033: nearest acti
 int eng_soldier_frame(const GameEnt *e) {
     switch (e->state) {
     case SO_FALL: return 230;                                    /* hanging under the parachute */
-    case SO_LAND: { int k = 9 - e->timer; return 231 + (k < 0 ? 0 : k > 8 ? 8 : k); }                /* touch-down 231..239, 9 ticks (0x410D72..0x410DC6) */
+    case SO_LAND: { int k = 10 - e->timer; return 231 + (k < 0 ? 0 : k > 8 ? 8 : k); }                /* touch-down 231..239, one frame per tick, the last held */
     case SO_CHOOSE: case SO_FAR: case SO_WALK: case SO_NEAR: case SO_IDLE: case SO_RIFLE: case SO_CROUCH:
     case SO_AIM: case SO_STRAFE: case SO_RUN: case SO_RECOVER: case SO_GRENADE:
         return e->anim;                                          /* the AI keeps the counter: walk and rest loop 79..92, stand fire 125..137, crouch 118..124..118 */

@@ -760,7 +760,7 @@ static void test_ch53_exit_queue(void) {
     free(g);
 }
 
-/* SPEC-GAME-082 / P3-03: the paratrooper falls 10 per tick with its carrier, lands on the terrain, shows the touch-down for 9 ticks (231..239), then chooses */
+/* SPEC-GAME-082: the paratrooper falls 10 per tick with its carrier, lands on the terrain, shows the touch-down for 10 ticks (231..239), then chooses */
 static void test_paratrooper_fall(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject C130\ntroops1 1\nEnd\n", NULL, 3); GameInput in = { 0 }; game_step(g, &in);
     g->c130_left[0][0] = g->c130_left[0][1] = g->c130_left[0][2] = g->c130_left[0][3] = 0;
@@ -772,7 +772,7 @@ static void test_paratrooper_fall(void) {
     while (s->state == SO_FALL && t < 1000) { game_step(g, &in); t++; }
     CHECK(abs(t - (int)ceilf((y0 - h) / 10)) <= 1 && s->state == SO_LAND && s->pos[1] == h);
     int land = 0; while (s->state == SO_LAND && land < 20) { game_step(g, &in); land++; }
-    CHECK(land == 9 && s->state == SO_CHOOSE && s->anim == 87);
+    CHECK(land == 10 && s->state == SO_CHOOSE && s->anim == 87);
     free(g);
 }
 
