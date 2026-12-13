@@ -82,6 +82,16 @@ int main(void) {
     CHECK(sc.nm == 1 && fabsf(M[0].y - 3038) < 1e-3f && fabsf(M[0].x - 100) <= 16 && fabsf(M[0].z - 200) <= 16);
     tick(); eng_scene(G, &sc); CHECK(fabsf(M[0].y - (3038 + 36)) < 1e-3f);
 
+    /* P1-03c: detached g->turret[k] supplies seeded velocity and SPEC-GAME-132 pitch/roll rates */
+    eng_fx_reset(); *G = (Game){ 0 };
+    G->turret[6].parent = -1;
+    G->turret[6].vel[0] = 12.5f; G->turret[6].vel[1] = 40.0f; G->turret[6].vel[2] = -8.25f;
+    G->turret[6].prate = 1.25f; G->turret[6].rrate = -0.75f;
+    emit(EV_FX_DEBRIS, tp, GK_TANK, 55, 30);
+    tick(); eng_scene(G, &sc);
+    CHECK(sc.nm == 1 && fabsf(M[0].x - 112.5f) < 1e-3f && fabsf(M[0].y - 3038.0f) < 1e-3f && fabsf(M[0].z - 191.75f) < 1e-3f);
+    CHECK(fabsf(M[0].pitch - 1.25f) < 1e-4f && fabsf(M[0].roll + 0.75f) < 1e-4f);
+
     /* F9-burn: eng_soldier_frame for SO_BURN / SO_DEAD sub=6 vs sub=0, and FX_FIRE sprite emission */
     void eng_fx_reset(void);
     eng_fx_reset();

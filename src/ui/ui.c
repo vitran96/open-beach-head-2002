@@ -307,12 +307,12 @@ static void draw_slots(Vector2 m, int saving) {
     }
 }
 
-static void draw_scores(void) {      /* rows y=146 + 24 i, name x=154, score right edge x=369 (0x409850, 0x409B70) */
+static void draw_scores(void) {      /* rows y=148 + 24 i, name x=154, score right edge x=369 (0x409850, 0x409B70) */
     static int caret_on;
     caret_on = !caret_on;
     page("scores/score", WHITE);
     for (int i = 0; i < UI_HS; i++) {
-        int y = 146 + 24 * i; int edit = F.rank == i;
+        int y = 148 + 24 * i; int edit = F.rank == i;
         const char *nm = edit ? F.text : (F.rank >= 0 && i > F.rank ? C.hs_name[i - 1] : C.hs_name[i]);
         int sc = edit ? F.score : (F.rank >= 0 && i > F.rank ? C.hs_score[i - 1] : C.hs_score[i]);
         if (edit) DrawRectangle(154, y, 139, 22, (Color){ 33, 33, 160, 191 });   /* dst' = 0.25*dst + 0.50*(50,50,240) */
@@ -356,7 +356,7 @@ static void draw_title(Vector2 m) {
     if (hov == 0) quad(tex("TEXMENU/espejito"), .8406f, .5125f, .1f, .2666f, WHITE);
     if (hov == 1) quad(tex("TEXMENU/metralletita"), 0, .4479f, .17f, .552f, WHITE);
     if (hov == 2) quad(tex("TEXMENU/radio"), 0, .4666f, .4f, .5333f, WHITE);
-    for (int i = 0; i < 5; i++) quad(tex(ART[i]), R[i][0], R[i][1], R[i][2], R[i][3], WHITE);
+    for (int i = 0; i < 5; i++) quad(tex(ART[i]), R[i][0], R[i][1], R[i][2], R[i][3], hov == i ? WHITE : (Color){ 255, 255, 255, 50 });   /* 0x405270: alpha 255 hovered, 50 at rest */
 }
 
 static void draw_intro(void) {

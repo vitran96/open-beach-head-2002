@@ -130,7 +130,7 @@ typedef struct {
     float rotor[4];                 /* rotor phase accumulators in degrees (+4.1, +6.0, +9.5, +12.2) */
     /* data */
     GameEnt ents[GAME_MAX_ENTS];
-    struct { int active, parent; float pos[3], vel[3]; } turret[12];   /* tank turrets (SPEC-GAME-127): index = tank slot - 0x25, entity slot 0x31 + index; parent = tank slot while attached (from load), -1 once blown off */
+    struct { int active, parent; float pos[3], vel[3], prate, rrate; } turret[12];   /* tank turrets (SPEC-GAME-127 / 132): index = tank slot - 0x25, entity slot 0x31 + index; parent = tank slot while attached (from load), -1 once blown off */
     GameEvent events[GAME_MAX_EVENTS]; int n_events;   /* valid after game_step; cleared at next step */
     float wob[4];                   /* internal: hover wobble phases in degrees, +4.1/6.0/9.5/12.2 per tick (0x401F8F), wrap above 360, kept across load_level, cleared by game_init */
     int crate_ring[4];              /* internal: drops so far per prize kind (ring of 4 slots, 0x40A059) */

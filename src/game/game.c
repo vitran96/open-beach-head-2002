@@ -205,6 +205,7 @@ void ev_unit(Game *g, int type, const GameEnt *e) {
 void shatter_rolls(Game *g, int kind) {
     int n = kind == GK_JET || kind == GK_C130 ? 9 : kind == GK_BOMBER ? 10 : kind == GK_COBRA ? 12
           : kind == GK_CH53 ? 15 : kind == GK_APC1 || kind == GK_APC2 || kind == GK_APC3 ? 13 : 0;
+    if (!n) return;   /* GK_TANK has no hull shatter; keep any earlier unit's shatter_n from the same tick */
     g->shatter_n = n < 16 ? n : 16;
     for (int i = 0; i < n; i++) {                         /* 0x423ac0..0x423bb7: C integer divisions, order pitch, yaw, roll rate, x, z, y velocity */
         int a = (rnd(g) - 16384) / 1000, b = (rnd(g) - 16384) / 1000, c = (rnd(g) - 16384) / 1000;
@@ -231,13 +232,17 @@ static void destroy(Game *g, GameEnt *e, int instant) {
     shatter_rolls(g, e->kind);
     ev(g, EV_SND_EXFAR, e->pos, 0);
     if (e->kind == GK_TANK) {                       /* the turret is blown off, the hull stays as an inert wreck (SPEC-GAME-015) */
-        /* SPEC-GAME-118 / 132: the turret's four rolls, in draw order: pitch rate, roll rate (no turret attitude is kept, so not stored), x speed, z speed. A wreck hit again makes none. */
-        (void)rnd(g); (void)rnd(g);
+        /* SPEC-GAME-118 / 132: the turret's four rolls, in draw order: pitch rate, roll rate (/8000), x speed, z speed (/1000). A wreck hit again makes none. */
+        int pr = rnd(g) - 16384, rr = rnd(g) - 16384;
         int vx = rnd(g) - 16384, vz = rnd(g) - 16384;
         ev(g, EV_FX_EXPLOSION, e->pos, 0);
         ev_unit(g, EV_FX_DEBRIS, e); g->events[g->n_events - 1].slot = e->slot + 0xC;   /* debris = the turret object */
-        int ti = e->slot - 0x25;   /* SPEC-GAME-127: the attached turret is detached at the hull, rising TURRET_VY0 */
-        if (ti >= 0 && ti < 12) { g->turret[ti].parent = -1; memcpy(g->turret[ti].pos, e->pos, sizeof e->pos); g->turret[ti].vel[0] = vx / 1000.0f; g->turret[ti].vel[2] = vz / 1000.0f; g->turret[ti].vel[1] = TURRET_VY0; }
+        int ti = e->slot - 0x25;   /* SPEC-GAME-127 / 132: the attached turret is detached at the hull, rising TURRET_VY0 */
+        if (ti >= 0 && ti < 12) {
+            g->turret[ti].parent = -1; memcpy(g->turret[ti].pos, e->pos, sizeof e->pos);
+            g->turret[ti].vel[0] = vx / 1000.0f; g->turret[ti].vel[2] = vz / 1000.0f; g->turret[ti].vel[1] = TURRET_VY0;
+            g->turret[ti].prate = pr / 8000.0f; g->turret[ti].rrate = rr / 8000.0f;
+        }
         e->state = GU_WRECK; e->i[2] = 0; e->gun_pitch = -20; e->accel = -1;   /* 0x418BD2 / 0x41AC72 */
     }
     else if (e->kind <= GK_APC3) { ev_unit(g, EV_FX_DEBRIS, e); e->kind = GK_NONE; e->active = 0; }
@@ -527,7 +532,6 @@ static void missile_guide(Game *g, GameEnt *b) {
 /* after the move: returns 1 when the missile is gone. Low (Y<800): tanks/APCs within 500 + shape hit, CH53 within 900 + shape hit;
    high: any aircraft within 300 is destroyed. Terrain: ground blast, soldiers within 400 die. */
 static int missile_hit(Game *g, GameEnt *b, float ground) {
-    ev(g, EV_FX_SMOKE, b->pos, GK_MISSILE);                   /* exhaust puff each tick (SMOKEWHITE) */
     if (b->pos[1] < ground) {
         if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) debris_puffs(g, b->pos, ground);   /* 6x5 debris rolls before soldier blast (0x41a583..0x41a73d) */
         ev(g, EV_FX_EXPLOSION, b->pos, 0); ev(g, EV_SND_EXMUFFLE, b->pos, 0);   /* 0x41a55d: unconditional ExMuffle */
@@ -651,8 +655,11 @@ static void update_projectiles(Game *g) {
             b->vel[1] -= 1.5f; if ((b->f[1] -= 1) < 0) b->f[1] = 0;
         } else {
             if (k == GK_GRENADE) b->vel[1] -= 1;                 /* grenade: gravity first, then the move (SPEC-GAME-085) */
-            if (k == GK_MISSILE && b->i[3]) b->i[3] = 0;         /* launch tick: the record shows the muzzle, first move next tick (as flares, SPEC-GAME-125) */
-            else for (int c = 0; c < 3; c++) b->pos[c] += b->vel[c];
+            if (k == GK_MISSILE && b->i[3]) b->i[3] = 0;         /* launch tick: the record shows the muzzle, first move + smoke next tick (SPEC-GAME-125 / WPN-14) */
+            else {
+                for (int c = 0; c < 3; c++) b->pos[c] += b->vel[c];
+                if (k == GK_MISSILE) ev(g, EV_FX_SMOKE, b->pos, GK_MISSILE);
+            }
         }
         GameRay ray = { { a[0], a[1], a[2] }, { 0 }, k == GK_PSHELL || k == GK_ESHELL ? 400 : 500 };   /* SPEC-GAME-108: velocity before this tick's gravity */
         { const double K = ray.len == 400 ? 0.0025 : 0.002; for (int c = 0; c < 3; c++) ray.d[c] = (float)((double)b->vel[c] * K); }

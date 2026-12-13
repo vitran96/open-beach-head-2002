@@ -566,14 +566,16 @@ static void test_missile_flight_length(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nDelay 9000\nEnd\n", NULL, 3);
     GameInput in = { 0 };
     in.missile = 1; game_step(g, &in); in.missile = 0;
-    int live = 0;
+    for (int i = 0; i < g->n_events; i++) CHECK(g->events[i].type != EV_FX_SMOKE);   /* WPN-14: no smoke on launch tick */
+    int live = 0, smoke = 0;
     for (int t = 0; t < 200; t++) {
         int n = 0;
         for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind == GK_MISSILE) n++;
         if (!n) break;
         live++; game_step(g, &in);
+        for (int i = 0; i < g->n_events; i++) if (g->events[i].type == EV_FX_SMOKE) smoke++;
     }
-    CHECK(live == 90 && g->missiles_flying == 0);
+    CHECK(live == 90 && smoke == 90 && g->missiles_flying == 0);
     free(g);
 }
 
@@ -4177,6 +4179,36 @@ static void test_w3_polish_src(void) {
     free(g);
 }
 
+/* P1-03c: GK_TANK kill keeps earlier unit's shatter_n and stores SPEC-GAME-132 turret pitch/roll rates */
+static void test_p103c_tank_shatter_and_turret_rates(void) {
+    Game *g = mk("Ammo 400 10 10 0\nDaytime\nObject APC1\nDelay 1\nObject TANK\nDelay 1\nEnd\n", NULL, 1);
+    GameInput in = { 0 };
+    game_step(g, &in);   /* tick 1: both spawn */
+    GameEnt *apc = NULL, *tank = NULL;
+    for (int i = 0; i < GAME_LEVEL_ENTS; i++) if (g->ents[i].active) {
+        if (g->ents[i].kind == GK_APC1) apc = &g->ents[i];
+        if (g->ents[i].kind == GK_TANK) tank = &g->ents[i];
+    }
+    CHECK(apc && tank);
+    apc->hp = 1; tank->hp = 1; apc->hold = 1; tank->hold = 1;
+    /* Two player shells hitting APC1 then TANK in the same game_step */
+    GameEnt *s0 = ent_alloc(g, GK_PSHELL);
+    s0->active = 1; memcpy(s0->pos, apc->pos, sizeof s0->pos); s0->pos[1] += 10; s0->vel[1] = -10;
+    GameEnt *s1 = ent_alloc(g, GK_PSHELL);
+    s1->active = 1; memcpy(s1->pos, tank->pos, sizeof s1->pos); s1->pos[1] += 10; s1->vel[1] = -10;
+    unsigned seed_before_tank = 0;
+    { Game probe = *g; apply_hit(&probe, &probe.ents[apc - g->ents], 0); seed_before_tank = probe.rng; }
+    unsigned r = seed_before_tank * 214013u + 2531011u; int pr = (int)((r >> 16) & 0x7fff) - 16384;
+    r = r * 214013u + 2531011u; int rr = (int)((r >> 16) & 0x7fff) - 16384;
+    g->shatter_n = 0;
+    game_step(g, &in);
+    CHECK(g->shatter_n == 13 && tank->state == GU_WRECK);
+    int ti = tank->slot - 0x25;
+    CHECK(ti >= 0 && ti < 12 && g->turret[ti].parent == -1);
+    CHECK(fabsf(g->turret[ti].prate - pr / 8000.0f) < 1e-6f && fabsf(g->turret[ti].rrate - rr / 8000.0f) < 1e-6f);
+    free(g);
+}
+
 int main(void) {
     test_level_change_resets_weapon(); test_wpn_cycle_table(); test_empty_fire_keeps_weapon();
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_c130_exit_pre_move(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_missile_flight_length(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
@@ -4201,6 +4233,7 @@ int main(void) {
     test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_k4_tank_turret_entity(); test_s2_turret_flight(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_crate_hang_swing(); test_s12b_carrier_reparent(); test_s12d_canopy_carrier_pose(); test_crate_canopy_carrier_pose(); test_z3_move_wide(); test_z4_cobra_gun_origin();
     test_ground_align_acos_tie();
     test_w3_polish_src();
+    test_p103c_tank_shatter_and_turret_rates();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();

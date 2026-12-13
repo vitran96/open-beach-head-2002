@@ -30,14 +30,13 @@ int eng_puffs_live(void) { int n = 0; for (int i = 0; i < NPUFF; i++) n += PF[i]
 static struct { int live, pistol; float p[3], v[3], rot[3], spin[3]; } BR[NBRASS];   /* rot persists per slot across casings, as the entity's angles do (0x4034DB) */
 static int nextbr, nextpbr;
 
-/* Intact blown-off tank turrets (0x31..0x3C, SPEC-GAME-015): vertical speed 40, horizontal +-16. */
+/* Intact blown-off tank turrets (0x31..0x3C, SPEC-GAME-015 / 132): seeded velocity + pitch/roll rates from g->turret[]. */
 #define NTURRET 8
-static struct { int live, slot; float p[3], v[3], yaw; } TU[NTURRET];
+static struct { int live, slot; float p[3], v[3], yaw, pitch, roll, prate, rrate; } TU[NTURRET];
 static int nexttu;
 
 void eng_fx_reset(void) { memset(FX, 0, sizeof FX); memset(BR, 0, sizeof BR); memset(TU, 0, sizeof TU); memset(PF, 0, sizeof PF); nextpf = 0; now = 0; }
 
-static float rnd1(void) { return (float)GetRandomValue(-1000, 1000) / 1000; }
 static void brass_one(int i) {                 /* 0x422EC4 (MG) / 0x423007 (pistol): freed below 720 before moving, then drag, gravity, move; angles += spin (0x4034DB) */
     if (BR[i].p[1] < 720) { BR[i].live = 0; return; }
     float drag = BR[i].pistol ? 0.99f : 0.97f;
@@ -56,6 +55,7 @@ static void brass_step(void) {
         if (!TU[i].live) continue;
         TU[i].v[1] -= 2;
         for (int a = 0; a < 3; a++) TU[i].p[a] += TU[i].v[a];
+        TU[i].pitch += TU[i].prate; TU[i].roll += TU[i].rrate;
         if (TU[i].p[1] < gfx_ground(TU[i].p[0], TU[i].p[2])) TU[i].live = 0;
     }
 }
@@ -113,10 +113,17 @@ void eng_events(const Game *g) {
                                spawn(FX_EXPLODE_A, e->pos, 1600, 32, T_FX_FPS, 0);
                            else if (e->arg == GK_TANK) spawn(FX_EXPLODE_V, e->pos, 260, 12, T_FX_FPS, 0);
                            if (e->arg == GK_TANK) {
-                               int ti = nexttu++ % NTURRET;
+                               int ti = nexttu++ % NTURRET, k = e->slot - 0x31;
                                TU[ti].live = 1; TU[ti].slot = e->slot; TU[ti].yaw = e->yaw;
+                               TU[ti].pitch = TU[ti].roll = 0;
                                memcpy(TU[ti].p, e->pos, sizeof TU[ti].p);
-                               TU[ti].v[0] = 16 * rnd1(); TU[ti].v[1] = 40; TU[ti].v[2] = 16 * rnd1();
+                               if (k >= 0 && k < 12 && g->turret[k].parent < 0) {
+                                   memcpy(TU[ti].v, g->turret[k].vel, sizeof TU[ti].v);
+                                   TU[ti].prate = g->turret[k].prate; TU[ti].rrate = g->turret[k].rrate;
+                               } else {
+                                   TU[ti].v[0] = 0; TU[ti].v[1] = 40; TU[ti].v[2] = 0;
+                                   TU[ti].prate = TU[ti].rrate = 0;
+                               }
                            } else gfx_shatter(e->slot, e->pos, e->aux[0], e->yaw, e->aux[1], 20, g->shatter, g->shatter_n);
                            break;
         default: break;
@@ -226,7 +233,7 @@ void eng_scene(const Game *g, EngScene *sc) {
     for (int i = 0; i < NBRASS; i++)
         if (BR[i].live && sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ 29 + i, BR[i].p[0], BR[i].p[1], BR[i].p[2], BR[i].rot[1], 0, 0, 0, BR[i].rot[0], BR[i].rot[2], 0 };
     for (int i = 0; i < NTURRET; i++)
-        if (TU[i].live && sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ TU[i].slot, TU[i].p[0], TU[i].p[1], TU[i].p[2], TU[i].yaw, 0, 0, 0, 0, 0, -20 };
+        if (TU[i].live && sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ TU[i].slot, TU[i].p[0], TU[i].p[1], TU[i].p[2], TU[i].yaw, 0, 0, 0, TU[i].pitch, TU[i].roll, -20 };
     for (int i = 0; i < NFX; i++) {
         if (!FX[i].life || now - FX[i].born >= FX[i].life) continue;
         int t = now - FX[i].born;

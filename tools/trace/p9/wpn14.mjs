@@ -17,16 +17,18 @@ export const HIT_RADIUS = 300;               // missile-vs-jet 3D sphere shatter
 export const BLAST_LO = 0x46, BLAST_HI = 0x4a; // orig soldier blast states (WPN-17)
 export const OURS_BLAST = 8;                 // ours SO_BLAST (include/obh/game.h, SO_DEAD = 0)
 export const EXFAR_LO = 0x32, EXFAR_HI = 0x35; // orig sound slots of ExFar.wav (tools/trace/sound.mjs)
-export const ITEMS = { 'wpn-missile': [1, 2, 3], 'wpn-missile-jet': [4], 'wpn-missile-sold': [5] };
+export const SMOKE_OFF = 56 + (80 + 6 + 32 + 4) * 40, SMOKE_ROWS = 120;   // POOL_SMOKE in extra.bin (0x449700)
+export const ITEMS = { 'wpn-missile': [1, 2, 3, 6], 'wpn-missile-jet': [4], 'wpn-missile-sold': [5] };
 const NAMES = { 1: 'missile presses: AMMO -1 per press, same tick', 2: 'rails alternate, launch rail per press equal',
-  3: `missile speed per tick within ${TOL} unit`, 4: 'missile-vs-jet < 300 sphere shatter + ExFar on the same tick', 5: 'soldier blast states 0x46..0x4A: transition ticks equal' };
+  3: `missile speed per tick within ${TOL} unit`, 4: 'missile-vs-jet < 300 sphere shatter + ExFar on the same tick',
+  5: 'soldier blast states 0x46..0x4A: transition ticks equal', 6: 'missile smoke trail: POOL_SMOKE births per tick equal' };
 
 // View = one side (orig or ours) behind the same small interface, so each item is a pure function.
 // posAt(kind,t,slot) -> [x,y,z] | null, stateAt(kind,t,slot) -> state | null, slotsOf(kind), isBlast(state), ammo(t) -> int | null, exfar -> ticks | null.
-export function origView(a) {   // a: { n, ent(t,s) -> {active,x,y,z}, st(t,s) -> {state}, ammo(t), exfar: ticks | null }
+export function origView(a) {   // a: { n, ent(t,s) -> {active,x,y,z}, st(t,s) -> {state}, ammo(t), exfar: ticks | null, smoke?: counts | null }
   const SLOTS = { missile: MISSILE_SLOTS, jet: slotsOfKind('jet'), soldier: slotsOfKind('infantry') };
   return {
-    n: a.n, exfar: a.exfar,
+    n: a.n, exfar: a.exfar, smoke: a.smoke ?? null,
     slotsOf: (kind) => SLOTS[kind] ?? [],
     posAt: (kind, t, s) => { const e = a.ent(t, s); return e.active > 0 ? [e.x, e.y, e.z] : null; },
     stateAt: (kind, t, s) => (a.ent(t, s).active > 0 ? a.st(t, s).state : null),
@@ -41,8 +43,10 @@ export function oursView(j) {   // j: ours.json (trace rows with entities[] and 
   const slots = {};
   for (const r of rows) for (const e of r.entities ?? []) (slots[e.kind] ??= new Set()).add(e.slot);
   const live = (kind, t, s) => { const e = byTick[t]?.get(`${kind}|${s}`); return e && e.active ? e : null; };
+  const smoke = j.events ? Array.from({ length: rows.length }, () => 0) : null;
+  if (smoke) for (const e of j.events) if (e.type === 'fx_smoke' && e.tick >= 0 && e.tick < rows.length) smoke[e.tick]++;
   return {
-    n: rows.length, exfar: j.events ? j.events.filter((e) => e.type === 'snd_exfar').map((e) => e.tick) : null,
+    n: rows.length, exfar: j.events ? j.events.filter((e) => e.type === 'snd_exfar').map((e) => e.tick) : null, smoke,
     slotsOf: (kind) => [...(slots[kind] ?? [])].sort((x, y) => x - y),
     posAt: (kind, t, s) => live(kind, t, s)?.pos ?? null,
     stateAt: (kind, t, s) => live(kind, t, s)?.state ?? null,
@@ -187,6 +191,20 @@ export function soldierCheck(o, u) {
   return { ok, lines };
 }
 
+// Item 6: POOL_SMOKE births per tick (extra.bin 0x449700) vs ours fx_smoke events per tick.
+export function smokeCheck(o, u) {
+  if (!o.smoke || !u.smoke) return { ok: false, lines: ['  missing smoke data (orig extra.bin or ours events[])'] };
+  const n = Math.min(o.n, u.n);
+  let totO = 0, totU = 0, first = -1;
+  for (let t = 0; t < n; t++) {
+    totO += o.smoke[t]; totU += u.smoke[t];
+    if (o.smoke[t] !== u.smoke[t] && first < 0) first = t;
+  }
+  const ok = totO > 0 && first < 0;
+  const msg = first < 0 ? `orig ${totO} ours ${totU} (all ${n} ticks equal)` : `orig ${totO} ours ${totU} first diff at t=${first} (${o.smoke[first]} vs ${u.smoke[first]})`;
+  return { ok, lines: [`  ${msg} | ${ok ? 'PASS' : 'FAIL'}`] };
+}
+
 // File adapters: orig run dir and ours.json. Missing ticks.bin / ours.json throws (caller prints it and exits 1).
 export function openOrig(dir) {
   const T = open(path.join(dir, 'ticks.bin'));
@@ -196,10 +214,24 @@ export function openOrig(dir) {
   let last = -1, buf = null;
   const R = (t) => { if (t !== last) { buf = T.tick(t); last = t; } return buf; };   // item loops walk t in order: one read per tick
   let lastX = -1, xbuf = null;
+  const RX = (t) => { if (t !== lastX) { xbuf = X.rec(t); lastX = t; } return xbuf; };
+  let smoke = null;
+  if (X) {
+    smoke = Array.from({ length: T.n }, () => 0);
+    const prev = new Uint8Array(SMOKE_ROWS);
+    for (let t = 0; t < Math.min(T.n, X.n); t++) {
+      const r = RX(t);
+      for (let k = 0; k < SMOKE_ROWS; k++) {
+        const a = r.readInt32LE(SMOKE_OFF + k * 40) > 0 ? 1 : 0;
+        if (a && !prev[k]) smoke[t]++;
+        prev[k] = a;
+      }
+    }
+  }
   const view = origView({
-    n: T.n, exfar,
+    n: T.n, exfar, smoke,
     ent: (t, s) => T.ent(R(t), s), st: (t, s) => T.st(R(t), s),
-    ammo: (t) => { if (!X) return null; if (t !== lastX) { xbuf = X.rec(t); lastX = t; } return X.g(xbuf).ammo[2]; },   // [bullets, shells, missiles, flares]
+    ammo: (t) => (X ? X.g(RX(t)).ammo[2] : null),   // [bullets, shells, missiles, flares]
   });
   return { view, close: () => { T.close(); X?.close(); } };
 }
@@ -211,7 +243,7 @@ export function pressTicks(spec) {
 export function runScenario(scenario, o, u, presses) {
   const fns = {
     1: () => ammoCheck(o, u, presses), 2: () => railCheck(o, u), 3: () => speedCheck(o, u),
-    4: () => jetCheck(o, u), 5: () => soldierCheck(o, u),
+    4: () => jetCheck(o, u), 5: () => soldierCheck(o, u), 6: () => smokeCheck(o, u),
   };
   return ITEMS[scenario].map((k) => ({ item: k, name: NAMES[k], ...fns[k]() }));
 }

@@ -16,16 +16,22 @@ const ammoAt = (t) => (t >= 6 ? 18 : t >= 2 ? 19 : 20);
 const alive = (f, t) => t >= f.birth && t < f.birth + LIFE;
 const posOf = (f, t) => [f.x, 798, 280 * (t - f.birth)];
 
+function smokeEvents() {
+  const ev = [];
+  for (const f of FLIGHTS) for (let t = f.birth + 1; t <= f.birth + LIFE; t++) ev.push({ tick: t, type: 'fx_smoke', arg: 0 });
+  return ev;
+}
 function oursMissile(mut = () => {}) {
   const trace = [];
   for (let t = 0; t < N; t++) {
     const entities = FLIGHTS.filter((f) => alive(f, t)).map((f) => ({ slot: f.oslot, kind: 'missile', active: true, state: 0, pos: posOf(f, t) }));
     trace.push({ tick: t, player: { missiles: ammoAt(t) }, entities });
   }
-  const j = { trace }; mut(j); return j;
+  const j = { trace, events: smokeEvents() }; mut(j); return j;
 }
 const origMissile = () => origView({
   n: N, exfar: null,
+  smoke: Array.from({ length: N }, (_, t) => FLIGHTS.filter((f) => t > f.birth && t <= f.birth + LIFE).length),
   ent: (t, s) => { const f = FLIGHTS.find((x) => x.slot === s && alive(x, t)); return f ? { active: 1, x: posOf(f, t)[0], y: 798, z: posOf(f, t)[2] } : { active: 0, x: 0, y: 0, z: 0 }; },
   st: () => ({ state: 0 }),
   ammo: (t) => ammoAt(t),
@@ -122,6 +128,12 @@ test('item 5 FAILs and names soldier 0x166 with enter tick 4 when our blast star
   const r = item(run('wpn-missile-sold', soldOrig(), oursSold((j) => { j.trace[3].entities[0].state = 3; }), []), 5);
   assert.equal(r.ok, false);
   assert.match(r.lines.join('\n'), /soldier slot 0x166 \| orig enter-exit 3-7 .*ours 4-7 \| FAIL/);
+});
+
+test('item 6 FAILs and names tick 2 when our smoke emits on launch tick 2', () => {
+  const r = item(run('wpn-missile', origMissile(), oursMissile((j) => { j.events.push({ tick: 2, type: 'fx_smoke', arg: 0 }); })), 6);
+  assert.equal(r.ok, false);
+  assert.match(r.lines.join('\n'), /first diff at t=2 \(0 vs 1\) \| FAIL/);
 });
 
 test('--help exits 0; missing scenario exits 2; missing run data exits 1', () => {
