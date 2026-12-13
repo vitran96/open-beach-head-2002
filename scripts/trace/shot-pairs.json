@@ -511,15 +511,15 @@
     ],
     "level": 23,
     "seed": 1,
-    "tick": 160,
+    "tick": 195,
     "size": "800x600",
     "inputSpec": {
-      "ticks": 161,
+      "ticks": 196,
       "events": [
         {
           "tick": 1,
           "dy": -50,
-          "duration": 160
+          "duration": 195
         },
         {
           "tick": 10,
@@ -536,18 +536,18 @@
     ],
     "level": 23,
     "seed": 1,
-    "tick": 1210,
+    "tick": 1510,
     "size": "800x600",
     "inputSpec": {
-      "ticks": 1211,
+      "ticks": 1511,
       "events": [
         {
-          "tick": 1180,
+          "tick": 1480,
           "key": "f"
         },
         {
-          "tick": 1190,
-          "dy": 60,
+          "tick": 1490,
+          "dy": -120,
           "duration": 21
         }
       ]
