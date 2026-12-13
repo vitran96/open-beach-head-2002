@@ -17,13 +17,14 @@ import { kindOf, ENTITY_COUNT } from '../layout.mjs';
 import { stateMatches } from '../diff.mjs';
 
 export const POS_TOL = 1.0;   // position tolerance, units (same as diff.mjs)
+const COMPARABLE_KINDS = new Set(['tank', 'tank_turret', 'apc1', 'apc2', 'apc3', 'jet', 'bomber', 'cobra', 'ch53', 'c130', 'infantry', 'prize']);
 
-// Normalized record: { tick, rng, ents: Map slot -> { x, y, z, state, raw } } for active entities only.
+// Normalized record: { tick, rng, ents: Map slot -> { x, y, z, state, raw } } for active comparable entities only.
 export function origRec(T, i) {
   const r = T.tick(i), ents = new Map();
   for (let s = 0; s < ENTITY_COUNT; s++) {
     const e = T.ent(r, s);
-    if (e.active === 1) ents.set(s, { x: e.x, y: e.y, z: e.z, state: T.st(r, s).state, raw: null });
+    if (e.active === 1 && COMPARABLE_KINDS.has(kindOf(s))) ents.set(s, { x: e.x, y: e.y, z: e.z, state: T.st(r, s).state, raw: null });
   }
   return { tick: r.readUInt32LE(0), rng: r.readUInt32LE(4), ents };
 }

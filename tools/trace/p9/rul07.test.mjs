@@ -17,7 +17,7 @@ const TANK = 0x25, APC = 0x49;   // kinds tank (state 1 = GU_SPAWN) and apc1 (st
 const pos = (i) => [2 * g(i), 5, 0];
 
 // original ticks.bin, record v1 layout: u32 tick, u32 rng, entity table (132 B stride), state table (124 B stride)
-function origBuf() {
+function origBuf(extraSlots = []) {
   const rs = tickRecordSize(1), buf = Buffer.alloc(28 + rs * N);
   buf.write('BH2T', 0, 'ascii'); buf.writeUInt32LE(1, 4); buf.writeUInt32LE(132, 8); buf.writeUInt32LE(650, 12); buf.writeUInt32LE(124, 16); buf.writeUInt32LE(650, 20);
   for (let i = 0; i < N; i++) {
@@ -27,6 +27,7 @@ function origBuf() {
     buf.writeInt32LE(1, e); p.forEach((c, k) => buf.writeFloatLE(c, e + 0x5c + 4 * k));
     const a = r + 8 + APC * 132;
     buf.writeInt32LE(1, a); [-50, 0, g(i)].forEach((c, k) => buf.writeFloatLE(c, a + 0x5c + 4 * k));
+    for (const s of extraSlots) buf.writeInt32LE(1, r + 8 + s * 132);
     buf.writeInt32LE(1, r + 8 + 650 * 132 + TANK * 124);   // tank state 1
     buf.writeInt32LE(0, r + 8 + 650 * 132 + APC * 124);    // apc state 0
   }
@@ -107,4 +108,16 @@ test('--help exits 0 and a missing original is FAIL with exit 1', () => {
     assert.equal(r.status, 1);
     assert.match(r.stdout, /missing data/);
   });
+});
+
+test('orig active non-comparable slots (light, gun_barrel, tank_gun, ground_shadow, null) are ignored', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'rul07-'));
+  try {
+    const o = path.join(dir, 'ticks.bin'), u = path.join(dir, 'ours.json');
+    writeFileSync(o, origBuf([0x00, 0x08, 0x15, 0x3d, 0xfa]));
+    writeFileSync(u, JSON.stringify(oursObj()));
+    const r = run(o, u);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    for (const id of [1, 2, 3]) assert.match(r.stdout, new RegExp(`\\(${id}\\) PASS`));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
