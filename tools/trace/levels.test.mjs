@@ -266,8 +266,8 @@ test('SPEC-DEBUG-105 allowlist gate: exact allowlist passes, unallowlisted diff 
     });
   });
   assert.deepEqual(checkAllowlist(exactRows), []);
-  assert.deepEqual(DIFF_ALLOWLIST[73], ['position']);
-  assert.deepEqual(DIFF_ALLOWLIST[82], ['position']);
+  assert.deepEqual(DIFF_ALLOWLIST[73], ['spawns', 'position', 'states']);
+  assert.equal(DIFF_ALLOWLIST[82], undefined);
   assert.deepEqual(DIFF_ALLOWLIST[81], ['states']);
   assert.equal(DIFF_ALLOWLIST[88], undefined);
 
@@ -285,12 +285,12 @@ test('SPEC-DEBUG-105 allowlist gate: exact allowlist passes, unallowlisted diff 
   }
 
   // Allowlisted level with an extra unallowlisted diff fails and names the level.
-  const extra = checkAllowlist([mkRow(6, { position: 's1: crate#0 spawn position: diff', heading: 's1: c130#0 spawn heading: diff' })]);
+  const extra = checkAllowlist([mkRow(61, { spawns: 'DIFF: s1 crate count 16/0', heading: 's1: c130#0 spawn heading: diff' })]);
   assert.equal(extra.length, 1);
-  assert.match(extra[0], /level 6.*heading/);
+  assert.match(extra[0], /level 61.*heading/);
 
   // Stale allowlist entry (allowlisted level that now matches) fails and names the level.
-  const stale = checkAllowlist([mkRow(6)]);
+  const stale = checkAllowlist([mkRow(61)]);
   assert.equal(stale.length, 1);
-  assert.match(stale[0], /level 6.*stale.*position/);
+  assert.match(stale[0], /level 61.*stale.*spawns/);
 });

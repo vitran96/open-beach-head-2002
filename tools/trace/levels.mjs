@@ -120,16 +120,10 @@ export function summarizeLevel(level, seedRuns) {
   };
 }
 
-// SPEC-DEBUG-105 allowlist from out/trace/levels-t3.md (W2-T3), updated after GK_CRATE carrier yaw fix (L88 + LEVEL_LIST verified).
-const CRATE_POS_LEVELS = [
-  6, 9, 14, 15, 17, 18, 19, 21, 23, 30, 31, 33, 34, 35,
-  37, 38, 39, 41, 42, 43, 44, 45, 47, 48, 50, 52, 53, 54, 58, 59, 60,
-  62, 63, 64, 65, 67, 68, 69, 71, 72, 73, 75, 77, 78, 80, 82, 83,
-  84, 90, 91, 92, 93, 94, 96, 97, 98, 99,
-];
+// SPEC-DEBUG-105 allowlist from out/trace/levels-all-v1_1.md (99 levels: 93/99 ok=true, 0 CRATE_POS_LEVELS remain).
 export const DIFF_ALLOWLIST = {
-  ...Object.fromEntries(CRATE_POS_LEVELS.map((l) => [l, ['position']])),
   61: ['spawns'],
+  73: ['spawns', 'position', 'states'],
   76: ['spawns', 'position'],
   81: ['states'],
   86: ['spawns', 'position'],
