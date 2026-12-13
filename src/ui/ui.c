@@ -151,7 +151,9 @@ void ui_init(void) {
         if (C.fullscreen) win_toggle_fullscreen();
     }
     audio_fx(C.fx); font_load();
+#ifndef __EMSCRIPTEN__   /* rcore_web HideCursor() sets cursorHidden, freezing MouseCursorPosCallback; CSS cursor:none hides it on web */
     HideCursor();
+#endif
 }
 
 void ui_shutdown(void) {
@@ -174,7 +176,10 @@ void ui_game_started(Game *g) {
     g->soldier_pct = C.soldier_speed; g->ground_min = C.ground_min; g->flash_pct = C.flash_scale;   /* [COMFORT] */
     audio_fx(C.fx);
     flush_cfg();
-    HideCursor(); music_update();
+#ifndef __EMSCRIPTEN__
+    HideCursor();
+#endif
+    music_update();
 }
 void ui_level_won(const Game *g, int level) {
     C.fx = audio_fx_on(); C.mouse_invert = g->loose; C.mouse_mode = g->invert;      /* in-game toggles carry to the next level */

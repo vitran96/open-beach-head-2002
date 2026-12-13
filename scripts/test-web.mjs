@@ -46,7 +46,7 @@ const stats = (page, png) => page.evaluate(async b64 => {
   return { lit: lit / (d.length / 28), colours: seen.size };
 }, png.toString('base64'));
 
-async function visit(browser, name, url, { importDir, wait = 8000 } = {}) {
+async function visit(browser, name, url, { importDir, wait = 8000, after } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 } });
   const page = await ctx.newPage(), errors = [];
   page.on('console', m => { if (process.env.VERBOSE) console.log(`[${name}] ${m.type()}: ${m.text()}`); if (m.type() === 'error') errors.push(m.text()); });
@@ -67,6 +67,7 @@ async function visit(browser, name, url, { importDir, wait = 8000 } = {}) {
   const png = await page.screenshot({ path: `${shots}/${name}.png` });
   const s = await stats(page, png);
   check(s.lit > 0.2 && s.colours > 12, `${name}: canvas not blank (lit ${(s.lit * 100).toFixed(0)}%, ${s.colours} colours)`);
+  if (after) await after(page, png);
   check(errors.length === 0, `${name}: no console errors${errors.length ? ' -> ' + errors.slice(0, 3).join(' | ') : ''}`);
   await ctx.close();
   return png;
@@ -95,8 +96,26 @@ for (const [v, prefix] of variants) {
   check(existsSync(`${dir}/LICENSE`) && existsSync(`${dir}/THIRD-PARTY-LICENSES.txt`), `${v}: LICENSE + THIRD-PARTY-LICENSES.txt present`);
   if (v === 'web-static') check(existsSync(`${dir}/.nojekyll`) && existsSync(`${dir}/sw.js`), `${v}: .nojekyll + sw.js present`);
   if (hasAssets) {
-    const title = await visit(browser, `${v}-title`, `${base}?screen=title`);
-    const lvl = await visit(browser, `${v}-level1`, `${base}?play=1&level=1`, { wait: 12000 });
+    const title = await visit(browser, `${v}-title`, `${base}?screen=title`, {
+      after: async (page, png0) => {
+        await page.mouse.move(512, 700, { steps: 5 });
+        await page.waitForTimeout(300);
+        const st = await page.evaluate(() => window.__obh);
+        const png1 = await page.screenshot();
+        check(st.mx === 512 && st.my === 700 && st.hover > 0 && !png0.equals(png1), `${v}-title: mouse move tracks cursor and hover (${st.hover})`);
+      }
+    });
+    const lvl = await visit(browser, `${v}-level1`, `${base}?play=1&level=1`, {
+      wait: 12000,
+      after: async page => {
+        const a = await page.evaluate(() => window.__obh);
+        await page.mouse.move(200, 384);
+        await page.mouse.move(600, 300, { steps: 10 });
+        await page.waitForTimeout(300);
+        const b = await page.evaluate(() => window.__obh);
+        check(b.yaw !== a.yaw && b.pitch !== a.pitch, `${v}-level1: mouse move aims (${a.yaw.toFixed(1)},${a.pitch.toFixed(1)} -> ${b.yaw.toFixed(1)},${b.pitch.toFixed(1)})`);
+      }
+    });
     check(!title.equals(lvl), `${v}: level 1 differs from the title screen`);
   } else console.log(`note ${v}: built without assets, skipping the play checks`);
   if (v === 'web-static' && existsSync(`${root}/out/assets/BH2Game`)) await visit(browser, `${v}-import`, `${base}?screen=title`, { importDir: `${root}/out/assets` });

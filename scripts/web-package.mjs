@@ -35,16 +35,21 @@ export function packageWeb({ root, buildDir, outDir, withAssets, isStatic, packa
   copyFileSync(`${buildDir}/obh.html`, `${outDir}/index.html`);
   for (const f of ['obh.js', 'obh.wasm']) copyFileSync(`${buildDir}/${f}`, `${outDir}/${f}`);
   emitLicenses(outDir);
-  const scripts = [];   // assets.json always exists; an empty list means the page shows its import screen
+  const scripts = [], fonts = [];   // assets.json always exists; an empty scripts list means the page shows its import screen
+  const fontArg = ['--preload', `${root}/data/fonts/ComicRelief-Regular.ttf@/fonts/ComicRelief-Regular.ttf`];
   if (withAssets) {
     chunk(listAssets(root), CHUNK_MB * 1024 * 1024).forEach((files, i) => {
       const data = `obh-assets-${i}.data`, js = `obh-assets-${i}.js`;
-      const r = spawnSync(packager, [`${outDir}/${data}`, ...files.flatMap(f => ['--preload', `${f.src}@/assets/${f.rel}`]), ...(i === 0 ? ['--preload', `${root}/data/fonts/ComicRelief-Regular.ttf@/fonts/ComicRelief-Regular.ttf`] : []), `--js-output=${outDir}/${js}`, '--no-node'], { stdio: 'inherit' });
+      const r = spawnSync(packager, [`${outDir}/${data}`, ...files.flatMap(f => ['--preload', `${f.src}@/assets/${f.rel}`]), ...(i === 0 ? fontArg : []), `--js-output=${outDir}/${js}`, '--no-node'], { stdio: 'inherit' });
       if (r.status !== 0) throw new Error('file_packager failed');
       scripts.push(js);
     });
+  } else {
+    const r = spawnSync(packager, [`${outDir}/obh-fonts.data`, ...fontArg, `--js-output=${outDir}/obh-fonts.js`, '--no-node'], { stdio: 'inherit' });
+    if (r.status !== 0) throw new Error('file_packager failed');
+    fonts.push('obh-fonts.js');
   }
-  writeFileSync(`${outDir}/assets.json`, JSON.stringify({ scripts }));
+  writeFileSync(`${outDir}/assets.json`, JSON.stringify({ scripts, fonts }));
   if (isStatic) {
     writeFileSync(`${outDir}/.nojekyll`, '');
     writeFileSync(`${outDir}/index.html`, readFileSync(`${outDir}/index.html`, 'utf8').replace('</head>', '<meta name="obh-sw" content="1"></head>'));

@@ -127,7 +127,7 @@ static int frame(void) {
                 int n = e.arg < 1 || e.arg > 99 ? 1 : e.arg;
                 if (!static_mode && start_level(n)) { fprintf(stderr, "obh: cannot load level %d\n", n); ui_abort_start(); return 0; }
                 level = n; state = ST_PLAY; DisableCursor(); input_recentre(&in); acc = 0; ticks = 0;
-                if (!static_mode) ui_game_started(&G);
+                ui_game_started(&G);
             }
             if (shot && ++settle >= 3) { save_shot(shot, 0, 0, 0); return 1; }
 #ifdef OBH_DEV
@@ -225,7 +225,13 @@ static int frame(void) {
 }
 
 #ifdef __EMSCRIPTEN__
-static void web_frame(void) { if (frame())   /* raylib web: WindowShouldClose sleeps (needs ASYNCIFY), never true here */ emscripten_cancel_main_loop(); }
+static void web_frame(void) {
+    if (frame())   /* raylib web: WindowShouldClose sleeps (needs ASYNCIFY), never true here */
+        emscripten_cancel_main_loop();
+    float mx = 0, my = 0; in_mouse_pos(&mx, &my);
+    EM_ASM({ if (window.__obh) Object.assign(window.__obh, { state: $0, hover: $1, mx: $2, my: $3, yaw: $4, pitch: $5 }); },
+           state, state == ST_MENU && ui_available ? ui_hover() : 0, (double)mx, (double)my, (double)G.yaw, (double)G.pitch);
+}
 #endif
 
 int main(int argc, char **argv) {
