@@ -133,7 +133,7 @@ export const DIFF_ALLOWLIST = {
   76: ['spawns', 'position'],
   86: ['spawns', 'position'],
   87: ['spawns', 'position'],
-  88: ['spawns', 'position', 'states'],
+  88: ['position'],
 };
 
 const DIFF_FIELDS = [

@@ -268,7 +268,7 @@ test('SPEC-DEBUG-105 allowlist gate: exact allowlist passes, unallowlisted diff 
   assert.deepEqual(checkAllowlist(exactRows), []);
   assert.deepEqual(DIFF_ALLOWLIST[73], ['position']);
   assert.deepEqual(DIFF_ALLOWLIST[82], ['position']);
-  assert.deepEqual(DIFF_ALLOWLIST[88], ['spawns', 'position', 'states']);
+  assert.deepEqual(DIFF_ALLOWLIST[88], ['position']);
 
   // New diff outside allowlist fails and names the level.
   for (const [field, val] of [
