@@ -1,5 +1,5 @@
-/* Geometry.3D text script -> ObhGeom. TxtrAdjust/lights/render states are skipped (their args are
-   just unknown words). shortcut: ConvertTexturedL u/v are not adjusted by TxtrAdjust (formula unknown). */
+/* Geometry.3D text script -> ObhGeom. Lights/render states are skipped (their args are
+   just unknown words). */
 #include "obh/assets.h"
 #include "internal.h"
 #include <stdio.h>
@@ -20,7 +20,8 @@ int obh_geom_parse(const char *buf, size_t len, ObhGeom *g) {
     memset(g, 0, sizeof *g);
     Tok t = { buf, buf + len }; char w[64];
     int cap_p = 0, cap_v = 0, cap_t = 0, cur = -1, last = -1, ptype = OBH_PT_TEXTUREDL;
-    int tex = -1, tex_prev = -1, tscale = 255, tmode = 1;
+    int tex = -1, tex_prev = -1, tscale = 255, tmode = 1, has_adj = 0;
+    float adj_a = 0.0f, adj_b = 1.0f, adj_c = 1.0f;
     unsigned char col[3] = { 255, 255, 255 };
     g->objects = calloc(MAX_SLOT, sizeof *g->objects); if (!g->objects) goto oom;
     while (tok_word(&t, w, sizeof w)) {
@@ -49,6 +50,10 @@ int obh_geom_parse(const char *buf, size_t len, ObhGeom *g) {
         else if (!strcmp(w, "SetTextureInc")) { tex = ++tex_prev; int a; if (tok_int(&t, &a)) tok_int(&t, &tmode); }
         else if (!strcmp(w, "DisableTexture")) tex = -1;
         else if (!strcmp(w, "TextureScale")) { int s; if (tok_int(&t, &s) && s > 0) tscale = s; }
+        else if (!strcmp(w, "TxtrAdjust")) {
+            float a, b, c;
+            if (tok_flt(&t, &a) && tok_flt(&t, &b) && tok_flt(&t, &c)) { adj_a = a; adj_b = b; adj_c = c; has_adj = 1; }
+        }
         else if (!strcmp(w, "PolyType")) {
             char n[64]; int i; if (!tok_word(&t, n, sizeof n)) goto fail;
             for (i = 0; i < OBH_PT_COUNT && strcmp(n, PT[i].name); i++);
@@ -71,8 +76,17 @@ int obh_geom_parse(const char *buf, size_t len, ObhGeom *g) {
                 case OBH_PT_SMOOTHL: case OBH_PT_REFLECTED: case OBH_PT_REFLECTEDL: v.nx = f[3]; v.ny = f[4]; v.nz = f[5]; break;
                 case OBH_PT_TEXTURED: case OBH_PT_TXTRALPHA: case OBH_PT_SORTTXTR:
                     v.intensity = f[3] / 255; v.u = f[4] / tscale; v.v = f[5] / tscale; break;
-                case OBH_PT_TEXTUREDL: case OBH_PT_CONVERTTEXTUREDL:
+                case OBH_PT_TEXTUREDL:
                     v.nx = f[3]; v.ny = f[4]; v.nz = f[5]; v.u = f[6] / tscale; v.v = f[7] / tscale; break;
+                case OBH_PT_CONVERTTEXTUREDL:
+                    v.nx = f[3]; v.ny = f[4]; v.nz = f[5];
+                    if (has_adj) {
+                        v.u = adj_b != 0.0f ? (f[6] + adj_a) / adj_b : 0.0f;
+                        v.v = adj_c != 0.0f ? f[7] / adj_c : 0.0f;
+                    } else {
+                        v.u = f[6] / tscale; v.v = f[7] / tscale;
+                    }
+                    break;
                 }
                 g->verts[g->n_verts++] = v;
             }

@@ -65,6 +65,22 @@ static void test_geom(void) {
     obh_geom_free(&g);
     CHECK(PARSE(obh_geom_parse, "Object 0 PolyType Bogus ObjectEnd", &g) != 0);
     CHECK(PARSE(obh_geom_parse, "Polygon 3 ", &g) != 0);          /* polygon outside object */
+
+    const char *ta =
+        "Object 0 TextureScale 100 100\n"
+        "PolyType ConvertTexturedL Polygon 1 0 0 0 0 1 0 50 40\n"
+        "TxtrAdjust 10 200 400\n"
+        "Polygon 1 0 0 0 0 1 0 50 40\n"
+        "PolyType TexturedL Polygon 1 0 0 0 0 1 0 50 40\n"
+        "TxtrAdjust 1 0 0\n"
+        "PolyType ConvertTexturedL Polygon 1 0 0 0 0 1 0 50 40\n"
+        "ObjectEnd End\n";
+    CHECK(PARSE(obh_geom_parse, ta, &g) == 0 && g.n_verts == 4);
+    CHECK(g.verts[0].u == 0.5f && g.verts[0].v == 0.4f);           /* absent TxtrAdjust: falls back to tscale */
+    CHECK(g.verts[1].u == 0.3f && g.verts[1].v == 0.1f);           /* (50 + 10) / 200, 40 / 400 */
+    CHECK(g.verts[2].u == 0.5f && g.verts[2].v == 0.4f);           /* TexturedL ignores TxtrAdjust */
+    CHECK(g.verts[3].u == 0.0f && g.verts[3].v == 0.0f);           /* zero-divisor guard */
+    obh_geom_free(&g);
 }
 
 static void test_shape(void) {

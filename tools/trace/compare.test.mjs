@@ -17,16 +17,19 @@ const haveWreck = existsSync(path.join(root, 'out/trace/lvl-32-s2/ours.json'));
 // Ours fixture: a turret entity (slot 0x31) active on ticks 1..last, as the original has it (active 1..293, gone at 294).
 // Positions are the original's (SPEC-DEBUG-117); `grow` adds a 10 % error on z that grows with the displacement from the first detached sample.
 const origTicks = path.join(root, 'out/trace/lock-tank-shot-s1/ticks.bin');
-const withTurret = (last, grow = 0) => {
+const withTurret = (last, grow = 0, bump = 0) => {
   const j = JSON.parse(readFileSync(oursFile, 'utf8')), T = open(origTicks);
   try {
-    let z0 = null;
+    let z0 = null, bumped = false;
     j.trace.forEach((r, t) => {
       r.entities = r.entities.filter((e) => e.kind !== 'tank_turret');   // ours now reports its own turret: replace it, do not add a second
       if (t < 1 || t > last) return;
       const o = T.ent(T.tick(t), 0x31), det = o.parent === -1;
       let pos = [0, 0, 0];
-      if (det) { z0 ??= o.z; pos = [o.x, o.y, o.z + grow * 0.1 * (o.z - z0)]; }
+      if (det) {
+        z0 ??= o.z;
+        pos = [o.x + (!bumped ? (bumped = true, bump) : 0), o.y, o.z + grow * 0.1 * (o.z - z0)];
+      }
       r.entities.push({ slot: 0x31, kind: 'tank_turret', active: true, state: 0, pos });
     });
   } finally { T.close(); }
@@ -63,6 +66,16 @@ test('tank_turret position: a 10 % growing z error FAILs and names the axis and 
     const r = runShot(f);
     assert.notEqual(r.status, 0);
     assert.match(r.stdout, /tank-shot s1 tank_turret: FAIL t=\d+: tank_turret 0x31 z: /, r.stdout);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('tank_turret position: a 0.5 unit offset still PASSes', { skip: !haveShot && 'needs out/trace/lock-tank-shot-s1' }, () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'turret-'));
+  try {
+    const f = path.join(dir, 'ours.json');
+    writeFileSync(f, JSON.stringify(withTurret(293, 0, 0.5)));
+    const r = runShot(f);
+    assert.match(r.stdout, /tank-shot s1 tank_turret: PASS 450\/450 ticks/, r.stdout + r.stderr);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

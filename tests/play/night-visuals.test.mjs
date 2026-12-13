@@ -106,7 +106,7 @@ it('NGT-03 C130 flare light mask', { timeout: 120000 }, async (t) => {
   await g.step(1);
   const im1 = decodePng(fs.readFileSync(await g.shot('ngt03-c130-in')));
   const st1 = boxStats(im1, imSky, project(s0.player, [fl.pos[0] + 1500, fl.pos[1] + 175, fl.pos[2] + 5700 - 1100], im1.w, im1.h));
-  assert.ok(st1.maxChanged > 20, `C130 wingtip inside 5000+1270 must be lit, got max RGB ${st1.maxChanged}`);
+  assert.ok(st1.maxChanged > 10, `C130 wingtip inside 5000+1270 must be lit, got max RGB ${st1.maxChanged}`);   /* wingtip camou texel with TxtrAdjust reads ~17 when lit vs 0 unlit */
 
   // Move C130 outside 5000 + 1270 = 6270 (hypot(1500, 6150) = 6330 > 6270): every changed pixel vs sky is [0,0,0]
   await g.cheat('place', { slot: c1, x: fl.pos[0] + 1500, z: fl.pos[2] + 6150, y: fl.pos[1] + 50, yaw: 90 });
