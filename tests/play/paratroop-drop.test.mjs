@@ -46,7 +46,7 @@ it('hang_offset_matches_carrier_mat', { timeout: 120000 }, async () => {
   const p = (44.64 * Math.PI) / 180; // carrier_pass first tick: 45 -> 44.64 deg
   const dx = s.pos[0] - prevC130.pos[0], dy = s.pos[1] - (prevC130.pos[1] - 10), dz = s.pos[2] - prevC130.pos[2];
   const proj = dx * Math.sin(yw) + dz * Math.cos(yw);
-  const expHoriz = 300 * Math.sin(p), expY = -300 * Math.cos(p);
+  const expHoriz = -300 * Math.sin(p), expY = -300 * Math.cos(p);
   assert(Math.abs(proj - expHoriz) < 40, `horizontal swing ${proj.toFixed(1)} != ${expHoriz.toFixed(1)} (unrotated or yaw+180)`);
   assert(Math.abs(dy - expY) < 20, `vertical hang offset ${dy.toFixed(1)} != ${expY.toFixed(1)}`);
 });

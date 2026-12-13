@@ -86,7 +86,7 @@ export function worldPos(buf, t, d) {
   const r = p.roll_deg * D2R, px = p.pitch_deg * D2R, yw = p.yaw_deg * D2R;
   const cr = Math.cos(r), sr = Math.sin(r), cp = Math.cos(px), sp = Math.sin(px), cy = Math.cos(yw), sy = Math.sin(yw);
   const x1 = v[0] * cr - v[1] * sr, y1 = v[0] * sr + v[1] * cr;
-  const y2 = y1 * cp + v[2] * sp, z2 = -y1 * sp + v[2] * cp;
+  const y2 = y1 * cp - v[2] * sp, z2 = y1 * sp + v[2] * cp;
   return { pos: [p.pos_x + x1 * cy + z2 * sy, p.pos_y + y2, p.pos_z - x1 * sy + z2 * cy], parent: e.parent };
 }
 

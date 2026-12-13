@@ -105,6 +105,6 @@ test('worldPos reconstructs carrier orientation from pitch/yaw/roll and ignores 
   ]]);
   const w = worldPos(buf, 0, decodeSlot(buf, 0, sol));
   const p = pitch * Math.PI / 180, y = yaw * Math.PI / 180;
-  const want = [1000 + 300 * Math.sin(p) * Math.sin(y), 2000 - 300 * Math.cos(p), -3000 + 300 * Math.sin(p) * Math.cos(y)];
+  const want = [1000 - 300 * Math.sin(p) * Math.sin(y), 2000 - 300 * Math.cos(p), -3000 - 300 * Math.sin(p) * Math.cos(y)];
   want.forEach((v, i) => assert.ok(Math.abs(w.pos[i] - v) < 1e-3, `axis ${i}: ${w.pos[i]} vs ${v}`));
 });

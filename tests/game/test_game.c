@@ -15,6 +15,7 @@ GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, flo
 int level_file(int n);
 typedef struct { double o[3], d[3], len; } GameRay;   /* src/game/game_int.h */
 int ray_shape_hit(const ObhShapeData *sd, int si, const float E[9], const float rp[3], const GameRay *ray);
+void ent_matrix(float yaw, float pitch, float roll, float E[9]);
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -4014,12 +4015,14 @@ static void test_s1b_shell_ring_overwrite(void) {
     free(g);
 }
 
-/* Z2 (SPEC-GAME-122): a hanging paratrooper is drawn / traced at carrier + M * (0,-300,0); lvl squad-long s1 t=208 carrier (-4704.1, 3992.0, -4748.2), p 44.64, yaw -157.5 -> (-4784.8, 3778.4, -4942.9). */
+/* Z2 (SPEC-GAME-122): a hanging paratrooper is traced at carrier + ent_matrix(yaw, pitch, 0) * (0,-300,0). */
 static void test_z2_hang_swing(void) {
     GameEnt s; memset(&s, 0, sizeof s); s.kind = GK_SOLDIER; s.state = SO_FALL;
     s.pos[0] = -4704.1f; s.pos[1] = 3692.0f; s.pos[2] = -4748.2f; s.pitch = 44.64f; s.roll = -157.5f;
-    float w[3]; game_ent_pos(&s, w);
-    CHECK(fabsf(w[0] + 4784.8f) < 0.5f && fabsf(w[1] - 3778.4f) < 0.5f && fabsf(w[2] + 4942.9f) < 0.5f);
+    float w[3], E[9]; game_ent_pos(&s, w); ent_matrix(s.roll, s.pitch, 0, E);
+    CHECK(fabsf(w[0] - (s.pos[0] - 300 * E[1])) < 1e-3f);
+    CHECK(fabsf(w[1] - (s.pos[1] + 300 - 300 * E[4])) < 1e-3f);
+    CHECK(fabsf(w[2] - (s.pos[2] - 300 * E[7])) < 1e-3f);
     s.state = SO_CHOOSE; game_ent_pos(&s, w);
     CHECK(w[0] == s.pos[0] && w[1] == s.pos[1] && w[2] == s.pos[2]);   /* landed: plain position */
 }

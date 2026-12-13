@@ -203,7 +203,7 @@ function squadBuf(extra = () => {}) {
     const rec = TRACE_HEADER_SIZE + t * tickRecordSize(2) + TICK_PREFIX_SIZE;
     const set = (slot, o) => { const e = rec + slot * ENTITY_STRIDE; for (const [k, v] of Object.entries(o)) { if (k === 'active' || k === 'parent') buf.writeInt32LE(v, e + off(k)); else buf.writeFloatLE(v, e + off(k)); } };
     set(SLOT, { active: 0 });
-    set(0x126, { active: 1, parent: -1, pos_x: CARRIER[0], pos_y: CARRIER[1], pos_z: CARRIER[2], pitch_deg: -40, m00: M[0], m01: M[1], m02: M[2], m10: M[3], m11: M[4], m12: M[5], m20: M[6], m21: M[7], m22: M[8] });
+    set(0x126, { active: 1, parent: -1, pos_x: CARRIER[0], pos_y: CARRIER[1], pos_z: CARRIER[2], pitch_deg: 40, m00: M[0], m01: M[1], m02: M[2], m10: M[3], m11: M[4], m12: M[5], m20: M[6], m21: M[7], m22: M[8] });
     set(0x166, { active: 1, parent: 0x126, pos_x: LOCAL[0], pos_y: LOCAL[1], pos_z: LOCAL[2], yaw_deg: 337.5 });
     extra(set, t);
   }

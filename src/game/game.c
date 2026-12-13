@@ -42,9 +42,9 @@ float game_ground_cell(const Game *g, float x, float z) {   /* nearest cell, no 
 void game_ent_pos(const GameEnt *e, float out[3]) {
     memcpy(out, e->pos, 3 * sizeof(float));
     if (e->kind != GK_SOLDIER || e->state != SO_FALL) return;
-    /* carrier = pos + (0,300,0); trooper at local (0,-300,0) of the carrier matrix, whose Y column is (sin(p) sin(Y), cos(p), sin(p) cos(Y)) with Y = yaw + 180 (roll 0) */
+    /* carrier = pos + (0,300,0); trooper at local (0,-300,0) of the carrier matrix, whose Y column is (sin(p) sin(Y), cos(p), sin(p) cos(Y)) (roll 0) */
     double sp = sin(D2R(e->pitch)), cp = cos(D2R(e->pitch)), yw = D2R(e->roll);   /* roll holds the carrier yaw while hanging (c130_drop) */
-    out[0] += (float)(300 * sp * sin(yw)); out[1] += (float)(300 - 300 * cp); out[2] += (float)(300 * sp * cos(yw));
+    out[0] -= (float)(300 * sp * sin(yw)); out[1] += (float)(300 - 300 * cp); out[2] -= (float)(300 * sp * cos(yw));
 }
 
 int game_spot_on(const Game *g) { return g->lv.spotlight && g->shield >= 26; }
