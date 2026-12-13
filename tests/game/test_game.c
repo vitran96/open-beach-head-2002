@@ -4035,6 +4035,18 @@ static void test_z2_hang_swing(void) {
     CHECK(w[0] == s.pos[0] && w[1] == s.pos[1] && w[2] == s.pos[2]);   /* landed: plain position */
 }
 
+/* LVL-22/23: a parented prize crate hangs at carrier + C.mat * (0,-250,0). */
+static void test_crate_hang_swing(void) {
+    GameEnt c; memset(&c, 0, sizeof c); c.kind = GK_CRATE; c.parent = 0;
+    c.pos[0] = -2786.0f; c.pos[1] = 3692.0f; c.pos[2] = -4810.0f; c.pitch = 44.64f; c.roll = 0.0f;
+    float w[3], E[9]; game_ent_pos(&c, w); ent_matrix(c.roll, c.pitch, 0, E);
+    CHECK(fabsf(w[0] - (c.pos[0] - 250 * E[1])) < 1e-3f);
+    CHECK(fabsf(w[1] - (c.pos[1] + 250 - 250 * E[4])) < 1e-3f);
+    CHECK(fabsf(w[2] - (c.pos[2] - 250 * E[7])) < 1e-3f);
+    c.parent = -1; game_ent_pos(&c, w);
+    CHECK(w[0] == c.pos[0] && w[1] == c.pos[1] && w[2] == c.pos[2]);   /* unparented: plain position */
+}
+
 /* SPEC-GAME-126: the cobra gun bullet starts 601 ahead (-600 * Col2 and the extra -1 * Col2 term, 0x421438..0x42156c); L45 s1 t=1201: ours stood 1.0 short. */
 static void test_z4_cobra_gun_origin(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject COBRA\nDelay 9000\nEnd\n", NULL, 3);
@@ -4186,7 +4198,7 @@ int main(void) {
     test_f7h_dying_stops_bullet();
     test_f9_burn();
     test_f8_shell_blast();
-    test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_k4_tank_turret_entity(); test_s2_turret_flight(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_s12b_carrier_reparent(); test_s12d_canopy_carrier_pose(); test_crate_canopy_carrier_pose(); test_z3_move_wide(); test_z4_cobra_gun_origin();
+    test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_k4_tank_turret_entity(); test_s2_turret_flight(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_crate_hang_swing(); test_s12b_carrier_reparent(); test_s12d_canopy_carrier_pose(); test_crate_canopy_carrier_pose(); test_z3_move_wide(); test_z4_cobra_gun_origin();
     test_ground_align_acos_tie();
     test_w3_polish_src();
     /* ---- */

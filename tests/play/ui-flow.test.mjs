@@ -280,3 +280,33 @@ it('ui-flow-play: PLAY starts the level, Esc returns to the front-end', async ()
   assert.equal((await g.state()).screen, 'menu', 'Esc back to the front-end');
   assert.equal((await ui()).screen, 'main', 'main screen after the run');
 });
+
+it('ui-flow-rul06-rul11: Esc skips scores on qualifying chart; gameplay death enters scores with score=level', async (t) => {
+  await stopGame(g);
+  fs.writeFileSync(path.join(dir, 'obh.ini'), Array.from({ length: 10 }, (_, i) => `Score${String(i + 1).padStart(2, '0')}=0`).join('\n') + '\n');
+  g = await startGame({ ui: true, size: '640x480', cfgDir: dir, saveDir: dir }, t);
+  const startPlay = async () => {
+    await g.call('ui', { screen: 'main' }); await settle();
+    await click(...BAR.play);
+    await g.waitUntil(async () => (await g.state()).screen === 'play', 300, 5);
+  };
+  await startPlay();
+  await g.step(5); await key('ESCAPE');
+  await g.waitUntil(async () => (await g.state()).screen === 'menu', 60, 5);
+  assert.equal((await ui()).screen, 'main', 'RUL-06: Esc stays off scores on all-0 chart');
+  assert.equal((await ui()).rank, -1, 'RUL-06: no chart entry on Esc');
+  await startPlay();
+  await g.cheat('set_shield', { value: 0 });
+  await g.waitUntil(async () => (await g.state()).screen === 'menu', 250, 10);
+  await g.waitUntil(async () => (await ui()).screen === 'scores', 120, 5);
+  await settle();
+  assert.equal((await ui()).screen, 'scores', 'RUL-11: gameplay death enters scores without debug jump');
+  assert.equal((await ui()).rank, 0, 'RUL-11: level 1 qualifies at rank 0 on all-0 chart');
+  for (const k of ['Z', 'Q']) await key(k);
+  await key('ENTER'); await expect('main', {}, 'ENTER saves the name and leaves');
+  await g.call('quit', {}, 3000).catch(() => {});
+  for (let i = 0; i < 50 && !g.exited(); i++) await sleep(100);
+  const ini = fs.readFileSync(path.join(dir, 'obh.ini'), 'utf8');
+  assert.match(ini, /Score01=1\b/, 'RUL-11: score = level 1');
+  assert.match(ini, /Name01=.*ZQ\b/, 'RUL-11: entered name saved');
+});
