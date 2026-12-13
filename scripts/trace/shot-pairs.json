@@ -453,5 +453,223 @@
     "tick": 60,
     "size": "800x600",
     "out": "out/trace/shot-night-l24"
+  },
+  {
+    "name": "w3d-flare-5",
+    "rows": [
+      "NGT-04"
+    ],
+    "level": 23,
+    "seed": 1,
+    "tick": 15,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 16,
+      "events": [
+        {
+          "tick": 1,
+          "dy": -50,
+          "duration": 15
+        },
+        {
+          "tick": 10,
+          "key": "f"
+        }
+      ]
+    },
+    "out": "out/trace/shot-w3d-flare-5"
+  },
+  {
+    "name": "w3d-flare-40",
+    "rows": [
+      "NGT-04"
+    ],
+    "level": 23,
+    "seed": 1,
+    "tick": 50,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 51,
+      "events": [
+        {
+          "tick": 1,
+          "dy": -50,
+          "duration": 50
+        },
+        {
+          "tick": 10,
+          "key": "f"
+        }
+      ]
+    },
+    "out": "out/trace/shot-w3d-flare-40"
+  },
+  {
+    "name": "w3d-flare-land",
+    "rows": [
+      "NGT-04"
+    ],
+    "level": 23,
+    "seed": 1,
+    "tick": 160,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 161,
+      "events": [
+        {
+          "tick": 1,
+          "dy": -50,
+          "duration": 160
+        },
+        {
+          "tick": 10,
+          "key": "f"
+        }
+      ]
+    },
+    "out": "out/trace/shot-w3d-flare-land"
+  },
+  {
+    "name": "w3d-night-grenade",
+    "rows": [
+      "NGT-05"
+    ],
+    "level": 23,
+    "seed": 1,
+    "tick": 1210,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 1211,
+      "events": [
+        {
+          "tick": 1180,
+          "key": "f"
+        },
+        {
+          "tick": 1190,
+          "dy": 60,
+          "duration": 21
+        }
+      ]
+    },
+    "out": "out/trace/shot-w3d-night-grenade"
+  },
+  {
+    "name": "w3d-brass-altgun2",
+    "rows": [
+      "VIS-06"
+    ],
+    "level": 25,
+    "seed": 1,
+    "tick": 16,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 17,
+      "events": [
+        {
+          "tick": 10,
+          "lbutton": 1,
+          "duration": 7
+        }
+      ]
+    },
+    "out": "out/trace/shot-w3d-brass-altgun2"
+  },
+  {
+    "name": "w3d-brass-pistol",
+    "rows": [
+      "VIS-06"
+    ],
+    "level": 1,
+    "seed": 1,
+    "tick": 15,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 16,
+      "events": [
+        {
+          "tick": 8,
+          "key": "g"
+        },
+        {
+          "tick": 10,
+          "lbutton": 1,
+          "duration": 6
+        }
+      ]
+    },
+    "out": "out/trace/shot-w3d-brass-pistol"
+  },
+  {
+    "name": "w3d-brass-cannon",
+    "rows": [
+      "VIS-06"
+    ],
+    "level": 1,
+    "seed": 1,
+    "tick": 15,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 16,
+      "events": [
+        {
+          "tick": 8,
+          "key": " "
+        },
+        {
+          "tick": 10,
+          "lbutton": 1,
+          "duration": 6
+        }
+      ]
+    },
+    "out": "out/trace/shot-w3d-brass-cannon"
+  },
+  {
+    "name": "w3d-ground-impact",
+    "rows": [
+      "VIS-20"
+    ],
+    "level": 1,
+    "seed": 1,
+    "tick": 25,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 26,
+      "events": [
+        {
+          "tick": 1,
+          "dy": 100,
+          "duration": 25
+        },
+        {
+          "tick": 10,
+          "lbutton": 1,
+          "duration": 15
+        }
+      ]
+    },
+    "out": "out/trace/shot-w3d-ground-impact"
+  },
+  {
+    "name": "w3d-twingun",
+    "rows": [
+      "WPN-04"
+    ],
+    "level": 14,
+    "seed": 1,
+    "tick": 14,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 15,
+      "events": [
+        {
+          "tick": 10,
+          "lbutton": 1,
+          "duration": 5
+        }
+      ]
+    },
+    "out": "out/trace/shot-w3d-twingun"
   }
 ]

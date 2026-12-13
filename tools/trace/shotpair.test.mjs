@@ -167,7 +167,7 @@ test('parseArgs supports --input and --batch, and scripts/trace/shot-pairs.json 
   const raw = JSON.parse(readFileSync(path.join(root, 'scripts/trace/shot-pairs.json'), 'utf8'));
   const entries = normalizeBatchEntries(raw, { reuseOrig: true });
   const covered = new Set(entries.flatMap((e) => e.rows));
-  for (const row of ['VIS-05', 'VIS-06', 'VIS-07', 'VIS-08', 'VIS-09', 'VIS-10', 'VIS-11', 'VIS-12', 'VIS-13', 'VIS-16', 'VIS-18', 'VIS-19', 'VIS-21', 'VIS-22', 'VIS-24', 'NGT-05']) {
+  for (const row of ['VIS-05', 'VIS-06', 'VIS-07', 'VIS-08', 'VIS-09', 'VIS-10', 'VIS-11', 'VIS-12', 'VIS-13', 'VIS-16', 'VIS-18', 'VIS-19', 'VIS-20', 'VIS-21', 'VIS-22', 'VIS-24', 'NGT-04', 'NGT-05', 'WPN-04']) {
     assert.ok(covered.has(row), `shot-pairs.json missing row ${row}`);
   }
 });
