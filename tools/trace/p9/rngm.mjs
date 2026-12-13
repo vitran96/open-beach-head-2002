@@ -1,3 +1,6 @@
+// Check first RNG mismatch tick between ticks.bin and ours.json across lvl-*-s* traces.
+import { helpOnly } from '../../../scripts/lib.mjs';
+helpOnly(import.meta.url);
 import fs from 'node:fs';
 const D = 'out/trace';
 for (const d of fs.readdirSync(D).filter(x => /^lvl-\d+-s\d$/.test(x))) {

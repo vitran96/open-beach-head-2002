@@ -1,3 +1,6 @@
+// AI-18 check: count active infantry in state 0 (dead) across lock-apcbox-s1..5 traces.
+import { helpOnly } from '../../../scripts/lib.mjs';
+helpOnly(import.meta.url);
 import { open, slotsOfKind } from './lib.mjs';
 for (const s of [1,2,3,4,5]) {
   const f = `out/trace/lock-apcbox-s${s}/ticks.bin`; const T = open(f);

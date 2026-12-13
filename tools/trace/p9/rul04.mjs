@@ -1,3 +1,6 @@
+// RUL-04 check: report first shield<=0 tick and final state across lvl-*-s* traces.
+import { helpOnly } from '../../../scripts/lib.mjs';
+helpOnly(import.meta.url);
 import fs from 'node:fs';
 import { openExtra } from './lib.mjs';
 const D = 'out/trace';

@@ -1,3 +1,6 @@
+// AI-05b probe: dump tank/APC avoidance state and turn rates on lock-tank-apc-s4.
+import { helpOnly } from '../../../scripts/lib.mjs';
+helpOnly(import.meta.url);
 import { open } from './lib.mjs';
 import { TICK_PREFIX_SIZE, ENTITY_COUNT, ENTITY_STRIDE, STATE_STRIDE } from '../layout.mjs';
 const T = open('out/trace/lock-tank-apc-s4/ticks.bin');

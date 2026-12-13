@@ -1,11 +1,13 @@
+// AI-19 compare (L32 s2): tank 40's shell kills tank 38 at t1506 (ENEMY 214 -> 204); the wreck stops the shell alive at t1637 at t1638.
+// node tools/trace/p9/ai19.mjs [--ours out/trace/lvl-32-s2/ours.json] [--orig out/trace/lvl-32-s2] [--survey]   exit 1 on any mismatch.
+import { helpOnly } from '../../../scripts/lib.mjs';
+helpOnly(import.meta.url);
 import fs from 'node:fs';
 import { open, openExtra, slotsOfKind } from './lib.mjs';
 const argv = process.argv.slice(2), arg = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);   // --ours, --orig, --survey
 const SH = 56 + 80*40, D = 'out/trace';
 const classes = [['tank',slotsOfKind('tank'),500],['apc',[...slotsOfKind('apc1'),...slotsOfKind('apc2'),...slotsOfKind('apc3')],500],['ch53',slotsOfKind('ch53'),900],['carrier',Array.from({length:0x165-0x126+1},(_, i)=>0x126+i),700]];
 const rd = (r, s) => { const o = SH + s*40; return { a: r.readInt32LE(o), p: [r.readFloatLE(o+12), r.readFloatLE(o+16), r.readFloatLE(o+20)], v: [r.readFloatLE(o+24), r.readFloatLE(o+28), r.readFloatLE(o+32)] }; };
-// AI-19 compare (L32 s2): tank 40's shell kills tank 38 at t1506 (ENEMY 214 -> 204); the wreck stops the shell alive at t1637 at t1638.
-// node tools/trace/p9/ai19.mjs [--ours out/trace/lvl-32-s2/ours.json] [--orig out/trace/lvl-32-s2]   exit 1 on any mismatch.
 const KILL = 1506, STOP = 1638;
 const origDir = arg('--orig', 'out/trace/lvl-32-s2');
 const origFacts = () => {

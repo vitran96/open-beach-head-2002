@@ -9,11 +9,25 @@
 // yaw = 360 - atan2(x, -z) deg at the tank, pitch needed ~ K/horizontal distance (shell drop; K ~ 1.7e5..1.9e5 on seeds 1, 2).
 // Block of 6 ticks like the shipped tables. The level file must already be out/trace/s1-scen/Level_81 (compare.mjs writes it).
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { helpOnly } from '../../../scripts/lib.mjs';
 import { launch } from '../../../scripts/ctl-client.mjs';
 import fs from 'node:fs';
+import { dropStubs } from '../../../scripts/trace/run-ours.mjs';
 import { shotInput, SCENARIOS } from '../../../scripts/trace/scenarios.mjs';
 import { KEY_TO_CTL } from '../input.mjs';
-const seed = +process.env.SEED, Ks = (process.env.KS ?? '180000').split(',').map(Number);
+
+export function stageLevel(dir, level, text) {
+  fs.mkdirSync(dir, { recursive: true });
+  dropStubs(dir);
+  const lp = path.join(dir, `Level_${level}`);
+  fs.rmSync(lp, { force: true });   // a symlink here is the shipped level: writing through it overwrote out/wine/game Level_77 (2026-12-08)
+  fs.writeFileSync(lp, text);
+}
+
+async function main() {
+  helpOnly(import.meta.url);
+  const seed = +process.env.SEED, Ks = (process.env.KS ?? '180000').split(',').map(Number);
 const kind = process.argv.includes('--kind') ? process.argv[process.argv.indexOf('--kind') + 1] : 'tank';
 const JET = kind === 'jet';
 const scen = SCENARIOS[{ jet: 'jet-long', cobra: 'cobra-down', ch53: 'ch53-down', crate: 'crate-ring' }[kind]] ?? null;   // jet / cobra / ch53 / crate: own level text
@@ -25,12 +39,7 @@ const aimDy = (x, y, z) => Math.max(-80, Math.min(80, Math.round(-5 * Math.atan2
 const fire = process.env.FIRE ? +process.env.FIRE : null;   // jet: 'm' tick; cobra / ch53: lbutton tick (after the WPN-07 gate)
 const level = scen ? scen.levelNo : 81, ticks = +(process.env.TICKS ?? (kind === 'crate' ? 400 : scen ? 1500 : 450));
 const ev = JET ? (fire ? [{ tick: fire, key: 'm' }] : []) : scen ? (fire ? [{ tick: fire, lbutton: 1, duration: 10 }] : []) : shotInput(seed, []).events.filter((e) => e.dx === undefined);
-if (scen) {   // level text in the shared scenario dir (report.mjs / run-ours.mjs write there too)
-  fs.mkdirSync(path.resolve('out/trace/scenarios'), { recursive: true });
-  const lp = path.resolve(`out/trace/scenarios/Level_${level}`);
-  fs.rmSync(lp, { force: true });   // a symlink here is the shipped level: writing through it overwrote out/wine/game Level_77 (2026-12-08)
-  fs.writeFileSync(lp, scen.text);
-}
+  if (scen) stageLevel(path.resolve('out/trace/scenarios'), level, scen.text);   // level text in the shared scenario dir (report.mjs / run-ours.mjs write there too)
 for (const K of Ks) {
   process.env.BH_ASSET_DIR = path.resolve(scen ? 'out/trace/scenarios' : 'out/trace/s1-scen');
   const g = await launch({ level, seed, sock: `out/ctl/aimtune-${process.pid}.sock`, logFile: `out/trace/aimtune-${process.pid}.log` });
@@ -64,5 +73,10 @@ for (const K of Ks) {
     }
     await g.call('quit').catch(() => {});
   } finally { g.close(); g.kill(); }
-  console.log(`seed ${seed} K ${K} kill@${kill} ${JSON.stringify(table)}`);
+    console.log(`seed ${seed} K ${K} kill@${kill} ${JSON.stringify(table)}`);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main();
 }

@@ -1,3 +1,6 @@
+// AI-05 check: tank/APC avoidance state (0xC / 0x11) across lock-tank-apc-s1..5 traces.
+import { helpOnly } from '../../../scripts/lib.mjs';
+helpOnly(import.meta.url);
 import { open, slotsOfKind } from './lib.mjs';
 const rad = Math.PI/180;
 const tanks = slotsOfKind('tank'), apcs = [...slotsOfKind('apc1'),...slotsOfKind('apc2'),...slotsOfKind('apc3')];

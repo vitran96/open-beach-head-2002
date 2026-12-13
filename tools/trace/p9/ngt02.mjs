@@ -1,6 +1,8 @@
 // SPEC-DEBUG-107 night check (level 24): the spotlight switches off on the first tick where shield < 26, and at no other tick, on both sides.
 // node tools/trace/p9/ngt02.mjs [--root out/trace]   reads <root>/lvl-24-s<n>/ours.json (per-tick spotlight, shield) and out/trace/lvl-24-s<n>/ticks.bin + extra.bin (orig). Exit 1 on any mismatch.
 import fs from 'node:fs';
+import { helpOnly } from '../../../scripts/lib.mjs';
+helpOnly(import.meta.url);
 import { open, openExtra } from './lib.mjs';
 const argv = process.argv.slice(2), root = argv.includes('--root') ? argv[argv.indexOf('--root') + 1] : 'out/trace';
 const LOW = 26, SEEDS = [1, 2, 3];

@@ -1,3 +1,6 @@
+// AI-21b check: dump ammo changes and tank wreck phase on lock-tank-shot-s1..2 traces.
+import { helpOnly } from '../../../scripts/lib.mjs';
+helpOnly(import.meta.url);
 import { open, openExtra } from './lib.mjs';
 for (const s of [1,2]) {
   const d = `out/trace/lock-tank-shot-s${s}`;

@@ -2,8 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 
-for (const s of ['scripts/build.mjs', 'scripts/package.mjs', 'tools/trace/report.mjs', 'tools/trace/compare.mjs']) {
+const p9 = readdirSync('tools/trace/p9').filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs') && f !== 'lib.mjs').sort().map((f) => `tools/trace/p9/${f}`);
+for (const s of ['scripts/build.mjs', 'scripts/package.mjs', 'tools/trace/report.mjs', 'tools/trace/compare.mjs', ...p9]) {
   test(`${s} --help prints usage and exits`, () => {
     const r = spawnSync(process.execPath, [s, '--help'], { encoding: 'utf8', timeout: 10000 });
     assert.equal(r.status, 0, r.stderr);

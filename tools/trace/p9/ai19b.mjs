@@ -1,3 +1,6 @@
+// AI-19b probe: inspect shell hits and unit states on lvl-4/32/79 original traces.
+import { helpOnly } from '../../../scripts/lib.mjs';
+helpOnly(import.meta.url);
 import { open, openExtra } from './lib.mjs';
 const SH = 56 + 80*40, D = 'out/trace';
 const rd = (r, s) => { const o = SH + s*40; return { a: r.readInt32LE(o), p: [r.readFloatLE(o+12), r.readFloatLE(o+16), r.readFloatLE(o+20)], v: [r.readFloatLE(o+24), r.readFloatLE(o+28), r.readFloatLE(o+32)] }; };

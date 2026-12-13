@@ -1,3 +1,6 @@
+// RUL-12 check: count crate activations and respawn-while-active on 0x1C6..0x1D5.
+import { helpOnly } from '../../../scripts/lib.mjs';
+helpOnly(import.meta.url);
 import fs from 'node:fs';
 import { open } from './lib.mjs';
 const D = 'out/trace';
