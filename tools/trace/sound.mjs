@@ -193,7 +193,10 @@ export function oursLoopVols(entities, { soundOn = true } = {}) {
   }
   for (let i = 0; i < LOOP_GROUPS.length; i++) {
     const d = minD[i];
-    if (d >= 0 && d < LOOP_GROUPS[i].limit) vols[i] = Math.max(-10000, -(Math.trunc(d) >> LOOP_GROUPS[i].shift));
+    if (d >= 0 && d < LOOP_GROUPS[i].limit) {
+      const id = Math.trunc(d), s = LOOP_GROUPS[i].shift;
+      vols[i] = Math.max(-10000, i === 2 ? (-id) >> s : -(id >> s));   // Jet.wav uses (-d)>>3 (BH2.exe @ 0x424e63)
+    }
   }
   return vols;
 }
