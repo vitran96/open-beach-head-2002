@@ -12,7 +12,7 @@ static const struct { const char *file; int voices; float db; } DEF[S_COUNT] = {
     [S_TRUCK] = { "Truck.wav", 1, 0 }, [S_JET] = { "Jet.wav", 1, 0 }, [S_BOMBER] = { "Bomber.wav", 1, 0 },
     [S_COBRA] = { "Cobra.wav", 1, 0 }, [S_CH53] = { "CH53.wav", 1, 0 }, [S_C130] = { "C130.wav", 1, 0 },
     [S_PRIZE] = { "Prize.wav", 1, 0 }, [S_METALBIG] = { "Metalbig.wav", 1, 0 }, [S_METALSHORT] = { "Metalshort.wav", 1, 0 },
-    [S_RICOCHT1] = { "Ricocht1.wav", 1, 0 }, [S_RICOCHT2] = { "Ricocht2.wav", 1, 0 }, [S_RICOCHT3] = { "Ricocht3.wav", 1, 0 }, [S_RICOCHT4] = { "Ricocht4.wav", 1, 0 },
+    [S_RICOCHT1] = { "Ricocht1.wav", 1, 0 }, [S_RICOCHT2] = { "Ricocht2.wav", 1, 0 }, [S_RICOCHT3] = { "Ricocht3.wav", 2, 0 }, [S_RICOCHT4] = { "Ricocht4.wav", 1, 0 },
     [S_PISTOL] = { "Pistol.wav", 2, 0 }, [S_RIFLE] = { "Rifle.wav", 4, 0 }, [S_MISSILE] = { "Missile.wav", 2, 0 },
     [S_CANNONCLOSE] = { "CannonClose.wav", 2, 0 }, [S_CANNONFAR] = { "CannonFar.wav", 2, 0 },
     [S_EXCLOSE] = { "ExClose.wav", 4, 0 }, [S_EXFAR] = { "ExFar.wav", 4, 0 }, [S_EXMUFFLE] = { "ExMuffle.wav", 6, 0 },

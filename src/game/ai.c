@@ -533,11 +533,11 @@ static void ai_soldier(Game *g, GameEnt *s) {
             if (--s->timer <= 0) { s->anim++; if (s->anim > 117) { s->anim = 93; s->timer = 90; } if (s->anim == 107) so_launch(g, s, 1); }
         } else { s->anim++; if (s->anim > 117) { s->anim = 87; s->state = SO_CHOOSE; } else if (s->anim == 107) so_launch(g, s, 0); }
         break;
-    case SO_BLAST:   /* counter climbs to its ceiling and holds; thrown flight until it falls below Y = 0 (SPEC-ENGINE-010a) */
+    case SO_BLAST:   /* counter climbs to its ceiling and holds; thrown flight until it falls below Y = 0 (SPEC-ENGINE-010a, BH2.exe @ 0x41422A) */
+        if (s->pos[1] < 0) { s->kind = GK_NONE; s->active = 0; break; }
         s->anim++; if (s->anim > s->timer) s->anim = s->timer;
         s->vel[0] *= 0.98f; s->vel[2] *= 0.98f; s->vel[1] -= 2;
         for (int c = 0; c < 3; c++) s->pos[c] += s->vel[c];
-        if (s->pos[1] < 0) { s->kind = GK_NONE; s->active = 0; }
         break;
     case SO_DYING:
         s->anim++;

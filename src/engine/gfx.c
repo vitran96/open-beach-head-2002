@@ -343,9 +343,7 @@ static void draw_slot(int slot, Matrix t, Color tint, float ox, float oz) {
         int tm = p->tex >= 0 ? MATMODE[p->tex + 1] : TM_OPAQUE;
         int special = tm == TM_ADD || tm == TM_MULT || tm == TM_INV;
         if (special) { rlDisableDepthMask(); begin_mode(tm); }
-        if (slot == SLOT_CANOPY) rlEnableBackfaceCulling();
         DrawMesh(p->mesh, *mat, t);
-        if (slot == SLOT_CANOPY) rlDisableBackfaceCulling();
         ST_PERF.draws++; ST_PERF.tris += p->mesh.triangleCount; ST_PERF.blends += 2 * special;
         if (special) { EndBlendMode(); rlEnableDepthMask(); }
     }
@@ -369,12 +367,17 @@ static void build_kids(void) {
     }
 }
 
-/* Ramp children (ARamp 0x55..0x60, CH53 Ramp 0xBA..0xC1) and gun children (0x3D..0x48, 0x69..0x70) pitch about X; every other child (turret, rotor) yaws. SPEC-ENGINE-075 */
+/* Ramp children (ARamp 0x55..0x60, CH53 Ramp 0xBA..0xC1) and gun children (0x3D..0x48, 0x69..0x70) pitch about X;
+   tail rotors (Cobra Prop 0xA6..0xB1, CH53 Prop 0xCA..0xD1) pitch about X; C130 props (0xDA..0xF9) roll about Z; every other child (turret, main rotor) yaws. SPEC-ENGINE-075 */
 static int is_ramp(int s) { return (s >= 0x55 && s <= 0x60) || (s >= 0xBA && s <= 0xC1); }
 static int is_gun_child(int s) { return (s >= 0x3D && s <= 0x48) || (s >= 0x69 && s <= 0x70); }
+static int is_tail_rotor(int s) { return (s >= 0xA6 && s <= 0xB1) || (s >= 0xCA && s <= 0xD1); }
+static int is_c130_prop(int s) { return s >= 0xDA && s <= 0xF9; }
 static Matrix child_pose(int s, float yaw2, float ramp, float gun_pitch) {
     const ObhObject *o = &G.objects[s];
-    Matrix r = is_ramp(s) ? MatrixRotateX(ramp * DEG) : is_gun_child(s) ? MatrixRotateX(gun_pitch * DEG) : MatrixRotateY(yaw2 * DEG);
+    Matrix r = is_ramp(s) ? MatrixRotateX(ramp * DEG) : is_gun_child(s) ? MatrixRotateX(gun_pitch * DEG)
+             : is_tail_rotor(s) ? MatrixRotateX(yaw2 * DEG) : is_c130_prop(s) ? MatrixRotateZ(yaw2 * DEG)
+             : MatrixRotateY(yaw2 * DEG);
     return MatrixMultiply(r, MatrixTranslate(tr(o, 0), tr(o, 1), tr(o, 2)));
 }
 /* Hull pose: roll (Z) first, then pitch (X), then yaw (Y), then translate (VF-04). */
@@ -487,7 +490,7 @@ void gfx_shatter(int slot, const float at[3], float pitch, float yaw, float roll
 void gfx_shatter_step(void) {                                           /* once per game tick */
     for (int i = 0; i < NPIECE; i++) {
         Piece *q = &PC[i]; if (!q->live) continue;
-        if (q->pos[1] <= 0) { q->live = 0; continue; }
+        if (q->pos[1] < 0) { q->live = 0; continue; }
         q->vel[0] *= 0.98f; q->vel[2] *= 0.98f; q->vel[1] -= 3;
         for (int a = 0; a < 3; a++) { q->pos[a] += q->vel[a]; q->rot[a] += q->av[a]; }
     }
@@ -593,7 +596,12 @@ static void draw_puff(Camera3D cam, Texture2D t, const EngSprite *s) {
 }
 
 typedef struct { const EngSprite *s; float d; } Sorted;
-static int by_far(const void *a, const void *b) { float d = ((const Sorted *)b)->d - ((const Sorted *)a)->d; return d > 0 ? 1 : d < 0 ? -1 : 0; }
+static int by_far(const void *a, const void *b) {
+    const Sorted *sa = a, *sb = b;
+    int ta = sa->s->kind == FX_EXPLODE_V, tb = sb->s->kind == FX_EXPLODE_V;   /* BH2.exe draws SMOKEBLACK (0x42259E) before ExplodeV (0x42260D) */
+    if (ta != tb) return ta - tb;
+    float d = sb->d - sa->d; return d > 0 ? 1 : d < 0 ? -1 : 0;
+}
 
 /* spec/re/day-night.md section 3: soldiers 0x282828 at night (215 by day), grenade 0x404040 at night, DirtHit 0.5 day / 0.25 night (0x4159AA..0x4159CF), rest untinted */
 Color sprite_tint(int kind, int night) {
@@ -765,7 +773,7 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
     BeginMode3D(cam);
     rlViewport(vr.x, oh - vr.y - vr.h, vr.w, vr.h);                  /* BeginMode3D takes its aspect from the whole framebuffer: use the view's */
     rlSetMatrixProjection(MatrixPerspective(cam.fovy * DEG2RAD, aspect, T_NEAR, T_FAR));
-    rlDisableBackfaceCulling();                                      /* polygon winding of the original is unknown */
+    rlEnableBackfaceCulling();                                       /* BH2.exe uses D3DCULL_CCW (W3-1a) */
     rlDisableDepthMask(); rlDisableDepthTest();                       /* sky first, behind everything */
     if (!(v->hide & HIDE_SKY)) draw_slot(daytime ? 8 : 9, MatrixTranslate(0, -1000, 0), tint, 0, 0);
     rlEnableDepthTest(); rlEnableDepthMask();

@@ -207,9 +207,12 @@ void shatter_rolls(Game *g, int kind) {
           : kind == GK_CH53 ? 15 : kind == GK_APC1 || kind == GK_APC2 || kind == GK_APC3 ? 13 : 0;
     if (!n) return;   /* GK_TANK has no hull shatter; keep any earlier unit's shatter_n from the same tick */
     g->shatter_n = n < 16 ? n : 16;
-    for (int i = 0; i < n; i++) {                         /* 0x423ac0..0x423bb7: C integer divisions, order pitch, yaw, roll rate, x, z, y velocity */
-        int a = (rnd(g) - 16384) / 1000, b = (rnd(g) - 16384) / 1000, c = (rnd(g) - 16384) / 1000;
-        int x = (rnd(g) - 16384) / 800, z = (rnd(g) - 16384) / 800, y = rnd(g) / 500 + 20;
+    int air = kind != GK_APC1 && kind != GK_APC2 && kind != GK_APC3;   /* 0x423570 (air) vs 0x423ac0 (APC): C integer divisions, pitch/yaw/roll rate, x, z, y vel */
+    int dr = air ? 2000 : 1000, dv = air ? 200 : 800;
+    for (int i = 0; i < n; i++) {
+        int a = (rnd(g) - 16384) / dr, b = (rnd(g) - 16384) / dr, c = (rnd(g) - 16384) / dr;
+        int x = (rnd(g) - 16384) / dv, z = (rnd(g) - 16384) / dv;
+        int y = air ? (rnd(g) - 16384) / 200 : rnd(g) / 500 + 20;
         if (i < 16) { float *q = g->shatter[i]; q[0] = a; q[1] = b; q[2] = c; q[3] = x; q[4] = y; q[5] = z; }
     }
 }

@@ -118,12 +118,15 @@ void eng_events(const Game *g) {
                            if (e->arg == GK_TANK) {
                                int ti = nexttu++ % NTURRET, k = e->slot - 0x31;
                                TU[ti].live = 1; TU[ti].slot = e->slot; TU[ti].yaw = e->yaw;
-                               TU[ti].pitch = TU[ti].roll = 0;
-                               memcpy(TU[ti].p, e->pos, sizeof TU[ti].p);
                                if (k >= 0 && k < 12 && g->turret[k].parent < 0) {
+                                   memcpy(TU[ti].p, g->turret[k].active ? g->turret[k].pos : e->pos, sizeof TU[ti].p);
                                    memcpy(TU[ti].v, g->turret[k].vel, sizeof TU[ti].v);
                                    TU[ti].prate = g->turret[k].prate; TU[ti].rrate = g->turret[k].rrate;
+                                   TU[ti].pitch = g->turret[k].active ? TU[ti].prate : 0;
+                                   TU[ti].roll  = g->turret[k].active ? TU[ti].rrate : 0;
                                } else {
+                                   TU[ti].pitch = TU[ti].roll = 0;
+                                   memcpy(TU[ti].p, e->pos, sizeof TU[ti].p);
                                    TU[ti].v[0] = 0; TU[ti].v[1] = 40; TU[ti].v[2] = 0;
                                    TU[ti].prate = TU[ti].rrate = 0;
                                }

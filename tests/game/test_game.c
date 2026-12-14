@@ -4262,6 +4262,49 @@ static void test_p302d_altgun2_spin(void) {
     free(g);
 }
 
+/* WPN-17: SO_BLAST checks pos[1] < 0 before moving (1 extra tick when crossing below 0) */
+static void test_wpn17_so_blast_exit_order(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 1);
+    GameEnt *s = spawn_soldier(g, 0, 1000, 1, SO_BLAST, -1);
+    s->vel[0] = 0; s->vel[1] = 0; s->vel[2] = 0; s->timer = 150; s->anim = 135;
+    GameInput in = { 0 };
+    game_step(g, &in); /* pos[1]=1 >= 0 -> moves to pos[1]=-1, stays active */
+    CHECK(s->active == 1 && s->kind == GK_SOLDIER && s->pos[1] < 0);
+    game_step(g, &in); /* next tick: pos[1] < 0 checked first -> clears */
+    CHECK(s->active == 0 && s->kind == GK_NONE);
+    free(g);
+}
+
+/* P3-02b (VIS-13): shatter_rolls uses /2000, /200 (no +20 on y) for aircraft and /1000, /800, %500+20 for APCs */
+static void test_p302b_shatter_rolls(void) {
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 12345);
+    void shatter_rolls(Game *g, int kind);
+    unsigned s0 = g->rng;
+    shatter_rolls(g, GK_JET);
+    CHECK(g->shatter_n == 9);
+    unsigned r = s0;
+    for (int i = 0; i < 9; i++) {
+        int exp[6];
+        for (int j = 0; j < 3; j++) { r = r * 214013u + 2531011u; exp[j] = ((int)((r >> 16) & 0x7fff) - 16384) / 2000; }
+        for (int j = 3; j < 6; j++) { r = r * 214013u + 2531011u; exp[j] = ((int)((r >> 16) & 0x7fff) - 16384) / 200; }
+        CHECK(g->shatter[i][0] == exp[0] && g->shatter[i][1] == exp[1] && g->shatter[i][2] == exp[2]);
+        CHECK(g->shatter[i][3] == exp[3] && g->shatter[i][4] == exp[5] && g->shatter[i][5] == exp[4]);
+    }
+    s0 = g->rng;
+    shatter_rolls(g, GK_APC1);
+    CHECK(g->shatter_n == 13);
+    r = s0;
+    for (int i = 0; i < 13; i++) {
+        int exp[6];
+        for (int j = 0; j < 3; j++) { r = r * 214013u + 2531011u; exp[j] = ((int)((r >> 16) & 0x7fff) - 16384) / 1000; }
+        for (int j = 3; j < 5; j++) { r = r * 214013u + 2531011u; exp[j] = ((int)((r >> 16) & 0x7fff) - 16384) / 800; }
+        r = r * 214013u + 2531011u; exp[5] = (int)((r >> 16) & 0x7fff) / 500 + 20;
+        CHECK(g->shatter[i][0] == exp[0] && g->shatter[i][1] == exp[1] && g->shatter[i][2] == exp[2]);
+        CHECK(g->shatter[i][3] == exp[3] && g->shatter[i][4] == exp[5] && g->shatter[i][5] == exp[4]);
+    }
+    free(g);
+}
+
 int main(void) {
     test_level_change_resets_weapon(); test_wpn_cycle_table(); test_empty_fire_keeps_weapon();
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_c130_exit_pre_move(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_missile_flight_length(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
@@ -4289,6 +4332,8 @@ int main(void) {
     test_p103c_tank_shatter_and_turret_rates();
     test_p201_held_fire_across_level_win();
     test_p302d_altgun2_spin();
+    test_wpn17_so_blast_exit_order();
+    test_p302b_shatter_rolls();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();
