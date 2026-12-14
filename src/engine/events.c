@@ -55,10 +55,11 @@ static void brass_step(void) {
     for (int i = 0; i < NBRASS; i++) if (BR[i].live) brass_one(i);
     for (int i = 0; i < NTURRET; i++) {
         if (!TU[i].live) continue;
-        TU[i].v[1] -= 2;
+        TU[i].v[0] *= 0.98f; TU[i].v[2] *= 0.98f;
+        TU[i].v[1] -= 3.0f;
         for (int a = 0; a < 3; a++) TU[i].p[a] += TU[i].v[a];
         TU[i].pitch += TU[i].prate; TU[i].roll += TU[i].rrate;
-        if (TU[i].p[1] < gfx_ground(TU[i].p[0], TU[i].p[2])) TU[i].live = 0;
+        if (TU[i].p[1] < 0) TU[i].live = 0;
     }
 }
 
