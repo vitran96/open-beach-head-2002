@@ -389,12 +389,11 @@ static void fire_select(Game *g, const GameInput *in) {
     }
     if (in->pistol) g->weapon = 2;
     if (in->missile && g->missiles > 0 && g->missiles_flying < 2) {
-        int used[2] = { 0, 0 };
+        int rail = 0;   /* BH2.exe @ 0x420128..0x420160 scans 0x1d6 (rail 0) first and picks it whenever free */
         for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++)
-            if (g->ents[i].active && g->ents[i].kind == GK_MISSILE) used[g->ents[i].sub & 1] = 1;
-        int rail = used[0] ? 1 : used[1] ? 0 : (g->missile_rail & 1);
+            if (g->ents[i].active && g->ents[i].kind == GK_MISSILE && (g->ents[i].sub & 1) == 0) { rail = 1; break; }
         GameEnt *m = pshot(g, GK_MISSILE, MISSILE_SPEED, 0, rail ? 100 : -100, 0, 0);
-        if (m) { m->pos[1] = GAME_PLAYER_Y; m->sub = rail; m->i[0] = 130; m->i[3] = 1; /* life 130 ticks (0x4154B7, 0x420233); i[3]: launch tick, no move */ g->missiles_flying++; g->missile_rail = rail ^ 1; if (!g->cheat_ammo) g->missiles--; ev(g, EV_SND_MISSILE, m->pos, 0); }
+        if (m) { m->pos[1] = GAME_PLAYER_Y; m->sub = rail; m->i[0] = 130; m->i[3] = 1; /* life 130 ticks (0x4154B7, 0x420233); i[3]: launch tick, no move */ g->missiles_flying++; if (!g->cheat_ammo) g->missiles--; ev(g, EV_SND_MISSILE, m->pos, 0); }
     }
     if (in->flare && g->lv.daytime == 0 && g->flares > 0) {   /* a flare is only a light (SPEC-GAME-031); at most 4 in flight, the oldest is replaced */
         GameEnt *fl = NULL; int live = 0; unsigned best = ~0u;

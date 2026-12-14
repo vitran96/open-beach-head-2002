@@ -119,7 +119,6 @@ typedef struct {
     int msg_prize;                  /* last prize message; its 150-tick timer is the shared countdown */
     int win_emitted;                /* internal: EV_LEVEL_WON emitted for this level */
     int missiles_flying;            /* launcher slots busy (max 2) */
-    int missile_rail;               /* next missile rail parity (0/1) when both rails are free */
     int bomber_ready;               /* level has Bombers and not used yet */
     int cheat_ammo, cheat_shield, sound_on, loose, invert;
     /* view */

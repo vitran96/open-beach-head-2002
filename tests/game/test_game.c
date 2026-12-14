@@ -1383,7 +1383,7 @@ static void test_fx42_ent_hit_3d(void) {
     CHECK(!plate_hit(-60, 20, -35, 2));
 }
 
-/* FX-43: Cannon no-shake, missile rail alternation under cheat_ammo, pistol brass arg=1 & cheat_ammo clip dec, flare sound & clamps */
+/* FX-43: Cannon no-shake, missile rail 0-first scan under cheat_ammo, pistol brass arg=1 & cheat_ammo clip dec, flare sound & clamps */
 static void test_fx43_weapons_clamps(void) {
     Game *g = so_game(); GameInput in = { 0 };
     g->weapon = 1; g->gun_phase = 0; g->shells = 5; in.fire = 1; g->shake = 0;
@@ -1392,10 +1392,18 @@ static void test_fx43_weapons_clamps(void) {
 
     in.fire = 0; g->cheat_ammo = 1; g->missiles = 10; in.missile = 1;
     game_step(g, &in);
+    GameEnt *m0 = NULL;
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_MISSILE) m0 = &g->ents[i];
+    CHECK(m0 && m0->sub == 0);   /* WPN-17: rail 0 (0x1d6) picked when free */
     game_step(g, &in);
-    int r[2] = { -1, -1 }, rn = 0;
-    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_MISSILE && rn < 2) r[rn++] = g->ents[i].sub;
-    CHECK(rn == 2 && r[0] != r[1]);
+    GameEnt *m1 = NULL;
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_MISSILE && &g->ents[i] != m0) m1 = &g->ents[i];
+    CHECK(m1 && m1->sub == 1);   /* WPN-17: rail 1 (0x1d7) picked while rail 0 is in flight */
+    m0->active = 0; m0->kind = GK_NONE; g->missiles_flying--;
+    game_step(g, &in);
+    GameEnt *m2 = NULL;
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_MISSILE && &g->ents[i] != m1) m2 = &g->ents[i];
+    CHECK(m2 && m2->sub == 0);   /* WPN-17: rail 0 picked again even while rail 1 is in flight */
 
     in.missile = 0; g->lv.daytime = 0; g->flares = 5; in.flare = 1;
     game_step(g, &in);
