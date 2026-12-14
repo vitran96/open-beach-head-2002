@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { open, openExtra } from './lib.mjs';
 
 export const RING_BASE = 0x1c6;   // original slot of ring key 0 (layout.mjs prize range 0x1c6..0x1d5)
-export const JUMP = 600;          // x/z move per tick that counts as a relink (same threshold as rul12.mjs)
+export const JUMP = 300;          // x/z move per tick that counts as a relink (catches C130 crossing lanes on seed 1)
 const hex = (n) => `0x${n.toString(16).toUpperCase()}`;
 const jumped = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]) > JUMP;
 
@@ -109,7 +109,7 @@ function readOrig(file) {
   try {
     for (let i = 0; i < T.n; i++) {
       const r = T.tick(i);
-      frames.push(Array.from({ length: 16 }, (_, k) => { const e = T.ent(r, RING_BASE + k); return { active: e.active > 0, pos: [e.x, e.y, e.z] }; }));
+      frames.push(Array.from({ length: 16 }, (_, k) => { const e = T.ent(r, RING_BASE + k), par = e.active > 0 && e.parent >= 0 ? T.ent(r, e.parent) : null; return { active: e.active > 0, pos: par ? [par.x + e.x, par.y + e.y, par.z + e.z] : [e.x, e.y, e.z] }; }));
     }
   } finally { T.close(); }
   return frames;
