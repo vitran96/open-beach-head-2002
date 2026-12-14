@@ -67,7 +67,7 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
         await g.call('step', { n: 1 });   /* t=0 matches BH2.exe pre-0x4050F1 snapshot */
       }
       const st = await g.call('state');
-      trace.push({ tick: st.tick, rng: st.rng >>> 0, enemy: st.enemy, spotlight: st.spot_on, shield: st.player?.shield, entities: st.entities ?? [], ...(spec ? { player: st.player } : {}) });
+      trace.push({ tick: st.tick, rng: st.rng >>> 0, enemy: st.enemy, countdown: st.countdown, spotlight: st.spot_on, shield: st.player?.shield, entities: st.entities ?? [], ...(spec ? { player: st.player } : {}) });
       if (t === 1) header.t1 = { daytime: st.daytime, spotlight: st.spotlight, enemy: st.enemy, enemy_total: st.enemy_total };
     }
     if (spec) events = (await g.call('events', { since: 0 })).events ?? [];

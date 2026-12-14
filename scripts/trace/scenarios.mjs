@@ -11,15 +11,17 @@
 //   wpn-missile-jet  89    jet-long (identical text)
 //   wpn-missile-sold 92    squad-long (identical text)
 //   pause            81    tank-shot / wpn-cannon (identical text)
-//   crate-ring       77    new text (C130, mdrop 4 plus Ammo 400 5 10 0)
+//   crate-ring       77    new text (TANK Delay 9000 + two C130 mdrop 4 + Ammo 400 5 10 0)
 //   cobra-down       91    cobra (identical text)
 //   ch53-down        90    ch53 (identical text)
 //   c130-alt         76    new text (alternate flag, drops, far lane)
+//   rul13            75    new text (C130 mdrop 4 + JET Delay 1 for countdown reset on pickup)
 // Status per new scenario (static only; nothing here has run on the original or on ours yet):
-//   crate-ring   77  defined; input needs CRATE_AIM (no crate tracker exists in aimtune.mjs), throws until tuned
+//   crate-ring   77  defined; input needs CRATE_AIM (tune with aimtune.mjs --kind crate --scenario crate-ring), throws until tuned
 //   cobra-down   91  needs aim table: COBRA_AIM (tune: aimtune.mjs --kind cobra)
 //   ch53-down    90  needs aim table: CH53_AIM (tune: aimtune.mjs --kind ch53)
 //   c130-alt     76  defined; no input
+//   rul13        75  defined; placeholder empty input until tuned on ours
 // The wpn-*, pause and wpn-missile* entries below were defined earlier and are not part of this batch.
 // Minimal single-actor Level_NN definitions for FT-07/08/11/31/32 lockstep scenarios.
 // No Delay 0 (which never spawns in BH2.exe / SPEC-GAME-003): Delay 1 spawns on tick 1.
@@ -75,8 +77,8 @@ const CRATE_FIRE = 100;   // placeholder: first crate shot tick, set from an our
 // BLOCKED: on ours the C130 is 15000+ units from the arming box (|x|,|z| < 5000, ai.c) until after tick ~150, and the level-end countdown (ENEMY 0 from tick 1, game.c:775) ends the level at tick ~151 (ENEMY jumps to the next level), before any crate exists. A crate shot cannot land before 250 without a text change (e.g. a troop that keeps ENEMY above 0).
 const CRATE_AIM = {};
 export const crateInput = (seed, aim = CRATE_AIM[seed]) => {
-  if (!aim) throw new Error(`crate-ring: no CRATE_AIM table for seed ${seed} (have ${Object.keys(CRATE_AIM).join(',') || 'none'}); tune it on ours (no tracker in aimtune.mjs yet)`);
-  return { ticks: 400, events: [{ tick: CRATE_FIRE, lbutton: 1, duration: 6 }, ...aim.map(([tick, dx, dy]) => ({ tick, dx, dy, duration: 6 }))] };
+  if (!aim) throw new Error(`crate-ring: no CRATE_AIM table for seed ${seed} (have ${Object.keys(CRATE_AIM).join(',') || 'none'}); tune with tools/trace/p9/aimtune.mjs --kind crate --scenario crate-ring`);
+  return { ticks: 450, events: [{ tick: CRATE_FIRE, lbutton: 1, duration: 6 }, ...aim.map(([tick, dx, dy]) => ({ tick, dx, dy, duration: 6 }))] };
 };
 // input may be a function of the seed (the aim follows the seed's tank path)
 export const inputFor = (sc, seed) => (typeof sc.input === 'function' ? sc.input(seed) : sc.input);
@@ -149,8 +151,8 @@ export const SCENARIOS = {
   'wpn-cycle': { name: 'wpn-cycle', noDefault: true, levelNo: 80, kind: 'tank', ticks: 260, text: `Ammo 400 0 10 0\r\nDaytime\r\nObject TANK\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 260, events: [20, 50, 80, 110, 140, 170, 200].flatMap((t) => [{ tick: t, key: ' ' }, { tick: t + 5, lbutton: 1, duration: 5 }]) } },
   // wpn-noammo: the same cycle input on a level with NO Ammo line (ours loads 0 0 0 0, the original default is unknown: spec/re gap)
   'wpn-noammo': { name: 'wpn-noammo', noDefault: true, levelNo: 79, kind: 'tank', ticks: 260, text: `Daytime\r\nObject TANK\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 260, events: [20, 50, 80, 110, 140, 170, 200].flatMap((t) => [{ tick: t, key: ' ' }, { tick: t + 5, lbutton: 1, duration: 5 }]) } },
-  // wpn-cap: missiles at cap-1 (19 of 20); a C130 drops 4 missile crates (+2 each, capped at 20). Crate shot: see the ours run notes in the report.
-  'wpn-cap': { name: 'wpn-cap', noDefault: true, levelNo: 78, kind: 'c130', ticks: 600, text: `Ammo 499 19 19 19\r\nDaytime\r\nObject C130\r\nmdrop 4\r\npasses 1\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 600, events: [] } },
+  // wpn-cap: missiles at cap-1 (19 of 20); a C130 drops 4 missile crates (+2 each, capped at 20). Delayed TANK keeps ENEMY > 0 so countdown never ends the level early.
+  'wpn-cap': { name: 'wpn-cap', noDefault: true, levelNo: 78, kind: 'c130', ticks: 600, text: `Ammo 499 19 19 19\r\nDaytime\r\nObject TANK\r\nDelay 9000\r\nObject C130\r\nmdrop 4\r\npasses 1\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 600, events: [] } },
 
   // PLAN-FIDELITY-12 R2 / R6 (WINE-A): ours-side inputs; noDefault, so they run on the original only when named in SCENARIO.
   // pause: 'p' at 200 pauses (game_step returns early, tick holds; the original records nothing meanwhile). hold: ours resumes at tick 300
@@ -163,11 +165,9 @@ export const SCENARIOS = {
   'wpn-missile-sold': { name: 'wpn-missile-sold', noDefault: true, levelNo: 92, kind: 'soldier', ticks: 1500, text: `${head(true)}Object C130\r\ntroops1 6\r\npasses 1\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 1500, events: [{ tick: 583, dx: 319, dy: 44, duration: 12 }, { tick: 595, dx: 167, dy: 44, duration: 1 }, { tick: 596, dx: 0, dy: 44, duration: 30 }, { tick: 600, key: 'm' }, { tick: 630, dx: -288, dy: 56, duration: 1 }, { tick: 631, dx: 0, dy: 56, duration: 20 }, { tick: 640, key: 'm' }] } },
   // wpn-missile-jet: level text = jet-long (identical); input per seed from jetInput (throws until a seed has a JET_AIM table)
   'wpn-missile-jet': { name: 'wpn-missile-jet', noDefault: true, levelNo: 89, kind: 'jet', ticks: 1500, text: `${head(true)}Object JET\r\nDelay 1\r\nEnd\r\n`, input: jetInput },
-  // R4 (RUL-12, RUL-13) crate-ring: two C130s (both Delay 1), mdrop 4 each = 8 missile crates in one ring key (ring of 4, the 5th overwrites the oldest).
-  // hdrop / adrop / pdrop / troops stay 0 so the carrier pick falls back to mdrop (ai.c fallback chain). passes 1 keeps the stock fixed. Comparer: tools/trace/p9/rul12b.mjs.
-  // ENEMY is 0 from tick 1 (no troops, C130 threat 0), so the level-end countdown runs from the start (game.c:768). Ticks 400 hold only if a pickup restarts it by tick ~250.
-  // Needs CRATE_AIM (crateInput) before it can run; mdrop 5 is out of range (clamp 0..4), hence two planes.
-  'crate-ring': { name: 'crate-ring', noDefault: true, levelNo: 77, kind: 'c130', ticks: 400, text: `Ammo 400 5 10 0\r\nDaytime\r\nObject C130\r\nmdrop 4\r\npasses 1\r\nDelay 1\r\nObjectInc\r\nmdrop 4\r\npasses 1\r\nDelay 1\r\nEnd\r\n`, input: crateInput },
+  // R4 (RUL-12) crate-ring: two C130s (both Delay 1), mdrop 4 each = 8 missile crates in one ring key (ring of 4, the 5th..8th overwrite the oldest).
+  // Delayed TANK keeps ENEMY > 0 across all 450 ticks so all 8 drops + pickups complete cleanly. Comparer: tools/trace/p9/rul12b.mjs.
+  'crate-ring': { name: 'crate-ring', noDefault: true, levelNo: 77, kind: 'c130', ticks: 450, text: `Ammo 400 5 10 0\r\nDaytime\r\nObject TANK\r\nDelay 9000\r\nObject C130\r\nmdrop 4\r\npasses 1\r\nDelay 1\r\nObjectInc\r\nmdrop 4\r\npasses 1\r\nDelay 1\r\nEnd\r\n`, input: crateInput },
   // R7 (AI-23) cobra-down: cobra text (identical to 'cobra', level 91). Comparer: tools/trace/p9/ai23.mjs --scenario cobra-down (states 2 -> 0xD -> 0xE, fall tail, hit tick). Needs COBRA_AIM.
   'cobra-down': { name: 'cobra-down', noDefault: true, levelNo: 91, kind: 'cobra', ticks: 1500, text: `${head(true)}Object COBRA\r\nDelay 1\r\nEnd\r\n`, input: heliInput('cobra', COBRA_AIM) },
   // R7 (AI-23, RUL-09) ch53-down: ch53 text (identical to 'ch53', level 90). Must kill a CH53 in flight: rul09.mjs item 2 (ENEMY -6 on the same tick). Needs CH53_AIM.
@@ -175,4 +175,7 @@ export const SCENARIOS = {
   // T2 (LVL-23 part 1) c130-alt: alternate flag, drops, far lane, troops on two planes; plane 1 (Object) spawns at tick 300, plane 2 (ObjectInc, far) at tick 1 (the text must end with Delay 1). No input.
   // Comparer: T1 compare (levels), positions for drops / far must be compared there (diffProperties has no drop or far position check yet). 2400 ticks covers both passes.
   'c130-alt': { name: 'c130-alt', noDefault: true, levelNo: 76, kind: 'c130', ticks: 2400, text: `${head(false)}Object C130\r\nalternate\r\npasses 2\r\ntroops1 2\r\ntroops2 2\r\nhdrop 1\r\nadrop 1\r\npdrop 1\r\nmdrop 1\r\nDelay 300\r\nObjectInc\r\nfar\r\npasses 1\r\ntroops1 3\r\nmdrop 2\r\nDelay 1\r\nEnd\r\n` },
+  // R4 (RUL-13) rul13: C130 drops 4 missile crates while JET keeps ENEMY > 0; kill JET to start level-end countdown, then shoot a crate to test countdown reset.
+  // Comparer: tools/trace/p9/rul12b.mjs --scenario rul13 --mode item3. Placeholder empty aim until tuned on ours after rebuild.
+  rul13: { name: 'rul13', noDefault: true, levelNo: 75, kind: 'c130', ticks: 450, text: `${head(false)}Object C130\r\nmdrop 4\r\npasses 1\r\nDelay 1\r\nObject JET\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 450, events: [] } },
 };

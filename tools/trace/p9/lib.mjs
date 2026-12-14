@@ -23,7 +23,7 @@ export function openExtra(file) {
   return {
     n, rs, version,
     rec(i) { fs.readSync(fd, b, 0, rs, 8 + i * rs); return b; },
-    g(r) { return { tick: r.readUInt32LE(0), shield: r.readInt32LE(28), enemy: r.readFloatLE(32), day: r.readInt32LE(44), ammo: [2,3,4,5].map(k=>r.readInt32LE(k*4)) }; },
+    g(r) { return { tick: r.readUInt32LE(0), shield: r.readInt32LE(28), enemy: r.readFloatLE(32), day: r.readInt32LE(44), countdown: r.readInt32LE(52), ammo: [2,3,4,5].map(k=>r.readInt32LE(k*4)) }; },
     // grenade rows of one record (null for v1 files): slot k, active flag, pos [x,y,z], vel [vx,vy,vz]
     grenades(r) {
       if (!v2) return null;

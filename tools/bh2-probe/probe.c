@@ -259,7 +259,7 @@ void tick_record(void) {
             *(DWORD *)0x45FC34u, /* altgun_mode */
             *(DWORD *)0x462240u, /* daytime_flag */
             *(DWORD *)0x4478DCu, /* lbutton_latch */
-            0
+            *(DWORD *)0x447D24u  /* level-end / death countdown */
         };
         WriteFile(extra_h, g, sizeof g, &w, 0);
         WriteFile(extra_h, (void *)POOL_BULLETS, 80 * 40, &w, 0);

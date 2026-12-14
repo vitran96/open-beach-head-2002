@@ -5,6 +5,7 @@
 //     Choose FIRE from an ours run of jet-long (the jet altitude below 300); pitch uses DY (constant) or K as for the tank.
 //   --kind cobra | ch53: tunes a heli aim table for scenarios cobra-down (91) / ch53-down (90) (1500 ticks); FIRE = lbutton tick after the gate (cobra 590, ch53 900).
 //     Paste the printed table into COBRA_AIM / CH53_AIM in scripts/trace/scenarios.mjs. Same closed loop as the tank; K is not used with DY set.
+//   --kind crate [--scenario crate-ring|wpn-cap|rul13]: tracks active crates (or SCENARIO env) and prints each crate's tBirth..tEnd and start/end position.
 // Facts measured on the port: yaw step per tick = -sign(dx)*dx^2/10000 (dx 320 acts as -320), pitch = -0.2*dy (a position, not a rate),
 // yaw = 360 - atan2(x, -z) deg at the tank, pitch needed ~ K/horizontal distance (shell drop; K ~ 1.7e5..1.9e5 on seeds 1, 2).
 // Block of 6 ticks like the shipped tables. The level file must already be out/trace/s1-scen/Level_81 (compare.mjs writes it).
@@ -25,25 +26,33 @@ export function stageLevel(dir, level, text) {
   fs.writeFileSync(lp, text);
 }
 
+export function resolveScenario(kind, argv = process.argv, env = process.env) {
+  const idx = argv.indexOf('--scenario');
+  if (idx >= 0 && argv[idx + 1] === undefined) throw new Error('missing value for --scenario');
+  const name = (idx >= 0 ? argv[idx + 1] : null) ?? env.SCENARIO ?? { jet: 'jet-long', cobra: 'cobra-down', ch53: 'ch53-down', crate: 'crate-ring' }[kind] ?? null;
+  if (name && !SCENARIOS[name]) throw new Error(`unknown scenario ${name}`);
+  return name ? SCENARIOS[name] : null;
+}
+
 async function main() {
   helpOnly(import.meta.url);
-  const seed = +process.env.SEED, Ks = (process.env.KS ?? '180000').split(',').map(Number);
+  const seed = +(process.env.SEED ?? 1), Ks = (process.env.KS ?? '180000').split(',').map(Number);
 const kind = process.argv.includes('--kind') ? process.argv[process.argv.indexOf('--kind') + 1] : 'tank';
 const JET = kind === 'jet';
-const scen = SCENARIOS[{ jet: 'jet-long', cobra: 'cobra-down', ch53: 'ch53-down', crate: 'crate-ring' }[kind]] ?? null;   // jet / cobra / ch53 / crate: own level text
+const scen = resolveScenario(kind);   // --scenario / SCENARIO env, else kind default
 const TRACK = { crate: 'crate' }[kind] ?? kind;   // entity kind tracked (crate: the first active crate of the ring)
 // Heli / crate: pitch needed = atan2(target y - PY, horizontal distance); dy = -5 * pitch in degrees (pitch = -0.2*dy on the port).
 // PY (player altitude, default 629) is derived from the tank table: K ~ 1.8e5 = 286 * 629. shortcut: not measured, PY env overrides it.
 const PY = process.env.PY ? +process.env.PY : 629;
 const aimDy = (x, y, z) => Math.max(-80, Math.min(80, Math.round(-5 * Math.atan2(y - PY, Math.hypot(x, z)) * 180 / Math.PI)));
 const fire = process.env.FIRE ? +process.env.FIRE : null;   // jet: 'm' tick; cobra / ch53: lbutton tick (after the WPN-07 gate)
-const level = scen ? scen.levelNo : 81, ticks = +(process.env.TICKS ?? (kind === 'crate' ? 400 : scen ? 1500 : 450));
+const level = scen ? scen.levelNo : 81, ticks = +(process.env.TICKS ?? scen?.ticks ?? 450);
 const ev = JET ? (fire ? [{ tick: fire, key: 'm' }] : []) : scen ? (fire ? [{ tick: fire, lbutton: 1, duration: 10 }] : []) : shotInput(seed, []).events.filter((e) => e.dx === undefined);
   if (scen) stageLevel(path.resolve('out/trace/scenarios'), level, scen.text);   // level text in the shared scenario dir (report.mjs / run-ours.mjs write there too)
 for (const K of Ks) {
   process.env.BH_ASSET_DIR = path.resolve(scen ? 'out/trace/scenarios' : 'out/trace/s1-scen');
   const g = await launch({ level, seed, sock: `out/ctl/aimtune-${process.pid}.sock`, logFile: `out/trace/aimtune-${process.pid}.log` });
-  const table = []; let kill = -1, aim = [0, 0], crateSeen = false;
+  const table = [], crates = [], liveCrates = new Map(); let kill = -1, aim = [0, 0], crateSeen = false, prevCrates = 0;
   try {
     await g.call('hello'); await g.call('pause', { on: true }); await g.call('seed', { seed }); await g.call('level', { n: level });
     for (let t = 0; t < ticks; t++) {
@@ -66,13 +75,27 @@ for (const K of Ks) {
       }
       await g.call('step', { n: 1 });
       if (kill < 0 && t > (JET ? 1 : 250) && kind !== 'crate') { /* jet: from tick 1, a kill before 250 was reported late */ const s2 = await g.call('state'); if (JET ? !s2.entities.some((x) => x.kind === 'jet' && x.active) : s2.enemy === 0) kill = t; }
-      if (kind === 'crate' && kill < 0) {   // crate shot: a crate that was active is gone (tick reported as kill@)
-        const s2 = await g.call('state'); const on = s2.entities.some((x) => x.kind === 'crate' && x.active);
-        if (on) crateSeen = true; else if (crateSeen) kill = t;
+      if (kind === 'crate') {   // track all crate trajectories and detect shot/despawn
+        const s2 = await g.call('state'), now = new Map();
+        for (const e of s2.entities.filter((x) => x.kind === 'crate' && x.active)) {
+          now.set(e.slot, e);
+          let c = liveCrates.get(e.slot);
+          if (c && Math.hypot(c.pos1[0] - e.pos[0], c.pos1[2] - e.pos[2]) > 600) { crates.push(c); c = null; }
+          if (!c) c = { slot: e.slot, sub: e.sub, birth: t, pos0: e.pos };
+          c.end = t; c.pos1 = e.pos;
+          liveCrates.set(e.slot, c);
+        }
+        for (const [slot, c] of liveCrates) if (!now.has(slot)) { crates.push(c); liveCrates.delete(slot); }
+        if (now.size > 0) crateSeen = true;
+        if (kill < 0 && (fire ? t >= fire && now.size < prevCrates : crateSeen && now.size === 0)) kill = t;
+        prevCrates = now.size;
       }
     }
     await g.call('quit').catch(() => {});
   } finally { g.close(); g.kill(); }
+    for (const c of [...crates, ...liveCrates.values()].sort((a, b) => a.birth - b.birth || a.slot - b.slot)) {
+      console.log(`crate slot=${c.slot} sub=${c.sub} t${c.birth}..t${c.end} pos0=[${c.pos0.map((v) => v.toFixed(1)).join(',')}] pos1=[${c.pos1.map((v) => v.toFixed(1)).join(',')}]`);
+    }
     console.log(`seed ${seed} K ${K} kill@${kill} ${JSON.stringify(table)}`);
   }
 }
