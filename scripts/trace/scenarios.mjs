@@ -15,7 +15,7 @@
 //   cobra-down       91    cobra (identical text)
 //   ch53-down        90    ch53 (identical text)
 //   c130-alt         76    new text (alternate flag, drops, far lane)
-//   rul13            75    new text (C130 mdrop 4 + JET Delay 1 for countdown reset on pickup)
+//   rul13            75    new text (C130 mdrop 4 + JET Delay 158 for countdown reset on pickup)
 // Status per new scenario (static only; nothing here has run on the original or on ours yet):
 //   crate-ring   77  defined; input needs CRATE_AIM (tune with aimtune.mjs --kind crate --scenario crate-ring), throws until tuned
 //   cobra-down   91  needs aim table: COBRA_AIM (tune: aimtune.mjs --kind cobra)

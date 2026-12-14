@@ -259,7 +259,7 @@ test('long scenarios carry Aggression, the 300-tick baseline scenarios do not (L
   const textOf = new Map();   // a level number may repeat only for byte-identical text (scripts/trace/scenarios.mjs allocation)
   for (const v of Object.values(SCENARIOS)) { assert.equal(textOf.get(v.levelNo) ?? v.text, v.text, `${v.name} shares Level_${v.levelNo} with other text`); textOf.set(v.levelNo, v.text); }
   for (const [k, v] of Object.entries(SCENARIOS)) {
-    assert.equal(v.name, k); assert.match(v.text, /\r\nDelay 1\r\nEnd\r\n$/); assert.doesNotMatch(v.text, /Delay 0/);
+    assert.equal(v.name, k); assert.match(v.text, /\r\nDelay [1-9]\d*\r\nEnd\r\n$/); assert.doesNotMatch(v.text, /Delay 0/);
     for (const ev of v.input?.events ?? []) if (typeof ev.key === 'string') assert.equal(ev.key, ev.key.toLowerCase(), `${k} key must be lowercase for BH2.exe 0x40216b`);
   }
   assert.match(SRC('./report.mjs').split('\n').slice(0, 6).join('\n'), /85\.\.92|85\.\.99/);   // the header comment names the real levels it overwrites
