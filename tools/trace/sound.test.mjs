@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  SOUND_MAGIC, SOUND_VERSION, SOUND_RECORD_SIZE, SOUND_OP, SOUND_SLOTS,
+  SOUND_MAGIC, SOUND_VERSION, SOUND_RECORD_SIZE, SOUND_OP, SOUND_SLOTS, LOOP_GROUPS,
   slotInfo, origEventOf, oursWavOf, parseSoundBin, diffSoundEvents,
+  oursLoopVols, compareEngineLoops,
   summarizeVoices, compareVoiceWindows, summarizeSetVol, summarizeAudRows, formatSoundReport, parseArgs, DEFAULT_SUITE, finalRngStep,
 } from './sound.mjs';
 
@@ -277,4 +278,60 @@ test('SPEC-DEBUG-114: voice-count columns for both sides, known loop diffs pass,
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('AUD-05: oursLoopVols and compareEngineLoops verify per-tick active state and dB volume', () => {
+  assert.equal(LOOP_GROUPS.length, 7);
+
+  // Nearest active member, Chebyshev max(|x|, |z|), ground state!=0 && state!=98, cutoff & shift
+  const vols = oursLoopVols([
+    { slot: 0x25, kind: 'tank', active: true, state: 98, pos: [100, 0, 100] },   // GU_WRECK ignored
+    { slot: 0x26, kind: 'tank', active: true, state: 0, pos: [200, 0, 200] },    // state 0 ignored
+    { slot: 0x27, kind: 'tank', active: true, state: 2, pos: [-1200, 0, 3000] }, // d = 3000 -> -3000
+    { slot: 0x49, kind: 'apc2', active: true, state: 3, pos: [6501, 0, 100] },   // >= 6501 -> off
+    { slot: 0x75, kind: 'jet', active: true, state: 3, pos: [20000, 0, -24000] }, // d = 24000 >> 3 = -3000
+    { slot: 0x8e, kind: 'cobra', active: true, state: 3, pos: [400, 0, 17900] }, // 17900 >> 2 = -4475
+    { slot: 0xd2, kind: 'c130', active: true, state: 3, pos: [0, 0, 30000] },    // 30000 >> 3 = -3750
+  ]);
+  assert.deepEqual(vols, [-3000, null, -3000, null, -4475, null, -3750]);
+  assert.deepEqual(oursLoopVols([{ slot: 0x25, kind: 'tank', active: true, state: 2, pos: [100, 0, 100] }], { soundOn: false }), new Array(7).fill(null));
+
+  const orig = parseSoundBin(makeSoundBin([
+    { tick: 1, slot: 0x14, op: SOUND_OP.SETVOL, flags: 0, volume: -3000, caller: 0x424bfd },
+    { tick: 1, slot: 0x14, op: SOUND_OP.PLAY, flags: 1, volume: -3000, caller: 0x424c33 },
+    { tick: 2, slot: 0x14, op: SOUND_OP.SETVOL, flags: 0, volume: -2500, caller: 0x424bfd },
+    { tick: 3, slot: 0x14, op: SOUND_OP.STOP, flags: 0, caller: 0x424be4 },
+  ]));
+  const traceMatch = [
+    { tick: 1, entities: [{ slot: 0x25, kind: 'tank', active: true, state: 2, pos: [3000, 0, 100] }] },
+    { tick: 2, entities: [{ slot: 0x25, kind: 'tank', active: true, state: 2, pos: [100, 0, 2500] }] },
+    { tick: 3, entities: [{ slot: 0x25, kind: 'tank', active: true, state: 98, pos: [100, 0, 2000] }] }, // wrecked -> off
+  ];
+  const okLoop = compareEngineLoops(orig, traceMatch, { ticks: 5 });
+  assert.equal(okLoop.ok, true);
+  assert.equal(okLoop.matched, 2);
+  assert.equal(okLoop.total, 2);
+  const okRows = summarizeAudRows([{ name: 'loop-ok', level: 4, seed: 1, ticks: 5, origRecords: orig.records, oursEvents: [], oursTrace: traceMatch, diff: diffSoundEvents(orig, []), loopDiff: okLoop }]);
+  const aud05Ok = okRows.find((r) => r.id === 'AUD-05');
+  assert.equal(aud05Ok.result, 'match');
+  assert.match(aud05Ok.detail, /2\/2 active loop ticks match \(Tank 2\/2\)/);
+
+  // Muted run suppresses ours loops too
+  const mutedOrig = parseSoundBin(makeSoundBin([{ tick: 1, slot: 0x14, op: SOUND_OP.STOP, flags: 0, caller: 0x4017a4 }]));
+  assert.equal(compareEngineLoops(mutedOrig, traceMatch, { ticks: 5, muted: true }).total, 0);
+
+  // Volume mismatch and active/inactive mismatch report DIFF
+  const traceDiff = [
+    { tick: 1, entities: [{ slot: 0x25, kind: 'tank', active: true, state: 2, pos: [2900, 0, 100] }] }, // -2900 != -3000
+    { tick: 2, entities: [] }, // missing active loop
+  ];
+  const badLoop = compareEngineLoops(orig, traceDiff, { ticks: 5 });
+  assert.equal(badLoop.ok, false);
+  assert.equal(badLoop.matched, 0);
+  assert.equal(badLoop.total, 2);
+  const badRows = summarizeAudRows([{ name: 'loop-bad', level: 4, seed: 1, ticks: 5, origRecords: orig.records, oursEvents: [], oursTrace: traceDiff, diff: diffSoundEvents(orig, []), loopDiff: badLoop }]);
+  const aud05Bad = badRows.find((r) => r.id === 'AUD-05');
+  assert.equal(aud05Bad.result, 'DIFF');
+  assert.match(aud05Bad.detail, /0\/2 active loop ticks match/);
+  assert.match(formatSoundReport([{ name: 'loop-bad', level: 4, seed: 1, ticks: 5, origRecords: orig.records, oursEvents: [], diff: diffSoundEvents(orig, []), loopDiff: badLoop }], badRows), /## Engine loop diffs in `loop-bad`/);
 });
