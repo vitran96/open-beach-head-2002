@@ -155,6 +155,8 @@ export const SCENARIOS = {
   'wpn-cycle': { name: 'wpn-cycle', noDefault: true, levelNo: 80, kind: 'tank', ticks: 260, text: `Ammo 400 0 10 0\r\nDaytime\r\nObject TANK\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 260, events: [20, 50, 80, 110, 140, 170, 200].flatMap((t) => [{ tick: t, key: ' ' }, { tick: t + 5, lbutton: 1, duration: 5 }]) } },
   // wpn-noammo: the same cycle input on a level with NO Ammo line (ours loads 0 0 0 0, the original default is unknown: spec/re gap)
   'wpn-noammo': { name: 'wpn-noammo', noDefault: true, levelNo: 79, kind: 'tank', ticks: 260, text: `Daytime\r\nObject TANK\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 260, events: [20, 50, 80, 110, 140, 170, 200].flatMap((t) => [{ tick: t, key: ' ' }, { tick: t + 5, lbutton: 1, duration: 5 }]) } },
+  // wpn-empty-clip: drain pistol clip 15 -> 0 (15 bursts), then Space cycles pistol (2) -> cannon (1) -> gun (0) (bullets == 0 && clip == 0).
+  'wpn-empty-clip': { name: 'wpn-empty-clip', noDefault: true, levelNo: 74, kind: 'tank', ticks: 180, text: `Daytime\r\nObject TANK\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 180, events: [...Array.from({ length: 15 }, (_, i) => ({ tick: 10 + i * 8, lbutton: 1, duration: 4 })), ...[135, 150, 165].flatMap((t) => [{ tick: t, key: ' ' }, { tick: t + 5, lbutton: 1, duration: 4 }])] } },
   // wpn-cap: missiles at cap-1 (19 of 20); a C130 drops 4 missile crates (+2 each, capped at 20). Delayed TANK keeps ENEMY > 0 so countdown never ends the level early.
   'wpn-cap': { name: 'wpn-cap', noDefault: true, levelNo: 78, kind: 'c130', ticks: 600, text: `Ammo 499 19 19 19\r\nDaytime\r\nObject TANK\r\nDelay 9000\r\nObject C130\r\nmdrop 4\r\npasses 1\r\nDelay 1\r\nEnd\r\n`, input: { ticks: 600, events: CAP_HIT_EVENTS } },
 
