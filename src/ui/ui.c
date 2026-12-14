@@ -46,8 +46,8 @@ static Texture2D tex(const char *rel) {
         Image im = LoadImage(p);
         if (im.data && !strncmp(rel, "TEXMENU/ini", 11)) ImageFormat(&im, PIXELFORMAT_UNCOMPRESSED_R8G8B8);   /* ini/fin TGAs carry alpha 0: RGB only (SPEC-UI-082a) */
         t = LoadTextureFromImage(im); UnloadImage(im);
-        /* CLAMP stops REPEAT blending each edge row with the far edge (SPEC-UI-106); credits keep REPEAT, the original's row 304 is dark there */
-        if (t.id) { SetTextureFilter(t, TEXTURE_FILTER_BILINEAR); SetTextureWrap(t, strncmp(rel, "creditos/", 9) ? TEXTURE_WRAP_CLAMP : TEXTURE_WRAP_REPEAT); } }
+        /* CLAMP stops REPEAT blending each edge row with the far edge (SPEC-UI-106) */
+        if (t.id) { SetTextureFilter(t, TEXTURE_FILTER_BILINEAR); SetTextureWrap(t, TEXTURE_WRAP_CLAMP); } }
     if (ntc < 200) { snprintf(TC[ntc].name, sizeof TC[ntc].name, "%s", rel); TC[ntc++].t = t; }
     return t;
 }
@@ -225,8 +225,6 @@ static UiEvent update(void) {
 
 /* ---- drawing ---- */
 static void text(const char *s, int x, int y, int sz, Color c) { DrawText(s, x + 1, y + 1, sz, (Color){ 0, 0, 0, 160 }); DrawText(s, x, y, sz, c); }
-static void ctext(const char *s, int cx, int y, int sz, Color c) { text(s, cx - MeasureText(s, sz) / 2, y, sz, c); }
-static const Color UI_GOLD = { 255, 214, 90, 255 }, UI_PALE = { 240, 235, 220, 255 };
 static int inside(Vector2 m, const UiBtn *k) { return m.x >= k->x && m.x < k->x + k->w && m.y >= k->y && m.y < k->y + k->h; }
 static void quad(Texture2D t, float fx, float fy, float fw, float fh, Color c) { blit(t, fx * UI_W, fy * UI_H, fw * UI_W, fh * UI_H, c); }   /* fractions of the canvas, like FUN_00405120 */
 static void src_blit(Texture2D t, Rectangle s, Rectangle d, Color c) { if (t.id) DrawTexturePro(t, s, d, (Vector2){ 0 }, 0, c); }
@@ -294,7 +292,7 @@ static void draw_arrows(Vector2 m) {   /* 0x406450: flecha.tga 32x32 at (64,225)
     static const float X[2] = { 64, 543 };
     UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128); Texture2D t = tex("TEXMENU/flecha");
     for (int i = 0; i < 2; i++) {
-        Rectangle src = { i ? 0.f : 32.f, 0, i ? 32.f : -32.f, 32 }, dst = { X[i], 225, 32, 32 };
+        Rectangle src = { 0.f, 0, i ? 32.f : -32.f, 32 }, dst = { X[i], 225, 32, 32 };
         if (F.arrow_a[i] > 0) src_blit(t, src, dst, (Color){ 255, 255, 255, (unsigned char)F.arrow_a[i] });
         for (int k = 0; k < n; k++) if (b[k].id == B_ARROW_L + i && inside(m, &b[k])) src_blit(t, src, dst, (Color){ 255, 255, 255, (unsigned char)ARROW_ALPHA_MAX });
     }
@@ -312,12 +310,12 @@ static void draw_slots(Vector2 m, int saving) {
     }
 }
 
-static void draw_scores(void) {      /* rows y=148 + 24 i, name x=154, score right edge x=369 (0x409850, 0x409B70) */
+static void draw_scores(void) {      /* rows y=150 + 24 i, name x=154, score right edge x=369 (0x409850, 0x409B70) */
     static int caret_on;
     caret_on = !caret_on;
     page("scores/score", WHITE);
     for (int i = 0; i < UI_HS; i++) {
-        int y = 148 + 24 * i; int edit = F.rank == i;
+        int y = 150 + 24 * i; int edit = F.rank == i;
         const char *nm = edit ? F.text : (F.rank >= 0 && i > F.rank ? C.hs_name[i - 1] : C.hs_name[i]);
         int sc = edit ? F.score : (F.rank >= 0 && i > F.rank ? C.hs_score[i - 1] : C.hs_score[i]);
         if (edit) DrawRectangle(154, y, 139, 22, (Color){ 33, 33, 160, 191 });   /* dst' = 0.25*dst + 0.50*(50,50,240) */
