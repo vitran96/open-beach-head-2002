@@ -264,13 +264,16 @@ void apply_hit(Game *g, GameEnt *e, int part) {
         if (g->sound_on) { int r = rnd(g) >> 12; if (!(r & 1)) ev(g, EV_SND_SOLDEAD, e->pos, r >> 1); }   /* only with sound on (0x416621) */   /* rand>>12 even -> Soldead1..4, odd silent */
         break;
     case GK_CRATE:
-        switch (e->sub) {
-        case PRIZE_SHIELD: g->shield = g->shield + 15 > 100 ? 100 : g->shield + 15; break;
-        case PRIZE_BULLETS: g->bullets = g->bullets + 50 > 500 ? 500 : g->bullets + 50; break;
-        case PRIZE_SHELLS: g->shells = g->shells + 4 > 20 ? 20 : g->shells + 4; break;
-        default: if (!e->i[1]) g->missiles = g->missiles + 2 > 20 ? 20 : g->missiles + 2; break;   /* 4th ring slot 0x1D5: no missiles (0x4161AC) */
+        if (!e->i[1]) {   /* 4th mdrop slot 0x1D5 skips missiles, countdown=150, msg_prize, Prize.wav (0x4161a3..0x4161f2, 0x418803..0x41884f) */
+            switch (e->sub) {
+            case PRIZE_SHIELD: g->shield = g->shield + 15 > 100 ? 100 : g->shield + 15; break;
+            case PRIZE_BULLETS: g->bullets = g->bullets + 50 > 500 ? 500 : g->bullets + 50; break;
+            case PRIZE_SHELLS: g->shells = g->shells + 4 > 20 ? 20 : g->shells + 4; break;
+            default: g->missiles = g->missiles + 2 > 20 ? 20 : g->missiles + 2; break;
+            }
+            g->countdown = 150; g->msg_prize = e->sub; ev(g, EV_SND_PRIZE, e->pos, e->sub);
         }
-        g->countdown = 150; g->msg_prize = e->sub; ev(g, EV_SND_PRIZE, e->pos, e->sub);
+        if ((unsigned)e->parent < 64) { g->carrier[e->parent].active = 0; e->parent = -1; }
         e->kind = GK_NONE; e->active = 0;
         break;
     case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3: case GK_BOMBER: destroy(g, e, 1); break;

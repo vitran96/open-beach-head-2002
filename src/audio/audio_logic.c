@@ -11,7 +11,9 @@ int audio_crash_volume(float z) { int v = (int)(fabs((double)z) * -0.15); return
 
 float audio_loop_gain(int g, float d) {
     if (g < 0 || g > 6 || d < 0 || d >= LOOP[g].limit) return -1;
-    return powf(10.0f, -((int)d >> LOOP[g].shift) / 100.0f / 20.0f);
+    /* BH2.exe @ 0x424e63: Jet (g == 2) uses `neg; sar 3` ((-id) >> 3 == -ceil(id/8)), others use `sar; neg` (-(id >> shift)). */
+    int s = LOOP[g].shift, db = -(((int)d + (g == 2 ? (1 << s) - 1 : 0)) >> s);
+    return powf(10.0f, db / 100.0f / 20.0f);
 }
 
 void audio_loop_fill(const unsigned char *src, size_t frames, size_t *pos, unsigned char *dst, size_t n, size_t frame) {

@@ -27,6 +27,12 @@ int main(void) {
     CHECK(audio_loop_gain(0, -1) < 0 && audio_loop_gain(7, 0) < 0 && audio_loop_gain(-1, 0) < 0);
     CHECK(fabsf(audio_loop_gain(0, 2000) - powf(10, -1.0f)) < 1e-4f); /* 2000 hundredths dB = 20 dB */
     CHECK(audio_loop_gain(2, 8000) > audio_loop_gain(2, 16000));      /* monotonic */
+    /* Jet.wav (g=2) rounds toward -inf ((-d)>>3), unlike Cobra.wav (g=4) which truncates toward 0 (-(d>>2)) */
+    CHECK(fabsf(audio_loop_gain(2, 1) - powf(10.0f, -1.0f / 2000.0f)) < 1e-6f);
+    CHECK(fabsf(audio_loop_gain(2, 8) - powf(10.0f, -1.0f / 2000.0f)) < 1e-6f);
+    CHECK(fabsf(audio_loop_gain(2, 9) - powf(10.0f, -2.0f / 2000.0f)) < 1e-6f);
+    CHECK(fabsf(audio_loop_gain(4, 1) - 1.0f) < 1e-6f);
+    CHECK(fabsf(audio_loop_gain(4, 7) - powf(10.0f, -1.0f / 2000.0f)) < 1e-6f);
     /* ring fill: wraps without a gap, any chunk size */
     unsigned char src[5 * 2]; for (int i = 0; i < 10; i++) src[i] = (unsigned char)i;
     unsigned char dst[40]; size_t pos = 0;

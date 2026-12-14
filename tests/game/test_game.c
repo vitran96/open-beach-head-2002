@@ -1274,10 +1274,22 @@ static void test_fx41_c130_mdrop_cap(void) {   /* BH2.exe 0x40A059: ring of 4 pe
     g->c130_left[0][3] = 9;
     for (int t = 0; t < 9; t++) { c->timer = 1; game_step(g, &in); }
     int mcnt = 0, norew = 0;
-    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_CRATE && g->ents[i].sub == 3) { mcnt++; norew += g->ents[i].i[1]; }
+    GameEnt *m4 = NULL;
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_CRATE && g->ents[i].sub == 3) {
+        mcnt++; if (g->ents[i].i[1]) { norew++; m4 = &g->ents[i]; }
+    }
     CHECK(g->crate_ring[3] >= 5);   /* more drops than slots: the ring wrapped */
     CHECK(mcnt == 4);               /* 4 slots alive, none refused */
-    CHECK(norew <= 1);              /* at most the 4th ring slot is reward-free */
+    CHECK(norew == 1 && m4 && m4->parent >= 0);   /* 4th ring slot 0x1D5 is reward-free */
+    /* hitting 0x1D5 clears crate, carrier, and projectile, but leaves missiles, countdown, msg_prize, and EV_SND_PRIZE untouched */
+    int ci = m4->parent;
+    g->carrier[ci].pos[0] = 8000; g->carrier[ci].pos[2] = 2000;
+    g->missiles = 5; g->countdown = 42; g->msg_prize = 1; g->n_events = 0;
+    { float y = g->carrier[ci].pos[1] - 10.0f, a[3] = { 8000, y, 1700 }, b[3] = { 8000, y, 2000 }; fly(g, GK_PBULLET, a, b); }
+    int bullets_alive = 0;
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_PBULLET) bullets_alive++;
+    CHECK(m4->kind == GK_NONE && !m4->active && !g->carrier[ci].active && m4->parent == -1 && !bullets_alive);
+    CHECK(g->missiles == 5 && g->countdown == 42 && g->msg_prize == 1 && !count_ev(g, EV_SND_PRIZE));
     g->c130_left[0][0] = 9;
     for (int t = 0; t < 9; t++) { c->timer = 1; game_step(g, &in); }
     int hcnt = 0;
