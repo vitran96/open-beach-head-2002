@@ -35,5 +35,18 @@ int main(void) {
     CHECK(fabsf(g1[0] - g0[0]) < 1e-3f && fabsf(g1[1] - g0[1] - 92 * (cosf(0.5235988f) - 1)) < 1e-2f && fabsf(g1[2] - g0[2] - 92 * 0.5f) < 1e-2f);   /* VF-04: about X, +gun_pitch swings +Z */
     float g2[3]; gfx_gun_point(0x3D, -20, top, g2); CHECK(g2[2] - g0[2] < 0);
     CHECK(eng_armour_sound(6) == S_RICOCHT3 && eng_armour_sound(7) == S_RICOCHT3);
+    /* VIS-17: per-entity rotor/prop rates & axes (Cobra +55 Y / -40 X, CH53 +25 Y / -40 X, C130 -34/-36/+35/+33 Z) */
+    const float px[3] = { 10, 0, 0 }, py[3] = { 0, 10, 0 }; float r0[3], r1[3];
+    gfx_child_point(0x9A, 0, 0, px, r0); gfx_child_point(0x9A, 1, 0, px, r1);
+    CHECK(fabsf((r1[2] - r0[2]) - (-10 * sinf(55.0f * 3.14159265f / 180))) < 1e-2f);
+    gfx_child_point(0xC2, 0, 0, px, r0); gfx_child_point(0xC2, 1, 0, px, r1);
+    CHECK(fabsf((r1[2] - r0[2]) - (-10 * sinf(25.0f * 3.14159265f / 180))) < 1e-2f);
+    gfx_child_point(0xA6, 0, 0, py, r0); gfx_child_point(0xA6, 1, 0, py, r1);
+    CHECK(fabsf((r1[2] - r0[2]) - (10 * sinf(-40.0f * 3.14159265f / 180))) < 1e-2f);
+    static const float cr[4] = { -34, -36, 35, 33 };
+    for (int i = 0; i < 4; i++) {
+        gfx_child_point(0xDA + i * 8, 0, 0, px, r0); gfx_child_point(0xDA + i * 8, 1, 0, px, r1);
+        CHECK(fabsf((r1[1] - r0[1]) - (10 * sinf(cr[i] * 3.14159265f / 180))) < 1e-2f);
+    }
     puts("ramp hinge ok"); return 0;
 }

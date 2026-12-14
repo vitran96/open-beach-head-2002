@@ -53,7 +53,7 @@ typedef struct {
     unsigned char kind;             /* GameKind; GK_NONE = free slot */
     unsigned char active;           /* 1 = in play (draw + simulate); level units with a delay start 0 */
     short slot;                     /* original level slot (also the index) or -1 for dynamic entities */
-    int state, timer, hp, anim, sub;
+    int state, timer, hp, anim, sub, age;
     int delay;                      /* level units: ticks until activation (SPEC-GAME-004) */
     float pos[3], yaw, pitch, roll;
     float vel[3], speed;
@@ -127,7 +127,6 @@ typedef struct {
     int altgun2_spin; float altgun2_roll; /* AltGun2 barrel spin counter & roll angle in deg (VIS-19, 0x415695) */
     unsigned flare_serial;          /* internal: launch order of in-flight flares */
     unsigned grenade_serial;        /* internal: launch order of soldier grenades (a ring of 8 rows, SPEC-GAME-085) */
-    float rotor[4];                 /* rotor phase accumulators in degrees (+4.1, +6.0, +9.5, +12.2) */
     /* data */
     GameEnt ents[GAME_MAX_ENTS];
     struct { int active, parent; float pos[3], vel[3], prate, rrate; } turret[12];   /* tank turrets (SPEC-GAME-127 / 132): index = tank slot - 0x25, entity slot 0x31 + index; parent = tank slot while attached (from load), -1 once blown off */

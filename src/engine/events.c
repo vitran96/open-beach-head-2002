@@ -55,11 +55,11 @@ static void brass_step(void) {
     for (int i = 0; i < NBRASS; i++) if (BR[i].live) brass_one(i);
     for (int i = 0; i < NTURRET; i++) {
         if (!TU[i].live) continue;
+        if (TU[i].p[1] < 0) { TU[i].live = 0; continue; }
         TU[i].v[0] *= 0.98f; TU[i].v[2] *= 0.98f;
         TU[i].v[1] -= 3.0f;
         for (int a = 0; a < 3; a++) TU[i].p[a] += TU[i].v[a];
         TU[i].pitch += TU[i].prate; TU[i].roll += TU[i].rrate;
-        if (TU[i].p[1] < 0) TU[i].live = 0;
     }
 }
 
@@ -209,9 +209,9 @@ void eng_scene(const Game *g, EngScene *sc) {
             add_model(sc, e->slot, e, yaw, e->turret_yaw);
             add_shadow(sc, e, yaw); break;
         case GK_COBRA: case GK_CH53:
-            add_model(sc, e->slot, e, yaw, g->rotor[0]);                   /* rotor phase for linked children: guess */
+            add_model(sc, e->slot, e, yaw, (float)e->age);
             add_shadow(sc, e, yaw); break;
-        case GK_JET: case GK_BOMBER: case GK_C130: add_model(sc, e->slot, e, yaw, g->rotor[1]); break;
+        case GK_JET: case GK_BOMBER: case GK_C130: add_model(sc, e->slot, e, yaw, (float)e->age); break;
         case GK_SOLDIER: {
             float p[3]; game_ent_pos(e, p);
             if (e->state == SO_FALL) {                          /* SPEC-ENGINE-093: S.mat = C.mat * S.mat tilts the bottom-anchored (0..127) quad center (0, +63.5, 0) */

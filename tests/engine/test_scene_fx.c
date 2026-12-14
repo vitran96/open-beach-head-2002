@@ -99,6 +99,7 @@ int main(void) {
     CHECK(fabsf(M[0].pitch - 1.25f) < 1e-4f && fabsf(M[0].roll + 0.75f) < 1e-4f);
     for (int k = 1; k < 59; k++) tick();
     eng_scene(G, &sc); CHECK(sc.nm == 1 && fabsf(M[0].y - 50.0f) < 1e-2f);
+    tick(); eng_scene(G, &sc); CHECK(sc.nm == 1 && M[0].y < 0);
     tick(); eng_scene(G, &sc); CHECK(sc.nm == 0);
 
     /* F9-burn: eng_soldier_frame for SO_BURN / SO_DEAD sub=6 vs sub=0, and FX_FIRE sprite emission */

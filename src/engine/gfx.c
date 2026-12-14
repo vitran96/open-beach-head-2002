@@ -368,15 +368,20 @@ static void build_kids(void) {
 }
 
 /* Ramp children (ARamp 0x55..0x60, CH53 Ramp 0xBA..0xC1) and gun children (0x3D..0x48, 0x69..0x70) pitch about X;
-   tail rotors (Cobra Prop 0xA6..0xB1, CH53 Prop 0xCA..0xD1) pitch about X; C130 props (0xDA..0xF9) roll about Z; every other child (turret, main rotor) yaws. SPEC-ENGINE-075 */
+   Cobra/CH53 main rotors (0x9A..0xA5, 0xC2..0xC9) yaw (+55/+25 per tick), tail rotors (0xA6..0xB1, 0xCA..0xD1) pitch (-40),
+   C130 props (0xDA..0xF9) roll (-34, -36, +35, +33); yaw2 is active ticks for rotor/prop entities, degrees for turrets. SPEC-ENGINE-075 */
 static int is_ramp(int s) { return (s >= 0x55 && s <= 0x60) || (s >= 0xBA && s <= 0xC1); }
 static int is_gun_child(int s) { return (s >= 0x3D && s <= 0x48) || (s >= 0x69 && s <= 0x70); }
+static int is_cobra_rotor(int s) { return s >= 0x9A && s <= 0xA5; }
+static int is_ch53_rotor(int s) { return s >= 0xC2 && s <= 0xC9; }
 static int is_tail_rotor(int s) { return (s >= 0xA6 && s <= 0xB1) || (s >= 0xCA && s <= 0xD1); }
 static int is_c130_prop(int s) { return s >= 0xDA && s <= 0xF9; }
 static Matrix child_pose(int s, float yaw2, float ramp, float gun_pitch) {
+    static const float c130_rate[4] = { -34.0f, -36.0f, 35.0f, 33.0f };
     const ObhObject *o = &G.objects[s];
     Matrix r = is_ramp(s) ? MatrixRotateX(ramp * DEG) : is_gun_child(s) ? MatrixRotateX(gun_pitch * DEG)
-             : is_tail_rotor(s) ? MatrixRotateX(yaw2 * DEG) : is_c130_prop(s) ? MatrixRotateZ(yaw2 * DEG)
+             : is_cobra_rotor(s) ? MatrixRotateY(yaw2 * 55.0f * DEG) : is_ch53_rotor(s) ? MatrixRotateY(yaw2 * 25.0f * DEG)
+             : is_tail_rotor(s) ? MatrixRotateX(yaw2 * -40.0f * DEG) : is_c130_prop(s) ? MatrixRotateZ(yaw2 * c130_rate[(s - 0xDA) >> 3] * DEG)
              : MatrixRotateY(yaw2 * DEG);
     return MatrixMultiply(r, MatrixTranslate(tr(o, 0), tr(o, 1), tr(o, 2)));
 }
@@ -786,9 +791,9 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
         Matrix t = hull_matrix(m[i].roll, m[i].pitch, m[i].yaw, m[i].x, m[i].y, m[i].z);
         draw_tree(m[i].slot, t, tint, m[i].x, m[i].z, m[i].yaw2, m[i].ramp, m[i].gun_pitch, m[i].bare ? 5 : 0);     /* hull + linked children (turret, gun, rotor) */
     }
+    draw_sprites(cam, s, ns);
     draw_pieces();
     if (!(v->hide & HIDE_GUN)) draw_weapons(v, tint);
-    draw_sprites(cam, s, ns);
     if (gfx_overlay3d) gfx_overlay3d();
     EndMode3D();
     rlViewport(0, 0, scaled ? vr.w : ow, oh);

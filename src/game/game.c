@@ -805,7 +805,6 @@ void game_step(Game *g, const GameInput *in) {
 
     turret_step(g);
     if (g->altgun2_spin > 0) { g->altgun2_roll -= 30.0f; g->altgun2_spin--; }
-    static const float rot[4] = { 4.1f, 6.0f, 9.5f, 12.2f };
-    for (int i = 0; i < 4; i++) g->rotor[i] = fmodf(g->rotor[i] + rot[i], 360);
+    for (int i = 0; i < GAME_MAX_ENTS; i++) if (g->ents[i].active) g->ents[i].age++;
     g->tick++;
 }
