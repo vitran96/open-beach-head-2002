@@ -120,22 +120,6 @@ static float shade(const ObhPoly *p, const ObhVert *v) {
     return p->type == OBH_PT_SMOOTH || is_textured(p->type) ? fminf(1.0f, v->intensity) : 1.0f;
 }
 
-/* A polygon that repeats an earlier one's vertex positions in any order keeps the first only (Parachute 294: 30 of its 60 polygons are the
-   inner shell, reversed and in other colours; the original shows the first, ours z-fought both into noise).
-   shortcut: O(n^2), applied to objects of <= 128 polygons only. */
-static int repeated(const int *idx, int i) {
-    const ObhPoly *p = &G.polys[idx[i]];
-    for (int j = 0; j < i; j++) {
-        const ObhPoly *q = &G.polys[idx[j]]; int hit = 0;
-        if (q->n != p->n) continue;
-        for (int a = 0; a < p->n; a++)
-            for (int b = 0; b < q->n; b++)
-                if (!memcmp(&G.verts[p->first + a], &G.verts[q->first + b], 3 * sizeof(float))) { hit++; break; }
-        if (hit == p->n) return 1;
-    }
-    return 0;
-}
-
 static void build(int slot) {
     Mdl *m = &M[slot];
     m->built = 1; ST_PERF.builds++;
@@ -146,7 +130,7 @@ static void build(int slot) {
     obh_geom_collect(&G, slot, idx, cap);
     static int tris[NGRP + 1];
     memset(tris, 0, sizeof tris);
-    for (int i = 0; i < cap; i++) { const ObhPoly *p = &G.polys[idx[i]]; if (drawable(p->type) && p->n >= 3 && !(cap <= 128 && (slot != SLOT_CANOPY && repeated(idx, i)))) tris[gk(p)] += p->n - 2; }
+    for (int i = 0; i < cap; i++) { const ObhPoly *p = &G.polys[idx[i]]; if (drawable(p->type) && p->n >= 3) tris[gk(p)] += p->n - 2; }
     for (int g = 0; g <= NGRP; g++) {
         if (!tris[g]) continue;
         Mesh me = { 0 };
@@ -164,7 +148,7 @@ static void build(int slot) {
         int o = 0;
         for (int i = 0; i < cap; i++) {
             const ObhPoly *p = &G.polys[idx[i]];
-            if (!drawable(p->type) || p->n < 3 || gk(p) != g || (cap <= 128 && (slot != SLOT_CANOPY && repeated(idx, i)))) continue;
+            if (!drawable(p->type) || p->n < 3 || gk(p) != g) continue;
             for (int f = 1; f + 1 < p->n; f++) {
                 const int k[3] = { 0, f, f + 1 };
                 for (int c = 0; c < 3; c++, o++) {

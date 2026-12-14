@@ -43,6 +43,8 @@ int main(void) {
     CHECK(fabsf((r1[2] - r0[2]) - (-10 * sinf(25.0f * 3.14159265f / 180))) < 1e-2f);
     gfx_child_point(0xA6, 0, 0, py, r0); gfx_child_point(0xA6, 1, 0, py, r1);
     CHECK(fabsf((r1[2] - r0[2]) - (10 * sinf(-40.0f * 3.14159265f / 180))) < 1e-2f);
+    gfx_child_point(0xCA, 0, 0, py, r0); gfx_child_point(0xCA, 1, 0, py, r1);
+    CHECK(fabsf((r1[2] - r0[2]) - (10 * sinf(-40.0f * 3.14159265f / 180))) < 1e-2f);
     static const float cr[4] = { -34, -36, 35, 33 };
     for (int i = 0; i < 4; i++) {
         gfx_child_point(0xDA + i * 8, 0, 0, px, r0); gfx_child_point(0xDA + i * 8, 1, 0, px, r1);
