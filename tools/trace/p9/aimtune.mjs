@@ -50,7 +50,7 @@ const PY = process.env.PY ? +process.env.PY : 800;
 const aimDy = (x, y, z) => Math.max(-80, Math.min(80, Math.round(-5 * Math.atan2(y - PY, Math.hypot(x, z)) * 180 / Math.PI)));
 const fire = process.env.FIRE ? +process.env.FIRE : null, dur = +(process.env.DUR ?? 10);
 const level = scen ? scen.levelNo : 81, ticks = +(process.env.TICKS ?? scen?.ticks ?? 450);
-const ev = JET ? (fire ? [{ tick: fire, key: 'm' }] : []) : scen ? (fire ? [{ tick: fire, lbutton: 1, duration: dur }] : []) : shotInput(seed, []).events.filter((e) => e.dx === undefined);
+const ev = (JET || process.env.MISSILE) ? (fire ? [{ tick: fire, key: 'm' }] : []) : scen ? (fire ? [{ tick: fire, lbutton: 1, duration: dur }] : []) : shotInput(seed, []).events.filter((e) => e.dx === undefined);
   if (scen) stageLevel(path.resolve('out/trace/scenarios'), level, scen.text);   // level text in the shared scenario dir (report.mjs / run-ours.mjs write there too)
 for (const K of Ks) {
   process.env.BH_ASSET_DIR = path.resolve(scen ? 'out/trace/scenarios' : 'out/trace/s1-scen');
