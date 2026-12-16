@@ -36,16 +36,34 @@ int obh_platform_find_ci(char *path, size_t n, const char *comp, size_t clen) {
 
 EM_JS(void, web_lock_watch, (void), {
     if (Module.obhLockWatch) return;
-    Module.obhLockWatch = 1; Module.obhLockLost = 0;
-    let had = false;
+    Module.obhLockWatch = 1; Module.obhLockLost = 0; Module.obhPlaying = 0; Module.obhHadLock = false;
+    const canvas = document.getElementById('canvas');
     document.addEventListener('pointerlockchange', () => {
-        const now = document.pointerLockElement != null;
-        if (had && !now) Module.obhLockLost = 1;
-        had = now;
+        const now = Boolean(document.pointerLockElement);
+        if (Module.obhPlaying && Module.obhHadLock && !now) Module.obhLockLost = 1;
+        Module.obhHadLock = now;
     });
+    if (canvas) {
+        canvas.addEventListener('mousedown', () => {
+            if (Module.obhPlaying && document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
+        });
+    }
+});
+EM_JS(void, web_pointer_mode, (int playing), {
+    const canvas = document.getElementById('canvas');
+    Module.obhLockLost = 0;
+    if (playing) {
+        Module.obhHadLock = Boolean(canvas && document.pointerLockElement === canvas);
+        Module.obhPlaying = 1;
+    } else {
+        Module.obhPlaying = 0;
+        Module.obhHadLock = false;
+        if (canvas) canvas.style.cursor = 'none';
+    }
 });
 EM_JS(int, web_lock_lost, (void), { const v = Module.obhLockLost | 0; Module.obhLockLost = 0; return v; });
 int obh_platform_pointer_lost(void) { web_lock_watch(); return web_lock_lost(); }
+void obh_platform_pointer_mode(int playing) { web_lock_watch(); web_pointer_mode(playing); }
 
 /* control socket: unsupported in the browser */
 int obh_ctl_open(const char *path) { (void)path; return -1; }

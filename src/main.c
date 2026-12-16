@@ -126,7 +126,11 @@ static int frame(void) {
             if (e.act == UA_START) {
                 int n = e.arg < 1 || e.arg > 99 ? 1 : e.arg;
                 if (!static_mode && start_level(n)) { fprintf(stderr, "obh: cannot load level %d\n", n); ui_abort_start(); return 0; }
-                level = n; state = ST_PLAY; DisableCursor(); input_recentre(&in); acc = 0; ticks = 0;
+                level = n; state = ST_PLAY;
+#ifdef __EMSCRIPTEN__
+                obh_platform_pointer_mode(1);
+#endif
+                DisableCursor(); input_recentre(&in); acc = 0; ticks = 0;
                 ui_game_started(&G);
             }
             if (shot && ++settle >= 3) { save_shot(shot, 0, 0, 0); return 1; }
@@ -229,8 +233,13 @@ static void web_frame(void) {
     if (frame())   /* raylib web: WindowShouldClose sleeps (needs ASYNCIFY), never true here */
         emscripten_cancel_main_loop();
     float mx = 0, my = 0; in_mouse_pos(&mx, &my);
-    EM_ASM({ if (window.__obh) Object.assign(window.__obh, { state: $0, hover: $1, mx: $2, my: $3, yaw: $4, pitch: $5 }); },
-           state, state == ST_MENU && ui_available ? ui_hover() : 0, (double)mx, (double)my, (double)G.yaw, (double)G.pitch);
+    EM_ASM({
+        if (window.__obh) Object.assign(window.__obh, {
+            state: $0, hover: $1, mx: $2, my: $3, yaw: $4, pitch: $5,
+            locked: Boolean(document.pointerLockElement),
+            cursorStyle: document.getElementById("canvas")?.style.cursor || ""
+        });
+    }, state, state == ST_MENU && ui_available ? ui_hover() : 0, (double)mx, (double)my, (double)G.yaw, (double)G.pitch);
 }
 #endif
 
@@ -274,8 +283,11 @@ int main(int argc, char **argv) {
     sfx_init();
     use_ui = (!shot && !perf) || ui_shot;          /* plain --screenshot runs straight into a level, ignoring the user's settings */
     if (use_ui) { ui_init(); ui_available = 1; }
+#ifndef __EMSCRIPTEN__
     if (size_w) { if (use_ui) ui_pin_window(); if (win_fullscreen()) win_toggle_fullscreen(); SetWindowSize(size_w, size_h); }
-    else if (shot && use_ui) ui_pin_window();
+    else
+#endif
+    if (shot && use_ui) ui_pin_window();
     if ((shot || control) && size_w) eng_set_output(size_w, size_h);   /* screenshots and control sessions are exactly WxH whatever the window got (SPEC-ENGINE-071b) */
     gfx_widescreen = ws_flag >= 0 ? ws_flag : use_ui ? ui_widescreen() : 0; gfx_render_pct = rs_flag ? rs_flag : use_ui ? ui_render_pct() : 100;
     if (gfx_render_pct < 25 || gfx_render_pct > 200) gfx_render_pct = 100;
@@ -303,6 +315,7 @@ int main(int argc, char **argv) {
 #endif
 
 #ifdef __EMSCRIPTEN__
+    obh_platform_pointer_mode(state == ST_PLAY);
     emscripten_set_main_loop(web_frame, 0, 1);   /* rAF-driven; never returns */
 #else
     while (!WindowShouldClose() && !frame()) {}

@@ -132,7 +132,9 @@ static void flush_cfg(void) {
 }
 static void apply_settings(void) {
     int r = C.resolution; if (r < 0 || r > 2) r = 2;
+#ifndef __EMSCRIPTEN__   /* EmscriptenResizeCallback (100vw x 100vh) owns web canvas backing size (SPEC-PLAT-030) */
     if (r != last_res && !win_fullscreen() && !IsWindowHidden()) SetWindowSize(RES[r][0], RES[r][1]);
+#endif
     last_res = r;
     save_cfg();
 }
@@ -146,10 +148,12 @@ void ui_init(void) {
     ui_flow_init(&F); rescan();
     RT = LoadRenderTexture(UI_W, UI_H); SetTextureFilter(RT.texture, TEXTURE_FILTER_BILINEAR);
     last_res = C.resolution;
+#ifndef __EMSCRIPTEN__
     if (!IsWindowHidden()) {   /* a hidden window keeps its real 800x600 surface (--hidden, control runs) */
         if (C.width && C.height) SetWindowSize(C.width, C.height); else SetWindowSize(RES[C.resolution][0], RES[C.resolution][1]);
         if (C.fullscreen) win_toggle_fullscreen();
     }
+#endif
     audio_fx(C.fx); font_load();
 #ifndef __EMSCRIPTEN__   /* rcore_web HideCursor() sets cursorHidden, freezing MouseCursorPosCallback; CSS cursor:none hides it on web */
     HideCursor();
@@ -167,7 +171,15 @@ int ui_widescreen(void) { return C.widescreen; }
 int ui_render_pct(void) { return C.render_pct; }
 int ui_textures(void) { return 1; }   /* Texturas is read and written by the original menu but nothing consumes it (SPEC-UI-090) */
 UiScreen ui_screen(void) { return (UiScreen)F.screen; }
-void ui_abort_start(void) { F.screen = US_MAIN; F.trans = TR_NONE; ShowCursor(); EnableCursor(); }
+void ui_abort_start(void) {
+    F.screen = US_MAIN; F.trans = TR_NONE;
+#ifndef __EMSCRIPTEN__
+    ShowCursor();
+#else
+    obh_platform_pointer_mode(0);
+#endif
+    EnableCursor();
+}
 
 /* ---- game hand-off ---- */
 void ui_game_started(Game *g) {
@@ -187,7 +199,12 @@ void ui_level_won(const Game *g, int level) {
 void ui_game_over(const Game *g, int level, int died) {
     C.fx = audio_fx_on(); C.mouse_invert = g->loose; C.mouse_mode = g->invert;      /* in-game S / A / I toggles persist */
     ui_flow_game_over(&F, &C, level, died);
-    ShowCursor(); EnableCursor(); save_cfg();
+#ifndef __EMSCRIPTEN__
+    ShowCursor();
+#else
+    obh_platform_pointer_mode(0);
+#endif
+    EnableCursor(); save_cfg();
 }
 
 /* ---- input (canvas coordinates) ---- */
