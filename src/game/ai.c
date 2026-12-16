@@ -49,7 +49,7 @@ GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, flo
 
 GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent) {
     GameEnt *s = ent_alloc(g, GK_SOLDIER); if (!s) return NULL;
-    s->pos[0] = x; s->pos[1] = y; s->pos[2] = z; s->state = state; if (parent >= 0) s->parent = parent; s->active = 1;
+    s->pos[0] = x; s->pos[1] = y; s->pos[2] = z; s->state = state; if (parent >= 0 && (state == SO_FALL || s - g->ents < 0x1c6)) s->parent = parent; s->active = 1;
     s->yaw = bearing(-x, -z); s->timer = 0; s->anim = 87; s->speed = 4.0f; fwd(s->yaw, &s->vel[0], &s->vel[2]); return s;   /* heading toward the gun until a state sets its own */
 }
 
@@ -124,7 +124,7 @@ static void ground_tail(Game *g, GameEnt *e) {
 static void exit_queue(Game *g, GameEnt *e, const float *off, float dy, float base, float sink) {
     float fx, fz; fwd(e->yaw, &fx, &fz);
     for (int i = 0; i < 6; i++) {
-        GameEnt *s = spawn_soldier(g, e->pos[0] - fx * off[i], e->pos[2] - fz * off[i], e->pos[1] + dy, SO_EXIT, -1);
+        GameEnt *s = spawn_soldier(g, e->pos[0] - fx * off[i], e->pos[2] - fz * off[i], e->pos[1] + dy, SO_EXIT, e->slot);
         if (!s) continue;
         s->yaw = e->yaw + 180; if (s->yaw >= 360) s->yaw -= 360; s->speed = 6; fwd(s->yaw, &s->vel[0], &s->vel[2]);
         s->f[2] = off[i] - base; s->f[3] = sink;
