@@ -136,6 +136,12 @@ static void after_title(UiFlow *f, int dd, int screen) { f->sel = B_FILE; f->scr
 
 static void begin_edit(UiFlow *f, const UiConfig *c) { strcpy(f->text, c->name); f->text_len = (int)strlen(f->text); }
 
+static UiEvent commit_score(UiFlow *f, UiConfig *c) {
+    if (f->rank >= 0) { ui_name_set(c->name, f->text); ui_hs_insert(c, c->name, f->score); f->rank = -1; }
+    c->progress = 1;   /* original also resets the level (0x42aa88 = 1) */
+    return ev(UA_SCORES, 0, SND_CLICK);
+}
+
 static UiEvent press(UiFlow *f, UiConfig *c, int id) {
     if (id >= TITLE_BASE && id < TITLE_BASE + 5) {
         switch (id - TITLE_BASE) {
@@ -187,9 +193,7 @@ static UiEvent press(UiFlow *f, UiConfig *c, int id) {
                 if (f->slot_sel < 0) return ev(UA_NONE, 0, SND_NONE);
                 ui_name_set(c->name, f->text); e = ev(UA_SAVE, f->slot_sel, SND_CLICK);      /* stays on the screen (0x406d40 case 0) */
             } else if (f->screen == US_SCORES) {
-                if (f->rank >= 0) { ui_name_set(c->name, f->text); ui_hs_insert(c, c->name, f->score); }
-                c->progress = 1;   /* original also resets the level (0x42aa88 = 1), view mode too (0x4075fd) */
-                e = ev(UA_SCORES, 0, SND_CLICK); leave(f);
+                e = commit_score(f, c); leave(f);
             }
             break;
         case I_LOAD:
@@ -248,7 +252,7 @@ UiEvent ui_flow_key(UiFlow *f, UiConfig *c, UiKey k) {
     case US_MAIN: if (k == UK_ESC) { if (f->dd) f->dd = 0; else { f->trans = TR_QUIT; f->tt = 0; } } break;
     case US_SCORES:
         if (f->rank >= 0) {
-            if (k == UK_ENTER) return press(f, c, B_ICON + I_SAVE);
+            if (k == UK_ENTER) return commit_score(f, c);   /* MD-4A / SPEC-UI-108: commit in place, stay in US_SCORES view mode */
             if (k == UK_BACKSPACE && f->text_len) f->text[--f->text_len] = 0;
         }
         if (k == UK_ESC) return press(f, c, B_ICON + I_EXIT);
@@ -307,8 +311,7 @@ float ui_flow_door(const UiFlow *f) {
 int ui_flow_in_game_ui(const UiFlow *f) { return ui_flow_frame(f) > 0; }
 int ui_flow_music(const UiFlow *f) {
     if (f->screen == US_PLAYING || f->screen == US_LOADING) return -1;
-    if (f->screen == US_INTRO || (f->screen == US_TITLE && f->trans != TR_TITLE_PLAY)) return 0;   /* shortcut: preludio on intro/title is unproven (spec/ui/frontend.md SPEC-UI-050 open question) */
-    return f->seek ? 2 : 1;   /* the seek happens once at Run entry, only without "intro" = back from a run (bh2.ews 0x402351) */
+    return f->seek ? 2 : 1;   /* MD-5A / SPEC-UI-050: Menu.xm plays from launch (0x401fbf..0x401fca); seeked only after a run (0x402351) */
 }
 
 UiEvent ui_flow_tick(UiFlow *f, float dt) {
