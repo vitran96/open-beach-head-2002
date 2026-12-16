@@ -2,6 +2,7 @@
    missile model 470 + (sub & 1), flare sound = S_MISSILE (FX-43), tank turret fly-off, C130 prop flag (FX-41/33). */
 #include "engine/engine.h"
 #include <rlgl.h>
+#include <raymath.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -172,5 +173,25 @@ int main(void) {
       emit(EV_FX_SMOKE, (float[3]){ 10, 200, 30 }, GK_MISSILE, -1, 0);
       eng_scene(G, &sc);
       CHECK(sc.ns == 1 && S[0].kind == FX_SMOKE && fabsf(S[0].y - 198) < 1e-4f && fabsf(S[0].size - 43) < 1e-4f && fabsf(S[0].alpha - 0.246f) < 1e-4f); }
+    /* WPN-20 (SPEC-ENGINE-077): slot 24 +Z recoil 72 moves muzzle closer to eye so it projects larger and lower than 0 */
+    { Matrix gfx_weapon_matrix(const EngView *v, const ObhGeom *geom, int slot);
+      ObhObject objs[25] = { 0 }; objs[24] = (ObhObject){ .used = 1, .link = 19, .instance = -1 };
+      ObhGeom geom = { .objects = objs, .n_objects = 25 };
+      EngView v0 = { .weapon = 1, .cannon_recoil = 0 }, v1 = { .weapon = 1, .cannon_recoil = 72 };
+      Vector3 muzzle = { 0, -10, -120 };
+      Vector3 p0 = Vector3Transform(muzzle, gfx_weapon_matrix(&v0, &geom, 24));
+      Vector3 p1 = Vector3Transform(muzzle, gfx_weapon_matrix(&v1, &geom, 24));
+      float d0 = -p0.z, d1 = -p1.z;
+      CHECK(d0 > 0 && d1 > 0 && d1 < d0 && (p1.y - 800) / d1 < (p0.y - 800) / d0); }
+    /* VIS-13 (SPEC-ENGINE-091): gfx_shatter_plan splits compiled commands (pre_cmds + polygon) at chunk 20 (APC) and 40 (air) */
+    { int gfx_shatter_plan(const ObhGeom *geom, int slot, int chunk, int *out_counts, int max_pieces);
+      ObhPoly polys[45]; memset(polys, 0, sizeof polys);
+      for (int i = 0; i < 45; i++) { polys[i].type = 1; polys[i].n = 3; polys[i].pre_cmds = (i % 10 == 0) ? 1 : 0; }
+      ObhObject obj = { .used = 1, .link = -1, .instance = -1, .copy = -1, .first_poly = 0, .n_poly = 45 };
+      ObhGeom geom = { .objects = &obj, .n_objects = 1, .polys = polys, .n_polys = 45 };
+      int cnt20[16] = { 0 }, np20 = gfx_shatter_plan(&geom, 0, 20, cnt20, 16);
+      int cnt40[16] = { 0 }, np40 = gfx_shatter_plan(&geom, 0, 40, cnt40, 16);
+      CHECK(np20 == 3 && cnt20[0] == 18 && cnt20[1] == 18 && cnt20[2] == 9);
+      CHECK(np40 == 2 && cnt40[0] == 36 && cnt40[1] == 9); }
     free(G); puts("scene fx ok"); return 0;
 }

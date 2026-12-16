@@ -408,17 +408,20 @@ int gfx_weapon_slots(int weapon, int altgun, int out[3]) {
 static float altgun2_roll;
 void gfx_set_altgun2_roll(float roll) { altgun2_roll = roll; }
 
+Matrix gfx_weapon_matrix(const EngView *v, const ObhGeom *geom, int slot) {
+    Matrix m = MatrixMultiply(MatrixMultiply(MatrixRotateX(v->pitch * DEG), MatrixRotateY((v->yaw + v->shake) * DEG)), MatrixTranslate(0, 800, 0));
+    if (geom && geom->objects) {
+        for (int k = slot, g = 0; k >= 0 && k < geom->n_objects && k != 19 && g < 4; k = geom->objects[k].link, g++)
+            m = MatrixMultiply(MatrixTranslate(tr(&geom->objects[k], 0), tr(&geom->objects[k], 1), tr(&geom->objects[k], 2)), m);
+    }
+    if (slot == 24 && v->cannon_recoil > 0) m = MatrixMultiply(MatrixTranslate(0, 0, v->cannon_recoil), m);
+    if (slot == 25 && altgun2_roll != 0) m = MatrixMultiply(MatrixRotateZ(altgun2_roll * DEG), m);
+    return m;
+}
+
 static void draw_weapons(const EngView *v, Color tint) {
     int s[3], n = gfx_weapon_slots(v->weapon, v->altgun, s);
-    Matrix mount = MatrixMultiply(MatrixMultiply(MatrixRotateX(v->pitch * DEG), MatrixRotateY((v->yaw + v->shake) * DEG)), MatrixTranslate(0, 800, 0));
-    for (int i = 0; i < n; i++) {
-        Matrix m = mount;
-        for (int k = s[i], g = 0; k >= 0 && k != 19 && g < 4; k = G.objects[k].link, g++)    /* link chain up to the Mount */
-            m = MatrixMultiply(MatrixTranslate(tr(&G.objects[k], 0), tr(&G.objects[k], 1), tr(&G.objects[k], 2)), m);
-        if (s[i] == 24 && v->cannon_recoil > 0) m = MatrixMultiply(MatrixTranslate(0, 0, v->cannon_recoil), m);
-        if (s[i] == 25 && altgun2_roll != 0) m = MatrixMultiply(MatrixRotateZ(altgun2_roll * DEG), m);
-        draw_slot(s[i], m, tint, 0, 0);
-    }
+    for (int i = 0; i < n; i++) draw_slot(s[i], gfx_weapon_matrix(v, &G, s[i]), tint, 0, 0);
 }
 
 static int night;                                                   /* 1 = night frame (soldier sprites darkened) */
@@ -447,31 +450,45 @@ static void set_lights(const EngView *v, const float d[3], int daytime, const En
 typedef struct { int live, np, poly[PIECE_POLYS]; float pos[3], vel[3], rot[3], av[3]; } Piece;
 static Piece PC[NPIECE];
 
-void gfx_shatter(int slot, const float at[3], float pitch, float yaw, float roll, int chunk, const float (*pv)[6], int npv) {
-    memset(PC, 0, sizeof PC);
-    if (!ready || slot < 0 || slot >= NSLOT || !G.objects[slot].used || chunk <= 0 || chunk > PIECE_POLYS) return;
-    int cap = obh_geom_collect(&G, slot, NULL, 0);
-    if (cap <= 0) return;
-    int *idx = malloc((size_t)cap * sizeof *idx); if (!idx) return;
-    obh_geom_collect(&G, slot, idx, cap);
+static int shatter_build(const ObhGeom *geom, int slot, int chunk, Piece *out, int max_pieces) {
+    if (!geom || slot < 0 || slot >= geom->n_objects || !geom->objects[slot].used || chunk <= 0 || chunk > PIECE_POLYS) return 0;
+    int cap = obh_geom_collect(geom, slot, NULL, 0);
+    if (cap <= 0) return 0;
+    int *idx = malloc((size_t)cap * sizeof *idx); if (!idx) return 0;
+    obh_geom_collect(geom, slot, idx, cap);
     /* compiled display-list chunking (0x4232FA / 0x4237F2, SPEC-ENGINE-091): each Color/SetTexture/DisableTexture + Polygon is 1 command */
     int rec = 0, np = 0;
-    for (int i = 0; i < cap && np < NPIECE; i++) {
-        const ObhPoly *p = &G.polys[idx[i]];
+    for (int i = 0; i < cap && np < max_pieces; i++) {
+        const ObhPoly *p = &geom->polys[idx[i]];
         rec += p->pre_cmds;
         int k = rec / chunk;
-        if (k >= NPIECE) break;
-        Piece *c = &PC[k]; if (k + 1 > np) np = k + 1;
+        if (k >= max_pieces) break;
+        Piece *c = &out[k]; if (k + 1 > np) np = k + 1;
         if (c->np < PIECE_POLYS && drawable(p->type) && p->n >= 3 && p->n <= 8) c->poly[c->np++] = idx[i];
         rec++;
     }
+    free(idx);
+    return np;
+}
+
+int gfx_shatter_plan(const ObhGeom *geom, int slot, int chunk, int *out_counts, int max_pieces) {
+    if (!out_counts || max_pieces <= 0 || max_pieces > NPIECE) return 0;
+    Piece tmp[NPIECE]; memset(tmp, 0, sizeof tmp);
+    int np = shatter_build(geom, slot, chunk, tmp, max_pieces);
+    for (int k = 0; k < np; k++) out_counts[k] = tmp[k].np;
+    return np;
+}
+
+void gfx_shatter(int slot, const float at[3], float pitch, float yaw, float roll, int chunk, const float (*pv)[6], int npv) {
+    memset(PC, 0, sizeof PC);
+    if (!ready || slot >= NSLOT) return;
+    int np = shatter_build(&G, slot, chunk, PC, NPIECE);
     for (int k = 0; k < np; k++) {
         Piece *c = &PC[k]; c->live = 1;
         memcpy(c->pos, at, sizeof c->pos);
         c->rot[0] = pitch; c->rot[1] = yaw; c->rot[2] = roll;
         if (k < npv) { for (int a = 0; a < 3; a++) { c->av[a] = pv[k][a]; c->vel[a] = pv[k][3 + a]; } }
     }
-    free(idx);
     gfx_shatter_step();                                                  /* the spawn tick already runs the update loop once (0x422D7E) */
 }
 void gfx_shatter_step(void) {                                           /* once per game tick */
