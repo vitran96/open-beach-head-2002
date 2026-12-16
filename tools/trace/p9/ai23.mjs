@@ -79,10 +79,10 @@ export function compareShot(origBuf, ours, kind) {
   const o2 = u.runs.find((r) => r.state === FLIGHT_START) ?? null;
   const oKill = u.runs.find((r) => r.state === OURS_DEAD) ?? null;
 
-  // item 1: state 2 -> dead start -> dead fall
+  // item 1: state 2 -> ... -> dead start -> dead fall
   const bad1 = [];
-  const t2 = runs[i - 1]?.state === FLIGHT_START ? runs[i - 1].tick : null;
-  if (t2 === null) bad1.push(`orig state before the dead start is ${runs[i - 1]?.state}, not ${FLIGHT_START}`);
+  const t2 = runs.slice(0, i).find((r) => r.state === FLIGHT_START)?.tick ?? null;
+  if (t2 === null) bad1.push(`orig state ${FLIGHT_START} never seen before dead start`);
   if (t2 !== null && o2?.tick !== t2) bad1.push(`state ${FLIGHT_START} orig t=${t2}, ours t=${o2?.tick ?? 'none'}`);
   if (!oKill) bad1.push('ours never enters state 99');
   else {
