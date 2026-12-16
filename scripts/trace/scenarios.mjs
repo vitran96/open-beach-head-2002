@@ -16,10 +16,12 @@
 //   ch53-down        90    ch53 (identical text)
 //   c130-alt         76    new text (alternate flag, drops, far lane)
 //   rul13            75    new text (C130 mdrop 4 + JET Delay 158 for countdown reset on pickup)
+//   ch53-rul09       73    new text (two CH53s: kill #1 in flight for -6, then kill a released soldier from #2 for -1)
 // Status per new scenario (static only; nothing here has run on the original or on ours yet):
 //   crate-ring   77  defined; input needs CRATE_AIM (tune with aimtune.mjs --kind crate --scenario crate-ring), throws until tuned
 //   cobra-down   91  needs aim table: COBRA_AIM (tune: aimtune.mjs --kind cobra)
 //   ch53-down    90  needs aim table: CH53_AIM (tune: aimtune.mjs --kind ch53)
+//   ch53-rul09   73  needs aim table: CH53_RUL09_AIM (tune: aimtune.mjs --kind ch53 / --kind soldier --scenario ch53-rul09)
 //   c130-alt     76  defined; no input
 //   rul13        75  defined; placeholder empty input until tuned on ours
 // The wpn-*, pause and wpn-missile* entries below were defined earlier and are not part of this batch.
@@ -71,6 +73,11 @@ const CH53_AIM = {};
 const heliInput = (kind, table) => (seed, aim = table[seed]) => {
   if (!aim) throw new Error(`${kind}-down: no aim table for seed ${seed} (have ${Object.keys(table).join(',') || 'none'}); tune with tools/trace/p9/aimtune.mjs --kind ${kind}`);
   return { ticks: 1500, events: [{ tick: HELI_FIRE[kind], lbutton: 1, duration: 10 }, ...aim.map(([tick, dx, dy]) => ({ tick, dx, dy, duration: 6 }))] };
+};
+const CH53_RUL09_AIM = {};
+const ch53Rul09Input = (seed, entry = CH53_RUL09_AIM[seed]) => {
+  if (!entry) throw new Error(`ch53-rul09: no CH53_RUL09_AIM entry for seed ${seed} (have ${Object.keys(CH53_RUL09_AIM).join(',') || 'none'}); tune with tools/trace/p9/aimtune.mjs --kind ch53 / --kind soldier --scenario ch53-rul09`);
+  return { ticks: 1500, events: entry };
 };
 // R4 (RUL-12, RUL-13) crate-ring: one shot at a falling crate during the level-end countdown. No crate tracker exists, so every seed throws until CRATE_AIM is tuned.
 const CRATE_FIRE = 100;   // placeholder: first crate shot tick, set from an ours run (the countdown is 150 ticks: game.c:768, restarted by a pickup: game.c:262)
@@ -178,6 +185,8 @@ export const SCENARIOS = {
   'cobra-down': { name: 'cobra-down', noDefault: true, levelNo: 91, kind: 'cobra', ticks: 1500, text: `${head(true)}Object COBRA\r\nDelay 1\r\nEnd\r\n`, input: heliInput('cobra', COBRA_AIM) },
   // R7 (AI-23, RUL-09) ch53-down: ch53 text (identical to 'ch53', level 90). Must kill a CH53 in flight: rul09.mjs item 2 (ENEMY -6 on the same tick). Needs CH53_AIM.
   'ch53-down': { name: 'ch53-down', noDefault: true, levelNo: 90, kind: 'ch53', ticks: 1500, text: `${head(true)}Object CH53\r\nDelay 1\r\nEnd\r\n`, input: heliInput('ch53', CH53_AIM) },
+  // RUL-09 combined: CH53 #1 (Delay 1) killed in flight (-6 ENEMY), CH53 #2 (Delay 400) drops 6 soldiers and a released soldier is killed (-1 ENEMY). Needs CH53_RUL09_AIM.
+  'ch53-rul09': { name: 'ch53-rul09', noDefault: true, levelNo: 73, kind: 'ch53', ticks: 1500, text: `${head(true)}Object CH53\r\nDelay 1\r\nObjectInc\r\nDelay 400\r\nEnd\r\n`, input: ch53Rul09Input },
   // T2 (LVL-23 part 1) c130-alt: alternate flag, drops, far lane, troops on two planes; plane 1 (Object) spawns at tick 300, plane 2 (ObjectInc, far) at tick 1 (the text must end with Delay 1). No input.
   // Comparer: T1 compare (levels), positions for drops / far must be compared there (diffProperties has no drop or far position check yet). 2400 ticks covers both passes.
   'c130-alt': { name: 'c130-alt', noDefault: true, levelNo: 76, kind: 'c130', ticks: 2400, text: `${head(false)}Object C130\r\nalternate\r\npasses 2\r\ntroops1 2\r\ntroops2 2\r\nhdrop 1\r\nadrop 1\r\npdrop 1\r\nmdrop 1\r\nDelay 300\r\nObjectInc\r\nfar\r\npasses 1\r\ntroops1 3\r\nmdrop 2\r\nDelay 1\r\nEnd\r\n` },
