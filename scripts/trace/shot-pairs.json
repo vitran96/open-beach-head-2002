@@ -223,14 +223,30 @@
     ],
     "level": 1,
     "seed": 1,
-    "tick": 125,
+    "tick": 403,
     "size": "800x600",
     "inputSpec": {
-      "ticks": 126,
+      "ticks": 404,
       "events": [
         {
-          "tick": 80,
-          "key": "b"
+          "tick": 370,
+          "key": " "
+        },
+        {
+          "tick": 370,
+          "dx": -182,
+          "dy": 29,
+          "duration": 15
+        },
+        {
+          "tick": 385,
+          "dy": 29,
+          "duration": 19
+        },
+        {
+          "tick": 389,
+          "lbutton": 1,
+          "duration": 2
         }
       ]
     },
@@ -671,5 +687,190 @@
       ]
     },
     "out": "out/trace/shot-w3d-twingun"
+  },
+  {
+    "name": "w5-cannon-recoil",
+    "rows": [
+      "WPN-20"
+    ],
+    "level": 1,
+    "seed": 1,
+    "tick": 12,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 13,
+      "events": [
+        {
+          "tick": 9,
+          "key": " "
+        },
+        {
+          "tick": 11,
+          "lbutton": 1,
+          "duration": 2
+        }
+      ]
+    },
+    "out": "out/trace/shot-w5-cannon-recoil"
+  },
+  {
+    "name": "w5-death-0x40",
+    "rows": [
+      "VIS-09"
+    ],
+    "level": 3,
+    "seed": 1,
+    "tick": 568,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 569,
+      "events": [
+        {
+          "tick": 545,
+          "dx": 105,
+          "dy": 48,
+          "duration": 10
+        },
+        {
+          "tick": 555,
+          "dy": 48,
+          "duration": 14
+        },
+        {
+          "tick": 555,
+          "lbutton": 1,
+          "duration": 3
+        }
+      ]
+    },
+    "out": "out/trace/shot-w5-death-0x40"
+  },
+  {
+    "name": "w5-tank-explodef",
+    "rows": [
+      "VIS-12"
+    ],
+    "level": 4,
+    "seed": 1,
+    "tick": 296,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 297,
+      "events": [
+        {
+          "tick": 265,
+          "key": " "
+        },
+        {
+          "tick": 265,
+          "dx": -45,
+          "dy": 29,
+          "duration": 10
+        },
+        {
+          "tick": 275,
+          "dy": 29,
+          "duration": 22
+        },
+        {
+          "tick": 280,
+          "lbutton": 1,
+          "duration": 2
+        }
+      ]
+    },
+    "out": "out/trace/shot-w5-tank-explodef"
+  },
+  {
+    "name": "w5-missile-smoke",
+    "rows": [
+      "VIS-12"
+    ],
+    "level": 1,
+    "seed": 1,
+    "tick": 40,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 41,
+      "events": [
+        {
+          "tick": 1,
+          "dy": -30,
+          "duration": 40
+        },
+        {
+          "tick": 10,
+          "key": "m"
+        }
+      ]
+    },
+    "out": "out/trace/shot-w5-missile-smoke"
+  },
+  {
+    "name": "w5-missile-smoke-night",
+    "rows": [
+      "VIS-12"
+    ],
+    "level": 22,
+    "seed": 1,
+    "tick": 40,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 41,
+      "events": [
+        {
+          "tick": 1,
+          "dy": -30,
+          "duration": 40
+        },
+        {
+          "tick": 10,
+          "key": "m"
+        }
+      ]
+    },
+    "out": "out/trace/shot-w5-missile-smoke-night"
+  },
+  {
+    "name": "w5-air-shatter",
+    "rows": [
+      "VIS-13"
+    ],
+    "level": 7,
+    "seed": 1,
+    "tick": 238,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 239,
+      "events": [
+        {
+          "tick": 195,
+          "dx": 200,
+          "dy": -50,
+          "duration": 15
+        },
+        {
+          "tick": 210,
+          "key": "m"
+        },
+        {
+          "tick": 210,
+          "dy": -50,
+          "duration": 5
+        },
+        {
+          "tick": 215,
+          "dx": -100,
+          "dy": -50,
+          "duration": 14
+        },
+        {
+          "tick": 229,
+          "dy": -50,
+          "duration": 10
+        }
+      ]
+    },
+    "out": "out/trace/shot-w5-air-shatter"
   }
 ]

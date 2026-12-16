@@ -1,5 +1,5 @@
 [
-  {"name": "ui-title", "rows": ["UI-02"], "ui": "title", "size": "640x480", "origPng": "out/ref/menu-shots/title.png", "out": "out/trace/shot-b6-ui-title"},
+  {"name": "ui-title", "rows": ["UI-02"], "ui": "title", "size": "640x480", "origPng": "out/ref/wine-b/titlehover/title-off.png", "out": "out/trace/shot-b6-ui-title"},
   {"name": "ui-file", "rows": ["UI-05"], "ui": "file", "size": "640x480", "origPng": "out/ref/menu-shots/file.png", "out": "out/trace/shot-b6-ui-file"},
   {"name": "ui-main", "rows": ["UI-04"], "ui": "options", "size": "640x480", "origPng": "out/ref/menu-shots/main.png", "out": "out/trace/shot-b6-ui-main"},
   {"name": "ui-options", "rows": ["UI-04"], "ui": "options", "size": "640x480", "origPng": "out/ref/menu-shots/options.png", "out": "out/trace/shot-b6-ui-options"},
@@ -26,7 +26,7 @@
   {"name": "ui-fade-1p5", "rows": ["UI-06"], "ui": "title", "size": "640x480", "origPng": "out/ref/menu-shots-trans/rec/f085.png", "out": "out/trace/shot-s3-ui-fade-1p5", "oursSteps": [{"cmd": "mouse", "args": {"x": 505, "y": 448, "action": "press"}}, {"cmd": "step", "args": {"n": 122}}]},
   {"name": "ui-save", "rows": ["UI-09"], "ui": "save", "size": "640x480", "origPng": "out/ref/menu-shots-trans/save.png", "out": "out/trace/shot-s3-ui-save", "labelBoxes": {"SAVE": "162,413,80,18", "CANCEL": "398,413,80,18"}},
   {"name": "ui-load", "rows": ["UI-09"], "ui": "load", "size": "640x480", "origPng": "out/ref/menu-shots-trans/load.png", "out": "out/trace/shot-s3-ui-load", "labelBoxes": {"LOAD": "162,413,80,18", "CANCEL": "398,413,80,18"}},
-  {"name": "ui-newgame", "rows": ["UI-15"], "ui": "file", "size": "640x480", "origPng": "out/ref/menu-shots-play/new-3s.png", "out": "out/trace/shot-s3-ui-newgame", "oursSteps": [{"cmd": "mouse", "args": {"x": 320, "y": 266, "action": "press"}}, {"cmd": "step", "args": {"n": 90}}]},
+  {"name": "ui-newgame", "rows": ["UI-15"], "ui": "loading", "size": "640x480", "origPng": "out/ref/menu-shots-play/new-3s.png", "out": "out/trace/shot-s3-ui-newgame"},
   {"name": "ui-continue-menu", "rows": ["UI-15"], "ui": "file", "size": "640x480", "origPng": "out/ref/ui15/level/lo-menu.png", "out": "out/trace/shot-u3-ui-continue-menu", "oursIni": "[PLAYER]\nLevel=5\n", "oursSteps": [{"cmd": "mouse", "args": {"x": 400, "y": 293}}, {"cmd": "step", "args": {"n": 9}}]},
   {"name": "ui-credits-p2", "rows": ["UI-12"], "ui": "credits", "size": "640x480", "origPng": "out/ref/ui-more/credits/credits2.png", "out": "out/trace/shot-k6-ui-credits-p2", "steps": [{"click": [559, 241]}, {"wait": 150}]},
   {"name": "ui-credits-p3", "rows": ["UI-12"], "ui": "credits", "size": "640x480", "origPng": "out/ref/ui-more/credits/credits3.png", "out": "out/trace/shot-k6-ui-credits-p3", "steps": [{"click": [559, 241]}, {"wait": 150}, {"click": [559, 241]}, {"wait": 150}]},
