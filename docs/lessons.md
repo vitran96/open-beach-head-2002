@@ -540,3 +540,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** `SPEC-AUDIO-009` and `SPEC-UI-050` cited `r = 0.9643` and a `tools/trace/audioenv.mjs` correlation mode that does not exist in the committed script.
 - **Caught:** `W1b-PROOF` checked `tools/trace/audioenv.mjs` and the cited evidence.
 - **Prevention:** never cite an ad-hoc correlation scalar or non-existent script mode in `spec/` without a committed reproducible check.
+
+## L111 - a target gate was assumed, and "1500/1500 lockstep" did not cover it (AI-23 / SPEC-GAME-143, 2026-12-23)
+- **What:** ours made shot-down aircraft untargetable; the original tests only the active flag, so in `ch53-down` seed 2 a later bullet shattered the falling CH53 at t=971 while ours fell until t=983. The scorecard row said `match` on `1500/1500`, but that count compares the states of live units and did not flag the 12 extra ticks.
+- **Caught:** W4-VERIFY ran `ai23.mjs` on every seed; the original's random calls and debris rows at t=971 showed a mid-air shatter, not a ground crash.
+- **Prevention:** a row's evidence runs its own item check (`ai23.mjs`) on every seed it names, not only the lockstep count; a gate that ours adds to a hit loop cites the compare instruction in the original.

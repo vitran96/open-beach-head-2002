@@ -152,7 +152,7 @@ static int ent_hit(const Game *g, const GameEnt *e, int pk, const float end[3], 
 }
 static int targetable(const GameEnt *e) {
     if (!e->active) return 0;
-    if (e->kind >= GK_TANK && e->kind <= GK_BOMBER) return e->state != GU_SPAWN && e->state != GU_DEAD_FALL;
+    if (e->kind >= GK_TANK && e->kind <= GK_BOMBER) return e->state != GU_SPAWN;   /* a falling hull is still hit and chased: the loops test only the active flag (SPEC-GAME-143) */
     if (e->kind == GK_SOLDIER) return e->state != SO_DEAD && e->state != SO_DYING && e->state != SO_BLAST && e->state != SO_BURN;
     return e->kind == GK_CRATE;
 }
@@ -227,7 +227,7 @@ static void destroy(Game *g, GameEnt *e, int instant) {
     case GK_JET: case GK_COBRA: w = (instant ? 10 : 0); break;   /* falling Jet/Cobra subtracts -10 on crash impact (FX-38) */
     case GK_APC1: w = e->i[2] ? 0 : 6; break;
     case GK_APC2: case GK_APC3: w = 5 + (e->i[2] ? 0 : 6); break;
-    case GK_CH53: w = e->i[0] ? 0 : 6; break;
+    case GK_CH53: w = e->i[0] || e->state == GU_DEAD_FALL ? 0 : 6; break;   /* state > 7 pays nothing (0x415E44) */
     case GK_C130: if (instant) { int *st = g->c130_left[e->slot - 0xd2]; w = st[4] + st[5]; st[4] = st[5] = 0; } break;   /* crash entry subtracts at terrain impact (0x40a6be) */
     }
     enemy_sub(g, w);
@@ -280,7 +280,7 @@ void apply_hit(Game *g, GameEnt *e, int part) {
     case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3: case GK_BOMBER: destroy(g, e, 1); break;
     default:   /* aircraft: part 0 kills (instant shatter), parts 1/2 remove 2/1 HP, >=3 deals 0 HP; non-fatal hits emit spark (0x416ca0, 0x417850) */
         if (part == 0) destroy(g, e, 1);
-        else if (part <= 2) { e->hp -= part == 1 ? 2 : 1; if (e->hp <= 0) destroy(g, e, 0); else ev(g, EV_FX_SPARK, e->pos, e->kind); }
+        else if (part <= 2 && e->hp > 0) { e->hp -= part == 1 ? 2 : 1; if (e->hp <= 0) destroy(g, e, 0); else ev(g, EV_FX_SPARK, e->pos, e->kind); }
         else ev(g, EV_FX_SPARK, e->pos, e->kind);
     }
 }

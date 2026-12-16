@@ -1110,6 +1110,18 @@ static void test_fx33_34_40_destroy_events(void) {
     game_step(g, &in);
     CHECK(ch3->kind == GK_NONE && count_ev(g, EV_FX_EXPLOSION) && count_ev(g, EV_SND_EXFAR));
 
+    /* SPEC-GAME-143: a falling hull (hp <= 0) ignores part 1/2 hits; a part 0 hit shatters it in the air, CH53 pays no second -6, cobra pays its 10 */
+    { g->enemy = 50;
+      GameEnt *f = spawn_unit(g, GK_CH53, 0xB5, 0, 1500, 2000, 0); f->state = GU_DEAD_FALL; f->hp = 0;
+      apply_hit(g, f, 1); apply_hit(g, f, 2);
+      CHECK(f->state == GU_DEAD_FALL && f->hp == 0 && f->i[3] == 0 && g->enemy == 50);
+      GameEnt *fb = ent_alloc(g, GK_PBULLET); fb->active = 1; fb->pos[1] = 1500; fb->pos[2] = 1800; fb->vel[2] = 500;
+      game_step(g, &in);
+      CHECK(f->kind == GK_NONE && g->enemy == 50 && count_ev(g, EV_SND_EXFAR) == 1);
+      GameEnt *fc = spawn_unit(g, GK_COBRA, 0x8E, 0, 1500, 2000, 0); fc->state = GU_DEAD_FALL; fc->hp = 0;
+      apply_hit(g, fc, 0);
+      CHECK(fc->kind == GK_NONE && g->enemy == 40); }
+
     /* GK_BOMBER is targetable in game_step() */
     GameEnt *bm = spawn_unit(g, GK_BOMBER, 0x85, 0, 2000, 2000, 0); bm->state = 2;
     GameEnt *bb = ent_alloc(g, GK_PBULLET); bb->active = 1; bb->pos[0] = 0; bb->pos[1] = 2000; bb->pos[2] = 1600; bb->vel[2] = 500;
