@@ -161,5 +161,16 @@ int main(void) {
     G->ents[0x1c6].parent = -1;
     eng_scene(G, &sc);
     CHECK(sc.nm == 1 && M[0].slot == 462 && M[0].x == 10 && M[0].y == 500 && M[0].z == 20 && M[0].yaw == 0);
+
+    /* W2-SRC-3 (VIS-12, SPEC-ENGINE-094): missile SMOKEWHITE 0x449700 grows +3/tick from 40, drops y -= 2/tick, alpha 1 - 0.016 (day) / 0.25 - 0.004 (night) */
+    { void eng_fx_reset(void); eng_fx_reset(); *G = (Game){ 0 };
+      G->lv.daytime = 1;
+      emit(EV_FX_SMOKE, (float[3]){ 10, 200, 30 }, GK_MISSILE, -1, 0);
+      eng_scene(G, &sc);
+      CHECK(sc.ns == 1 && S[0].kind == FX_SMOKE && fabsf(S[0].y - 198) < 1e-4f && fabsf(S[0].size - 43) < 1e-4f && fabsf(S[0].alpha - 0.984f) < 1e-4f);
+      eng_fx_reset(); G->lv.daytime = 0;
+      emit(EV_FX_SMOKE, (float[3]){ 10, 200, 30 }, GK_MISSILE, -1, 0);
+      eng_scene(G, &sc);
+      CHECK(sc.ns == 1 && S[0].kind == FX_SMOKE && fabsf(S[0].y - 198) < 1e-4f && fabsf(S[0].size - 43) < 1e-4f && fabsf(S[0].alpha - 0.246f) < 1e-4f); }
     free(G); puts("scene fx ok"); return 0;
 }

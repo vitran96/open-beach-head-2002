@@ -39,6 +39,7 @@ typedef struct {
     int tex;                  /* texture slot at the time, -1 = untextured */
     unsigned char r, g, b;    /* current Color */
     unsigned char mode;       /* SetTexture 3rd argument = render mode 0..6 (SPEC-ENGINE-009) */
+    unsigned char pre_cmds;   /* Color / SetTexture* / DisableTexture commands before this polygon (SPEC-ENGINE-091) */
 } ObhPoly;
 typedef struct {
     int used, visible;

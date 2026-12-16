@@ -454,13 +454,11 @@ void gfx_shatter(int slot, const float at[3], float pitch, float yaw, float roll
     if (cap <= 0) return;
     int *idx = malloc((size_t)cap * sizeof *idx); if (!idx) return;
     obh_geom_collect(&G, slot, idx, cap);
-    /* record stream: every polygon is a record, and a texture or colour change adds a state record before it (shortcut: the state records are
-       counted, not read; the piece counts match the original, 13 for the APC hull) */
+    /* compiled display-list chunking (0x4232FA / 0x4237F2, SPEC-ENGINE-091): each Color/SetTexture/DisableTexture + Polygon is 1 command */
     int rec = 0, np = 0;
     for (int i = 0; i < cap && np < NPIECE; i++) {
-        const ObhPoly *p = &G.polys[idx[i]], *q = i ? &G.polys[idx[i - 1]] : NULL;
-        if (!q || p->type != q->type || p->tex != q->tex) rec++;
-        if (!q || p->r != q->r || p->g != q->g || p->b != q->b) rec++;
+        const ObhPoly *p = &G.polys[idx[i]];
+        rec += p->pre_cmds;
         int k = rec / chunk;
         if (k >= NPIECE) break;
         Piece *c = &PC[k]; if (k + 1 > np) np = k + 1;
@@ -585,9 +583,12 @@ static void draw_puff(Camera3D cam, Texture2D t, const EngSprite *s) {
 }
 
 typedef struct { const EngSprite *s; float d; } Sorted;
+static int sprite_tier(const EngSprite *s) {
+    return s->kind == FX_EXPLODE_V ? 2 : (s->kind == FX_SMOKEB || (s->kind == FX_SMOKE && !s->frame)) ? 1 : 0;   /* 0x449700 -> 0x447D40 -> ExplodeV */
+}
 static int by_far(const void *a, const void *b) {
     const Sorted *sa = a, *sb = b;
-    int ta = sa->s->kind == FX_EXPLODE_V, tb = sb->s->kind == FX_EXPLODE_V;   /* BH2.exe draws SMOKEBLACK (0x42259E) before ExplodeV (0x42260D) */
+    int ta = sprite_tier(sa->s), tb = sprite_tier(sb->s);
     if (ta != tb) return ta - tb;
     float d = sb->d - sa->d; return d > 0 ? 1 : d < 0 ? -1 : 0;
 }
@@ -639,6 +640,16 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
             continue;
         }
         if (s->kind == FX_SMOKEB) { BLEND(4); draw_puff(cam, gfx_tex(11, NULL), s); continue; }
+        if (s->kind == FX_SMOKE) {
+            Texture2D ts = gfx_tex(11, NULL);
+            if (!ts.id) continue;
+            float a = s->alpha < 0 ? 0 : s->alpha > 1 ? 1 : s->alpha;
+            unsigned char v = (unsigned char)lroundf(a * 255.0f);
+            ST_PERF.sprites++; if (ts.id != last_tex) { ST_PERF.sprite_tex++; last_tex = ts.id; }
+            BLEND(s->frame ? 1 : 4);   /* 0x449700 missile screen blend vs 0x447D40[0..119] aircraft subtractive (SPEC-ENGINE-094) */
+            DrawBillboardRec(cam, ts, (Rectangle){ 0, 0, (float)ts.width, (float)ts.height }, p, (Vector2){ s->size, s->size }, (Color){ v, v, v, 255 });
+            continue;
+        }
         Texture2D t; Rectangle src; int mode;
         Strip *st = strip_get(s->kind);
         if (st) {

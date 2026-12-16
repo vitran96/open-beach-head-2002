@@ -37,7 +37,16 @@ static int nextbr, nextpbr;
 static struct { int live, slot; float p[3], v[3], yaw, pitch, roll, prate, rrate; } TU[NTURRET];
 static int nexttu;
 
-void eng_fx_reset(void) { memset(FX, 0, sizeof FX); memset(BR, 0, sizeof BR); memset(TU, 0, sizeof TU); memset(PF, 0, sizeof PF); nextpf = 0; now = 0; }
+/* Smoke pools (SPEC-ENGINE-094): 0..119 missile exhaust 0x449700, 120..239 aircraft smoke 0x447D40[0..119], 60 ticks. */
+#define NSMOKE 120
+static struct { int live, age, missile; float p[3], size, alpha, da, dy; } SM[NSMOKE * 2];
+static int nextsm[2];
+static void smoke_step(int i) {
+    SM[i].p[1] += SM[i].dy; SM[i].size += 3.0f; SM[i].alpha -= SM[i].da;
+    if (++SM[i].age > 60) SM[i].live = 0;
+}
+
+void eng_fx_reset(void) { memset(FX, 0, sizeof FX); memset(BR, 0, sizeof BR); memset(TU, 0, sizeof TU); memset(PF, 0, sizeof PF); memset(SM, 0, sizeof SM); nextpf = 0; nextsm[0] = nextsm[1] = 0; now = 0; }
 
 static void brass_one(int i) {                 /* 0x422EC4 (MG) / 0x423007 (pistol): freed below 720 before moving, then drag, gravity, move; angles += spin (0x4034DB) */
     if (BR[i].p[1] < 720) { BR[i].live = 0; return; }
@@ -73,6 +82,7 @@ static void spawn(int kind, const float *p, float size, int frames, float fps, f
 void eng_events(const Game *g) {
     now++; gfx_shatter_step(); brass_step();
     for (int i = 0; i < NPUFF; i++) if (PF[i].live) puff_step(i);
+    for (int i = 0; i < NSMOKE * 2; i++) if (SM[i].live) smoke_step(i);
     for (int i = 0; i < g->n_events; i++) {
         const GameEvent *e = &g->events[i];
         switch (e->type) {
@@ -98,7 +108,15 @@ void eng_events(const Game *g) {
             else { float p[3] = { e->pos[0], e->pos[1] + 400, e->pos[2] };    /* ground impact: ExplodeV (stands on the ground, 800 tall), 12 frames */
                    spawn(FX_EXPLODE_V, p, 800, 12, T_FX_FPS, 0); }
             break;
-        case EV_FX_SMOKE: spawn(FX_SMOKE, e->pos, e->arg == GK_MISSILE ? 100 : 260, 1, T_TICK_HZ / 60.0f, 40); break;   /* SMOKEWHITE 200 x 0.2 growing, 60 ticks (FX-43) */
+        case EV_FX_SMOKE: {   /* SMOKEWHITE 0x449700 (missile) / 0x447D40[0..119] (aircraft), SPEC-ENGINE-094 */
+            int m = e->arg == GK_MISSILE, i = (m ? 0 : NSMOKE) + (nextsm[m]++ % NSMOKE);
+            int day = g->lv.daytime || !m;
+            SM[i].live = 1; SM[i].age = 0; SM[i].missile = m;
+            memcpy(SM[i].p, e->pos, sizeof SM[i].p);
+            SM[i].size = 40.0f; SM[i].dy = m ? -2.0f : 0.0f;
+            SM[i].alpha = day ? 1.0f : 0.25f; SM[i].da = day ? 0.016f : 0.004f;
+            smoke_step(i);
+            break; }
         case EV_FX_DUST: { float p[3] = { e->pos[0], e->pos[1] + 100, e->pos[2] };   /* DirtHit 80 x 2.0, 10 frames, bottom-anchored */
                            spawn(FX_DIRT, p, 160, 10, T_FX_FPS, 0); break; }
         case EV_FX_MUZZLE:                                                   /* ExplodeF quad, size = arg (30 gun, 120 cannon, 50 pistol, 400 tank), 4 active post-tick frames */
@@ -257,6 +275,8 @@ void eng_scene(const Game *g, EngScene *sc) {
     }
     for (int i = 0; i < NPUFF; i++)
         if (PF[i].live && sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_SMOKEB, PF[i].p[0], PF[i].p[1], PF[i].p[2], 400, i, 0, PF[i].alpha };   /* SMOKEBLACK quad 400 x scale 1.0 */
+    for (int i = 0; i < NSMOKE * 2; i++)
+        if (SM[i].live && sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_SMOKE, SM[i].p[0], SM[i].p[1], SM[i].p[2], SM[i].size, SM[i].missile, 0, SM[i].alpha };
     for (int i = 0; i < GAME_MAX_FIRES; i++) {
         const GameFire *f = &g->fires[i];
         if (!f->active || hypotf(f->pos[0], f->pos[2]) > 32700) continue;

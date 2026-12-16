@@ -20,7 +20,7 @@ int obh_geom_parse(const char *buf, size_t len, ObhGeom *g) {
     memset(g, 0, sizeof *g);
     Tok t = { buf, buf + len }; char w[64];
     int cap_p = 0, cap_v = 0, cap_t = 0, cur = -1, last = -1, ptype = OBH_PT_TEXTUREDL;
-    int tex = -1, tex_prev = -1, tscale = 255, tmode = 1, has_adj = 0;
+    int tex = -1, tex_prev = -1, tscale = 255, tmode = 1, has_adj = 0, pre = 0;
     float adj_a = 0.0f, adj_b = 1.0f, adj_c = 1.0f;
     unsigned char col[3] = { 255, 255, 255 };
     g->objects = calloc(MAX_SLOT, sizeof *g->objects); if (!g->objects) goto oom;
@@ -30,7 +30,7 @@ int obh_geom_parse(const char *buf, size_t len, ObhGeom *g) {
             int n = last + 1;
             if (w[6] == 0 && !tok_int(&t, &n)) { obh_seterr("Object without number", ""); goto fail; }
             if (n < 0 || n >= MAX_SLOT) { obh_seterr("object slot out of range", ""); goto fail; }
-            cur = last = n;
+            cur = last = n; pre = 0;
             ObhObject *o = &g->objects[n];
             memset(o, 0, sizeof *o);
             o->used = o->visible = 1; o->link = o->instance = o->copy = -1; o->first_poly = g->n_polys;
@@ -45,10 +45,10 @@ int obh_geom_parse(const char *buf, size_t len, ObhGeom *g) {
             int *dst = w[0] == 'L' ? &g->objects[cur].link : w[0] == 'I' ? &g->objects[cur].instance : &g->objects[cur].copy;
             *dst = rel(k, cur);
         }
-        else if (!strcmp(w, "Color")) { int c[3] = {255, 255, 255}; for (int i = 0; i < 3; i++) tok_int(&t, &c[i]); for (int i = 0; i < 3; i++) col[i] = (unsigned char)c[i]; }
-        else if (!strcmp(w, "SetTexture")) { if (tok_int(&t, &tex)) { tex_prev = tex; int a; if (tok_int(&t, &a)) tok_int(&t, &tmode); } }
-        else if (!strcmp(w, "SetTextureInc")) { tex = ++tex_prev; int a; if (tok_int(&t, &a)) tok_int(&t, &tmode); }
-        else if (!strcmp(w, "DisableTexture")) tex = -1;
+        else if (!strcmp(w, "Color")) { int c[3] = {255, 255, 255}; for (int i = 0; i < 3; i++) tok_int(&t, &c[i]); for (int i = 0; i < 3; i++) col[i] = (unsigned char)c[i]; pre++; }
+        else if (!strcmp(w, "SetTexture")) { if (tok_int(&t, &tex)) { tex_prev = tex; int a; if (tok_int(&t, &a)) tok_int(&t, &tmode); } pre++; }
+        else if (!strcmp(w, "SetTextureInc")) { tex = ++tex_prev; int a; if (tok_int(&t, &a)) tok_int(&t, &tmode); pre++; }
+        else if (!strcmp(w, "DisableTexture")) { tex = -1; pre++; }
         else if (!strcmp(w, "TextureScale")) { int s; if (tok_int(&t, &s) && s > 0) tscale = s; }
         else if (!strcmp(w, "TxtrAdjust")) {
             float a, b, c;
@@ -64,7 +64,8 @@ int obh_geom_parse(const char *buf, size_t len, ObhGeom *g) {
             int n; if (cur < 0 || !tok_int(&t, &n) || n < 0 || n > 64) { obh_seterr("bad Polygon", ""); goto fail; }
             GROW(g->polys, g->n_polys, cap_p);
             ObhPoly *p = &g->polys[g->n_polys++];
-            *p = (ObhPoly){ ptype, g->n_verts, n, tex, col[0], col[1], col[2], (unsigned char)tmode };
+            *p = (ObhPoly){ ptype, g->n_verts, n, tex, col[0], col[1], col[2], (unsigned char)tmode, (unsigned char)(pre > 255 ? 255 : pre) };
+            pre = 0;
             int k = PT[ptype].k;
             for (int i = 0; i < n; i++) {
                 float f[8] = {0};
