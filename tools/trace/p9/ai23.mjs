@@ -89,8 +89,9 @@ export function compareShot(origBuf, ours, kind) {
     if (!(mapState(kind, OURS_DEAD).orig).includes(runs[i].state)) bad1.push(`ours state 99 does not map to orig ${runs[i].state}`);
     if (oKill.tick !== start) bad1.push(`dead start orig t=${start}, ours t=${oKill.tick}`);
   }
-  // ours has one state (99) for the dead start and the dead fall: the fall start is not in the trace (the phase flag e->i[3] is not exported)
-  bad1.push(`dead fall (orig ${fall}) orig t=${fallTick}, ours not exported (state 99 covers orig ${mapState(kind, OURS_DEAD).orig.join(' and ')}; the fall phase flag i[3] is not in the trace)`);
+  const oFallTick = u.ents.findIndex((e, t) => t >= (oKill?.tick ?? Infinity) && e?.state === OURS_DEAD && e?.crash_init === 0);
+  if (oFallTick < 0) bad1.push(`dead fall (orig ${fall}) orig t=${fallTick}, ours crash_init === 0 missing`);
+  else if (oFallTick !== fallTick) bad1.push(`dead fall (orig ${fall}) orig t=${fallTick}, ours t=${oFallTick}`);
   items.push({ id: 1, pass: bad1.length === 0, text: `${bad1.join('; ') || `2 t=${t2}, dead start t=${start}, fall t=${fallTick}`}` });
 
   // item 2: fall tail from the orig fall start to the inactive tick

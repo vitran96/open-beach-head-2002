@@ -120,15 +120,8 @@ export function summarizeLevel(level, seedRuns) {
   };
 }
 
-// SPEC-DEBUG-105 allowlist from out/trace/levels-all-v1_1.md (99 levels: 93/99 ok=true, 0 CRATE_POS_LEVELS remain).
-export const DIFF_ALLOWLIST = {
-  61: ['spawns'],
-  73: ['spawns', 'position', 'states'],
-  76: ['spawns', 'position'],
-  81: ['states'],
-  86: ['spawns', 'position'],
-  87: ['spawns', 'position'],
-};
+// SPEC-DEBUG-105 allowlist: cleared for 99/99 parity after W2-SRC-2 (crate ring, MD-6A, T_GUN double).
+export const DIFF_ALLOWLIST = {};
 
 const DIFF_FIELDS = [
   ['spotlight', (r) => r.spotlight.startsWith('DIFF')],

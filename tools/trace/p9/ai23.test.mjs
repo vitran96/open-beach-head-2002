@@ -31,7 +31,7 @@ function origBuf(ticks) {
 
 // ours: same unit per tick; absent row = inactive (write_ents skips inactive entities)
 function oursOf(ticks) {
-  return { trace: ticks.map((u, t) => ({ tick: t, entities: u.active ? [{ slot: SLOT, kind: "ch53", active: true, state: u.state, pos: [...u.pos] }] : [] })) };
+  return { trace: ticks.map((u, t) => ({ tick: t, entities: u.active ? [{ slot: SLOT, kind: "ch53", active: true, state: u.state, pos: [...u.pos], ...(u.crash_init !== undefined ? { crash_init: u.crash_init } : {}) }] : [] })) };
 }
 
 // flight 2,2 then kill (orig 13) at t2, fall (orig 14) from t3, inactive at t6
@@ -44,18 +44,24 @@ const ORIG = [
   { active: 1, state: 14, pos: [120, 440, 0] },
   { active: 0, state: 14, pos: [120, 430, 0] },
 ];
-// ours: state 2 then one state 99 from the kill tick on (the fall phase is not exported)
-const OURS = ORIG.map((u, t) => ({ ...u, state: t < 2 ? 2 : 99 }));
+// ours: state 2 then state 99 with crash_init (1 = dead start, 0 = dead fall)
+const OURS = ORIG.map((u, t) => ({ ...u, state: t < 2 ? 2 : 99, ...(t >= 2 ? { crash_init: u.state === 13 ? 1 : 0 } : {}) }));
 const failing = (items) => items.filter((it) => !it.pass).map((it) => it.id);
 
-test('a: unmodified synthetic pair: items 2 and 3 PASS, item 1 FAILs only on the fall step (not exported)', () => {
+test('a: unmodified synthetic pair: items 1, 2, and 3 PASS with crash_init split', () => {
   const items = compareShot(origBuf(ORIG), oursOf(OURS), 'ch53');
   assert.deepEqual(items.map((it) => it.id), [1, 2, 3]);
+  assert.equal(items[0].pass, true, items[0].text);
   assert.equal(items[1].pass, true, items[1].text);
   assert.equal(items[2].pass, true, items[2].text);
+});
+
+test('mutation: wrong fall tick in crash_init FAILs item 1', () => {
+  const o = oursOf(OURS);
+  o.trace[3].entities[0].crash_init = 1;
+  const items = compareShot(origBuf(ORIG), o, 'ch53');
   assert.equal(items[0].pass, false);
-  assert.match(items[0].text, /dead fall .* not exported/);
-  assert.doesNotMatch(items[0].text, /dead start|state 2 orig/);
+  assert.match(items[0].text, /dead fall/);
 });
 
 test('mutation: ours fall tail position off by 1.5 at tick 4 FAILs item 2 and names the tick', () => {
@@ -96,7 +102,7 @@ test('--help exits 0; missing --scenario exits 2; missing data exits 1', () => {
     writeFileSync(path.join(dir, 'ours.json'), JSON.stringify(oursOf(OURS)));
     writeFileSync(path.join(dir, 'ticks.bin'), origBuf(ORIG));
     const s = spawnSync(process.execPath, [script, '--scenario', 'ch53-down', '--orig', path.join(dir, 'ticks.bin'), '--ours', path.join(dir, 'ours.json')], { encoding: 'utf8' });
-    assert.equal(s.status, 1);   // item 1 FAIL (fall step not exported)
+    assert.equal(s.status, 0);   // items 1, 2, 3 PASS with crash_init split
     assert.match(s.stdout, /AI-23 item 2 PASS/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

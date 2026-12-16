@@ -46,8 +46,8 @@ const stats = (page, png) => page.evaluate(async b64 => {
   return { lit: lit / (d.length / 28), colours: seen.size };
 }, png.toString('base64'));
 
-async function visit(browser, name, url, { importDir, wait = 8000, after } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+async function visit(browser, name, url, { importDir, wait = 8000, after, viewport = { width: 1024, height: 768 }, deviceScaleFactor = 1 } = {}) {
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor });
   const page = await ctx.newPage(), errors = [];
   page.on('console', m => { if (process.env.VERBOSE) console.log(`[${name}] ${m.type()}: ${m.text()}`); if (m.type() === 'error') errors.push(m.text()); });
   page.on('response', r => process.env.VERBOSE && r.status() >= 400 && console.log(`[${name}] HTTP ${r.status()} ${r.url()}`));
@@ -88,6 +88,65 @@ for (const exe of [process.env.OBH_CHROMIUM, '/usr/bin/chromium-browser', '/usr/
   await b.close();
 }
 if (!browser) { console.error('no Chromium with WebGL2 found (set OBH_CHROMIUM=/path/to/chrome)'); process.exit(2); }
+async function runPlayChecks(browser, v, base, { importDir } = {}) {
+  // 1. Title hover + real Menu -> PLAY transition + Esc -> main menu -> 2nd PLAY (W1/W2/W3 regression)
+  await visit(browser, `${v}-title`, `${base}?screen=title`, {
+    importDir,
+    after: async (page, png0) => {
+      await page.mouse.move(512, 704, { steps: 5 });
+      await page.waitForTimeout(300);
+      const st = await page.evaluate(() => window.__obh);
+      const png1 = await page.screenshot();
+      if (importDir) writeFileSync(`${shots}/${v}-import.png`, png1);
+      check(st.mx === 512 && st.my === 704 && st.hover > 0 && !png0.equals(png1) && st.cursorStyle !== 'default',
+        `${v}-title: mouse move tracks cursor (mx=${st.mx},my=${st.my},hover=${st.hover},eq=${png0.equals(png1)},cursor=${st.cursorStyle || 'css-none'})`);
+
+      await page.mouse.click(512, 704, { delay: 100 });
+      await page.waitForFunction(() => window.__obh?.state === 1, null, { timeout: 20000 });
+      await page.waitForTimeout(400);
+      const a = await page.evaluate(() => window.__obh);
+      await page.mouse.move(200, 384);
+      await page.mouse.move(600, 300, { steps: 10 });
+      await page.waitForTimeout(300);
+      const b = await page.evaluate(() => window.__obh);
+      check(b.yaw !== a.yaw && b.pitch !== a.pitch,
+        `${v}-menu-play: mouse aims after Menu->PLAY (${a.yaw.toFixed(1)},${a.pitch.toFixed(1)} -> ${b.yaw.toFixed(1)},${b.pitch.toFixed(1)})`);
+
+      await page.keyboard.press('Escape', { delay: 100 });
+      await page.waitForFunction(() => window.__obh?.state === 0, null, { timeout: 10000 });
+      await page.waitForTimeout(1200);   // let TR_IN door transition settle on return to US_MAIN
+      await page.mouse.move(515, 738, { steps: 5 });
+      await page.waitForTimeout(300);
+      const ret = await page.evaluate(() => window.__obh);
+      check(ret.mx === 515 && ret.my === 738 && ret.cursorStyle !== 'default',
+        `${v}-return: cursor unlocked & hidden on menu (${ret.mx},${ret.my}, hover=${ret.hover}, cursor=${ret.cursorStyle || 'css-none'})`);
+      await page.mouse.click(515, 738, { delay: 100 });
+      await page.waitForFunction(() => window.__obh?.state === 1, null, { timeout: 15000 });
+      await page.waitForTimeout(1500);
+      const run2 = await page.evaluate(() => window.__obh);
+      check(run2.state === 1, `${v}-replay: 2nd PLAY stays in gameplay (state=${run2.state})`);
+    }
+  });
+
+  // 2. Non-1024x768 HiDPI viewport + Options Video resolution click (W4 regression)
+  await visit(browser, `${v}-hidpi`, `${base}?screen=main`, {
+    importDir,
+    viewport: { width: 1280, height: 720 },
+    deviceScaleFactor: 2,
+    after: async page => {
+      await page.mouse.move(484, 28, { steps: 4 });   // main BAR options (242 * 1.5 + 160 = 523? BAR.options is x=242 -> 160 + 242*1.5 = 523, y=19*1.5 = 28)
+      await page.mouse.click(523, 28, { delay: 100 });
+      await page.waitForTimeout(300);
+      await page.mouse.click(610, 66, { delay: 100 });                // OPTIONS -> VIDEO row (300*1.5+160=610, 44*1.5=66)
+      await page.waitForTimeout(300);
+      await page.mouse.move(640, 360, { steps: 5 });
+      await page.waitForTimeout(200);
+      const st = await page.evaluate(() => window.__obh);
+      check(st.mx === 640 && st.my === 360, `${v}-hidpi: 1280x720 DPR=2 cursor tracks (${st.mx},${st.my})`);
+    }
+  });
+}
+
 for (const [v, prefix] of variants) {
   const dir = `${root}/out/${v}`;
   if (!existsSync(`${dir}/index.html`)) { check(false, `${v}: not built (node scripts/build.mjs --${v})`); continue; }
@@ -95,30 +154,11 @@ for (const [v, prefix] of variants) {
   const hasAssets = JSON.parse(readFileSync(`${dir}/assets.json`, 'utf8')).scripts.length > 0;
   check(existsSync(`${dir}/LICENSE`) && existsSync(`${dir}/THIRD-PARTY-LICENSES.txt`), `${v}: LICENSE + THIRD-PARTY-LICENSES.txt present`);
   if (v === 'web-static') check(existsSync(`${dir}/.nojekyll`) && existsSync(`${dir}/sw.js`), `${v}: .nojekyll + sw.js present`);
-  if (hasAssets) {
-    const title = await visit(browser, `${v}-title`, `${base}?screen=title`, {
-      after: async (page, png0) => {
-        await page.mouse.move(512, 700, { steps: 5 });
-        await page.waitForTimeout(300);
-        const st = await page.evaluate(() => window.__obh);
-        const png1 = await page.screenshot();
-        check(st.mx === 512 && st.my === 700 && st.hover > 0 && !png0.equals(png1), `${v}-title: mouse move tracks cursor and hover (${st.hover})`);
-      }
-    });
-    const lvl = await visit(browser, `${v}-level1`, `${base}?play=1&level=1`, {
-      wait: 12000,
-      after: async page => {
-        const a = await page.evaluate(() => window.__obh);
-        await page.mouse.move(200, 384);
-        await page.mouse.move(600, 300, { steps: 10 });
-        await page.waitForTimeout(300);
-        const b = await page.evaluate(() => window.__obh);
-        check(b.yaw !== a.yaw && b.pitch !== a.pitch, `${v}-level1: mouse move aims (${a.yaw.toFixed(1)},${a.pitch.toFixed(1)} -> ${b.yaw.toFixed(1)},${b.pitch.toFixed(1)})`);
-      }
-    });
-    check(!title.equals(lvl), `${v}: level 1 differs from the title screen`);
-  } else console.log(`note ${v}: built without assets, skipping the play checks`);
-  if (v === 'web-static' && existsSync(`${root}/out/assets/BH2Game`)) await visit(browser, `${v}-import`, `${base}?screen=title`, { importDir: `${root}/out/assets` });
+  if (hasAssets) await runPlayChecks(browser, v, base);
+  else console.log(`note ${v}: built without assets, skipping the non-import play checks`);
+  if (v === 'web-static' && existsSync(`${root}/out/assets/BH2Game`)) {
+    await runPlayChecks(browser, v, base, { importDir: `${root}/out/assets` });
+  }
   srv.close();
 }
 await browser.close();

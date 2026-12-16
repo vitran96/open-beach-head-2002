@@ -11,6 +11,9 @@
 #include <string.h>
 #include <raylib.h>
 #include <rlgl.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 static UiFlow F;
 static UiConfig C;
@@ -148,7 +151,9 @@ void ui_init(void) {
     ui_flow_init(&F); rescan();
     RT = LoadRenderTexture(UI_W, UI_H); SetTextureFilter(RT.texture, TEXTURE_FILTER_BILINEAR);
     last_res = C.resolution;
-#ifndef __EMSCRIPTEN__
+#ifdef __EMSCRIPTEN__
+    SetWindowSize(emscripten_run_script_int("window.innerWidth"), emscripten_run_script_int("window.innerHeight"));
+#else
     if (!IsWindowHidden()) {   /* a hidden window keeps its real 800x600 surface (--hidden, control runs) */
         if (C.width && C.height) SetWindowSize(C.width, C.height); else SetWindowSize(RES[C.resolution][0], RES[C.resolution][1]);
         if (C.fullscreen) win_toggle_fullscreen();

@@ -251,7 +251,8 @@ it('ui-flow-save-load-scores: slots, name entry, scores chart', async () => {
   assert.equal((await ui()).screen, 'scores'); assert.ok((await ui()).rank >= 0, 'edit mode');
   for (const k of ['Z', 'Q']) await key(k);
   assert.match((await ui()).text, /ZQ$/, 'name typed in the new row');
-  await key('ENTER'); await expect('main', {}, 'ENTER saves the name and leaves');
+  await key('ENTER'); await expect('scores', { rank: -1 }, 'ENTER commits the name in place (MD-4A)');
+  await click(...SLOT[3]); await expect('main', {}, 'EXIT leaves view-mode scores');
   await click(...BAR.weapons); await expect('vehlist', {}, 'WEAPONS CHART'); await click(...SLOT[3]); await expect('main', {});
   await click(...BAR.scores); await expect('scores', {}, 'score chart again');
   await click(...SLOT[2]); await expect('main', {}, 'SAVE in view mode leaves');
@@ -303,7 +304,8 @@ it('ui-flow-rul06-rul11: Esc skips scores on qualifying chart; gameplay death en
   assert.equal((await ui()).screen, 'scores', 'RUL-11: gameplay death enters scores without debug jump');
   assert.equal((await ui()).rank, 0, 'RUL-11: level 1 qualifies at rank 0 on all-0 chart');
   for (const k of ['Z', 'Q']) await key(k);
-  await key('ENTER'); await expect('main', {}, 'ENTER saves the name and leaves');
+  await key('ENTER'); await expect('scores', { rank: -1 }, 'ENTER commits the name in place (MD-4A)');
+  await click(...SLOT[3]); await expect('main', {}, 'EXIT leaves view-mode scores');
   await g.call('quit', {}, 3000).catch(() => {});
   for (let i = 0; i < 50 && !g.exited(); i++) await sleep(100);
   const ini = fs.readFileSync(path.join(dir, 'obh.ini'), 'utf8');

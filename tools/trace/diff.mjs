@@ -16,6 +16,7 @@ const f1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : String(v));
 const range = (lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
 
 const ACTIVE_OFF = ENTITY_FIELDS.find((f) => f.name === 'active').off;
+const PARENT_OFF = ENTITY_FIELDS.find((f) => f.name === 'parent').off;
 const STATE_OFF = STATE_FIELDS.find((f) => f.name === 'state').off;
 
 // Ours state number -> { name, orig: [orig N...] } per kind (spec/re/state-map.md; L30).
@@ -187,7 +188,9 @@ function extractUnits(side, kind, n) {
         const rec = TRACE_HEADER_SIZE + t * side.recordSize;
         if (side.buf.readInt32LE(rec + TICK_PREFIX_SIZE + s * ENTITY_STRIDE + ACTIVE_OFF) === 1) {
           const st = side.buf.readInt32LE(rec + TICK_PREFIX_SIZE + ENTITY_COUNT * ENTITY_STRIDE + s * STATE_STRIDE + STATE_OFF);
-          if (!cur) { cur = { spawnTick: t, slot: s, runs: [], pose: origPose(side.buf, t, s) }; units.push(cur); }
+          const par = kind === 'crate' ? side.buf.readInt32LE(rec + TICK_PREFIX_SIZE + s * ENTITY_STRIDE + PARENT_OFF) : 0;
+          if (cur && kind === 'crate' && cur.parent !== par) cur = null;   // fixed 4-slot crate ring overwrites in place while active stays 1
+          if (!cur) { cur = { spawnTick: t, slot: s, parent: par, runs: [], pose: origPose(side.buf, t, s) }; units.push(cur); }
           if (!cur.runs.length || cur.runs[cur.runs.length - 1].state !== st) cur.runs.push({ state: st, orig: [st], name: String(st), firstTick: t });
         } else cur = null;
       }
@@ -201,7 +204,8 @@ function extractUnits(side, kind, n) {
         const key = e.slot ?? -(idx + 1);
         seen.add(key);
         let cur = bySlot.get(key);
-        if (!cur) { cur = { spawnTick: t, slot: e.slot ?? idx, runs: [], pose: oursPose(e) }; bySlot.set(key, cur); units.push(cur); }
+        if (cur && kind === 'crate' && cur.parent !== e.parent) cur = null;
+        if (!cur) { cur = { spawnTick: t, slot: e.slot ?? idx, parent: e.parent, runs: [], pose: oursPose(e) }; bySlot.set(key, cur); units.push(cur); }
         const m = mapState(kind, e);
         if (!cur.runs.length || cur.runs[cur.runs.length - 1].key !== m.key) cur.runs.push({ ...m, rawState: e.state, firstTick: t });
       });
