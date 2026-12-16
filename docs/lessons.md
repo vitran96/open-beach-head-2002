@@ -530,3 +530,13 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** `carrier_pass` (`src/game/ai.c:1160`) guarded `if (!crate) e->roll = g->carrier[ci].yaw;`, so hanging `GK_CRATE` entities kept `roll = 0`. On `c130-alt` (yaw 0), `roll = 0` matched by accident, and `compare.mjs` (`KIND=c130` / `KIND=soldier`) reported `2400/2400` without checking `crate` slots; on Level 88 (yaw 180), `game_ent_pos` flipped the Z swing (`-4985.7` vs `-4634.3`), and `diff.mjs property` on `c130-alt` failed on all 10 crates until `bac6cd8e` removed `if (!crate)` (and cleared `c.roll = 0` in `events.c:214` for rendering).
 - **Caught:** running `levels.mjs --levels 88 --seeds 1` (`16ff00ed`) and Batch V3.6 `diff.mjs property` on `c130-alt`.
 - **Prevention:** when a scenario tests a multi-kind feature (`c130-alt` drops crates), run `diff.mjs property` alongside `compare.mjs`, and check yaw != 0 cases (`L88`) when unifying carrier child transforms.
+
+## L109 - RE-derived spec claims promoted without checking surrounding instructions and `.data`/`.rdata` literals (2026-12-16)
+- **What:** `derived-2026-12-16.md` and `spec/` misread `0x43b63c` (`"far"` vs `"alternate"`), `+3.0f` on `pos.y` vs `vel.y` (`0x421d5c..0x421de0`), `0x4232FA` vs `0x4237F2` shatter constants, `I_SAVE` `[ebp+0x9c8] = 1` before `0x4075fd`, and `0x407fe7` inside the 3x3 vehicle-grid loop.
+- **Caught:** `W1b-PROOF` cross-checked each address, instruction, and `.data`/`.rdata` string/float with `objdump`.
+- **Prevention:** check surrounding instructions and decode `.data`/`.rdata` strings/floats with `objdump` before copying `spec/re/derived-*.md` summaries into `spec/`.
+
+## L110 - unverified correlation scalar and non-existent script mode cited in `spec/` (2026-12-16)
+- **What:** `SPEC-AUDIO-009` and `SPEC-UI-050` cited `r = 0.9643` and a `tools/trace/audioenv.mjs` correlation mode that does not exist in the committed script.
+- **Caught:** `W1b-PROOF` checked `tools/trace/audioenv.mjs` and the cited evidence.
+- **Prevention:** never cite an ad-hoc correlation scalar or non-existent script mode in `spec/` without a committed reproducible check.
