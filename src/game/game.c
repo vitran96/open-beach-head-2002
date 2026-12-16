@@ -112,7 +112,10 @@ GameEnt *ent_alloc(Game *g, int kind) {
         int s = SLOT_SOLDIER_BASE + g->soldier_ring++;
         if (s >= GAME_MAX_ENTS) return NULL;
         if (g->ents[s].kind == GK_MISSILE) g->missiles_flying--;
-        return alloc_slot(g, s, kind);
+        int prev_parent = s >= 0x1c6 ? g->ents[s].parent : -1;
+        GameEnt *e = alloc_slot(g, s, kind);
+        if (s >= 0x1c6) e->parent = prev_parent;
+        return e;
     }
     for (int i = GAME_LEVEL_ENTS; i < SLOT_SOLDIER_BASE; i++)
         if (g->ents[i].kind == GK_NONE) return alloc_slot(g, i, kind);

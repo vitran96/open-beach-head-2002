@@ -49,7 +49,7 @@ GameEnt *fire_at_player(Game *g, int kind, const float from[3], float speed, flo
 
 GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent) {
     GameEnt *s = ent_alloc(g, GK_SOLDIER); if (!s) return NULL;
-    s->pos[0] = x; s->pos[1] = y; s->pos[2] = z; s->state = state; s->parent = parent; s->active = 1;
+    s->pos[0] = x; s->pos[1] = y; s->pos[2] = z; s->state = state; if (parent >= 0) s->parent = parent; s->active = 1;
     s->yaw = bearing(-x, -z); s->timer = 0; s->anim = 87; s->speed = 4.0f; fwd(s->yaw, &s->vel[0], &s->vel[2]); return s;   /* heading toward the gun until a state sets its own */
 }
 
@@ -74,8 +74,9 @@ static float align_deg(float a, float b, float span) {
 
 /* ---- ground units (tank, APC1-3) ---- */
 /* Vehicle placement (spec SPEC-GAME-091, BH2.exe 0x414344): four CORNER samples at (+-100 side, +-150 ahead); y = their mean. */
+static void ground_fwd(float yaw, float *x, float *z) { double r = (double)yaw * 0.0174532925; *x = (float)-sin(r); *z = (float)-cos(r); }
 static void ground_align(Game *g, GameEnt *e) {
-    float fx, fz; fwd(e->yaw, &fx, &fz); float rx = -fz, rz = fx;   /* right-hand side vector */
+    float fx, fz; ground_fwd(e->yaw, &fx, &fz); float rx = -fz, rz = fx;   /* right-hand side vector */
     float h[4];   /* front right, front left, back left, back right */
     static const float SIDE[4] = { 100, -100, -100, 100 }, AHEAD[4] = { 150, 150, -150, -150 };
     for (int i = 0; i < 4; i++) h[i] = game_ground(g, e->pos[0] + SIDE[i] * rx + AHEAD[i] * fx, e->pos[2] + SIDE[i] * rz + AHEAD[i] * fz);
@@ -112,7 +113,7 @@ static void ground_tail(Game *g, GameEnt *e) {
     e->speed += e->accel;
     if (e->speed > 20) { e->speed = 20; e->accel = 0; }
     if (e->speed < 0) { e->speed = 0; e->accel = 0; }
-    move_fwd(e);
+    { float x, z; ground_fwd(e->yaw, &x, &z); e->pos[0] = (float)((double)e->pos[0] + (double)x * e->speed); e->pos[2] = (float)((double)e->pos[2] + (double)z * e->speed); }
     if (e->state == G_DRIVE && e->kind != GK_APC1) turret_return(g, e);
     ground_align(g, e);
 }
@@ -123,7 +124,7 @@ static void ground_tail(Game *g, GameEnt *e) {
 static void exit_queue(Game *g, GameEnt *e, const float *off, float dy, float base, float sink) {
     float fx, fz; fwd(e->yaw, &fx, &fz);
     for (int i = 0; i < 6; i++) {
-        GameEnt *s = spawn_soldier(g, e->pos[0] - fx * off[i], e->pos[2] - fz * off[i], e->pos[1] + dy, SO_EXIT, e->slot);
+        GameEnt *s = spawn_soldier(g, e->pos[0] - fx * off[i], e->pos[2] - fz * off[i], e->pos[1] + dy, SO_EXIT, -1);
         if (!s) continue;
         s->yaw = e->yaw + 180; if (s->yaw >= 360) s->yaw -= 360; s->speed = 6; fwd(s->yaw, &s->vel[0], &s->vel[2]);
         s->f[2] = off[i] - base; s->f[3] = sink;
@@ -241,9 +242,9 @@ static void aim_turret(GameEnt *e, int next) {
 static void aim_gun(GameEnt *e, float goal_y, int wait, int next) {
     float ax[3], org[3], d[3]; gun_fwd(e, ax, org, NULL);
     d[0] = e->f[0] - org[0]; d[1] = goal_y - org[1]; d[2] = e->f[1] - org[2];
-    float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-    for (int i = 0; i < 3; i++) d[i] /= l;
-    if ((double)ax[0] * d[0] + (double)ax[1] * d[1] + (double)ax[2] * d[2] >= 0.9996) { e->timer = wait; e->state = next; return; }
+    float inv = (float)(1.0 / sqrt((double)d[0] * d[0] + (double)d[1] * d[1] + (double)d[2] * d[2]));
+    for (int i = 0; i < 3; i++) d[i] *= inv;
+    if ((long double)ax[0] * d[0] + (long double)ax[1] * d[1] + (long double)ax[2] * d[2] >= 0.9996) { e->timer = wait; e->state = next; return; }
     unsigned old = (unsigned)e->timer;
     if (d[1] > ax[1]) { e->gun_pitch += 0.5f; e->timer++; } else { e->gun_pitch -= 0.5f; e->timer--; }
     if (old != 0 && (unsigned)e->timer < old) { e->timer = wait; e->state = next; }
