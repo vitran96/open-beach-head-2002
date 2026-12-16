@@ -382,3 +382,16 @@ ews:0x427a68	str_caret_pipe	confirmed
 0x447d20	g_soldier_spawn_cursor	confirmed
 0x449700	g_missile_exhaust_pool_120	confirmed
 0x4783e0	g_explosion_billboard_pool_8	confirmed
+ews:0x401d70	ews_menu_ctor	confirmed
+ews:0x403b60	ews_load_menu_textures_and_sfx	confirmed
+ews:0x403ed0	ews_load_ui_assets	confirmed
+ews:0x405ea0	ews_draw_ini_backdrop_quads	confirmed
+ews:0x409420	ews_read_beachhead_out	confirmed
+ews:0x409460	ews_read_bh2002_ini_settings	confirmed
+ews:0x409720	ews_read_bh2002_ini_scores	confirmed
+ews:0x4097c0	ews_write_bh2002_ini_scores	confirmed
+ews:0x40e5d0	ews_play_sfx_sonidos	confirmed
+ews:0x427138	g_score_edit_rank	confirmed
+ews:0x42a6f0	g_menu_subpage_or_mode	confirmed
+ews:0x42a700	g_beachhead_out_flag	confirmed
+ews:0x42aa88	g_player_score_or_level	confirmed
