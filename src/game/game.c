@@ -108,13 +108,11 @@ GameEnt *ent_alloc(Game *g, int kind) {
         { int r = g->shell_ring; g->shell_ring = (r + 1) % 6; return alloc_slot(g, SLOT_SHELL_BASE + r, kind); }
     if (kind == GK_EBULLET || kind == GK_PBULLET)   /* 80-row ring 0x462260, cursor 0x447850 wraps above 79 and is also advanced by the temporary crouch rifle shot (SPEC-GAME-124) */
         { int r = g->bullet_ring; g->bullet_ring = (r + 1) % SLOT_BULLET_ROWS; return alloc_slot(g, SLOT_BULLET_BASE + r, kind); }
-    if (kind == GK_SOLDIER) {   /* linear non-wrapping cursor 0x166.. (0x447D20, reset at 0x4292db), no bound */
+    if (kind == GK_SOLDIER) {   /* linear non-wrapping cursor 0x166.. (0x447D20, reset at 0x4292db); overflow >= 0x1C6 overwrites slot without running ai_soldier (SPEC-GAME-141) */
         int s = SLOT_SOLDIER_BASE + g->soldier_ring++;
-        if (s < SLOT_SOLDIER_BASE + SLOT_SOLDIER_RING) return alloc_slot(g, s, kind);
-        /* past 0x1C5 the original writes the spawn into whatever lives in that slot (0x4072d6, 0x4073d5); every soldier loop stops at 0x1C5, so it never
-           runs as a soldier. shortcut: the port removes the occupant (crate/missile/rocket) and returns NULL; upgrade if a level ever needs >96 soldiers */
-        if (s < GAME_MAX_ENTS) { if (g->ents[s].kind == GK_MISSILE) g->missiles_flying--; g->ents[s].kind = GK_NONE; g->ents[s].active = 0; }
-        return NULL;
+        if (s >= GAME_MAX_ENTS) return NULL;
+        if (g->ents[s].kind == GK_MISSILE) g->missiles_flying--;
+        return alloc_slot(g, s, kind);
     }
     for (int i = GAME_LEVEL_ENTS; i < SLOT_SOLDIER_BASE; i++)
         if (g->ents[i].kind == GK_NONE) return alloc_slot(g, i, kind);

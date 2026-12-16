@@ -3075,9 +3075,9 @@ static void test_a12_lvl_states(void) {
     GameEnt *cz = &g->ents[0x1c6]; cz->kind = GK_CRATE; cz->active = 1;   /* a crate lives in the first slot past the soldier pool */
     CHECK(g->soldier_ring == 96);
     s97 = spawn_soldier(g, 0, 1000, 100, SO_WALK, -1);
-    CHECK(s97 == NULL && s1->kind == GK_NONE && g->soldier_ring == 97 && cz->kind == GK_NONE);   /* the spawn overwrote slot 0x1c6 (0x4072d6) and never ran as a soldier */
-    GameEnt *ms = &g->ents[0x1c7]; ms->kind = GK_MISSILE; ms->active = 1; g->missiles_flying = 1;   /* review P6A: a wiped missile must free its flying count */
-    CHECK(spawn_soldier(g, 0, 1000, 100, SO_WALK, -1) == NULL && ms->kind == GK_NONE && g->missiles_flying == 0);
+    CHECK(s97 == cz && s1->kind == GK_NONE && g->soldier_ring == 97 && cz->kind == GK_SOLDIER);   /* MD-6A / SPEC-GAME-141: slot 0x1c6 overwritten without running ai_soldier */
+    GameEnt *ms = &g->ents[0x1c7]; ms->kind = GK_MISSILE; ms->active = 1; g->missiles_flying = 1;   /* a wiped missile must free its flying count */
+    CHECK(spawn_soldier(g, 0, 1000, 100, SO_WALK, -1) == ms && ms->kind == GK_SOLDIER && g->missiles_flying == 0);
     in.clear_enemy = 1; game_step(g, &in); in.clear_enemy = 0;
     steps(g, &in, 150);
     CHECK(g->state == GS_PLAY && g->level == 2 && g->soldier_ring == 0);
@@ -4317,6 +4317,32 @@ static void test_p302b_shatter_rolls(void) {
     free(g);
 }
 
+/* W2-SRC-2 (SPEC-GAME-141): fixed 4-slot crate ring 0x1c6..0x1d5 overwrites in place, and soldier overflow >=0x1c6 skips ai_soldier */
+static void test_w2_crate_ring_and_overflow(void) {
+    Game *g = so_game(); GameInput in = { 0 };
+    GameEnt *c = spawn_unit(g, GK_C130, 0xD2, 0, 4000, 2000, 0);
+    c->state = 3; c->speed = 0; c->yaw = 0; c->i[0] = 1;
+    g->c130_left[0][0] = 5; g->c130_left[0][3] = 4; g->enemy = 1;
+    for (int r = 0; r < 5; r++) {
+        c->timer = 1;
+        game_step(g, &in);
+        CHECK(g->ents[0x1c6 + (r & 3)].kind == GK_CRATE && g->ents[0x1c6 + (r & 3)].i[0] == r + 1);
+    }
+    for (int r = 0; r < 4; r++) {
+        c->timer = 1;
+        game_step(g, &in);
+        CHECK(g->ents[0x1d2 + r].kind == GK_CRATE && g->ents[0x1d2 + r].i[1] == (r == 3));
+    }
+    GameEnt *ent_alloc(Game *g, int kind);
+    g->soldier_ring = 96;
+    GameEnt *ov = ent_alloc(g, GK_SOLDIER);
+    CHECK(ov == &g->ents[0x1c6] && ov->kind == GK_SOLDIER);
+    ov->active = 1; ov->state = SO_LAND; ov->timer = 5; ov->anim = 230;
+    game_step(g, &in);
+    CHECK(ov->timer == 5 && ov->anim == 230);   /* >= 0x1c6 is skipped by ai_soldier */
+    free(g);
+}
+
 int main(void) {
     test_level_change_resets_weapon(); test_wpn_cycle_table(); test_empty_fire_keeps_weapon();
     test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_c130_exit_pre_move(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_missile_flight_length(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
@@ -4346,6 +4372,7 @@ int main(void) {
     test_p302d_altgun2_spin();
     test_wpn17_so_blast_exit_order();
     test_p302b_shatter_rolls();
+    test_w2_crate_ring_and_overflow();
     /* ---- */
     /* ---- */
     test_bot_synthetic(); test_bot_level1(); test_all_levels(); test_fuzz_levels();

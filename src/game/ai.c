@@ -243,7 +243,7 @@ static void aim_gun(GameEnt *e, float goal_y, int wait, int next) {
     d[0] = e->f[0] - org[0]; d[1] = goal_y - org[1]; d[2] = e->f[1] - org[2];
     float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
     for (int i = 0; i < 3; i++) d[i] /= l;
-    if (ax[0] * d[0] + ax[1] * d[1] + ax[2] * d[2] >= 0.9996f) { e->timer = wait; e->state = next; return; }
+    if ((double)ax[0] * d[0] + (double)ax[1] * d[1] + (double)ax[2] * d[2] >= 0.9996) { e->timer = wait; e->state = next; return; }
     unsigned old = (unsigned)e->timer;
     if (d[1] > ax[1]) { e->gun_pitch += 0.5f; e->timer++; } else { e->gun_pitch -= 0.5f; e->timer--; }
     if (old != 0 && (unsigned)e->timer < old) { e->timer = wait; e->state = next; }
@@ -1036,18 +1036,15 @@ static int c130_drop(Game *g, GameEnt *e, int idx) {
         spawn_soldier(g, e->pos[0], e->pos[2], e->pos[1] - 300, SO_FALL, ci);   /* local offset (0, -300, 0) under the carrier, no rolls (0x40A164) */
     }
     else {
-        /* BH2.exe 0x40A059..0x40A13A / 0x409E0D: each prize kind has a ring of 4 slots; a new drop overwrites the oldest, there is no cap.
+        /* BH2.exe 0x40A059..0x40A13A / 0x409E0D: fixed 4-slot ring per prize kind at 0x1c6 + 4*k + (ring & 3) (SPEC-GAME-141);
            Only the 4th mdrop slot (0x1D5) gives no missiles (0x4161AC) -> i[1] = 1. */
-        GameEnt *c = NULL; int cnt = 0;
-        for (int j = 0; j < GAME_MAX_ENTS; j++) if (g->ents[j].active && g->ents[j].kind == GK_CRATE && g->ents[j].sub == k) {
-            cnt++; if (!c || g->ents[j].i[0] < c->i[0]) c = &g->ents[j];
-        }
-        if (cnt < 4) c = ent_alloc(g, GK_CRATE);
-        if (c) {
-            int ring = g->crate_ring[k]++ & 3;
-            c->pos[0] = e->pos[0]; c->pos[1] = e->pos[1] - 250; c->pos[2] = e->pos[2]; c->sub = k; c->active = 1; c->parent = ci;
-            c->i[0] = (int)g->crate_ring[k]; c->i[1] = k == 3 && ring == 3;
-        }
+        int ring = g->crate_ring[k]++ & 3;
+        GameEnt *c = &g->ents[0x1c6 + k * 4 + ring];
+        if (c->kind == GK_MISSILE) g->missiles_flying--;
+        memset(c, 0, sizeof *c);
+        c->kind = GK_CRATE; c->slot = -1;
+        c->pos[0] = e->pos[0]; c->pos[1] = e->pos[1] - 250; c->pos[2] = e->pos[2]; c->sub = k; c->active = 1; c->parent = ci;
+        c->i[0] = (int)g->crate_ring[k]; c->i[1] = k == 3 && ring == 3;
     }
     return 1;
 }
@@ -1199,5 +1196,5 @@ void enemy_ai(Game *g) {   /* BH2.exe @ 0x4051C8 pass order: Tanks/APCs -> avoid
     ai_kind_range(g, 0, GAME_LEVEL_ENTS, GK_CH53, GK_CH53);
     carrier_pass(g);
     ai_kind_range(g, GAME_LEVEL_ENTS, GAME_MAX_ENTS, GK_CRATE, GK_CRATE);
-    ai_kind_range(g, GAME_LEVEL_ENTS, GAME_MAX_ENTS, GK_SOLDIER, GK_SOLDIER);
+    ai_kind_range(g, GAME_LEVEL_ENTS, 0x1c6, GK_SOLDIER, GK_SOLDIER);   /* BH2.exe 0x410b79 stops soldier AI at slot 0x1c5 (SPEC-GAME-141) */
 }

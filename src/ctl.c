@@ -101,6 +101,7 @@ static void write_ents(const JsonObj *o, int all, const Image *img) {
         jw_num(&W, "yaw", e->yaw);
         jw_int(&W, "anim", e->anim); jw_int(&W, "sub", e->sub); jw_int(&W, "parent", e->parent >= 0 && (e->kind == GK_CRATE || (e->kind == GK_SOLDIER && e->state == SO_FALL)) ? 0x126 + e->parent : e->parent); jw_num(&W, "speed", e->speed);   /* carrier children: original carrier slot 0x126 + ring index */
         jw_num(&W, "turret_yaw", e->turret_yaw); jw_num(&W, "gun_pitch", e->gun_pitch); jw_num(&W, "ramp", e->ramp);
+        if ((e->kind == GK_COBRA || e->kind == GK_CH53 || e->kind == GK_JET) && e->state == GU_DEAD_FALL) jw_int(&W, "crash_init", e->i[3]);
         float sp[2];
         if (img && gfx_project(wp, sp)) {   /* where it is on screen and the colour really drawn there (SPEC-DEBUG-084) */
             jw_open(&W, "screen", '['); jw_int(&W, NULL, (long long)sp[0]); jw_int(&W, NULL, (long long)sp[1]); jw_close(&W, ']');
