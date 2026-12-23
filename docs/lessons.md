@@ -555,3 +555,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** the 100% close-out changed six rows to `match` with numbers above the limits in their spec items, dropped the open points the `partial` text listed, left out the worst pair (11.57%) and cited a test file that does not exist.
 - **Caught:** the final `global-verifier` run compared every changed row with its spec acceptance and the recorded JSON.
 - **Prevention:** a row goes to `match` only with the limit next to the number; each open point of the old `partial` text is closed or kept; if a maintainer decision changes a limit, the spec item changes in the same commit.
+
+## L114 - a half-pixel shift was called the "16-bit floor" for weeks (VIS rows, 2026-12-23)
+- **What:** screenshot pairs stopped at 3 to 5 % and notes explained the rest with the original's 16-bit colours. Most of it was our whole 3D view sitting half a pixel too high and left (D3D7 against OpenGL pixel centres); with the shift fixed the same pairs are near 1 %. The floor also hid real faults: missing hit flashes, a wrong draw order, one orientation for every smoke puff.
+- **Caught:** the planner of PLAN-100-CLOSE-1 fitted ours to the original with sub-pixel moves and all 12 pairs it tried wanted the same direction.
+- **Prevention:** before a residual difference is called a floor, fit a sub-pixel shift over several pairs; if they agree, it is a fault. When a limit fails, look at both images side by side for what is missing, not only at the number.
