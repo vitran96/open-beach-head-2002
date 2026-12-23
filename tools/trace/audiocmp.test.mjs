@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bursts, env, fadeStart, findSample, gainCurve } from './audiocmp.mjs';
+import { bursts, env, fadeStart, findSample, gainCurve, levelDiff } from './audiocmp.mjs';
 
 const rate = 8000;
 let s = 1; const noise = () => ((s = (s * 1103515245 + 12345) % 2147483648) / 1073741824 - 1);
@@ -23,4 +23,8 @@ test('sample gain is found inside a louder mix', () => {
 test('bursts splits sounds on silence', () => {
   const x = new Float32Array(rate * 3); for (const at of [0.5, 1.5]) for (let i = 0; i < rate * 0.2; i++) x[at * rate + i] = 0.3 * noise();
   assert.deepEqual(bursts({ x, rate }).map((b) => Math.round(b.start * 10) / 10), [0.5, 1.5]);
+});
+test('levelDiff: finds the shift and the level of the same tune', () => {
+  const tune = Array.from({ length: 300 }, (_, i) => 0.1 + 0.08 * Math.sin(i * i / 700)), b = tune.slice(40, 240).map((v) => v * 0.5);
+  const r = levelDiff(tune, b, 200); assert.ok(Math.abs(r.diff + 6.02) < 0.05 && r.r > 0.999, JSON.stringify(r));
 });

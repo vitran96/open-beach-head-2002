@@ -173,8 +173,18 @@ export function fadeStart(curve, mode) {   // hop where the curve best fits the 
   }
   return best;
 }
+export function levelDiff(a, b, n = 1000) {   // mean dB of b minus a, same tune, where the two envelopes correlate best
+  const mean = (v) => v.reduce((p, c) => p + c, 0) / v.length, D = (v) => v.map((x) => dB(x + 1e-5)); let best = { r: -2 };
+  const A = D(a), B = D(b.slice(0, n)), mb = mean(B), bb = B.reduce((p, c) => p + (c - mb) ** 2, 0);
+  for (let l = 0; l + B.length <= A.length; l++) {
+    const w = A.slice(l, l + B.length), ma = mean(w); let s = 0, aa = 0; for (let i = 0; i < w.length; i++) { s += (w[i] - ma) * (B[i] - mb); aa += (w[i] - ma) ** 2; }
+    const r = s / Math.sqrt(aa * bb); if (r > best.r) best = { r, diff: mb - ma };
+  }
+  return best;
+}
 function compareFades() {
-  let ok = true;
+  const lv = levelDiff(env(load('wine-fade-ref')), env(load('ours-fade-ref')), 800); let ok = Math.abs(lv.diff) <= 1.5 && lv.r > 0.9;
+  console.log(`menu music level: ours ${f1(lv.diff)} dB against the original (r ${lv.r.toFixed(2)}) ${ok ? 'ok' : 'DIFF'}`);
   for (const mode of ['play', 'final']) for (const who of ['wine', 'ours']) {
     const at = Math.round(meta(`${who}-fade-${mode}`).click_s * 100) - 20, c = gainCurve(env(load(`${who}-fade-${mode}`)), env(load(`${who}-fade-ref`)), at);
     const b = fadeStart(c.curve, mode), pass = b.err <= 1.5 && c.err <= 1.5; ok &&= pass;
