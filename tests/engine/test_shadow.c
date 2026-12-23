@@ -2,11 +2,14 @@
 #include "engine/engine.h"
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, #c); return 1; } } while (0)
 
 int main(void) {
     if (gfx_load_data()) { puts("shadow test skipped (no assets)"); return 0; }
+    /* SPEC-ENGINE-097: rows of a smoke ring are turned against each other and repeat after 8 */
+    CHECK(memcmp(gfx_effect_uv(FX_SMOKE, 0), gfx_effect_uv(FX_SMOKE, 1), sizeof(float[4][2])) && !memcmp(gfx_effect_uv(FX_SMOKE, 0), gfx_effect_uv(FX_SMOKE, 8), sizeof(float[4][2])));
     static float a[192][5], b[192][5]; int tex = -1, tex2 = -1;
     int na = gfx_drape(250, 1000, -2000, 0, a, 192, &tex), nb = gfx_drape(250, 1000, -2000, 90, b, 192, &tex2);
     CHECK(na > 0 && na % 3 == 0 && na == nb && tex == 15 && tex2 == 15);

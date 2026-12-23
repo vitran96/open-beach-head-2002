@@ -71,20 +71,24 @@ int main(void) {
       for (int k = 0; k < 400; k++) tick();
       eng_scene(G, &sc); CHECK(sc.nm == 0); }
 
+    /* SPEC-ENGINE-094: aircraft smoke starts at 160 (jet 240) and grows 6 per tick; SPEC-ENGINE-097: each puff takes the next ring row */
+    { void eng_fx_reset(void); eng_fx_reset(); emit(EV_FX_SMOKE, o, GK_JET, 0, 0); emit(EV_FX_SMOKE, o, GK_COBRA, 0, 0); eng_scene(G, &sc);
+      CHECK(sc.ns == 2 && S[0].size == 252 && S[1].size == 166 && S[0].row == 0 && S[1].row == 1); eng_fx_reset(); }
+
     /* FX-43: flare sound plays the missile launch sample */
     n_snd = 0; emit(EV_SND_FLARE, o, 0, 0, 0);
     CHECK(n_snd == 1 && last_snd == S_MISSILE);
 
     /* FX-33 / P3-02a: tank kill spawns ExplodeF 800 (16 frames 0..15, NOT ExplodeV 260) + flying turret (vy 40, -3 gravity/tick, 0.98 x/z drag) */
     float tp[3] = { 100, 3000, 200 };
-    emit(EV_FX_DEBRIS, tp, GK_TANK, 55, 30);
+    G->n_events = 2; G->events[0] = (GameEvent){ EV_FX_SPARK, { 100, 3000, 200 }, 800 }; G->events[1] = (GameEvent){ EV_FX_DEBRIS, { 100, 3000, 200 }, GK_TANK, 55, 30 }; eng_events(G);
     eng_scene(G, &sc);
     CHECK(sc.nm == 1 && M[0].slot == 55 && M[0].yaw == 30 && M[0].gun_pitch == -20 && M[0].y == 3000);
     CHECK(sc.ns == 1 && S[0].kind == FX_EXPLODE_F && S[0].size == 800 && S[0].frame == 0);
-    tick(); eng_scene(G, &sc);
-    CHECK(sc.nm == 1 && fabsf(M[0].y - 3037) < 1e-3f && fabsf(M[0].x - 100) <= 16 && fabsf(M[0].z - 200) <= 16);
+    tick(); eng_scene(G, &sc);                                                /* SPEC-ENGINE-091: drawn where it was before the step */
+    CHECK(sc.nm == 1 && fabsf(M[0].y - 3000) < 1e-3f && fabsf(M[0].x - 100) <= 16 && fabsf(M[0].z - 200) <= 16);
     CHECK(sc.ns == 1 && S[0].kind == FX_EXPLODE_F && S[0].frame == 1);
-    tick(); eng_scene(G, &sc); CHECK(fabsf(M[0].y - (3037 + 34)) < 1e-3f);
+    tick(); eng_scene(G, &sc); CHECK(fabsf(M[0].y - 3037) < 1e-3f);
     for (int k = 2; k < 15; k++) tick();
     eng_scene(G, &sc); CHECK(sc.ns == 1 && S[0].kind == FX_EXPLODE_F && S[0].frame == 15);
     tick(); eng_scene(G, &sc); CHECK(sc.ns == 0);
@@ -95,12 +99,11 @@ int main(void) {
     G->turret[6].vel[0] = 12.5f; G->turret[6].vel[1] = 40.0f; G->turret[6].vel[2] = -8.25f;
     G->turret[6].prate = 1.25f; G->turret[6].rrate = -0.75f;
     emit(EV_FX_DEBRIS, tp, GK_TANK, 55, 30);
-    tick(); eng_scene(G, &sc);
+    tick(); tick(); eng_scene(G, &sc);                                        /* position of step 1, angles of step 2 */
     CHECK(sc.nm == 1 && fabsf(M[0].x - 112.25f) < 1e-3f && fabsf(M[0].y - 3037.0f) < 1e-3f && fabsf(M[0].z - 191.915f) < 1e-3f);
-    CHECK(fabsf(M[0].pitch - 1.25f) < 1e-4f && fabsf(M[0].roll + 0.75f) < 1e-4f);
+    CHECK(fabsf(M[0].pitch - 2.5f) < 1e-4f && fabsf(M[0].roll + 1.5f) < 1e-4f);
     for (int k = 1; k < 59; k++) tick();
     eng_scene(G, &sc); CHECK(sc.nm == 1 && fabsf(M[0].y - 50.0f) < 1e-2f);
-    tick(); eng_scene(G, &sc); CHECK(sc.nm == 1 && M[0].y < 0);
     tick(); eng_scene(G, &sc); CHECK(sc.nm == 0);
 
     /* F9-burn: eng_soldier_frame for SO_BURN / SO_DEAD sub=6 vs sub=0, and FX_FIRE sprite emission */
@@ -114,10 +117,10 @@ int main(void) {
     *G = (Game){ 0 };
     G->fires[0] = (GameFire){ .active = 1, .frame = 12, .pos = { 100, 200, 300 }, .w = 0.25f, .h = 0.50f };
     eng_scene(G, &sc);
-    CHECK(sc.ns == 1 && S[0].kind == FX_FIRE && S[0].size == 70 && S[0].size_y == 180 && S[0].y == 290 && S[0].frame == 12);
+    CHECK(sc.ns == 1 && S[0].kind == FX_FIRE && S[0].size == 70 && S[0].size_y == 180 && S[0].y == 200 && S[0].frame == 12);
     G->fires[0].h = 0.10f;
     eng_scene(G, &sc);
-    CHECK(sc.ns == 1 && S[0].size == 70 && fabsf(S[0].size_y - 36) < 1e-4f && fabsf(S[0].y - 218) < 1e-4f);
+    CHECK(sc.ns == 1 && S[0].size == 70 && fabsf(S[0].size_y - 36) < 1e-4f && S[0].y == 200);
 
     /* VIS-22: independent GAME OVER / NEXT LEVEL banner flags */
     *G = (Game){ .level = 1, .state = GS_PLAY, .enemy = 10, .shield = 100 };
@@ -184,6 +187,9 @@ int main(void) {
       float d0 = -p0.z, d1 = -p1.z;
       CHECK(d0 > 0 && d1 > 0 && d1 < d0 && (p1.y - 800) / d1 < (p0.y - 800) / d0); }
     /* VIS-13 (SPEC-ENGINE-091): gfx_shatter_plan splits compiled commands (pre_cmds + polygon) at chunk 20 (APC) and 40 (air) */
+    { int gfx_shatter_plan(const ObhGeom *geom, int slot, int chunk, int *out_counts, int max_pieces); ObhPoly wheel = { .type = 1, .n = 14 };   /* a wheel disc (more than 8 corners) is kept */
+      ObhObject one = { .used = 1, .link = -1, .instance = -1, .copy = -1, .n_poly = 1 }; ObhGeom wg = { .objects = &one, .n_objects = 1, .polys = &wheel, .n_polys = 1 }; int c1[1] = { 0 };
+      CHECK(gfx_shatter_plan(&wg, 0, 20, c1, 1) == 1 && c1[0] == 1); }
     { int gfx_shatter_plan(const ObhGeom *geom, int slot, int chunk, int *out_counts, int max_pieces);
       ObhPoly polys[45]; memset(polys, 0, sizeof polys);
       for (int i = 0; i < 45; i++) { polys[i].type = 1; polys[i].n = 3; polys[i].pre_cmds = (i % 10 == 0) ? 1 : 0; }

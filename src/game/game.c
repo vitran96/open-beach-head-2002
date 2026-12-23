@@ -239,7 +239,7 @@ static void destroy(Game *g, GameEnt *e, int instant) {
         /* SPEC-GAME-118 / 132: the turret's four rolls, in draw order: pitch rate, roll rate (/8000), x speed, z speed (/1000). A wreck hit again makes none. */
         int pr = rnd(g) - 16384, rr = rnd(g) - 16384;
         int vx = rnd(g) - 16384, vz = rnd(g) - 16384;
-        ev_unit(g, EV_FX_DEBRIS, e); g->events[g->n_events - 1].slot = e->slot + 0xC;   /* debris = the turret object + ExplodeF 800 flash (VIS-12) */
+        ev_unit(g, EV_FX_DEBRIS, e); g->events[g->n_events - 1].slot = e->slot + 0xC;   /* debris = the turret object */
         int ti = e->slot - 0x25;   /* SPEC-GAME-127 / 132: the attached turret is detached at the hull, rising TURRET_VY0 */
         if (ti >= 0 && ti < 12) {
             g->turret[ti].parent = -1; memcpy(g->turret[ti].pos, e->pos, sizeof e->pos);
@@ -251,17 +251,25 @@ static void destroy(Game *g, GameEnt *e, int instant) {
     else if (e->kind <= GK_APC3) { ev_unit(g, EV_FX_DEBRIS, e); e->kind = GK_NONE; e->active = 0; }
     else { ev_unit(g, EV_FX_EXPLOSION, e); e->kind = GK_NONE; e->active = 0; }
 }
+/* What a hit shows (SPEC-GAME-144): `at` is the projectile's position before this tick's move, in front of the hull. EV_FX_SPARK arg = flash size.
+   A bullet sparks on every unit it touches, killed or not; a shell or missile flashes only on a tank or crate. */
+void hit_fx(Game *g, const GameEnt *t, int bullet, const float at[3]) {
+    int k = t->kind, size = 0;
+    if (k == GK_SOLDIER) { ev(g, EV_FX_BLOOD, at, 0); return; }
+    if (k == GK_CRATE || (k == GK_TANK && !bullet)) size = 800;
+    else if (bullet) size = k == GK_JET || k == GK_BOMBER || k == GK_C130 ? 500 : 200;
+    if (size) ev(g, EV_FX_SPARK, at, size);
+}
 void apply_hit(Game *g, GameEnt *e, int part) {
     switch (e->kind) {
     case GK_SOLDIER:
-        if (e->state == SO_FALL) { ev(g, EV_FX_BLOOD, e->pos, 0); enemy_sub(g, 1); e->kind = GK_NONE; e->active = 0; break; }
+        if (e->state == SO_FALL) { enemy_sub(g, 1); e->kind = GK_NONE; e->active = 0; break; }
         /* the hit makes one roll (the sound); the pose is chosen on the soldier's next tick (orig 0x3C, 0x413B01..0x413C56): a soldier hit in strafe / run A -> pose 4, B -> 5, in a rifle hold (0x1E, 0x26) -> 3, else rand>>13 picks 0 (50 %), 1, 2 (ai.c SO_DYING) */
         { int c = -1;
           if ((e->state == SO_STRAFE || e->state == SO_RUN)) c = e->i[3] ? 5 : 4;
           else if ((e->state == SO_RIFLE) && e->i[2] == 1) c = 3;
           e->i[3] = c; e->i[2] = 1; }
         e->state = SO_DYING; e->timer = 14; enemy_sub(g, 1);
-        ev(g, EV_FX_BLOOD, e->pos, 0);
         if (g->sound_on) { int r = rnd(g) >> 12; if (!(r & 1)) ev(g, EV_SND_SOLDEAD, e->pos, r >> 1); }   /* only with sound on (0x416621) */   /* rand>>12 even -> Soldead1..4, odd silent */
         break;
     case GK_CRATE:
@@ -278,20 +286,19 @@ void apply_hit(Game *g, GameEnt *e, int part) {
         e->kind = GK_NONE; e->active = 0;
         break;
     case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3: case GK_BOMBER: destroy(g, e, 1); break;
-    default:   /* aircraft: part 0 kills (instant shatter), parts 1/2 remove 2/1 HP, >=3 deals 0 HP; non-fatal hits emit spark (0x416ca0, 0x417850) */
+    default:   /* aircraft: part 0 kills (instant shatter), parts 1/2 remove 2/1 HP, >=3 deals 0 HP (0x416ca0, 0x417850) */
         if (part == 0) destroy(g, e, 1);
-        else if (part <= 2 && e->hp > 0) { e->hp -= part == 1 ? 2 : 1; if (e->hp <= 0) destroy(g, e, 0); else ev(g, EV_FX_SPARK, e->pos, e->kind); }
-        else ev(g, EV_FX_SPARK, e->pos, e->kind);
+        else if (part <= 2 && e->hp > 0) { e->hp -= part == 1 ? 2 : 1; if (e->hp <= 0) destroy(g, e, 0); }
     }
 }
 
-/* A player projectile touched t (shape part, position p). Returns 1 when it is consumed (behaviour-damage.md section 2, SPEC-GAME-060):
+/* A player projectile touched t (shape part, position p, `from` before the move). Returns 1 when it is consumed (behaviour-damage.md section 2, SPEC-GAME-060):
    bullets (pool 0x462260) never hurt tanks/APCs (spark only), need Y < 750 for ground targets and Y >= 750 for jets/cobras/C130;
    a bomber dies to anything; shells and missiles kill on any polygon. */
-int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]) {
+int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float from[3], const float p[3]) {
     int bullet = pk == GK_PBULLET || pk == GK_EBULLET;
     if (t->kind == GK_TANK && t->state == GU_WRECK) {
-        if (!bullet) { ev(g, EV_FX_SPARK, p, pk); ev(g, EV_SND_EXFAR, p, 0); }
+        hit_fx(g, t, bullet, from); if (!bullet) ev(g, EV_SND_EXFAR, p, 0);
         return 1;
     }
     int k = t->kind, ground = k <= GK_APC3 || (k == GK_SOLDIER && t->state != SO_FALL);
@@ -301,8 +308,9 @@ int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]) {
         int skip_air = air && k != GK_CH53 && k != GK_SOLDIER;
         if ((ground && p[1] >= 750) || (skip_air && p[1] < 750)) return 0;
     }
+    hit_fx(g, t, bullet, from);
     if (bullet) {
-        if (k <= GK_APC3) { ev(g, EV_FX_SPARK, p, pk); return 1; }
+        if (k <= GK_APC3) return 1;
     } else part = 0;
     if (bullet && t->kind == GK_CH53 && part == 0 && (t->state == 7 || t->state == 8)) g->burn_slot = t->slot;
     apply_hit(g, t, part);
@@ -538,7 +546,7 @@ static void missile_guide(Game *g, GameEnt *b) {
 }
 /* after the move: returns 1 when the missile is gone. Low (Y<800): tanks/APCs within 500 + shape hit, CH53 within 900 + shape hit;
    high: any aircraft within 300 is destroyed. Terrain: ground blast, soldiers within 400 die. */
-static int missile_hit(Game *g, GameEnt *b, float ground) {
+static int missile_hit(Game *g, GameEnt *b, const float from[3], float ground) {
     if (b->pos[1] < ground) {
         if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) debris_puffs(g, b->pos, ground);   /* 6x5 debris rolls before soldier blast (0x41a583..0x41a73d) */
         ev(g, EV_FX_EXPLOSION, b->pos, 0); ev(g, EV_SND_EXMUFFLE, b->pos, 0);   /* 0x41a55d: unconditional ExMuffle */
@@ -556,7 +564,8 @@ static int missile_hit(Game *g, GameEnt *b, float ground) {
         if (b->pos[1] < 800) hit = ((t->kind <= GK_APC3 && d < 500) || (t->kind == GK_CH53 && d < 900)) && ent_hit(g, t, GK_MISSILE, b->pos, &ray) >= 0;
         else hit = is_aircraft(t->kind) && d < 300;
         if (hit) {
-            if (t->kind == GK_TANK && t->state == GU_WRECK) { ev(g, EV_FX_SPARK, b->pos, GK_MISSILE); ev(g, EV_SND_EXFAR, b->pos, 0); }
+            hit_fx(g, t, 0, from);
+            if (t->kind == GK_TANK && t->state == GU_WRECK) ev(g, EV_SND_EXFAR, b->pos, 0);
             else apply_hit(g, t, 0);
             return 1;
         }
@@ -602,7 +611,7 @@ static void proj_pass(Game *g, GameEnt *b, const GameRay *ray, int kind_lo, int 
             if (t->kind < kind_lo || t->kind > kind_hi) continue;
             part = ent_hit(g, t, b->kind, b->pos, ray);
         }
-        if (part >= 0 && projectile_hit(g, t, part, b->kind, b->pos)) {
+        if (part >= 0 && projectile_hit(g, t, part, b->kind, (float[3]){ (float)ray->o[0], (float)ray->o[1], (float)ray->o[2] }, b->pos)) {
             *dead = 1;
             if (mode == 2) break;   /* 0x424897 returns at most one soldier per bullet */
         }
@@ -656,17 +665,14 @@ static void update_projectiles(Game *g) {
         if (k < GK_EBULLET) continue;
         float a[3] = { b->pos[0], b->pos[1], b->pos[2] };
         if (k == GK_FLARE) { flare_step(g, b); continue; }
-        if (k == GK_MISSILE) missile_guide(g, b);
+        if (k == GK_MISSILE) { if (!b->i[3]) ev(g, EV_FX_SMOKE, a, GK_MISSILE); missile_guide(g, b); }   /* the puff is left behind before the move, so the first one sits at the launcher (0x419C5C) */
         if (k == GK_BOMB) {                                     /* ballistic ordnance: horizontal push f[1] fades 1/tick, fall accelerates 1.5/tick */
             b->pos[0] += b->vel[0] * b->f[1]; b->pos[2] += b->vel[2] * b->f[1]; b->pos[1] += b->vel[1];
             b->vel[1] -= 1.5f; if ((b->f[1] -= 1) < 0) b->f[1] = 0;
         } else {
             if (k == GK_GRENADE) b->vel[1] -= 1;                 /* grenade: gravity first, then the move (SPEC-GAME-085) */
             if (k == GK_MISSILE && b->i[3]) b->i[3] = 0;         /* launch tick: the record shows the muzzle, first move + smoke next tick (SPEC-GAME-125 / WPN-14) */
-            else {
-                for (int c = 0; c < 3; c++) b->pos[c] += b->vel[c];
-                if (k == GK_MISSILE) ev(g, EV_FX_SMOKE, b->pos, GK_MISSILE);
-            }
+            else for (int c = 0; c < 3; c++) b->pos[c] += b->vel[c];
         }
         GameRay ray = { { a[0], a[1], a[2] }, { 0 }, k == GK_PSHELL || k == GK_ESHELL ? 400 : 500 };   /* SPEC-GAME-108: velocity before this tick's gravity */
         { const double K = ray.len == 400 ? 0.0025 : 0.002; for (int c = 0; c < 3; c++) ray.d[c] = (float)((double)b->vel[c] * K); }
@@ -684,7 +690,7 @@ static void update_projectiles(Game *g) {
                 ev(g, EV_FX_DUST, dp, k);
                 if (is_shell) {
                     if (fabsf(b->pos[0]) > 400 || fabsf(b->pos[2]) > 400) debris_puffs(g, b->pos, gh);
-                    ev(g, EV_FX_EXPLOSION, b->pos, 0); ev(g, EV_SND_EXMUFFLE, b->pos, 0);
+                    ev(g, EV_FX_EXPLOSION, dp, 0); ev(g, EV_SND_EXMUFFLE, b->pos, 0);   /* stands on the ground cell (0x417D20) */
                     blast_soldiers(g, b->pos, 400);
                 }
             }
@@ -706,7 +712,7 @@ static void update_projectiles(Game *g) {
             }
         } else if (fabsf(b->pos[0]) > 25000 || fabsf(b->pos[2]) > 25000 || b->pos[1] > 10000) dead = 1;
         else if (!inbox && b->pos[1] < 0) dead = 1;                         /* outside 15000: only y < 0 frees silently (L49). shortcut: for grenades this y < 0 rule is unproven (the grenade pass has no bounds block), upgrade when the grenade pass past 0x41d253 is read */
-        else if (k == GK_MISSILE) { dead = missile_hit(g, b, gh); }
+        else if (k == GK_MISSILE) { dead = missile_hit(g, b, a, gh); }
         else {
             int sphere = k == GK_GRENADE && proj_sphere(g, b);      /* grenade: sphere first, ground only if not freed (0x41d10f); an expired rocket still falls through to the ground */
             if (sphere) dead = 1;

@@ -12,8 +12,11 @@ static const unsigned char ARMOUR_PICK[8] = { 0, 0, 1, 1, 2, 3, 4, 4 };
 int eng_armour_sound(int arg) { return S_METALBIG + ARMOUR_PICK[arg & 7]; }
 
 #define NFX 256
-static struct { int kind, born, life, frames; float p[3], size, rise; } FX[NFX];
+static struct { int kind, born, life, frames, row; float p[3], size; } FX[NFX];
 static int now, nextfx;
+enum { RING_SPARK, RING_MUZZLE, RING_V, RING_A, RING_DIRT, RING_BLOOD, NRING };   /* row cursors of the effect pools: used, then advanced (0x43B058, 0x44787C ...) */
+static const unsigned char RING_FIRST[NRING] = { [RING_MUZZLE] = 8 }, RING_LEN[NRING] = { 8, 8, 8, 8, 8, 4 };
+static int ring_at[NRING];
 
 /* Ground-impact black smoke (SPEC-ENGINE-080): 36-row ring (rows 120..155 of 0x447D40), each row moves and fades once per tick, 50 ticks. */
 #define NPUFF 36
@@ -34,19 +37,19 @@ static int nextbr, nextpbr;
 
 /* Intact blown-off tank turrets (0x31..0x3C, SPEC-GAME-015 / 132): seeded velocity + pitch/roll rates from g->turret[]. */
 #define NTURRET 8
-static struct { int live, slot; float p[3], v[3], yaw, pitch, roll, prate, rrate; } TU[NTURRET];
+static struct { int live, slot; float p[3], drawn[3], v[3], yaw, pitch, roll, prate, rrate; } TU[NTURRET];   /* drawn: position before the last step, as the shatter pieces */
 static int nexttu;
 
 /* Smoke pools (SPEC-ENGINE-094): 0..119 missile exhaust 0x449700, 120..239 aircraft smoke 0x447D40[0..119], 60 ticks. */
 #define NSMOKE 120
-static struct { int live, age, missile; float p[3], size, alpha, da, dy; } SM[NSMOKE * 2];
+static struct { int live, age, missile; float p[3], size, grow, alpha, da, dy; } SM[NSMOKE * 2];
 static int nextsm[2];
 static void smoke_step(int i) {
-    SM[i].p[1] += SM[i].dy; SM[i].size += 3.0f; SM[i].alpha -= SM[i].da;
+    SM[i].p[1] += SM[i].dy; SM[i].size += SM[i].grow; SM[i].alpha -= SM[i].da;
     if (++SM[i].age > 60) SM[i].live = 0;
 }
 
-void eng_fx_reset(void) { memset(FX, 0, sizeof FX); memset(BR, 0, sizeof BR); memset(TU, 0, sizeof TU); memset(PF, 0, sizeof PF); memset(SM, 0, sizeof SM); nextpf = 0; nextsm[0] = nextsm[1] = 0; now = 0; }
+void eng_fx_reset(void) { memset(FX, 0, sizeof FX); memset(BR, 0, sizeof BR); memset(TU, 0, sizeof TU); memset(PF, 0, sizeof PF); memset(SM, 0, sizeof SM); nextpf = 0; nextsm[0] = nextsm[1] = 0; memset(ring_at, 0, sizeof ring_at); now = 0; }
 
 static void brass_one(int i) {                 /* 0x422EC4 (MG) / 0x423007 (pistol): freed below 720 before moving, then drag, gravity, move; angles += spin (0x4034DB) */
     if (BR[i].p[1] < 720) { BR[i].live = 0; return; }
@@ -65,6 +68,7 @@ static void brass_step(void) {
     for (int i = 0; i < NTURRET; i++) {
         if (!TU[i].live) continue;
         if (TU[i].p[1] < 0) { TU[i].live = 0; continue; }
+        memcpy(TU[i].drawn, TU[i].p, sizeof TU[i].drawn);
         TU[i].v[0] *= 0.98f; TU[i].v[2] *= 0.98f;
         TU[i].v[1] -= 3.0f;
         for (int a = 0; a < 3; a++) TU[i].p[a] += TU[i].v[a];
@@ -72,10 +76,10 @@ static void brass_step(void) {
     }
 }
 
-static void spawn(int kind, const float *p, float size, int frames, float fps, float rise) {
+static void spawn(int kind, int ring, const float *p, float size, int frames) {   /* one frame per tick */
     int i = nextfx++ % NFX;
-    FX[i].kind = kind; FX[i].born = now; FX[i].frames = frames; FX[i].size = size; FX[i].rise = rise;
-    FX[i].life = (int)(frames * T_TICK_HZ / fps + 0.999f);   /* one frame per tick: a 5-frame strip lives 5 ticks */
+    FX[i].kind = kind; FX[i].born = now; FX[i].frames = frames; FX[i].size = size;
+    FX[i].row = RING_FIRST[ring] + ring_at[ring]++ % RING_LEN[ring];
     memcpy(FX[i].p, p, sizeof FX[i].p);
 }
 
@@ -103,39 +107,36 @@ void eng_events(const Game *g) {
         case EV_SND_SOLDEAD: sfx_play(S_SOLDEAD1 + (e->arg & 3)); break;
         /* sizes = quad size x scale from BH2.exe (SPEC-ENGINE-040); one frame per tick */
         case EV_FX_EXPLOSION:
-            if (e->arg) { spawn(FX_EXPLODE_A, e->pos, 1600, 32, T_FX_FPS, 0);   /* unit destroyed: ExplodeA, 400 x 4.0 */
+            if (e->arg) { spawn(FX_EXPLODE_A, RING_A, e->pos, 1600, 32);   /* unit destroyed: ExplodeA, 400 x 4.0 */
                           gfx_shatter(e->slot, e->pos, e->aux[0], e->yaw, e->aux[1], 40, g->shatter, g->shatter_n); }   /* aircraft: chunks of 40 records */
-            else { float p[3] = { e->pos[0], e->pos[1] + 400, e->pos[2] };    /* ground impact: ExplodeV (stands on the ground, 800 tall), 12 frames */
-                   spawn(FX_EXPLODE_V, p, 800, 12, T_FX_FPS, 0); }
+            else spawn(FX_EXPLODE_V, RING_V, e->pos, 800, 12);   /* ground impact: ExplodeV (stands on the ground, 800 tall), 12 frames */
             break;
         case EV_FX_SMOKE: {   /* SMOKEWHITE 0x449700 (missile) / 0x447D40[0..119] (aircraft), SPEC-ENGINE-094 */
             int m = e->arg == GK_MISSILE, i = (m ? 0 : NSMOKE) + (nextsm[m]++ % NSMOKE);
             int day = g->lv.daytime || !m;
             SM[i].live = 1; SM[i].age = 0; SM[i].missile = m;
             memcpy(SM[i].p, e->pos, sizeof SM[i].p);
-            SM[i].size = 40.0f; SM[i].dy = m ? -2.0f : 0.0f;
+            SM[i].size = m ? 40.0f : e->arg == GK_JET ? 240.0f : 160.0f; SM[i].grow = m ? 3.0f : 6.0f; SM[i].dy = m ? -2.0f : 0.0f;
             SM[i].alpha = day ? 1.0f : 0.25f; SM[i].da = day ? 0.016f : 0.004f;
             smoke_step(i);
             break; }
-        case EV_FX_DUST: { float p[3] = { e->pos[0], e->pos[1] + 100, e->pos[2] };   /* DirtHit 80 x 2.0, 10 frames, bottom-anchored */
-                           spawn(FX_DIRT, p, 160, 10, T_FX_FPS, 0); break; }
+        case EV_FX_DUST: spawn(FX_DIRT, RING_DIRT, e->pos, 160, 10); break;          /* DirtHit 80 x 100 x 2.0, 10 frames, bottom-anchored */
         case EV_FX_MUZZLE:                                                   /* ExplodeF quad, size = arg (30 gun, 120 cannon, 50 pistol, 400 tank), 4 active post-tick frames */
-            if (e->arg) spawn(FX_EXPLODE_F, e->pos, e->arg < 400 ? e->arg * g->flash_pct / 100 : e->arg, 4, T_FX_FPS, 0);   /* comfort scale on the player's flashes only (SPEC-GAME-072) */
-            else spawn(FX_TRACER, e->pos, 45, 1, 6.9f, 0);                  /* soldier rifle: tracer flash for 5 ticks */
+            if (e->arg) spawn(FX_EXPLODE_F, RING_MUZZLE, e->pos, e->arg < 400 ? e->arg * g->flash_pct / 100 : e->arg, 4);   /* comfort scale on the player's flashes only (SPEC-GAME-072) */
+            else spawn(FX_EXPLODE_F, RING_MUZZLE, e->pos, 60, 4);                    /* soldier rifle (0x411FBE) */
             break;
-        case EV_FX_SPARK: spawn(FX_EXPLODE_F, e->pos, 60, 16, T_FX_FPS, 0); break;   /* ExplodeF spark 0x477740[0..7], 16 frames (FX-33) */
+        case EV_FX_SPARK: spawn(FX_EXPLODE_F, RING_SPARK, e->pos, e->arg, 16); break;   /* ExplodeF spark 0x477740[0..7], 16 frames (FX-33) */
         case EV_FX_PUFF: { int i = nextpf; nextpf = (nextpf + 1) % NPUFF;            /* the spawn tick already runs the row's first update (spawn precedes the 0x421D18 loop) */
                            PF[i].live = 1; PF[i].age = 0; PF[i].alpha = 1; memcpy(PF[i].p, e->pos, sizeof PF[i].p); memcpy(PF[i].v, e->vel, sizeof PF[i].v);
                            puff_step(i); break; }
         case EV_FX_BRASS: brass(e); break;
-        case EV_FX_BLOOD: spawn(FX_BLOOD, e->pos, 100, 10, T_FX_FPS, 0); break;      /* Blood 200 x 0.5 */
+        case EV_FX_BLOOD: spawn(FX_BLOOD, RING_BLOOD, e->pos, 100, 10); break;      /* Blood 200 x 0.5 */
         case EV_FX_DEBRIS:                                                           /* ground unit: 20 pieces for APCs; Tank turret blows off intact */
                            if (e->arg != GK_TANK && (fabsf(e->pos[0]) > 400 || fabsf(e->pos[2]) > 400))   /* 0x4237F2: the ExplodeA fireball only beyond 400 (SPEC-ENGINE-091) */
-                               spawn(FX_EXPLODE_A, e->pos, 1600, 32, T_FX_FPS, 0);
-                           else if (e->arg == GK_TANK) spawn(FX_EXPLODE_F, e->pos, 800, 16, T_FX_FPS, 0);
+                               spawn(FX_EXPLODE_A, RING_A, e->pos, 1600, 32);
                            if (e->arg == GK_TANK) {
                                int ti = nexttu++ % NTURRET, k = e->slot - 0x31;
-                               TU[ti].live = 1; TU[ti].slot = e->slot; TU[ti].yaw = e->yaw;
+                               TU[ti].live = 1; TU[ti].slot = e->slot; TU[ti].yaw = e->yaw; memcpy(TU[ti].drawn, e->pos, sizeof TU[ti].drawn);
                                if (k >= 0 && k < 12 && g->turret[k].parent < 0) {
                                    memcpy(TU[ti].p, g->turret[k].active ? g->turret[k].pos : e->pos, sizeof TU[ti].p);
                                    memcpy(TU[ti].v, g->turret[k].vel, sizeof TU[ti].v);
@@ -199,7 +200,7 @@ static void add_model(EngScene *sc, int slot, const GameEnt *e, float yaw, float
     if (sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ slot, e->pos[0], e->pos[1], e->pos[2], yaw, yaw2, bare, e->ramp, e->pitch, e->roll, e->gun_pitch };
 }
 static void add_sprite_xy(EngScene *sc, int kind, const float *p, float w, float h, int frame) {
-    if (sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ kind, p[0], p[1], p[2], w, frame, h, 0 };
+    if (sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ kind, p[0], p[1], p[2], w, frame, h, 0, 0 };
 }
 static void add_sprite(EngScene *sc, int kind, const float *p, float size, int frame) {
     add_sprite_xy(sc, kind, p, size, 0, frame);
@@ -266,22 +267,19 @@ void eng_scene(const Game *g, EngScene *sc) {
     for (int i = 0; i < NBRASS; i++)
         if (BR[i].live && sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ 29 + i, BR[i].p[0], BR[i].p[1], BR[i].p[2], BR[i].rot[1], 0, 0, 0, BR[i].rot[0], BR[i].rot[2], 0 };
     for (int i = 0; i < NTURRET; i++)
-        if (TU[i].live && sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ TU[i].slot, TU[i].p[0], TU[i].p[1], TU[i].p[2], TU[i].yaw, 0, 0, 0, TU[i].pitch, TU[i].roll, -20 };
+        if (TU[i].live && sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ TU[i].slot, TU[i].drawn[0], TU[i].drawn[1], TU[i].drawn[2], TU[i].yaw, 0, 0, 0, TU[i].pitch, TU[i].roll, -20 };
     for (int i = 0; i < NFX; i++) {
-        if (!FX[i].life || now - FX[i].born >= FX[i].life) continue;
         int t = now - FX[i].born;
-        float p[3] = { FX[i].p[0], FX[i].p[1] + FX[i].rise * t / T_TICK_HZ, FX[i].p[2] };
-        add_sprite(sc, FX[i].kind, p, FX[i].size, (int)(t * (FX[i].frames > 1 ? FX[i].frames : 1) / FX[i].life));
+        if (t >= FX[i].frames || sc->ns >= sc->scap) continue;
+        sc->s[sc->ns++] = (EngSprite){ FX[i].kind, FX[i].p[0], FX[i].p[1], FX[i].p[2], FX[i].size, t, FX[i].kind == FX_DIRT ? FX[i].size * 1.25f : 0, 0, FX[i].row };
     }
     for (int i = 0; i < NPUFF; i++)
-        if (PF[i].live && sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_SMOKEB, PF[i].p[0], PF[i].p[1], PF[i].p[2], 400, i, 0, PF[i].alpha };   /* SMOKEBLACK quad 400 x scale 1.0 */
+        if (PF[i].live && sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_SMOKEB, PF[i].p[0], PF[i].p[1], PF[i].p[2], 400, 0, 0, PF[i].alpha, 120 + i };   /* SMOKEBLACK quad 400 x scale 1.0, ring rows 120..155 */
     for (int i = 0; i < NSMOKE * 2; i++)
-        if (SM[i].live && sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_SMOKE, SM[i].p[0], SM[i].p[1], SM[i].p[2], SM[i].size, SM[i].missile, 0, SM[i].alpha };
+        if (SM[i].live && sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_SMOKE, SM[i].p[0], SM[i].p[1], SM[i].p[2], SM[i].size, SM[i].missile, 0, SM[i].alpha, i % NSMOKE };
     for (int i = 0; i < GAME_MAX_FIRES; i++) {
         const GameFire *f = &g->fires[i];
         if (!f->active || hypotf(f->pos[0], f->pos[2]) > 32700) continue;
-        float w = 280.0f * f->w, h = 360.0f * f->h;
-        float p[3] = { f->pos[0], f->pos[1] + 0.5f * h, f->pos[2] };
-        add_sprite_xy(sc, FX_FIRE, p, w, h, f->frame);
+        if (sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_FIRE, f->pos[0], f->pos[1], f->pos[2], 280.0f * f->w, f->frame, 360.0f * f->h, 0, i };
     }
 }

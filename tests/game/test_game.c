@@ -3,7 +3,7 @@
 void player_hurt(Game *g, int amount);   /* internal, see src/game/game_int.h */
 void move_fwd(GameEnt *e);   /* internal, see src/game/game_int.h */
 void apply_hit(Game *g, GameEnt *e, int part);
-int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]);
+int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float from[3], const float p[3]);
 GameEnt *spawn_soldier(Game *g, float x, float z, float y, int state, int parent);
 GameEnt *ent_alloc(Game *g, int kind);
 void ai_unit(Game *g, GameEnt *e);
@@ -162,7 +162,7 @@ static void test_damage_matrix(void) {
         if (T[i].slot == 0x85) { memset(e, 0, sizeof *e); e->kind = GK_BOMBER; e->active = 1; e->slot = 0x85; e->hp = 8; }
         e->state = 4; e->hp = e->hp ? e->hp : 8;
         int en = g->enemy, hp = e->hp; float p[3] = { 0, T[i].y, 3000 };
-        int used = projectile_hit(g, e, T[i].part, T[i].pk, p);
+        int used = projectile_hit(g, e, T[i].part, T[i].pk, p, p);
         CHECK(used == !T[i].pass && g->enemy - en == T[i].enemy_d && e->hp - hp == T[i].hp_d && (e->kind == GK_NONE || e->state == GU_DEAD_FALL || e->state == GU_WRECK) == T[i].dead);
         free(g);
     }
@@ -175,7 +175,7 @@ static void test_tank_wreck(void) {
     game_step(g, &in);
     t->active = 1; t->pos[0] = 0; t->pos[2] = 3000; t->yaw = 0; t->speed = 5.5f; t->state = 4; t->hp = 8;
     float p[3] = { 0, 100, 3000 };
-    projectile_hit(g, t, 2, GK_PSHELL, p);
+    projectile_hit(g, t, 2, GK_PSHELL, p, p);
     CHECK(t->kind == GK_TANK && t->state == GU_WRECK && g->enemy == 0);
     float z0 = t->pos[2]; steps(g, &in, 3);
     steps(g, &in, 20); CHECK(t->speed == 0 && t->pos[2] != z0);
@@ -573,7 +573,7 @@ static void test_missile_flight_length(void) {
         for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind == GK_MISSILE) n++;
         if (!n) break;
         live++; game_step(g, &in);
-        for (int i = 0; i < g->n_events; i++) if (g->events[i].type == EV_FX_SMOKE) smoke++;
+        for (int i = 0; i < g->n_events; i++) if (g->events[i].type == EV_FX_SMOKE && !smoke++) CHECK(g->events[i].pos[1] == 800 && hypotf(g->events[i].pos[0], g->events[i].pos[2]) < 101);   /* the first puff stays at the launcher (SPEC-GAME-144) */
     }
     CHECK(live == 90 && smoke == 90 && g->missiles_flying == 0);
     free(g);
@@ -1023,6 +1023,7 @@ static void test_fx31_aim_dice_apc3(void) {
     for (int i = 0; i < 3; i++) {
         GameEnt *gs = ent_alloc(g, GK_PSHELL); gs->active = 1; gs->pos[0] = 0; gs->pos[1] = 105; gs->pos[2] = (float)shell_z[i]; gs->vel[1] = -20;
         game_step(g, &in);
+        { float y[2] = { -1, -2 }; for (int k = 0; k < g->n_events; k++) if (g->events[k].type == EV_FX_DUST || g->events[k].type == EV_FX_EXPLOSION) y[g->events[k].type == EV_FX_DUST] = g->events[k].pos[1]; CHECK(y[0] == y[1]); }   /* the blast stands on the ground cell, like the dust (SPEC-GAME-144) */
         CHECK(count_ev(g, EV_FX_DUST) && count_ev(g, EV_SND_EXMUFFLE) && !count_ev(g, EV_SND_EXCLOSE) && !count_ev(g, EV_SND_EXFAR));
     }
     GameEnt *es = ent_alloc(g, GK_ESHELL); es->active = 1; es->pos[0] = 0; es->pos[1] = 105; es->pos[2] = 500; es->vel[1] = -20;
@@ -1088,16 +1089,20 @@ static void test_fx33_34_40_destroy_events(void) {
     GameEnt *b = ent_alloc(g, GK_PBULLET); b->active = 1; b->pos[0] = 0; b->pos[1] = 150; b->pos[2] = 600; b->vel[2] = 500;
     game_step(g, &in);
     CHECK(count_ev(g, EV_FX_SPARK) && !count_ev(g, EV_FX_DUST) && tk->state == 10);
+    /* SPEC-GAME-144: the flash sits where the bullet was before this tick's move; 200 on a tank, 800 for a shell */
+    #define SPARK_IS(sz, zz) do { const GameEvent *q = NULL; for (int i = 0; i < g->n_events; i++) if (g->events[i].type == EV_FX_SPARK) q = &g->events[i]; CHECK(q && q->arg == (sz) && q->pos[2] == (zz)); } while (0)
+    SPARK_IS(200, 600);
 
     GameEnt *sh = ent_alloc(g, GK_PSHELL); sh->active = 1; sh->pos[0] = 0; sh->pos[1] = 150; sh->pos[2] = 600; sh->vel[2] = 400;
     game_step(g, &in);
     CHECK(tk->state == GU_WRECK && tk->gun_pitch == -20 && count_ev(g, EV_SND_EXFAR) == 1 && count_ev(g, EV_FX_DEBRIS));
+    SPARK_IS(800, 600);
 
     /* CH53 instant kill (shell) emits EV_FX_EXPLOSION + EV_SND_EXFAR; HP<=0 crash emits neither in mid-air */
     GameEnt *ch1 = spawn_unit(g, GK_CH53, 0xB2, 0, 1500, 2000, 0); ch1->state = 2; ch1->hp = 8;
     GameEnt *sh2 = ent_alloc(g, GK_PSHELL); sh2->active = 1; sh2->pos[0] = 0; sh2->pos[1] = 1500; sh2->pos[2] = 1800; sh2->vel[2] = 400;
     game_step(g, &in);
-    CHECK(ch1->kind == GK_NONE && count_ev(g, EV_FX_EXPLOSION) && count_ev(g, EV_SND_EXFAR));
+    CHECK(ch1->kind == GK_NONE && count_ev(g, EV_FX_EXPLOSION) && count_ev(g, EV_SND_EXFAR) && !count_ev(g, EV_FX_SPARK));   /* a shell on an aircraft shows no flash */
 
     GameEnt *ch2 = spawn_unit(g, GK_CH53, 0xB3, 0, 1500, 2000, 0); ch2->state = 2; ch2->hp = 1;
     g->world = shape_world(BIGV, 2); ch2->hold = 1;   /* VF-12: a stepped bullet that hits part 2 takes 1 HP */
@@ -2929,6 +2934,7 @@ static void test_a10_wpn_and_lvl23(void) {
     GameEnt *jt = spawn_unit(g, GK_JET, 0x75, 0, 2000, 2000, 2); jt->hp = 4; jt->hold = 1;
     { float a[3] = { 0, 2000, 1700 }, b[3] = { 0, 2000, 2300 }; fly(g, GK_PBULLET, a, b); }
     CHECK(jt->hp == 4 && jt->state == 2 && count_ev(g, EV_FX_SPARK) == 1 && count_ev(g, EV_FX_SMOKE) == 0);
+    for (int i = 0; i < g->n_events; i++) if (g->events[i].type == EV_FX_SPARK) CHECK(g->events[i].arg == 500);
     free(g);
 
     /* WPN-06: C130 hp <= 0 crash keeps ENEMY until terrain impact (0x40a6be); part 0 shatters & subtracts immediately */

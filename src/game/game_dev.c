@@ -65,7 +65,7 @@ static int kill_nearest(Game *g, int all, char *out, size_t n) {
         GameEnt *best = NULL;
         for (int i = 0; i < GAME_MAX_ENTS; i++) if (is_target(&g->ents[i]) && (!best || hdist(&g->ents[i]) < hdist(best))) best = &g->ents[i];
         if (!best) break;
-        apply_hit(g, best, 0); killed++;   /* the normal kill path: weights, debris, drops */
+        hit_fx(g, best, 0, best->pos); apply_hit(g, best, 0); killed++;   /* the normal kill path: weights, debris, drops */
     } while (all);
     snprintf(out, n, "killed %d, enemy %d -> %d", killed, before, g->enemy);
     return killed ? 0 : -1;

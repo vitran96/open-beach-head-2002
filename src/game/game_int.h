@@ -29,7 +29,8 @@ void player_hurt(Game *g, int amount);
 void enemy_sub(Game *g, int w);
 void shatter_rolls(Game *g, int kind);           /* 6 rolls per debris piece of a shattered unit (SPEC-GAME-112) */
 void apply_hit(Game *g, GameEnt *e, int part);       /* player weapon hit on e (part index from shape) */
-int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float p[3]);   /* 1 = projectile consumed */
+void hit_fx(Game *g, const GameEnt *t, int bullet, const float at[3]);   /* flash, spark or blood of a hit */
+int projectile_hit(Game *g, GameEnt *t, int part, int pk, const float from[3], const float p[3]);   /* 1 = projectile consumed */
 void enemy_fire(Game *g);                            /* cmd shots of jets and cobras, after the projectile pass */
 void enemy_ai(Game *g);                              /* one tick of all enemy units */
 /* enemy projectile: dmg, radius, speed, gravity flag; aimed at P+jitter(+-jx,+-jy,+-jx) */

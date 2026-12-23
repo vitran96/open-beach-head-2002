@@ -447,7 +447,7 @@ static void set_lights(const EngView *v, const float d[3], int daytime, const En
    The pieces' light mask is 0, so every vertex with a normal gets no light at all and draws black. */
 #define NPIECE 114
 #define PIECE_POLYS 48
-typedef struct { int live, np, poly[PIECE_POLYS]; float pos[3], vel[3], rot[3], av[3]; } Piece;
+typedef struct { int live, np, poly[PIECE_POLYS]; float pos[3], drawn[3], vel[3], rot[3], av[3]; } Piece;   /* drawn = position before the last step: the original places a piece before it moves it (SPEC-ENGINE-091) */
 static Piece PC[NPIECE];
 
 static int shatter_build(const ObhGeom *geom, int slot, int chunk, Piece *out, int max_pieces) {
@@ -464,7 +464,7 @@ static int shatter_build(const ObhGeom *geom, int slot, int chunk, Piece *out, i
         int k = rec / chunk;
         if (k >= max_pieces) break;
         Piece *c = &out[k]; if (k + 1 > np) np = k + 1;
-        if (c->np < PIECE_POLYS && drawable(p->type) && p->n >= 3 && p->n <= 8) c->poly[c->np++] = idx[i];
+        if (c->np < PIECE_POLYS && drawable(p->type) && p->n >= 3) c->poly[c->np++] = idx[i];
         rec++;
     }
     free(idx);
@@ -495,6 +495,7 @@ void gfx_shatter_step(void) {                                           /* once 
     for (int i = 0; i < NPIECE; i++) {
         Piece *q = &PC[i]; if (!q->live) continue;
         if (q->pos[1] < 0) { q->live = 0; continue; }
+        memcpy(q->drawn, q->pos, sizeof q->drawn);
         q->vel[0] *= 0.98f; q->vel[2] *= 0.98f; q->vel[1] -= 3;
         for (int a = 0; a < 3; a++) { q->pos[a] += q->vel[a]; q->rot[a] += q->av[a]; }
     }
@@ -503,7 +504,7 @@ int gfx_shatter_live(void) { int n = 0; for (int i = 0; i < NPIECE; i++) n += PC
 static void draw_pieces(void) {
     for (int i = 0; i < NPIECE; i++) {
         const Piece *q = &PC[i]; if (!q->live) continue;
-        Matrix m = hull_matrix(q->rot[2], q->rot[0], q->rot[1], q->pos[0], q->pos[1], q->pos[2]);
+        Matrix m = hull_matrix(q->rot[2], q->rot[0], q->rot[1], q->drawn[0], q->drawn[1], q->drawn[2]);
         for (int j = 0; j < q->np; j++) {
             const ObhPoly *p = &G.polys[q->poly[j]];
             Texture2D tx = { 0 }; int mode = TM_OPAQUE, tex = is_env(p->type) ? p->tex : group_of(p);
@@ -574,27 +575,37 @@ int gfx_drape(int obj, float x, float z, float yaw, float (*out)[5], int cap, in
     return n;
 }
 
-/* SMOKEBLACK (object 524, texture 11, mode 2): out = tex * (1 - alpha) + dst * (1 - tex); each of the 36 ring rows is its own polygon with its own UV order (SPEC-ENGINE-080). */
-static float PUV[36][4][2]; static int puv_ready;
-static void puv_build(void) {
-    static int idx[256]; int total = obh_geom_collect(&G, 524, idx, 256), k = 0;
-    for (int i = 0; i < total && k < 156; i++) {
-        const ObhPoly *p = &G.polys[idx[i]];
-        if (!is_textured(p->type) || p->n != 4) continue;
-        if (k >= 120) for (int c = 0; c < 4; c++) { PUV[k - 120][c][0] = G.verts[p->first + c].u; PUV[k - 120][c][1] = G.verts[p->first + c].v; }
-        k++;
+/* SPEC-ENGINE-097: each row of an effect ring is its own polygon of the pool's object, with its own corner -> UV order (turned or mirrored). */
+#define FXROWS 156
+static float FXUV[FX_COUNT][FXROWS][4][2]; static int fxuv_ready;
+static void fxuv_build(void) {
+    static const short OBJ[FX_COUNT] = { [FX_TRACER] = 520, [FX_FLARE] = 522, [FX_SMOKE] = 523, [FX_SMOKEB] = 524, [FX_EXPLODE_V] = 525, [FX_EXPLODE_F] = 526, [FX_EXPLODE_A] = 527, [FX_FIRE] = 528, [FX_DIRT] = 529, [FX_BLOOD] = 530 };
+    static int idx[FXROWS + 1];
+    for (int f = 0; f < FX_COUNT; f++) {
+        int total = OBJ[f] ? obh_geom_collect(&G, OBJ[f], idx, FXROWS + 1) : 0;
+        for (int i = 0, k = 0; i < total && i <= FXROWS && k < FXROWS; i++) {
+            const ObhPoly *p = &G.polys[idx[i]];
+            if (!is_textured(p->type) || p->n != 4) continue;
+            for (int c = 0; c < 4; c++) { FXUV[f][k][c][0] = G.verts[p->first + c].u; FXUV[f][k][c][1] = G.verts[p->first + c].v; }
+            k++;
+        }
     }
-    puv_ready = 1;
+    fxuv_ready = 1;
 }
-static void draw_puff(Camera3D cam, Texture2D t, const EngSprite *s) {
-    if (!puv_ready) puv_build();
+const float (*gfx_effect_uv(int kind, int row))[2] { if (!fxuv_ready) fxuv_build(); return (const float (*)[2])FXUV[kind][row % FXROWS]; }
+
+/* Camera-facing effect quad. ExplodeV, DirtHit and fire stand on their position: the first two turn about that base point with the whole camera, fire by yaw only. */
+static void draw_effect(Camera3D cam, Texture2D t, Rectangle src, const EngSprite *s, float w, float h, Color c) {
+    const float (*uv)[2] = gfx_effect_uv(s->kind == FX_SMOKE && !s->frame ? FX_SMOKEB : s->kind, s->row);   /* the aircraft smoke rows are rows 0..119 of the black pool */
     Matrix v = GetCameraMatrix(cam);
     Vector3 r = { v.m0, v.m4, v.m8 }, u = { v.m1, v.m5, v.m9 };
-    float h = s->size * 0.5f, cx[4] = { -1, -1, 1, 1 }, cy[4] = { 1, -1, -1, 1 };   /* corners in file order: TL, BL, BR, TR */
-    rlSetTexture(t.id); rlBegin(RL_QUADS); rlColor4f(s->alpha, s->alpha, s->alpha, 1);
-    for (int c = 0; c < 4; c++) {
-        rlTexCoord2f(PUV[s->frame % 36][c][0], PUV[s->frame % 36][c][1]);
-        rlVertex3f(s->x + h * (cx[c] * r.x + cy[c] * u.x), s->y + h * (cx[c] * r.y + cy[c] * u.y), s->z + h * (cx[c] * r.z + cy[c] * u.z));
+    if (s->kind == FX_FIRE) u = (Vector3){ 0, 1, 0 };                /* r is already horizontal */
+    int base = s->kind == FX_FIRE || s->kind == FX_EXPLODE_V || s->kind == FX_DIRT;
+    float cx[4] = { -0.5f * w, -0.5f * w, 0.5f * w, 0.5f * w }, top = base ? h : 0.5f * h, bot = base ? 0 : -0.5f * h, cy[4] = { top, bot, bot, top };   /* corners in file order: TL, BL, BR, TR */
+    rlSetTexture(t.id); rlBegin(RL_QUADS); rlColor4ub(c.r, c.g, c.b, c.a);
+    for (int k = 0; k < 4; k++) {
+        rlTexCoord2f((src.x + uv[k][0] * src.width) / t.width, (src.y + uv[k][1] * src.height) / t.height);
+        rlVertex3f(s->x + cx[k] * r.x + cy[k] * u.x, s->y + cx[k] * r.y + cy[k] * u.y, s->z + cx[k] * r.z + cy[k] * u.z);
     }
     rlEnd(); rlSetTexture(0);
 }
@@ -620,6 +631,7 @@ int gfx_effect_order(const float eye[3], const float dir[3], const EngSprite *sp
     for (int i = 0; i < n; i++) {
         if (is_keyed(sp[i].kind)) continue;
         float d = (sp[i].x - eye[0]) * dir[0] + (sp[i].y - eye[1]) * dir[1] + (sp[i].z - eye[2]) * dir[2];
+        if (sp[i].kind == FX_FIRE && dir[1] > 0) d += sp[i].size_y * dir[1];   /* the far corner of an upright quad seen from below */
         if (d < (sp[i].kind == FX_SHADOW ? -300 : T_NEAR)) continue;   /* a quad nearer than the near plane is dropped whole (0x42EDD2) */
         o[k++] = (Sorted){ i, (int)lrintf(d) >> 2, pool_rank(&sp[i]) };
     }
@@ -671,7 +683,7 @@ static void draw_effects(Camera3D cam, const EngSprite *sp, int n) {
     unsigned last_tex = 0; int cur = 0;                                                     /* 0 none, 1 screen, 2 alpha, 3 multiply: switch only on change (each switch flushes the batch) */
     #define BLEND(w) do { int _w = (w); if (_w != cur) { ST_PERF.blends++; if (cur) EndBlendMode(); cur = _w; if (_w == 1) begin_screen(); else if (_w == 4) begin_mode(TM_INV); else BeginBlendMode(_w == 2 ? BLEND_ALPHA : BLEND_MULTIPLIED); } } while (0)
     for (int i = 0; i < n; i++) {
-        const EngSprite *s = &sp[o[i].i]; Vector3 p = { s->x, s->y, s->z };
+        const EngSprite *s = &sp[o[i].i];
         if (s->kind == FX_SHADOW) {
             BLEND(3);
             static float dv[192][5]; int tx = -1, nv = gfx_drape(s->frame, s->x, s->z, s->size, dv, 192, &tx);   /* size = yaw, frame = shadow object */
@@ -680,15 +692,13 @@ static void draw_effects(Camera3D cam, const EngSprite *sp, int n) {
             rlEnd(); rlSetTexture(0);
             continue;
         }
-        if (s->kind == FX_SMOKEB) { BLEND(4); draw_puff(cam, gfx_tex(11, NULL), s); continue; }
-        if (s->kind == FX_SMOKE) {
+        if (s->kind == FX_SMOKEB || s->kind == FX_SMOKE) {
             Texture2D ts = gfx_tex(11, NULL);
             if (!ts.id) continue;
-            float a = s->alpha < 0 ? 0 : s->alpha > 1 ? 1 : s->alpha;
-            unsigned char v = (unsigned char)lroundf(a * 255.0f);
+            unsigned char v = (unsigned char)lroundf(Clamp(s->alpha, 0, 1) * 255.0f);
             ST_PERF.sprites++; if (ts.id != last_tex) { ST_PERF.sprite_tex++; last_tex = ts.id; }
-            BLEND(s->frame ? 1 : 4);   /* 0x449700 missile screen blend vs 0x447D40[0..119] aircraft subtractive (SPEC-ENGINE-094) */
-            DrawBillboardRec(cam, ts, (Rectangle){ 0, 0, (float)ts.width, (float)ts.height }, p, (Vector2){ s->size, s->size }, (Color){ v, v, v, 255 });
+            BLEND(s->kind == FX_SMOKE && s->frame ? 1 : 4);   /* 0x449700 missile screen blend vs 0x447D40 subtractive (SPEC-ENGINE-094) */
+            draw_effect(cam, ts, (Rectangle){ 0, 0, (float)ts.width, (float)ts.height }, s, s->size, s->size, (Color){ v, v, v, 255 });
             continue;
         }
         Texture2D t; Rectangle src; int mode;
@@ -707,7 +717,7 @@ static void draw_effects(Camera3D cam, const EngSprite *sp, int n) {
         BLEND(mode == TM_ADD ? 1 : mode == TM_MULT ? 3 : 2);
         Color tint = sprite_tint(s->kind, night);
         float bh = s->size_y > 0 ? s->size_y : s->size * src.height / src.width;
-        DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, bh }, tint);
+        draw_effect(cam, t, src, s, s->size, bh, tint);
     }
     if (cur) EndBlendMode();
     rlDrawRenderBatchActive();                                      /* SPEC-ENGINE-089: submit the batched sprites while the mask is still off */
