@@ -883,5 +883,41 @@
     "tick": 200,
     "size": "800x600",
     "out": "out/trace/shot-w6-air-shatter"
+  },
+  {
+    "name": "w6-air-smoke",
+    "rows": [
+      "VIS-12"
+    ],
+    "scenario": "cobra-down",
+    "seed": 1,
+    "tick": 845,
+    "size": "800x600",
+    "out": "out/trace/shot-w6-air-smoke"
+  },
+  {
+    "name": "w6-pistol-kick",
+    "rows": [
+      "WPN-20"
+    ],
+    "level": 1,
+    "seed": 1,
+    "tick": 12,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 13,
+      "events": [
+        {
+          "tick": 8,
+          "key": "g"
+        },
+        {
+          "tick": 10,
+          "lbutton": 1,
+          "duration": 3
+        }
+      ]
+    },
+    "out": "out/trace/shot-w6-pistol-kick"
   }
 ]

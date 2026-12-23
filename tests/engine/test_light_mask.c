@@ -1,5 +1,6 @@
 /* SPEC-ENGINE-078: per-object night flare/spotlight mask (derived-2026-11-28.md D13). */
 #include "engine/engine.h"
+#include <math.h>
 #include <stdio.h>
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, #c); return 1; } } while (0)
@@ -54,6 +55,13 @@ int main(void) {
     /* Multi-flare selective bits on a C130 at (0, 0) */
     const float fl_sel[4][3] = { { 7000, 0, 0 }, { 6200, 0, 0 }, { 0, 0, 6270 }, { 0, 0, -6269 } };
     CHECK(gfx_light_mask(0xD2, 0, 0, 0, 0, fl_sel, 4) == (8 | 32));
+
+    /* SPEC-ENGINE-098: the spot sits at (0,820,0) of object 1: level view = straight above, 30 degrees down at yaw 0 (forward -z) = 410 forward; the shake does not move it */
+    float p[3], d[3];
+    gfx_spot(&(EngView){ 0 }, p, d);
+    CHECK(fabsf(p[1] - 820) < .01f && fabsf(p[2]) < .01f && fabsf(d[2] + 1) < 1e-5f);
+    gfx_spot(&(EngView){ .yaw = -2, .shake = 2, .pitch = -30 }, p, d);
+    CHECK(fabsf(p[0]) < .01f && fabsf(p[1] - 710.14f) < .1f && fabsf(p[2] + 410) < .1f && fabsf(d[1] + .5f) < 1e-5f && fabsf(d[0]) < 1e-5f);
 
     puts("light mask ok");
     return 0;

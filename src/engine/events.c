@@ -221,7 +221,6 @@ void eng_scene(const Game *g, EngScene *sc) {
     for (int i = 0; i < GAME_MAX_ENTS; i++) {
         const GameEnt *e = &g->ents[i];
         if (!e->kind || !e->active) continue;
-        if (hypotf(e->pos[0], e->pos[2]) > 32700) continue;           /* far clip only (SPEC-ENGINE-074) */
         float yaw = e->yaw, v = atan2f(-e->vel[0], -e->vel[2]) * 180.0f / 3.14159265f;
         switch (e->kind) {
         case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3:
@@ -279,7 +278,7 @@ void eng_scene(const Game *g, EngScene *sc) {
         if (SM[i].live && sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_SMOKE, SM[i].p[0], SM[i].p[1], SM[i].p[2], SM[i].size, SM[i].missile, 0, SM[i].alpha, i % NSMOKE };
     for (int i = 0; i < GAME_MAX_FIRES; i++) {
         const GameFire *f = &g->fires[i];
-        if (!f->active || hypotf(f->pos[0], f->pos[2]) > 32700) continue;
+        if (!f->active) continue;
         if (sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_FIRE, f->pos[0], f->pos[1], f->pos[2], 280.0f * f->w, f->frame, 360.0f * f->h, 0, i };
     }
 }

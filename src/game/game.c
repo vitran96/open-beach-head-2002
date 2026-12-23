@@ -55,6 +55,10 @@ float game_cannon_recoil(const Game *g) {   /* original counter set to 8 on firi
     int k = 30 - g->cannon_cd;
     return g->cannon_cd > 0 && k >= 0 && k < 8 ? RC[k] : 0;
 }
+void game_gun_kick(const Game *g, float out[4]) {   /* 0x4154C1..0x415595 barrels, 0x415601..0x41568B pistol; indexed by the ticks left */
+    static const float BARREL[7] = { 0, 0, 15, 30, 45, 60, 30 }, PITCH[6] = { 0, 0, 2, 3, 2, 0 }, BOLT[6] = { 0, 0, 8, 12, 8, 0 };
+    out[0] = BARREL[g->kick[0]]; out[1] = BARREL[g->kick[1]]; out[2] = PITCH[g->kick[2]]; out[3] = BOLT[g->kick[2]];
+}
 int game_land(const Game *g, float x, float z) {
     if (!g->world || !g->world->have_maps) return 1;
     if (fabsf(x) >= 15000 || fabsf(z) >= 15000) return 0;
@@ -340,7 +344,7 @@ static void load_level(Game *g, const ObhLevel *lv, int n) {
     g->clip = 15; g->countdown = 150; g->msg_prize = -1;
     g->weapon = g->bullets ? 0 : 2;   /* every level load selects the MG (0x429201 wmode=0; orig tank-shot s1 t414: 1 -> 0), pistol when no rounds (0x42A350) */
     g->rail_loaded[0] = g->rail_loaded[1] = 0; g->bomber_ready = lv->bombers;
-    g->yaw = 180; g->pitch = T_START_PITCH; g->shake = 0; g->gun_phase = 1; g->cannon_cd = g->pistol_held = 0;   /* Frame 0 runs 0x401af0 before 0x4050F1 (phase 0->1) */
+    g->yaw = 180; g->pitch = T_START_PITCH; g->shake = 0; g->gun_phase = 1; g->cannon_cd = g->pistol_held = 0; memset(g->kick, 0, sizeof g->kick);   /* Frame 0 runs 0x401af0 before 0x4050F1 (phase 0->1) */
     g->altgun2_spin = 0; g->altgun2_roll = 0;
     g->soldier_ring = 0;   /* 0x447868/0x44786c rocket rings persist across levels (0x429201) */
     for (int i = 0; i < GAME_MAX_ENTS; i++) { g->ents[i].slot = i < GAME_LEVEL_ENTS ? i : -1; g->ents[i].parent = -1; }
@@ -442,6 +446,7 @@ static void fire_select(Game *g, const GameInput *in) {
         g->bomber_ready = 0;
     }
     if (g->cannon_cd > 0) g->cannon_cd--;
+    for (int i = 0; i < 3; i++) if (g->kick[i] > 0) g->kick[i]--;
 }
 
 /* SPEC-GAME-117: the gun, shell and pistol shots are made late in the tick (request flags 0x463CE4 / 0x463DDC / 0x463D60 / 0x463E58 are consumed at 0x41EFCA..0x41FD..., after the
@@ -467,6 +472,7 @@ static int fire_shots(Game *g, const GameInput *in) {   /* returns 1 when a bras
         g->gun_phase = (g->gun_phase + 1) % (alt ? 3 : 7);   /* free-running phase (0x44784c, 0x401af0..0x401c5f) */
         if (shot && g->bullets > 0 && fire) {
             float side = alt ? 8 : (g->gun_phase == 1 ? -30 : 30);   /* barrels alternate */
+            if (!alt) g->kick[side > 0] = 6;
             if (pshot(g, GK_PBULLET, 500, alt ? 81 : 221, side, 30, alt ? 10 : 0)) {
                 g->bullets -= dec; ev(g, EV_SND_MG, NULL, alt);
                 if (alt == 2) g->altgun2_spin = 2;
@@ -481,8 +487,8 @@ static int fire_shots(Game *g, const GameInput *in) {   /* returns 1 when a bras
         }
         if (g->gun_phase > 0 && ++g->gun_phase > 30) g->gun_phase = 0;   /* 0x401cc6..0x401cee */
     } else if (g->weapon == 2) {
-        if (fire && !g->pistol_held && g->clip > 0 && g->gun_phase == 0 && pshot(g, GK_PBULLET, 400, 101, 0, 50, 4)) {
-            g->pistol_held = 1; g->clip--; brass = 1; ev(g, EV_SND_PISTOL, NULL, 0);   /* clip decrements even under cheat_ammo (0x4154B7) */
+        if (fire && !g->pistol_held && g->clip > 0 && g->gun_phase == 0 && pshot(g, GK_PBULLET, 400, 101, 5, 50, 4)) {
+            g->pistol_held = 1; g->kick[2] = 5; g->clip--; brass = 1; ev(g, EV_SND_PISTOL, NULL, 0);   /* clip decrements even under cheat_ammo (0x4154B7) */
             float f[3], br[3]; mount_dir(g, f);
             br[0] = f[0] * 90; br[1] = f[1] * 90 + 800; br[2] = f[2] * 90; ev(g, EV_FX_BRASS, br, 1); g->events[g->n_events - 1].yaw = g->yaw;
         }

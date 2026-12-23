@@ -411,8 +411,11 @@ void gfx_set_altgun2_roll(float roll) { altgun2_roll = roll; }
 Matrix gfx_weapon_matrix(const EngView *v, const ObhGeom *geom, int slot) {
     Matrix m = MatrixMultiply(MatrixMultiply(MatrixRotateX(v->pitch * DEG), MatrixRotateY((v->yaw + v->shake) * DEG)), MatrixTranslate(0, 800, 0));
     if (geom && geom->objects) {
-        for (int k = slot, g = 0; k >= 0 && k < geom->n_objects && k != 19 && g < 4; k = geom->objects[k].link, g++)
-            m = MatrixMultiply(MatrixTranslate(tr(&geom->objects[k], 0), tr(&geom->objects[k], 1), tr(&geom->objects[k], 2)), m);
+        for (int k = slot, g = 0; k >= 0 && k < geom->n_objects && k != 19 && g < 4; k = geom->objects[k].link, g++) {
+            float z = k == 21 ? v->kick[0] : k == 22 ? v->kick[1] : k == 27 ? v->kick[3] : 0;   /* SPEC-ENGINE-100 */
+            m = MatrixMultiply(MatrixTranslate(tr(&geom->objects[k], 0), tr(&geom->objects[k], 1), tr(&geom->objects[k], 2) + z), m);
+            if (k == 26) m = MatrixMultiply(MatrixRotateX(v->kick[2] * DEG), m);
+        }
     }
     if (slot == 24 && v->cannon_recoil > 0) m = MatrixMultiply(MatrixTranslate(0, 0, v->cannon_recoil), m);
     if (slot == 25 && altgun2_roll != 0) m = MatrixMultiply(MatrixRotateZ(altgun2_roll * DEG), m);
@@ -425,13 +428,19 @@ static void draw_weapons(const EngView *v, Color tint) {
 }
 
 static int night;                                                   /* 1 = night frame (soldier sprites darkened) */
-static void set_lights(const EngView *v, const float d[3], int daytime, const EngSprite *sp, int ns) {
+/* SPEC-ENGINE-098: the spot is (0,820,0) / (0,0,-1) of object 1, which turns with the pitch and the unshaken yaw: looking down moves the light forward */
+void gfx_spot(const EngView *v, float pos[3], float dir[3]) {
+    eng_view_dir(&(EngView){ .yaw = v->yaw + v->shake, .pitch = v->pitch }, dir);
+    eng_view_dir(&(EngView){ .yaw = v->yaw + v->shake, .pitch = v->pitch + 90 }, pos);
+    for (int i = 0; i < 3; i++) pos[i] *= 820;
+}
+static void set_lights(const EngView *v, int daytime, const EngSprite *sp, int ns) {
     int nf = 0, on = v->spot && !daytime, ni = !daytime;
     memset(L_FL, 0, sizeof L_FL);
     for (int i = 0; i < ns && nf < 4; i++)                           /* deployed flares are the point lights */
         if (sp[i].kind == FX_FLARE && sp[i].size > 100) { L_FL[nf][0] = sp[i].x; L_FL[nf][1] = sp[i].y; L_FL[nf][2] = sp[i].z; nf++; }
     L_NF = nf; L_DAY = daytime; L_SPOT = on;
-    float sp3[3] = { 0, 820, 0 };
+    float sp3[3], d[3]; gfx_spot(v, sp3, d);
     SetShaderValue(lit, lit_loc[0], &ni, SHADER_UNIFORM_INT);
     SetShaderValue(lit, lit_loc[1], sp3, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, lit_loc[2], d, SHADER_UNIFORM_VEC3);
@@ -444,7 +453,7 @@ static void set_lights(const EngView *v, const float d[3], int daytime, const En
 /* ---------- unit shatter (SPEC-ENGINE-091, 0x4232FA/0x4237F2) ----------
    A destroyed unit's hull display list is cut into chunks of `chunk` consecutive records (40, or 20 for APCs); every chunk is one debris
    entity (slots 0x218..0x289) that keeps the hull's pose, spins about the hull origin and flies off. A new shatter clears all old pieces.
-   The pieces' light mask is 0, so every vertex with a normal gets no light at all and draws black. */
+   The pieces' light mask is 0, so every vertex with a normal gets no light at all and draws black; Smooth and Reflected polygons take no light anyway and keep their look. */
 #define NPIECE 114
 #define PIECE_POLYS 48
 typedef struct { int live, np, poly[PIECE_POLYS]; float pos[3], drawn[3], vel[3], rot[3], av[3]; } Piece;   /* drawn = position before the last step: the original places a piece before it moves it (SPEC-ENGINE-091) */
@@ -504,7 +513,7 @@ int gfx_shatter_live(void) { int n = 0; for (int i = 0; i < NPIECE; i++) n += PC
 static void draw_pieces(void) {
     for (int i = 0; i < NPIECE; i++) {
         const Piece *q = &PC[i]; if (!q->live) continue;
-        Matrix m = hull_matrix(q->rot[2], q->rot[0], q->rot[1], q->drawn[0], q->drawn[1], q->drawn[2]);
+        Matrix m = hull_matrix(q->rot[2], q->rot[0], q->rot[1], q->drawn[0], q->drawn[1], q->drawn[2]), mv = MatrixMultiply(m, rlGetMatrixModelview());
         for (int j = 0; j < q->np; j++) {
             const ObhPoly *p = &G.polys[q->poly[j]];
             Texture2D tx = { 0 }; int mode = TM_OPAQUE, tex = is_env(p->type) ? p->tex : group_of(p);
@@ -517,10 +526,11 @@ static void draw_pieces(void) {
                 for (int c = 0; c < 3; c++) {
                     const ObhVert *v = &G.verts[p->first + ix[c]];
                     Vector3 w = Vector3Transform((Vector3){ v->x, v->y, v->z }, m);
-                    float sh = 0.0f;                                           /* mask 0: no light reaches any vertex of a piece (every colour in the original pair is black) */
+                    float sh = has_normal(p->type) ? 0.0f : shade(p, v), tu = v->u, tv = v->v;   /* light mask 0: vertices with a normal draw black, baked and mirror ones keep their colour */
+                    if (is_env(p->type)) { Vector3 n = Vector3Normalize(Vector3Subtract(Vector3Transform((Vector3){ v->nx, v->ny, v->nz }, mv), (Vector3){ mv.m12, mv.m13, mv.m14 })); tu = 0.5f + 0.5f * n.x; tv = 0.5f - 0.5f * n.y; }   /* as ENV_VS */
                     int white = tex >= 0 && tx.id;
                     rlColor4ub((unsigned char)((white ? 255 : p->r) * sh), (unsigned char)((white ? 255 : p->g) * sh), (unsigned char)((white ? 255 : p->b) * sh), 255);
-                    rlTexCoord2f(is_env(p->type) ? 0.5f + 0.5f * v->nx : v->u, is_env(p->type) ? 0.5f - 0.5f * v->ny : v->v); rlVertex3f(w.x, w.y, w.z);
+                    rlTexCoord2f(tu, tv); rlVertex3f(w.x, w.y, w.z);
                 }
             }
             rlEnd();
@@ -817,7 +827,7 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
     if (!ready) return;
     Color tint = WHITE;                                              /* night darkness comes from the lights, not a tint */
     night = !daytime;
-    set_lights(v, d, daytime, s, ns);
+    set_lights(v, daytime, s, ns);
     rlSetClipPlanes(T_NEAR, T_FAR);
     BeginMode3D(cam);
     rlViewport(vr.x, oh - vr.y - vr.h, vr.w, vr.h);                  /* BeginMode3D takes its aspect from the whole framebuffer: use the view's */

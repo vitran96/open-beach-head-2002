@@ -1,4 +1,4 @@
-/* SPEC-ENGINE-074: eng_scene draws every active entity up to the 32700 far clip, no per-class distance cull. */
+/* SPEC-ENGINE-074: eng_scene draws every active entity at any distance: the 32700 limit is view depth, cut by the far plane. */
 #include "engine/engine.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +17,6 @@ int main(void) {
     Game *g = calloc(1, sizeof *g);
     CHECK(drawn(g, 0xd0, GK_JET, 0, 2500, 14000) == 1);        /* was culled at 5670 */
     CHECK(drawn(g, 0x25, GK_TANK, 700, 0, 5900) == 1);         /* was culled at 5288 */
-    CHECK(drawn(g, 0xd0, GK_JET, 0, 2500, 33000) == 0);        /* beyond the far clip */
+    CHECK(drawn(g, 0xd0, GK_JET, 0, 2500, 33000) == 1);        /* nearer than 32700 in view depth when the camera is pitched */
     free(g); puts("scene far ok"); return 0;
 }

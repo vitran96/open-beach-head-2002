@@ -2031,6 +2031,16 @@ static void test_wave2b(void) {
             free(g);
         }
     }
+    {   /* SPEC-ENGINE-100: twin barrels 30, 60, 45, 30, 15, 0 from the shot, left first, right 3 ticks later; pistol pitch / bolt start one tick after the shot */
+        static const float B[8] = { 30, 60, 45, 30, 15, 0, 0, 0 }, P[6] = { 0, 2, 3, 2, 0, 0 }, Z[6] = { 0, 8, 12, 8, 0, 0 };
+        Game *g = wave2b_game(5); g->weapon = 0; g->lv.altgun = 0; g->gun_phase = 0; g->bullets = 50; GameInput fire = { 0 }; fire.fire = 1; float k[4];
+        for (int t = 0; t < 8; t++) { game_step(g, t < 4 ? &fire : &in); game_gun_kick(g, k); CHECK(k[0] == B[t] && k[1] == (t < 3 ? 0 : B[t - 3])); }
+        g->weapon = 2; g->gun_phase = 0; g->clip = 5; g->pistol_held = 0;
+        for (int t = 0; t < 6; t++) { game_step(g, &fire); game_gun_kick(g, k); CHECK(k[2] == P[t] && k[3] == Z[t]);
+            if (!t) { const GameEvent *m = NULL; for (int i = 0; i < g->n_events; i++) if (g->events[i].type == EV_FX_MUZZLE) m = &g->events[i];
+                      float a = g->yaw * 3.14159265f / 180; CHECK(m && fabsf(m->pos[0] * cosf(a) - m->pos[2] * sinf(a) - 5) < .01f); } }   /* SPEC-GAME-117: 5 to the right */
+        free(g);
+    }
     {   /* D4: cannon barrel recoil along the model's +Z: 36, 72, 60, 48, 36, 24, 12, 0 on the ticks from the firing tick, nothing before or after (0x4155A0) */
         static const float RC[9] = { 36, 72, 60, 48, 36, 24, 12, 0, 0 };
         Game *g = wave2b_game(5); g->weapon = 1; g->gun_phase = 0; g->shells = 5; GameInput fire = { 0 }; fire.fire = 1;

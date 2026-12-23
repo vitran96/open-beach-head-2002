@@ -140,7 +140,7 @@ static int frame(void) {
             return 0;
         }
         if (!shot && !devopen) input_poll(&in);                 /* Esc sets in.quit: the sim ends the run at once (SPEC-GAME-061) */
-        EngView view = { 180, 0, 0, 0, 1 };
+        EngView view = { .yaw = 180, .altgun = 1 };
         EngHud h = { 100, 0, 1, 0, 1, level, 0, 0, 0 };
         int day = 1; t1 = t0;
         int extra = 0, frozen = 0;                              /* extra: ticks owed to a control `step`; frozen: control pause */
@@ -175,7 +175,7 @@ static int frame(void) {
             }
             t1 = GetTime();
             if (G.level != level) { if (use_ui) ui_level_won(&G, level); level = G.level; }   /* the sim moved on to the next level itself */
-            view.yaw = G.yaw - G.view_shake;   /* 0x403d3d..0x403d9b: angle = -yaw*k + shake*k = -(yaw - shake) */ view.shake = G.view_shake; view.pitch = G.pitch; view.cannon_recoil = game_cannon_recoil(&G); view.weapon = G.weapon; view.altgun = G.lv.altgun;
+            view.yaw = G.yaw - G.view_shake;   /* 0x403d3d..0x403d9b: angle = -yaw*k + shake*k = -(yaw - shake) */ view.shake = G.view_shake; view.pitch = G.pitch; view.cannon_recoil = game_cannon_recoil(&G); game_gun_kick(&G, view.kick); view.weapon = G.weapon; view.altgun = G.lv.altgun;
             view.spot = game_spot_on(&G); view.no_crosshair = !G.lv.crosshair;   /* the level's Crosshair line (0x429F3D); all shipped levels have it */
 #ifdef OBH_DEV
             dev_overlay_view(&view);

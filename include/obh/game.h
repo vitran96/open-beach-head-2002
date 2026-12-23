@@ -123,6 +123,7 @@ typedef struct {
     int cheat_ammo, cheat_shield, sound_on, loose, invert;
     /* view */
     float yaw, pitch, shake, view_shake; /* camera yaw = yaw + view_shake (CamMatrix runs before AI/projectiles, SPEC-GAME-044) */
+    int kick[3];           /* ticks left of the recoil: left barrel, right barrel, pistol (SPEC-ENGINE-100) */
     int gun_phase, cannon_cd, pistol_held, fire_suppressed; /* weapon cadence internals */
     int altgun2_spin; float altgun2_roll; /* AltGun2 barrel spin counter & roll angle in deg (VIS-19, 0x415695) */
     unsigned flare_serial;          /* internal: launch order of in-flight flares */
@@ -155,6 +156,7 @@ float game_ground(const Game *g, float x, float z);   /* terrain height (bilinea
 void game_ent_pos(const GameEnt *e, float out[3]);   /* world position as drawn / traced: a hanging paratrooper swings under its carrier (SPEC-GAME-122); everything else is e->pos */
 int game_spot_on(const Game *g);   /* render-time searchlight rule: level has a Spotlight and shield >= 26 (0x4021C4); main.c view.spot and ctl.c state spot_on both use it */
 float game_cannon_recoil(const Game *g);   /* barrel offset along the cannon model's local +Z for this tick (SPEC-ENGINE-077; wired in src/main.c view.cannon_recoil; tested in test_game.c): 36,72,60,48,36,24,12,0 after the firing tick */
+void game_gun_kick(const Game *g, float out[4]);   /* recoil of the other in-view guns this tick: left / right barrel z, pistol pitch, bolt z (SPEC-ENGINE-100) */
 float game_ground_cell(const Game *g, float x, float z);   /* 8 * nearest hmap cell (no interpolation); caller keeps |x|,|z| < 15000 */
 int game_land(const Game *g, float x, float z);       /* 1 if material byte < 0x20 (ground units may spawn) */
 void game_view_dir(const Game *g, float out[3]);      /* camera forward unit vector incl. shake */
