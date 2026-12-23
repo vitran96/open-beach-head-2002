@@ -77,22 +77,21 @@ const mad = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.lengt
 const gridNums = (hex) => hex.match(/../g).map((x) => parseInt(x, 16));
 
 const shots = {};      // name -> metrics, in visiting order
-let lastName = null;
+let lastName = null, lastPng = null;
 const NOGOLDEN = new Set(['vehdata']);   // the model turns with wall-clock time
 async function look(name) {
   await park(); await g.step(2);
   const p = await g.shot(name), png = fs.readFileSync(p), m = metrics(png);
   assert.ok(m.sd > 3 && m.range > 20, `${name}: picture is blank (luminance sd ${m.sd.toFixed(1)}, range ${m.range})`);
-  if (lastName) assert.ok(mad(gridNums(m.grid), gridNums(shots[lastName].grid)) > 0.3, `${name}: identical to the previous screen ${lastName}`);
-  shots[name] = m; lastName = name;
+  if (lastName) { const d = diffShotBuffers(lastPng, png).diffPct; assert.ok(d > 1, `${name}: identical to the previous screen ${lastName} (${d} % of the pixels differ)`); }
+  shots[name] = m; lastName = name; lastPng = png;
   const orig = path.join(root, `out/trace/shot-b6-ui-${ORIG[name]}/orig.png`);
   if (ORIG[name] && fs.existsSync(orig)) {
     const d = diffShotBuffers(fs.readFileSync(orig), png);
-    if (d.sizeMatch) assert.ok(d.diffPct <= (PAIR_LIMIT[name] ?? 12), `${name}: ${d.diffPct} % of the pixels differ from the original capture`);
+    if (d.sizeMatch) assert.ok(d.diffPct <= PAIR_LIMIT, `${name}: ${d.diffPct} % of the pixels differ from the original capture`);
   }
 }
-// known gaps (KNOWN-GAPS, UI-02 / UI-11): their pair diff is above 12 % today; the limit is their recorded value plus a margin, lower it when fixed
-const PAIR_LIMIT = { title: 13.5, slides_overview: 16.5 };
+const PAIR_LIMIT = 3;   // SPEC-UI-112: without the half pixel the title is at 5.5 %
 const ORIG = { title: 'title', main_file: 'file', main_options: 'options', main_help: 'help', video: 'video', audio: 'audio', controls: 'controls', slides_overview: 'overview',
   vehlist: 'weapons', scores: 'scores', slides_credits: 'credits', final: 'final' };
 function goldenCheck() {
