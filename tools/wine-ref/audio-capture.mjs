@@ -5,7 +5,7 @@
 //   l1         out/audio/wine-l1.wav (+ .json): Level 1 fire 0..599, idle 600..899
 //   title      out/audio/wine-title.wav & wine-title-full.wav (+ .json): intro + 10 s after skip click (AUD-02)
 //   menu-sfx   out/audio/wine-menu-sfx.wav (+ .json): Music=0 menu click/hover sequence for entries 2, 0, 3 (AUD-13)
-//   menu-fade  out/audio/wine-fade-final.wav & wine-fade-play.wav (+ .json): QUIT 3000 ms & PLAY 500 ms fades (AUD-14)
+//   menu-fade  out/audio/wine-fade-{final,play,ref}.wav (+ .json): QUIT 3000 ms & title PLAY 500 ms fades and the same music unfaded; a screenshot per step (AUD-14, compare with tools/trace/audiocmp.mjs)
 //   l1-trims   out/audio/wine-{l1,soldead,exbig}.wav (+ .json): Soldead2/4 (-5 dB) & ExBig (|z|*-0.15 cB) trims (AUD-15)
 // Isolation: a temporary PipeWire/Pulse null sink is created and Wine is pointed at it with PULSE_SINK, so only the game is recorded
 // (the desktop keeps playing to the real sink; no user audio setting is changed, the null sink is unloaded on exit).
@@ -48,8 +48,9 @@ for (const s of ['SIGINT', 'SIGTERM']) process.once(s, () => process.exit(130));
 
 async function startRec(file) {
   rmSync(file, { force: true });
-  const p = spawn('parecord', ['-d', `${SINK}.monitor`, '--rate=44100', '--channels=2', '--format=s16le', '--file-format=wav', file], { stdio: 'ignore' });
+  const p = spawn('parecord', ['-d', `${SINK}.monitor`, '--rate=44100', '--channels=2', '--format=s16le', '--file-format=wav', '--latency-msec=30', file], { stdio: 'ignore' });
   kids.push(p);
+  // --latency-msec: the default buffers ~2 s, which made every offset ~2.1 s early in the wav and lost the last 2 s at the stop
   // t0 = the moment the first samples are on disk (parecord needs ~1-2 s to connect; measured: without this wait the wav ran ~1.8 s short)
   for (let i = 0; i < 100 && !(existsSync(file) && readFileSync(file).length > 4000); i++) await sleep(50);
   return { t0: Date.now(), stop: async () => { p.kill('SIGINT'); await new Promise((r) => p.once('exit', r)); kids.splice(kids.indexOf(p), 1); } };
@@ -115,7 +116,7 @@ async function runMenu(outWav, { music = 1 }, fn) {
       const wins = xd(['search', '--onlyvisible', '--name', '.']).stdout.trim().split('\n').filter(Boolean);
       if (wins.length) xd(['windowfocus', wins.at(-1)]);
     };
-    await fn({ rec, spawnMs, click, move, focus });
+    await fn({ rec, spawnMs, click, move, focus, display: D });
   } finally {
     try { process.kill(-game.pid, 'SIGTERM'); } catch {}
     try { process.kill(-xvfb.pid, 'SIGTERM'); } catch {}
@@ -174,25 +175,24 @@ async function menuSfx() {
 }
 
 async function menuFade() {
+  // (320,240) is inside the title's PLAY zone (SPEC-UI-082): it may only be clicked once, to skip the intro.
   const cases = [
-    { name: 'wine-fade-final', fadeMs: 3000, postMs: 4000, winS: 5, act: async (click) => { await click(505, 448); await sleep(2500); return click(473, 19); } },
-    { name: 'wine-fade-play', fadeMs: 500, postMs: 2000, winS: 3, act: (click) => click(320, 448) },
+    { name: 'wine-fade-ref', postMs: 12000 },
+    { name: 'wine-fade-play', postMs: 1500, act: ({ click }) => click(320, 448) },
+    { name: 'wine-fade-final', postMs: 6000, act: async ({ click, shot }) => { await click(505, 448); await sleep(3000); shot('main'); return click(473, 19); } },
   ];
   for (const c of cases) {
-    const out = path.join(outDir, `${c.name}.wav`), tmp = path.join(outDir, `${c.name}-full.wav`);
-    await runMenu(tmp, { music: 1 }, async ({ rec, spawnMs, click, focus }) => {
-      await sleep(8000); focus();
-      await click(320, 240); await sleep(2000);
-      const clickMs = await c.act(click);
-      await sleep(c.postMs);
+    const out = path.join(outDir, `${c.name}.wav`);
+    await runMenu(out, { music: 1 }, async ({ rec, click, focus, display }) => {
+      const shot = (n) => spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'x11grab', '-video_size', '640x480', '-i', display, '-frames:v', '1', path.join(outDir, `${c.name}-${n}.png`)]);
+      await sleep(5000); focus();
+      await click(320, 240); await sleep(2500);   // skip the intro -> title
+      shot('title');
+      const clickMs = c.act ? await c.act({ click, shot }) : null;
+      if (c.act) { await sleep(1500); shot('after'); }
+      await sleep(c.postMs - (c.act ? 1500 : 0));
       await rec.stop();
-      const clickOff = (clickMs - rec.t0) / 1000;
-      const ss = Math.max(0, clickOff - 1.0);
-      trimWav(tmp, out, ss, c.winS);
-      rmSync(tmp, { force: true });
-      writeFileSync(out.replace('.wav', '.json'), JSON.stringify({
-        recorder_start_ms: rec.t0, game_spawn_ms: spawnMs, fade_click_offset_s: clickOff - ss, fade_ms: c.fadeMs, window_s: c.winS,
-      }, null, 1));
+      writeFileSync(out.replace('.wav', '.json'), JSON.stringify({ click_s: clickMs && (clickMs - rec.t0) / 1000 }, null, 1));
     });
   }
 }
