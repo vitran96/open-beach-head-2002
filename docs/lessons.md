@@ -575,3 +575,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** five faults were left at "100 %": a blown-off turret took the hull's heading, flames were one picture ahead, thrown soldiers did not spin, empty parachutes vanished, and a loop in `main.c` undid the approved point filter of transparent textures at every level start (dark edges on every tree). Lockstep compares positions, not angles; no pair showed a thrown soldier or a crate, and the open list said so ("no pair yet") while the rows said `match`.
 - **Caught:** `global-verifier` found the first two; the others showed the moment the missing pairs of KNOWN-GAPS 82 and 87 were shot and viewed.
 - **Prevention:** an open point of the form "no pair / no run yet" keeps its row from `match`: run it first. For a value set at load time, grep for later writers of the same state. Tests: `test_empty_canopy`, `test_scene_fx`, `test_game`; pairs `w7-*`.
+
+## L118 - all picture checks ran offscreen, so a fault in the real window stayed unseen (2026-12-23)
+- **What:** the window has MSAA, the `--size` shots of the pair tool have not. White lines beside rocks were in the window only.
+- **Caught:** the `level1-enemy` play test (drawn in the window) moved from under 2 % to 2.02 %; the cause was looked for instead of taking a new baseline.
+- **Prevention:** before a new baseline, view the difference and explain every kind of changed pixel. `level1-enemy` now also checks for the white lines.

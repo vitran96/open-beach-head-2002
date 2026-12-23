@@ -219,11 +219,12 @@ static void begin_mode(int tm) {                                  /* opaque-alph
 #define DEPTH_VS "out float vD; out float vN; void depth(){ vD = gl_Position.w * gl_Position.w; vN = gl_Position.w < 9.99 ? 1.0 : 0.0; }\n"
 #define DEPTH_FS "in float vD; in float vN; void depth(){ float z = vN > 0.0 ? 1.0 / gl_FragCoord.w : vD * gl_FragCoord.w;\n" \
     "z = max(floor(z * (65535.0 / 64000.0) + 0.5) * (64000.0 / 65535.0), 10.0); gl_FragDepth = 32700.0 / 32690.0 * (1.0 - 10.0 / z); }\n"
+/* fragTexCoord is centroid: with the window's MSAA an edge pixel would else read outside the polygon and wrap to the other side of the texture (SPEC-ENGINE-106) */
 static Shader lit, envsh, baked;
 static int lit_loc[8];
 static const char *LIT_VS =
     SHV DEPTH_VS "in vec3 vertexPosition; in vec2 vertexTexCoord; in vec3 vertexNormal; in vec4 vertexColor;\n"
-    "uniform mat4 mvp; uniform mat4 matModel; out vec2 fragTexCoord; out vec4 fragColor; out float vI;\n"
+    "uniform mat4 mvp; uniform mat4 matModel; centroid out vec2 fragTexCoord; out vec4 fragColor; out float vI;\n"
     "uniform int uNight; uniform vec3 uSpotPos; uniform vec3 uSpotDir; uniform int uSpotOn; uniform vec3 uFlare[4]; uniform int uFlares; uniform int uLightMask;\n"
     /* the original lights per vertex and the rasteriser interpolates (Gouraud, SPEC-ENGINE-082): the light is computed here, not per pixel */
     "void main(){ fragTexCoord = vertexTexCoord; fragColor = vertexColor; vec3 wpos = vec3(matModel * vec4(vertexPosition, 1.0)); float I = 1.0;\n"
@@ -238,7 +239,7 @@ static const char *LIT_VS =
     " I = min(I, 1.0); }\n"
     "vI = I; gl_Position = mvp * vec4(vertexPosition, 1.0); depth(); }\n";
 static const char *LIT_FS =
-    SHV DEPTH_FS "in vec2 fragTexCoord; in vec4 fragColor; in float vI; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
+    SHV DEPTH_FS "centroid in vec2 fragTexCoord; in vec4 fragColor; in float vI; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
     "void main(){ vec4 t = texture(texture0, fragTexCoord); if (t.a < 0.5) discard;\n"
     "o = vec4(t.rgb * fragColor.rgb * colDiffuse.rgb * vI, 1.0); depth(); }\n";
 
@@ -271,18 +272,18 @@ void gfx_warm(void) {
 
 static const char *ENV_VS =
     SHV DEPTH_VS "in vec3 vertexPosition; in vec3 vertexNormal; in vec4 vertexColor;\n"
-    "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matView; out vec2 fragTexCoord; out vec4 fragColor;\n"
+    "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matView; centroid out vec2 fragTexCoord; out vec4 fragColor;\n"
     "void main(){ vec3 n = normalize(mat3(matView) * (mat3(matModel) * vertexNormal)); fragTexCoord = vec2(0.5 + 0.5 * n.x, 0.5 - 0.5 * n.y);\n"
     "fragColor = vertexColor; gl_Position = mvp * vec4(vertexPosition, 1.0); depth(); }\n";
 static const char *ENV_FS =
-    SHV DEPTH_FS "in vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
+    SHV DEPTH_FS "centroid in vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
     "void main(){ o = vec4(texture(texture0, fragTexCoord).rgb * fragColor.rgb * colDiffuse.rgb, 1.0); depth(); }\n";
 
 static const char *BAKED_VS =
-    SHV DEPTH_VS "in vec3 vertexPosition; in vec2 vertexTexCoord; in vec4 vertexColor; uniform mat4 mvp; out vec2 fragTexCoord; out vec4 fragColor;\n"
+    SHV DEPTH_VS "in vec3 vertexPosition; in vec2 vertexTexCoord; in vec4 vertexColor; uniform mat4 mvp; centroid out vec2 fragTexCoord; out vec4 fragColor;\n"
     "void main(){ fragTexCoord = vertexTexCoord; fragColor = vertexColor; gl_Position = mvp * vec4(vertexPosition, 1.0); depth(); }\n";
 static const char *BAKED_FS =
-    SHV DEPTH_FS "in vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
+    SHV DEPTH_FS "centroid in vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
     "void main(){ o = texture(texture0, fragTexCoord) * colDiffuse * fragColor; depth(); }\n";
 
 static float L_FL[4][3];
