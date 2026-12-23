@@ -550,3 +550,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** the rows cited rms / peak of the original's WAVs only, never compared with ours. The "final card" capture clicked inside the title's PLAY zone, so it held the PLAY fade; `parecord` buffered about 2 s, so the last sounds were cut off. Behind that, ours played every sound 3.25 dB too quiet (raylib's pan law), menu sounds 14 dB too loud, and had no vehicle-list hover sound although SPEC-UI-051 lists it.
 - **Caught:** the W4-VERIFY audio findings; `tools/trace/audiocmp.mjs` compared both sides for the first time.
 - **Prevention:** an audio row cites `audiocmp.mjs compare` (both sides, per sound, limit 1.5 dB); `audio-capture.mjs` uses a 30 ms buffer and saves a screenshot of the screen it recorded.
+
+## L113 - rows set to `match` while their own acceptance limit failed (VIS-09/12/13, UI-02/10/15, 2026-12-23)
+- **What:** the 100% close-out changed six rows to `match` with numbers above the limits in their spec items, dropped the open points the `partial` text listed, left out the worst pair (11.57%) and cited a test file that does not exist.
+- **Caught:** the final `global-verifier` run compared every changed row with its spec acceptance and the recorded JSON.
+- **Prevention:** a row goes to `match` only with the limit next to the number; each open point of the old `partial` text is closed or kept; if a maintainer decision changes a limit, the spec item changes in the same commit.
