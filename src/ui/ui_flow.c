@@ -378,6 +378,9 @@ void ui_flow_started(UiFlow *f) { f->screen = US_PLAYING; }
 void ui_flow_level_won(UiConfig *c, int level) { if (level + 1 > c->progress) c->progress = level + 1 > UI_LEVELS ? UI_LEVELS : level + 1; }
 
 /* Back at the front-end after a run: the frame slides in again; a death (not an Esc quit) that beats the lowest score opens the score chart in edit mode. */
+/* The level did not load: main screen with FILE lit, else a lit PLAY would ignore the next click. */
+void ui_flow_abort(UiFlow *f) { f->screen = US_MAIN; light(f, B_FILE); arrive(f); }
+
 void ui_flow_game_over(UiFlow *f, UiConfig *c, int level, int died) {
     f->score = level; f->rank = -1; f->trans = TR_NONE; f->dd = 0; f->seek = 1;
     int rank = died ? ui_hs_rank(c, level) : -1;

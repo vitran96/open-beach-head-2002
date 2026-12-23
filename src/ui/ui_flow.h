@@ -64,6 +64,7 @@ UiEvent ui_flow_tick(UiFlow *f, float dt);                  /* advances intro / 
 void ui_flow_started(UiFlow *f);                            /* the level is loaded: LOADING -> PLAYING */
 void ui_flow_level_won(UiConfig *c, int level);             /* SPEC-UI-040 */
 /* A run ended: level reached; died = BeachheadOut end state 0 (only a death offers a score, Esc quit does not). */
+void ui_flow_abort(UiFlow *f);                             /* a level start failed: back to the main screen */
 void ui_flow_game_over(UiFlow *f, UiConfig *c, int level, int died);
 /* Frame/doors for drawing: frame b (0 off screen .. .2 at rest) and door offset d (0 open .. .5 closed). */
 float ui_flow_frame(const UiFlow *f);

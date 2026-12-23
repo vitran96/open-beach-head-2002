@@ -177,7 +177,7 @@ int ui_widescreen(void) { return C.widescreen; }
 int ui_render_pct(void) { return C.render_pct; }
 UiScreen ui_screen(void) { return (UiScreen)F.screen; }
 void ui_abort_start(void) {
-    F.screen = US_MAIN; F.trans = TR_NONE;
+    ui_flow_abort(&F);
 #ifndef __EMSCRIPTEN__
     ShowCursor();
 #else

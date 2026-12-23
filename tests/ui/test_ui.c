@@ -202,6 +202,8 @@ static void test_leave(void) {
     settle(&f, &c); CHECK(f.screen == US_VEHDATA && f.vehicle == 4);
     click_id(&f, &c, B_ICON + I_EXIT, &e); settle(&f, &c); CHECK(f.screen == US_VEHLIST && f.sel == B_WEAPONS);
     c.progress = 6; click_id(&f, &c, B_PLAY, &e); e = tick_until(&f, UA_START); CHECK(e.arg == 6);   /* PLAY from a page */
+    ui_flow_abort(&f); CHECK(f.screen == US_MAIN && f.dd == DD_FILE);                            /* no level: PLAY can be clicked again */
+    click_id(&f, &c, B_PLAY, &e); CHECK(f.trans == TR_PLAY);
 }
 
 
