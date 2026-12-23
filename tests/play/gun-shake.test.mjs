@@ -32,7 +32,8 @@ it('crosshair is displaced by the camera shake and returns to rest', { timeout: 
   await g.step(1);
   const shaken = await crossX('shaken');
   assert.ok(rest - shaken > 18 && rest - shaken < 38, `crosshair moved ${rest - shaken} px left at the first shaken tick (expected about 28)`);
-  await g.step(40);
+  for (let i = 0; i < 60 && (await g.state({ shake: true })).player.shake !== 0; i++) await g.step(1);   // a fixed wait can land in the next hit's shake
+  assert.equal((await g.state({ shake: true })).player.shake, 0);
   const after = await crossX('after');
   assert.ok(Math.abs(after - rest) < 3, `crosshair back at rest after the shake decays: ${after} vs ${rest}`);
 });
