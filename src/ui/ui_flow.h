@@ -39,9 +39,10 @@ typedef struct { int id, x, y, w, h; int sx, sy, sw, sh; /* sw == 0: no sprite; 
 typedef struct {
     int screen, dd, deck, page;
     int card; float t, alpha; int phase;                    /* intro: card 0..3, phase 0 fade in / 1 hold / 2 fade out, t = hold timer; card == -1 initial 2.5 s blank */
-    int trans, post_dd, post_screen, post_quit; float tt, fade;  /* fade: seconds of pull-down sheet fade-in left (SPEC-UI-095) */              /* transition animation (blocks clicks, like the original's [9c8] flag) */
+    int trans, open_cell; /* open_cell: VEHDATA instead of VEHLIST next (menu+0x9e4) */ float tt, fade;  /* fade: seconds of pull-down sheet fade-in left (SPEC-UI-095) */              /* transition animation (blocks clicks, like the original's [9c8] flag) */
     int prev;                                               /* screen being left during TR_CLOSE */
-    int slot_sel; char text[UI_NAME_MAX]; int text_len;     /* save slot / score name entry */
+    int slot_sel; char text[UI_NAME_MAX]; int text_len;     /* save slot / score name entry (0x42aaac) */
+    char row[UI_NAME_MAX];                                  /* what the picked slot row shows (0x42aa8c): follows text, but keeps the name after SAVE */
     UiSlot slots[UI_SLOTS];                                 /* caller refreshes (ui_slots_scan) when entering SAVE/LOAD */
     int score, rank;                                        /* SCORES: pending score and its row (-1 = just viewing) */
     int hover_cell;                                         /* VEHLIST: last cell that played the hover sound, -1 none yet (bh2.ews 0x427a50) */

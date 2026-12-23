@@ -600,3 +600,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** SPEC-UI-072a said the name field of the save screen is never drawn into. The capture had no slot picked; with one picked the original shows the name and a caret there.
 - **Caught:** a verifier read the call in the bytes and found two spec items that contradict each other.
 - **Prevention:** "never" needs the code, not one picture. Pairs now cover the picked slot, the option rows and the data page arrow.
+
+## L123 - debug jumps hid wrong ways through the menus (2026-12-23)
+- **What:** after leaving a page ours showed closed doors without a list, EXIT on a vehicle page went to the main screen, SAVE stayed on its page, names kept small letters and the score name was filled in. The rows said `match`; one test even asserted the wrong behaviour.
+- **Caught:** a verifier asked which button is lit when, and clicked through both programs. All pairs had used the `ui` jump, which sets the state itself.
+- **Prevention:** eight `ui-back-*` pairs reach the page by real clicks from the title or main screen. A picture proves a page, not the way to it: for a flow, click the way in both programs. A test of behaviour cites the capture or bytes it follows.

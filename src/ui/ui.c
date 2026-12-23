@@ -5,6 +5,7 @@
 #include "audio/audio.h"
 #include "obh/assets_rl.h"
 #include "obh/platform.h"
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -225,7 +226,7 @@ static UiEvent update(void) {
     UiEvent e = { 0 }, t = { 0 };
     if (!hold_loading) t = ui_flow_tick(&F, dt_fixed >= 0 ? dt_fixed : GetFrameTime());
     if (t.act) e = t;
-    int ch; while ((ch = in_char())) if (fwidth(TextFormat("%s%c", F.text, ch)) <= (F.screen == US_SAVE ? 200 : 135)) ui_flow_char(&F, ch);   /* widest name: 0x408E53, 0x409DAE */
+    int ch; while ((ch = in_char())) if (ch < 128 && fwidth(TextFormat("%s%c", F.text, toupper(ch))) <= (F.screen == US_SAVE ? 200 : 135)) ui_flow_char(&F, ch);   /* widest name: 0x408E53, 0x409DAE */
     int hk = IsKeyPressed(KEY_F11) || (in_alt_down() && IsKeyPressed(KEY_ENTER));   /* window hotkeys are not menu keys */
     int key = hk ? -1 : in_key_pressed(KEY_ESCAPE) || in_mouse_pressed(MOUSE_BUTTON_RIGHT) ? UK_ESC
             : in_key_pressed(KEY_ENTER) || in_key_pressed(KEY_KP_ENTER) ? UK_ENTER
@@ -274,9 +275,8 @@ static int selected(int id) {
 /* Rows of a label-sheet screen: hover bar (botones.tga v .609..730) under the mouse, bullet (flechita) on the selected rows. */
 static void draw_rows(Vector2 m, int lo, int hi, int y_bias) {
     UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128); Texture2D bt = tex("TEXMENU/botones"), dot = tex("TEXMENU/flechita");
-    int shown = 0;
-    for (int i = 0; i < n; i++) if (F.trans == TR_NONE && b[i].id >= lo && b[i].id < hi && inside(m, &b[i]) && !shown++) {
-        src_blit(bt, (Rectangle){ 0, 156, 256, 31 }, (Rectangle){ (float)b[i].x, (float)b[i].y, (float)b[i].w, (float)b[i].h }, WHITE); }
+    for (int i = 0; i < n; i++) if (b[i].id >= lo && b[i].id < hi && inside(m, &b[i]))
+        src_blit(bt, (Rectangle){ 0, 156, 256, 31 }, (Rectangle){ (float)b[i].x, (float)b[i].y, (float)b[i].w, 29 }, WHITE);
     for (int i = 0; i < n; i++) if (b[i].id >= lo && b[i].id < hi && selected(b[i].id)) blit(dot, 157, (float)(b[i].y + y_bias), 29, 28, WHITE);
 }
 
@@ -304,7 +304,7 @@ static void draw_icons(Vector2 m) {
     for (int i = 0; i < 4; i++) src_blit(sh, (Rectangle){ i % 2 ? 127.f : 0.f, i < 2 ? 0.f : 33.f, i % 2 ? 129.f : 128.f, i < 2 ? 32.f : 31.f }, (Rectangle){ (float)BX[i], (float)BY[i], 128, 32 }, WHITE);
     UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128);
     for (int i = 0; i < n; i++) if (b[i].id >= B_ICON && b[i].id < B_ICON + I_COUNT) {
-        int ic = b[i].id - B_ICON, row = ic / 3, hov = F.trans == TR_NONE && inside(m, &b[i]);
+        int ic = b[i].id - B_ICON, row = ic / 3, hov = inside(m, &b[i]);     /* also while the doors move */
         float u = 80.f * (ic % 3), w = ic == I_SCHEMATIC || ic == I_INTERFACE ? 78 : 80;   /* cuts 0x407001..0x407467 */
         if (ic == (hov ? I_DATA : I_MOUSE)) { u++; w--; }
         src_blit(sh, (Rectangle){ u, V0[row] + (hov ? row == 4 ? 17 : 16 : 0), w, row == 4 && !hov ? 16 : 15 }, (Rectangle){ (float)b[i].x, (float)b[i].y, 80, 16 }, WHITE);
@@ -329,7 +329,7 @@ static void draw_slots(Vector2 m, int saving) {
         if (inside(m, &b[i])) DrawRectangle(b[i].x, b[i].y, b[i].w, b[i].h, (Color){ 160, 33, 33, 191 });    /* hover (240,50,50), selected (50,50,240): dst x 0.25 + colour x 0.5 (0x40D520, as in the score chart) */
         if (s == F.slot_sel) DrawRectangle(b[i].x, b[i].y, b[i].w, b[i].h, (Color){ 33, 33, 160, 191 });
         int sel = s == F.slot_sel;      /* 0x408c7a: the selected row shows the edit buffer in yellow, the others their names in white, at the row origin (0x408b20); + 2 as in the score chart */
-        ftext(sel && saving ? F.text : F.slots[s].used ? F.slots[s].name : "", b[i].x, b[i].y + 2, sel ? (Color){ 255, 255, 0, 255 } : WHITE);
+        ftext(sel ? F.row : F.slots[s].used ? F.slots[s].name : "", b[i].x, b[i].y + 2, sel ? (Color){ 255, 255, 0, 255 } : WHITE);
     }
     if (saving && F.slot_sel >= 0) {            /* the field in the art: same text, bold (weight 600) and a caret (0x408CE0) */
         ftext(F.text, 185, 355, WHITE); ftext(F.text, 186, 355, WHITE);
@@ -470,8 +470,9 @@ void ui_set_overlay(void (*draw)(void)) { overlay = draw; }
 
 UiEvent ui_frame(void) {
     UiEvent e = update(); music_update();
+    int cur = F.screen; if (F.trans == TR_CLOSE) F.screen = F.prev;   /* the page being left stays drawn, with its labels and rows, until the doors are shut */
     VT = F.screen == US_VEHDATA ? ui_vehicle_render(F.vehicle, (float)GetTime(), VEH_W, VEH_H) : NULL;
-    BeginTextureMode(RT); ClearBackground(BLACK); draw_screen(); EndTextureMode();
+    BeginTextureMode(RT); ClearBackground(BLACK); draw_screen(); EndTextureMode(); F.screen = cur;
     BeginDrawing(); eng_output_begin(); present(); pointer(); if (overlay) overlay(); eng_output_end(); EndDrawing();
     return e;
 }

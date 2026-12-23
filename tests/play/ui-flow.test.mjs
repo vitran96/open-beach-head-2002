@@ -126,13 +126,14 @@ it('ui-flow-walk: every screen by its real control, back and Esc, each drawn', a
   await click(...ARROW.next); assert.equal((await ui()).page, 4, 'credits stop at the last page');
   await look('slides_credits_last');
   await click(...ARROW.prev); assert.equal((await ui()).page, 3, 'credits prev');
-  await key('ESCAPE'); await expect('main', {}, 'Esc leaves credits');
-  await look('main');
+  await key('ESCAPE'); await expect('main', { dropdown: 1 }, 'leaving credits lights FILE (SPEC-UI-096)');
+  await key('ESCAPE'); await look('main');
 
-  // main: pull-downs open, one at a time, close on a click outside and on Esc
+  // main: pull-downs open, one at a time; a click beside the rows keeps them open, Esc closes
   await click(...BAR.file); await expect('main', { dropdown: 1 }, 'FILE'); await look('main_file');
   await click(...BAR.options); await expect('main', { dropdown: 2 }, 'OPTIONS replaces FILE'); await look('main_options');
   await click(...BAR.help); await expect('main', { dropdown: 3 }, 'HELP'); await look('main_help');
+  await click(320, 400); assert.equal((await ui()).dropdown, 3, 'a click beside the rows keeps them open');
   await key('ESCAPE'); assert.equal((await ui()).dropdown, 0, 'Esc closes the pull-down'); assert.equal((await ui()).screen, 'main');
 
   // FILE -> Save, Load
@@ -147,7 +148,7 @@ it('ui-flow-walk: every screen by its real control, back and Esc, each drawn', a
   for (const [row, name] of [[0, 'video'], [1, 'audio'], [2, 'controls']]) {
     await click(...BAR.options); await settle(); await click(...ddRow(198, row));
     await expect(name, { dropdown: 0 }, `OPTIONS > ${name}`); await look(name);
-    await click(...SLOT[3]); await expect('main', {}, `EXIT leaves ${name}`);
+    await click(...SLOT[3]); await expect('main', { dropdown: 2 }, `EXIT leaves ${name}, OPTIONS is open again`);
   }
 
   // HELP -> controls deck (mouse / key / joy icons), overview (5 pages), interface (2 icons)
@@ -172,12 +173,12 @@ it('ui-flow-walk: every screen by its real control, back and Esc, each drawn', a
 
   // CREDITS button, WEAPONS CHART (vehicle list and the nine data pages), SCORE CHART
   await click(...BAR.credits); await expect('slides', { deck: 'credits' }, 'CREDITS button');
-  await click(...BAR.scores); await expect('main', {}, 'a bar click on a sub-screen only closes the doors (SPEC-UI-096a)');
-  await click(...BAR.scores); await g.step(5); assert.equal((await ui()).screen, 'main', 'the lit bar button is skipped (SPEC-UI-096a)');
+  await click(...BAR.scores); await expect('scores', {}, 'a bar click on a sub-screen closes the doors and opens the page (SPEC-UI-096a)');
+  await click(...BAR.scores); await g.step(5); assert.equal((await ui()).screen, 'scores', 'the lit bar button is skipped (SPEC-UI-096a)');
   await click(...BAR.weapons); await expect('vehlist', {}, 'WEAPONS CHART'); await look('vehlist');
   await g.call('mouse', { x: CELL(4)[0], y: CELL(4)[1], action: 'move' }); assert.equal((await ui()).hover, 404, 'cell 4 hovered');
   for (let i = 0; i < 9; i++) {
-    await click(...CELL(i)); await g.step(5);
+    await click(...CELL(i)); await settle();
     assert.deepEqual([(await ui()).screen, (await ui()).vehicle], ['vehdata', i], `vehicle cell ${i}`);
     if (i === 0) {
       await look('vehdata');
@@ -187,12 +188,12 @@ it('ui-flow-walk: every screen by its real control, back and Esc, each drawn', a
     } else if (i === 8) {
       await click(...ARROW.next); assert.equal((await ui()).vehicle, 8, 'vehdata next clamped at 8');
     }
-    await key('ESCAPE'); await g.step(2); assert.equal((await ui()).screen, 'vehlist', `Esc leaves vehicle ${i}`);
+    if (i % 2) await key('ESCAPE'); else await click(...SLOT[3]);
+    await expect('vehlist', { dropdown: 0 }, `EXIT / Esc leaves vehicle ${i} for the list`);
   }
-  await click(...SLOT[3]); await expect('main', {}, 'EXIT leaves the vehicle list');
+  await click(...SLOT[3]); await expect('main', { dropdown: 1 }, 'EXIT leaves the vehicle list, FILE is lit');
   await click(...BAR.scores); await expect('scores', { rank: -1 }, 'SCORE CHART'); await look('scores');
-  await key('ESCAPE'); await expect('main', {}, 'Esc leaves the scores');
-  await click(...BAR.scores); await g.step(5); assert.equal((await ui()).screen, 'main', 'SCORE CHART is lit after leaving it: skipped (SPEC-UI-096a)');
+  await key('ESCAPE'); await expect('main', { dropdown: 1 }, 'Esc leaves the scores, FILE is lit');
 
   // title is reachable again only through a run; QUIT -> final card -> the game ends by itself
   await click(...BAR.quit);
@@ -232,17 +233,17 @@ it('ui-flow-options: toggles change, survive leaving the page, and reach the ini
 it('ui-flow-save-load-scores: slots, name entry, scores chart', async () => {
   await g.call('ui', { screen: 'main' }); await settle();
   await click(...BAR.file); await settle(); await click(...ddRow(172, 0)); await expect('save', {}, 'save');
-  await click(...SLOT[2]); assert.equal((await ui()).slot_sel, -1, 'SAVE with no slot picked does nothing');
+  await click(...SLOT[2]); await expect('main', { dropdown: 1 }, 'SAVE with no slot picked leaves'); assert.ok(!fs.readdirSync(dir, { recursive: true }).some((f) => /\.sav$/i.test(f)), 'and writes nothing');
+  await click(...ddRow(172, 0)); await expect('save', {}, 'save again');
   await click(135, 133); assert.equal((await ui()).slot_sel, 0, 'slot 0 picked');
   for (const k of ['A', 'B', 'C']) await key(k);
   assert.equal((await ui()).text, 'ABC', 'typed name');
   await key('BACKSPACE'); assert.equal((await ui()).text, 'AB', 'backspace');
   await click(...SLOT[2]); await g.step(5);
   assert.ok(fs.existsSync(path.join(dir, 'SAVE', '00000001.sav')) || fs.readdirSync(dir, { recursive: true }).some((f) => /\.sav$/i.test(f)), 'SAVE writes the .sav');
-  assert.equal((await ui()).screen, 'save', 'SAVE stays on the screen');
-  await click(...SLOT[3]); await expect('main', {}, 'CANCEL');
+  await expect('main', { dropdown: 1 }, 'SAVE leaves the page');
   await click(...BAR.file); await settle(); await click(...ddRow(172, 1)); await expect('load', {}, 'load');
-  await click(...SLOT[2]); await g.step(3); assert.equal((await ui()).screen, 'load', 'LOAD with no slot picked does nothing');
+  assert.equal((await ui()).slot_sel, 0, 'the slot stays picked (0x427968)');
   await click(135, 133); assert.equal((await ui()).slot_sel, 0, 'saved slot picked on the load screen');
   await click(...SLOT[3]); await expect('main', {}, 'CANCEL leaves load');
   // the name-entry chart opens only after a death; reach it by the debug jump, then use the real keys
@@ -302,6 +303,7 @@ it('ui-flow-rul06-rul11: Esc skips scores on qualifying chart; gameplay death en
   await settle();
   assert.equal((await ui()).screen, 'scores', 'RUL-11: gameplay death enters scores without debug jump');
   assert.equal((await ui()).rank, 0, 'RUL-11: level 1 qualifies at rank 0 on all-0 chart');
+  assert.equal((await ui()).text, '', 'the name row starts empty');
   for (const k of ['Z', 'Q']) await key(k);
   await key('ENTER'); await expect('scores', { rank: -1 }, 'ENTER commits the name in place (MD-4A)');
   await click(...SLOT[3]); await expect('main', {}, 'EXIT leaves view-mode scores');
@@ -309,5 +311,5 @@ it('ui-flow-rul06-rul11: Esc skips scores on qualifying chart; gameplay death en
   for (let i = 0; i < 50 && !g.exited(); i++) await sleep(100);
   const ini = fs.readFileSync(path.join(dir, 'obh.ini'), 'utf8');
   assert.match(ini, /Score01=1\b/, 'RUL-11: score = level 1');
-  assert.match(ini, /Name01=.*ZQ\b/, 'RUL-11: entered name saved');
+  assert.match(ini, /Name01=ZQ\b/, 'RUL-11: entered name saved');
 });

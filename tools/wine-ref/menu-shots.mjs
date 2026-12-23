@@ -272,6 +272,41 @@ EXTRA_SETS.menupick = [
   ...HOV('arrow-next', 560, 240),
 ];
 
+// What the main screen and the save list show after leaving a page (UI-04, UI-05, UI-09, UI-13), by real clicks.
+const EXIT_CLICK = ['click', 438, 421], OFF = ['move', 40, 300];
+const BACK = (n) => [{ name: `${n}-exit`, waitMs: 2500, action: EXIT_CLICK }, { name: `${n}-off`, waitMs: 200, action: OFF }, { name: n, waitMs: 4500, shot: `${n}.png` }];
+EXTRA_SETS.menuback = [
+  { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },
+  { name: 'title-help', waitMs: 2500, action: ['click', 164, 448] },
+  { name: 'help-off', waitMs: 300, action: OFF },
+  { name: 'help', waitMs: 4500, shot: 'title-help.png' },
+  { name: 'empty-click', waitMs: 100, action: ['click', 320, 400] },
+  { name: 'empty', waitMs: 900, shot: 'empty-click.png' },
+  { name: 'options', waitMs: 300, action: ['click', 242, 19] },
+  { name: 'video', waitMs: 900, action: ['click', 318, 211] }, ...BACK('after-video'),
+  { name: 'weapons', waitMs: 300, action: ['click', 219, 461] },
+  { name: 'cell', waitMs: 2500, action: ['click', 197, 134] }, ...BACK('after-data'), ...BACK('after-grid'),
+  { name: 'options2', waitMs: 300, action: ['click', 242, 19] },
+  { name: 'video2', waitMs: 900, action: ['click', 318, 211] },
+  { name: 'bar-credits', waitMs: 2500, action: ['click', 319, 19] },
+  { name: 'credits-off', waitMs: 200, action: OFF },
+  { name: 'credits', waitMs: 3500, shot: 'bar-credits.png' }, ...BACK('after-credits'),
+  { name: 'save', waitMs: 300, action: ['click', 318, 185] },
+  { name: 'pick', waitMs: 2500, action: ['click', 220, 155] },
+  { name: 'type', waitMs: 600, action: ['type', 'ab.c'] },
+  { name: 'typed-off', waitMs: 600, action: OFF },
+  { name: 'typed', waitMs: 600, shot: 'typed.png' },
+  { name: 'save-click', waitMs: 300, action: ['click', 200, 421] },
+  { name: 'saved-off', waitMs: 600, action: OFF },
+  { name: 'saved', waitMs: 600, shot: 'saved.png' }, ...BACK('after-save'),
+  { name: 'load', waitMs: 300, action: ['click', 318, 211] },
+  { name: 'load-off', waitMs: 200, action: OFF },
+  { name: 'load-kept', waitMs: 2500, shot: 'load-kept.png' },
+  { name: 'pick-empty', waitMs: 300, action: ['click', 220, 260] },
+  { name: 'load-click', waitMs: 600, action: ['click', 200, 421] },
+  { name: 'started', waitMs: 9000, shot: 'load-empty.png', allowBlack: true, cp: ['BH2Game/BeachheadIn', 'load-empty-in'] },
+];
+
 // First data page (cell 1), then one shot before each candidate tab / arrow click.
 EXTRA_SETS.weapprobe = [
   ...WEAP_OPEN,

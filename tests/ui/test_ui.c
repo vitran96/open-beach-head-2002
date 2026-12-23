@@ -144,17 +144,18 @@ static void test_title(void) {
     f.screen = US_TITLE;
     CHECK(ui_flow_music(&f) == 1);
     UiBtn b[16]; int n = ui_buttons(&f, &c, b, 16); CHECK(n == 6 && b[3].id == TITLE_BASE + 3 && b[5].id == TITLE_BASE + 3 && b[5].w > 100);
-    click_id(&f, &c, TITLE_BASE + 4, &e); CHECK(f.trans == TR_IN && f.post_dd == DD_FILE && ui_flow_music(&f) == 1);   /* load game: no seek on a title event (0x402351 runs once at Run entry) */
+    click_id(&f, &c, TITLE_BASE + 4, &e); CHECK(f.trans == TR_IN && f.sel == B_FILE && ui_flow_music(&f) == 1);   /* load game: no seek on a title event (0x402351 runs once at Run entry) */
     { int n = 0; while (f.trans == TR_IN && n < 100) { ui_flow_tick(&f, .0415f); n++; } CHECK(n == 24);   /* SPEC-UI-084b: 24 passes of 41 ms, about 0.98 s */
       UiFlow g; ui_flow_init(&g); g.screen = US_MAIN; g.trans = TR_IN;
       g.tt = .30f; CHECK(ui_flow_door(&g) == 0); g.tt = .33f; CHECK(ui_flow_door(&g) == .041f); g.tt = .538f; CHECK(ui_flow_door(&g) == .246f);   /* entry i is shown in pass 8+i */
-      ui_flow_init(&g); g.screen = US_MAIN; g.trans = TR_IN; g.post_dd = DD_FILE;   /* exact 41 ms passes: SPEC-UI-084b */
+      ui_flow_init(&g); g.screen = US_MAIN; g.trans = TR_IN; g.sel = B_FILE;   /* exact 41 ms passes: SPEC-UI-084b */
       for (int k = 1; k <= 24; k++) { ui_flow_tick(&g, .041f);
           if (k == 7) CHECK(ui_flow_door(&g) == 0); if (k == 8) CHECK(ui_flow_door(&g) == .041f);
           if (k == 24) CHECK(ui_flow_door(&g) == .5f && g.trans == TR_NONE); else CHECK(g.trans == TR_IN); }
       g.tt = 0; ui_flow_tick(&g, 5.f); CHECK(g.tt <= .1f); }   /* a hitch advances the transition by 100 ms only */
     settle(&f, &c); CHECK(f.screen == US_MAIN && f.dd == DD_FILE && f.trans == TR_NONE && ui_flow_music(&f) == 1);   /* main menu from the title: Menu.xm unseeked */
-    ui_flow_init(&f); f.screen = US_TITLE; click_id(&f, &c, TITLE_BASE + 2, &e); CHECK(ui_flow_music(&f) == 1); settle(&f, &c); CHECK(f.dd == DD_HELP);
+    ui_flow_init(&f); f.screen = US_TITLE; click_id(&f, &c, TITLE_BASE + 2, &e); CHECK(ui_flow_music(&f) == 1); settle(&f, &c); CHECK(f.dd == DD_HELP && f.sel == B_HELP);   /* HELP is the lit button */
+    ui_flow_init(&f); f.screen = US_TITLE; click_id(&f, &c, TITLE_BASE, &e); settle(&f, &c); CHECK(f.screen == US_SLIDES && f.deck == DECK_CREDITS && f.sel == B_CREDITS);
     ui_flow_init(&f); f.screen = US_TITLE; click_id(&f, &c, TITLE_BASE + 0, &e); CHECK(ui_flow_music(&f) == 1); settle(&f, &c); CHECK(f.screen == US_SLIDES && f.deck == DECK_CREDITS);
     ui_flow_init(&f); f.screen = US_TITLE; click_id(&f, &c, TITLE_BASE + 1, &e); CHECK(f.screen == US_FINAL && ui_flow_music(&f) == 1);   /* title QUIT -> Menu.xm (0,0) */
     CHECK(ui_flow_tick(&f, 2.9f).act == UA_NONE && ui_flow_tick(&f, 0.2f).act == UA_QUIT);                  /* 'final' art for 3 s, then exit code 0 */
@@ -181,10 +182,28 @@ static void test_bar_click(void) {
     click_id(&f, &c, B_HELP, &e); CHECK(e.snd == SND_MAIN && f.trans == TR_CLOSE && f.sel == B_HELP);
     settle(&f, &c); CHECK(f.screen == US_MAIN && f.dd == DD_HELP && f.fade > 0 && f.trans == TR_NONE);                 /* the pull-down follows the lit button */
     click_id(&f, &c, B_SCORES, &e); settle(&f, &c); CHECK(f.screen == US_SCORES);
-    click_id(&f, &c, B_CREDITS, &e); settle(&f, &c); CHECK(f.screen == US_MAIN && f.dd == 0 && f.sel == B_CREDITS);    /* lit only: no credits deck from a sub-screen */
-    click_id(&f, &c, B_OPTIONS, &e); click_id(&f, &c, DD_BASE + 10 * DD_OPTIONS + 1, &e); settle(&f, &c); CHECK(f.screen == US_OPT_AUDIO);
-    click_id(&f, &c, B_QUIT, &e); CHECK(f.trans == TR_CLOSE && f.post_quit); settle(&f, &c); CHECK(f.screen == US_FINAL);
+    click_id(&f, &c, B_CREDITS, &e); settle(&f, &c); CHECK(f.screen == US_SLIDES && f.deck == DECK_CREDITS && f.sel == B_CREDITS);    /* the doors close, then open on the credits (out/ref/menuback/bar-credits.png) */
+    click_id(&f, &c, B_OPTIONS, &e); settle(&f, &c); click_id(&f, &c, DD_BASE + 10 * DD_OPTIONS + 1, &e); settle(&f, &c); CHECK(f.screen == US_OPT_AUDIO);
+    click_id(&f, &c, B_QUIT, &e); CHECK(f.trans == TR_CLOSE); settle(&f, &c); CHECK(f.screen == US_FINAL);
 }
+
+/* Leaving a page: the main screen acts on the lit button (0x401660); credits, vehicle list and scores light FILE first (out/ref/menuback). */
+static void test_leave(void) {
+    UiFlow f; UiConfig c; UiEvent e = { 0 }; ui_config_default(&c); ui_flow_init(&f); f.screen = US_MAIN; f.sel = B_FILE; f.dd = DD_FILE;
+    ui_flow_click(&f, &c, 320, 400); CHECK(f.dd == DD_FILE);                                     /* a click beside the rows does not close them */
+    click_id(&f, &c, B_OPTIONS, &e); f.fade = 0; click_id(&f, &c, DD_BASE + 10 * DD_OPTIONS, &e); settle(&f, &c);
+    click_id(&f, &c, B_ICON + I_EXIT, &e); settle(&f, &c); CHECK(f.screen == US_MAIN && f.dd == DD_OPTIONS && f.sel == B_OPTIONS && f.fade <= 0);   /* open again, not faded in anew */
+    static const int B[3] = { B_CREDITS, B_WEAPONS, B_SCORES };
+    for (int i = 0; i < 3; i++) {
+        click_id(&f, &c, B[i], &e); settle(&f, &c); CHECK(f.screen != US_MAIN && f.sel == B[i]);
+        click_id(&f, &c, B_ICON + I_EXIT, &e); settle(&f, &c); CHECK(f.screen == US_MAIN && f.sel == B_FILE && f.dd == DD_FILE && f.fade > 0);
+    }
+    click_id(&f, &c, B_WEAPONS, &e); settle(&f, &c); click_id(&f, &c, CELL_BASE + 4, &e); CHECK(f.trans == TR_CLOSE);
+    settle(&f, &c); CHECK(f.screen == US_VEHDATA && f.vehicle == 4);
+    click_id(&f, &c, B_ICON + I_EXIT, &e); settle(&f, &c); CHECK(f.screen == US_VEHLIST && f.sel == B_WEAPONS);
+    c.progress = 6; click_id(&f, &c, B_PLAY, &e); e = tick_until(&f, UA_START); CHECK(e.arg == 6);   /* PLAY from a page */
+}
+
 
 static void test_flow(void) {
     UiFlow f; UiConfig c; UiEvent e = { 0 }; ui_config_default(&c); ui_flow_init(&f); f.screen = US_MAIN;
@@ -236,7 +255,7 @@ static void test_flow(void) {
     CHECK(ui_flow_hover(&f, 320, 134) == SND_NONE && ui_flow_hover(&f, 197, 134) == SND_LIST);
     n = ui_buttons(&f, &c, b, 128); int cells = 0; for (int i = 0; i < n; i++) cells += b[i].id >= CELL_BASE;
     CHECK(cells == 9 && b[0].x == 141 && b[0].y == 87 && b[0].w == 113 && b[0].h == 95 && b[4].x == 264 && b[4].y == 192);
-    click_id(&f, &c, CELL_BASE + 5, &e); CHECK(f.screen == US_VEHDATA && f.vehicle == 5 && !strcmp(UI_VEH_PAGES[3], "data/MBT70"));
+    click_id(&f, &c, CELL_BASE + 5, &e); settle(&f, &c); CHECK(f.screen == US_VEHDATA && f.vehicle == 5 && !strcmp(UI_VEH_PAGES[3], "data/MBT70"));
     /* US_VEHDATA arrows: PREV (64,225,32,32) and NEXT (543,225,32,32) step 0..8, absent at ends (SPEC-UI-092, SPEC-UI-109d) */
     for (int i = 5; i < 8; i++) {
         e = ui_flow_click(&f, &c, 559, 241); CHECK(e.snd == SND_CLICK && f.vehicle == i + 1);
@@ -255,8 +274,8 @@ static void test_flow(void) {
     e = ui_flow_click(&f, &c, 80, 241); CHECK(e.snd == SND_NONE && f.vehicle == 0);
     e = ui_flow_key(&f, &c, UK_LEFT); CHECK(e.snd == SND_NONE && f.vehicle == 0);
     e = ui_flow_key(&f, &c, UK_RIGHT); CHECK(e.snd == SND_CLICK && f.vehicle == 1);
-    ui_flow_tick(&f, .1f); CHECK(f.arrow_a[0] == 40.f && f.arrow_a[1] == 40.f);
-    ui_flow_key(&f, &c, UK_ESC); CHECK(f.screen == US_VEHLIST); ui_flow_key(&f, &c, UK_ESC); settle(&f, &c); CHECK(f.screen == US_MAIN);
+    f.arrow_a[0] = f.arrow_a[1] = 0; ui_flow_tick(&f, .1f); CHECK(f.arrow_a[0] == 40.f && f.arrow_a[1] == 40.f);
+    ui_flow_key(&f, &c, UK_ESC); settle(&f, &c); CHECK(f.screen == US_VEHLIST); ui_flow_key(&f, &c, UK_ESC); settle(&f, &c); CHECK(f.screen == US_MAIN);
 
     /* PLAY: doors open, frame retracts, then UA_START at the saved level; no level grid in the original */
     c.progress = 3; click_id(&f, &c, B_PLAY, &e); CHECK(e.snd == SND_MAIN && f.trans == TR_PLAY && ui_flow_frame(&f) == .2f);
@@ -279,8 +298,8 @@ static void test_flow(void) {
     ui_flow_game_over(&f, &c, 9, 1); CHECK(f.screen == US_MAIN && f.trans == TR_IN && f.score == 9 && f.rank == 8);   /* 9 > lowest (5) */
     CHECK(ui_flow_frame(&f) == 0); ui_flow_tick(&f, .1f); CHECK(ui_flow_frame(&f) > 0 && ui_flow_door(&f) == 0);
     settle(&f, &c); CHECK(f.screen == US_SCORES && f.rank == 8);
-    ui_flow_char(&f, 'x'); ui_flow_key(&f, &c, UK_BACKSPACE); ui_flow_key(&f, &c, UK_BACKSPACE); ui_flow_char(&f, 'Z');
-    e = ui_flow_key(&f, &c, UK_ENTER); CHECK(e.act == UA_SCORES && f.screen == US_SCORES && f.trans == TR_NONE && f.rank == -1 && c.hs_score[8] == 9 && !strcmp(c.hs_name[8], "BEACH HEAZ") && c.progress == 1);   /* MD-4A: ENTER commits in place */
+    CHECK(!f.text[0]); ui_flow_key(&f, &c, UK_BACKSPACE); ui_flow_char(&f, 'x'); ui_flow_key(&f, &c, UK_BACKSPACE); ui_flow_char(&f, 'a'); ui_flow_char(&f, 'Z');   /* empty row, capitals only */
+    e = ui_flow_key(&f, &c, UK_ENTER); CHECK(e.act == UA_SCORES && f.screen == US_SCORES && f.trans == TR_NONE && f.rank == -1 && c.hs_score[8] == 9 && !strcmp(c.hs_name[8], "AZ") && c.progress == 1);   /* MD-4A: ENTER commits in place */
     click_id(&f, &c, B_ICON + I_SAVE, &e); CHECK(e.act == UA_SCORES && c.progress == 1);
     settle(&f, &c); CHECK(f.screen == US_MAIN);
     ui_flow_game_over(&f, &c, 2, 1); settle(&f, &c); CHECK(f.screen == US_MAIN);                           /* does not qualify */
@@ -290,7 +309,6 @@ static void test_flow(void) {
     n = ui_buttons(&f, &c, b, 128); icons = 0; for (int i = 0; i < n; i++) icons += b[i].id >= B_ICON && b[i].id < B_ICON + I_COUNT; CHECK(icons == 2);   /* view mode: SAVE (bottom-left) + EXIT, like the original (0x40376a) */
     c.progress = 12; click_id(&f, &c, B_ICON + I_SAVE, &e); CHECK(e.act == UA_SCORES && c.progress == 1);   /* view-mode SAVE resets the level too (0x4075fd) */
     settle(&f, &c); CHECK(f.screen == US_MAIN);
-    f.sel = B_FILE;   /* SCORES is still lit after the leave: a second click would be ignored (SPEC-UI-096a) */
     click_id(&f, &c, B_SCORES, &e); settle(&f, &c); ui_flow_key(&f, &c, UK_ESC); settle(&f, &c);
 
     /* quit: doors, frame, 'final' for 3 s, then UA_QUIT (no confirmation dialog in the original) */
@@ -300,15 +318,17 @@ static void test_flow(void) {
     /* save / load */
     ui_flow_init(&f); f.screen = US_LOAD; memset(f.slots, 0, sizeof f.slots); f.slots[4] = (UiSlot){ 1, 12, 2, "K" };
     click_id(&f, &c, SLOT_BASE + 0, &e); CHECK(f.slot_sel == 0);
-    click_id(&f, &c, B_ICON + I_LOAD, &e); CHECK(e.act == UA_NONE && f.trans == TR_NONE);                      /* empty slot: nothing */
+    click_id(&f, &c, B_ICON + I_LOAD, &e); CHECK(e.act == UA_NONE && f.trans == TR_PLAY && f.start_level == c.progress);   /* empty slot: the game starts all the same (out/ref/menuback/load-empty.png) */
+    f.trans = TR_NONE;
     click_id(&f, &c, SLOT_BASE + 4, &e); click_id(&f, &c, B_ICON + I_LOAD, &e);
     CHECK(e.act == UA_SETTINGS && c.progress == 12 && c.resolution == 2 && f.trans == TR_PLAY);
     e = tick_until(&f, UA_START); CHECK(e.arg == 12);
     ui_flow_init(&f); f.screen = US_SAVE; f.slot_sel = -1; int tl = f.text_len; ui_flow_char(&f, 'q'); CHECK(f.text_len == tl);   /* text ignored without a slot */
-    click_id(&f, &c, B_ICON + I_SAVE, &e); CHECK(e.act == UA_NONE);
-    f.slots[4] = (UiSlot){ 1, 3, 0, "K" }; click_id(&f, &c, SLOT_BASE + 4, &e); CHECK(!strcmp(f.text, "K")); ui_flow_char(&f, '!'); ui_flow_char(&f, 0x1EA1); ui_flow_char(&f, '.');   /* letters, digits, '.' and space only */
-    click_id(&f, &c, B_ICON + I_SAVE, &e); CHECK(e.act == UA_SAVE && e.arg == 4 && !strcmp(c.name, "K.") && f.screen == US_SAVE);   /* stays on the screen */
-    click_id(&f, &c, B_ICON + I_CANCEL, &e); CHECK(f.screen == US_MAIN);
+    click_id(&f, &c, B_ICON + I_SAVE, &e); CHECK(e.act == UA_NONE && f.trans == TR_CLOSE);   /* no slot: leaves without writing */
+    f.screen = US_SAVE; f.trans = TR_NONE;
+    f.slots[4] = (UiSlot){ 1, 3, 0, "K" }; click_id(&f, &c, SLOT_BASE + 4, &e); CHECK(!strcmp(f.text, "K") && !strcmp(f.row, "K")); ui_flow_char(&f, '!'); ui_flow_char(&f, 0x1EA1); ui_flow_char(&f, '.');   /* letters, digits, '.' and space only */
+    click_id(&f, &c, B_ICON + I_SAVE, &e); CHECK(e.act == UA_SAVE && e.arg == 4 && !strcmp(c.name, "K.") && f.trans == TR_CLOSE);
+    CHECK(!f.text[0] && !strcmp(f.row, "K.") && f.slot_sel == 4);   /* leaves the page; the field is cleared, the row keeps the name, the slot stays picked */
 }
 
 /* SPEC-UI-060/070..073: rectangles recovered from bh2.ews */
@@ -346,7 +366,7 @@ static void test_page_tiles(void) {
 int main(void) {
     test_page_tiles();
     test_recovered_rects();
-    test_config(); test_display_keys(); test_fuzz(); test_highscore(); test_highscore_strict(); test_slots(); test_intro(); test_title(); test_flow(); test_bar_click();
+    test_config(); test_display_keys(); test_fuzz(); test_highscore(); test_highscore_strict(); test_slots(); test_intro(); test_title(); test_flow(); test_bar_click(); test_leave();
     puts(fails ? "ui: FAILED" : "ui: ok");
     return fails != 0;
 }
