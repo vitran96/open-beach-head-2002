@@ -213,10 +213,16 @@ static void begin_mode(int tm) {                                  /* opaque-alph
 #else
 #define SHV "#version 330\n"
 #endif
-static Shader lit, envsh;
+/* SPEC-ENGINE-101: the original stores depth = view distance / 64000 in 16 bits and interpolates it straight across the screen, so it is wrong inside long slanted
+   polygons. w*w is interpolated perspective-correct, times 1/w of the pixel = the distance interpolated on the screen. Converted back to the depth of T_NEAR 10, T_FAR 32700.
+   shortcut: a triangle that crosses the near plane keeps its true distance (vN); cut it on the CPU as draw_gun does if a pair shows it. */
+#define DEPTH_VS "out float vD; out float vN; void depth(){ vD = gl_Position.w * gl_Position.w; vN = gl_Position.w < 9.99 ? 1.0 : 0.0; }\n"
+#define DEPTH_FS "in float vD; in float vN; void depth(){ float z = vN > 0.0 ? 1.0 / gl_FragCoord.w : vD * gl_FragCoord.w;\n" \
+    "z = max(floor(z * (65535.0 / 64000.0) + 0.5) * (64000.0 / 65535.0), 10.0); gl_FragDepth = 32700.0 / 32690.0 * (1.0 - 10.0 / z); }\n"
+static Shader lit, envsh, baked;
 static int lit_loc[8];
 static const char *LIT_VS =
-    SHV "in vec3 vertexPosition; in vec2 vertexTexCoord; in vec3 vertexNormal; in vec4 vertexColor;\n"
+    SHV DEPTH_VS "in vec3 vertexPosition; in vec2 vertexTexCoord; in vec3 vertexNormal; in vec4 vertexColor;\n"
     "uniform mat4 mvp; uniform mat4 matModel; out vec2 fragTexCoord; out vec4 fragColor; out float vI;\n"
     "uniform int uNight; uniform vec3 uSpotPos; uniform vec3 uSpotDir; uniform int uSpotOn; uniform vec3 uFlare[4]; uniform int uFlares; uniform int uLightMask;\n"
     /* the original lights per vertex and the rasteriser interpolates (Gouraud, SPEC-ENGINE-082): the light is computed here, not per pixel */
@@ -230,11 +236,11 @@ static const char *LIT_VS =
     "  for (int i = 0; i < uFlares; i++) if ((uLightMask & (4 << i)) != 0) { vec3 d = uFlare[i] - wpos; float l = length(d);\n"
     "   I += max(dot(n, d / l), 0.0) * max(1.0 - l / 5000.0, 0.0) * (600.0 / 255.0); } }\n"
     " I = min(I, 1.0); }\n"
-    "vI = I; gl_Position = mvp * vec4(vertexPosition, 1.0); }\n";
+    "vI = I; gl_Position = mvp * vec4(vertexPosition, 1.0); depth(); }\n";
 static const char *LIT_FS =
-    SHV "in vec2 fragTexCoord; in vec4 fragColor; in float vI; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
+    SHV DEPTH_FS "in vec2 fragTexCoord; in vec4 fragColor; in float vI; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
     "void main(){ vec4 t = texture(texture0, fragTexCoord); if (t.a < 0.5) discard;\n"
-    "o = vec4(t.rgb * fragColor.rgb * colDiffuse.rgb * vI, 1.0); }\n";
+    "o = vec4(t.rgb * fragColor.rgb * colDiffuse.rgb * vI, 1.0); depth(); }\n";
 
 /* material of a part, created on first use (gfx_warm does it up front) */
 static Material *part_mat(const Part *p) {
@@ -246,7 +252,7 @@ static Material *part_mat(const Part *p) {
             if (tx.id) mat->maps[MATERIAL_MAP_DIFFUSE].texture = tx;
         }
         if (p->lit == 1 || (p->tex >= 0 && MATMODE[p->tex + 1] == TM_KEYED)) mat->shader = lit;
-        else if (p->lit == 2) mat->shader = envsh;
+        else mat->shader = p->lit == 2 ? envsh : baked;
     }
     return mat;
 }
@@ -264,13 +270,20 @@ void gfx_warm(void) {
 }
 
 static const char *ENV_VS =
-    SHV "in vec3 vertexPosition; in vec3 vertexNormal; in vec4 vertexColor;\n"
+    SHV DEPTH_VS "in vec3 vertexPosition; in vec3 vertexNormal; in vec4 vertexColor;\n"
     "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matView; out vec2 fragTexCoord; out vec4 fragColor;\n"
     "void main(){ vec3 n = normalize(mat3(matView) * (mat3(matModel) * vertexNormal)); fragTexCoord = vec2(0.5 + 0.5 * n.x, 0.5 - 0.5 * n.y);\n"
-    "fragColor = vertexColor; gl_Position = mvp * vec4(vertexPosition, 1.0); }\n";
+    "fragColor = vertexColor; gl_Position = mvp * vec4(vertexPosition, 1.0); depth(); }\n";
 static const char *ENV_FS =
-    SHV "in vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
-    "void main(){ o = vec4(texture(texture0, fragTexCoord).rgb * fragColor.rgb * colDiffuse.rgb, 1.0); }\n";
+    SHV DEPTH_FS "in vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
+    "void main(){ o = vec4(texture(texture0, fragTexCoord).rgb * fragColor.rgb * colDiffuse.rgb, 1.0); depth(); }\n";
+
+static const char *BAKED_VS =
+    SHV DEPTH_VS "in vec3 vertexPosition; in vec2 vertexTexCoord; in vec4 vertexColor; uniform mat4 mvp; out vec2 fragTexCoord; out vec4 fragColor;\n"
+    "void main(){ fragTexCoord = vertexTexCoord; fragColor = vertexColor; gl_Position = mvp * vec4(vertexPosition, 1.0); depth(); }\n";
+static const char *BAKED_FS =
+    SHV DEPTH_FS "in vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 o;\n"
+    "void main(){ o = texture(texture0, fragTexCoord) * colDiffuse * fragColor; depth(); }\n";
 
 static float L_FL[4][3];
 static int L_NF, L_DAY = 1, L_SPOT;
@@ -410,21 +423,53 @@ void gfx_set_altgun2_roll(float roll) { altgun2_roll = roll; }
 
 Matrix gfx_weapon_matrix(const EngView *v, const ObhGeom *geom, int slot) {
     Matrix m = MatrixMultiply(MatrixMultiply(MatrixRotateX(v->pitch * DEG), MatrixRotateY((v->yaw + v->shake) * DEG)), MatrixTranslate(0, 800, 0));
+    Matrix l = MatrixIdentity();   /* part -> mount: the part's own offset first, then its parent's tilt and offset */
     if (geom && geom->objects) {
         for (int k = slot, g = 0; k >= 0 && k < geom->n_objects && k != 19 && g < 4; k = geom->objects[k].link, g++) {
             float z = k == 21 ? v->kick[0] : k == 22 ? v->kick[1] : k == 27 ? v->kick[3] : 0;   /* SPEC-ENGINE-100 */
-            m = MatrixMultiply(MatrixTranslate(tr(&geom->objects[k], 0), tr(&geom->objects[k], 1), tr(&geom->objects[k], 2) + z), m);
-            if (k == 26) m = MatrixMultiply(MatrixRotateX(v->kick[2] * DEG), m);
+            if (k == 26) l = MatrixMultiply(l, MatrixRotateX(v->kick[2] * DEG));
+            l = MatrixMultiply(l, MatrixTranslate(tr(&geom->objects[k], 0), tr(&geom->objects[k], 1), tr(&geom->objects[k], 2) + z));
         }
     }
+    m = MatrixMultiply(l, m);
     if (slot == 24 && v->cannon_recoil > 0) m = MatrixMultiply(MatrixTranslate(0, 0, v->cannon_recoil), m);
     if (slot == 25 && altgun2_roll != 0) m = MatrixMultiply(MatrixRotateZ(altgun2_roll * DEG), m);
     return m;
 }
 
-static void draw_weapons(const EngView *v, Color tint) {
+/* An in-view gun polygon by polygon in file order (a later one wins a depth tie), cut at the near plane as the original does before it projects (SPEC-ENGINE-101). */
+static void draw_gun(int slot, Matrix m) {
+    static int idx[1024]; int n = obh_geom_collect(&G, slot, idx, 1024); if (n > 1024) n = 1024;
+    Matrix mv = MatrixMultiply(m, rlGetMatrixModelview());
+    typedef struct { Vector3 p; float d, u, v; } GV;
+    for (int i = 0; i < n; i++) {
+        const ObhPoly *p = &G.polys[idx[i]]; if (!is_env(p->type) || p->n < 3 || p->n > 24) continue;
+        Texture2D t = gfx_tex(p->tex, NULL); if (!t.id) continue;
+        GV in[24], out[48]; int k = 0;
+        for (int c = 0; c < p->n; c++) {
+            const ObhVert *q = &G.verts[p->first + c]; Vector3 a = { q->x, q->y, q->z };
+            Vector3 e = Vector3Normalize(Vector3Subtract(Vector3Transform((Vector3){ q->nx, q->ny, q->nz }, mv), (Vector3){ mv.m12, mv.m13, mv.m14 }));
+            in[c] = (GV){ Vector3Transform(a, m), -Vector3Transform(a, mv).z, 0.5f + 0.5f * e.x, 0.5f - 0.5f * e.y };
+        }
+        for (int c = 0; c < p->n; c++) {
+            const GV *a = &in[c], *b = &in[(c + 1) % p->n];
+            if (a->d >= T_NEAR) out[k++] = *a;
+            if ((a->d >= T_NEAR) != (b->d >= T_NEAR)) { float f = (T_NEAR - a->d) / (b->d - a->d); out[k++] = (GV){ Vector3Lerp(a->p, b->p, f), T_NEAR, Lerp(a->u, b->u, f), Lerp(a->v, b->v, f) }; }
+        }
+        if (k < 3) continue;
+        Matrix vw = rlGetMatrixModelview(); Vector3 a = Vector3Transform(out[0].p, vw), b = Vector3Transform(out[1].p, vw), c3 = Vector3Transform(out[2].p, vw);
+        if (Vector3DotProduct(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(c3, a)), a) >= 0) continue;   /* first three corners face away: the whole polygon goes (0x42E79F, SPEC-ENGINE-102) */
+        rlSetTexture(t.id); rlBegin(RL_TRIANGLES); rlColor4ub(255, 255, 255, 255);
+        for (int f = 1; f + 1 < k; f++) { const GV *w[3] = { &out[0], &out[f], &out[f + 1] }; for (int c = 0; c < 3; c++) { rlTexCoord2f(w[c]->u, w[c]->v); rlVertex3f(w[c]->p.x, w[c]->p.y, w[c]->p.z); } }
+        rlEnd();
+    }
+    rlSetTexture(0);
+}
+static void draw_weapons(const EngView *v) {
     int s[3], n = gfx_weapon_slots(v->weapon, v->altgun, s);
-    for (int i = 0; i < n; i++) draw_slot(s[i], gfx_weapon_matrix(v, &G, s[i]), tint, 0, 0);
+    BeginShaderMode(baked);
+    for (int i = 0; i < n; i++) draw_gun(s[i], gfx_weapon_matrix(v, &G, s[i]));
+    EndShaderMode();
 }
 
 static int night;                                                   /* 1 = night frame (soldier sprites darkened) */
@@ -563,8 +608,9 @@ float gfx_ground_cell(float x, float z) {
 }
 
 /* Draped shadow (SPEC-ENGINE-073): the unit's shadow object, yaw only, every vertex Y = nearest terrain cell at that vertex * 8 + 12 (S3, 0x415071..0x4150EC).
-   Fills out[] with triangle corners (x, y, z, u, v) and returns how many corners; *tex = texture slot. */
-int gfx_drape(int obj, float x, float z, float yaw, float (*out)[5], int cap, int *tex) {
+   Fills out[] with triangle corners (x, y, z, u, v) and returns how many corners; *tex = texture slot. With an eye, a polygon whose first three corners face away
+   is dropped whole, as the original does before drawing (0x42E79F, SPEC-ENGINE-102): the GPU alone would keep half of a bent quad. */
+int gfx_drape(int obj, float x, float z, float yaw, const float *eye, float (*out)[5], int cap, int *tex) {
     int idx[64], n = 0;
     if (obj < 0 || obj >= NSLOT || !G.objects[obj].used) return 0;
     int total = obh_geom_collect(&G, obj, NULL, 0);
@@ -574,13 +620,17 @@ int gfx_drape(int obj, float x, float z, float yaw, float (*out)[5], int cap, in
     for (int i = 0; i < total; i++) {
         const ObhPoly *p = &G.polys[idx[i]];
         if (!drawable(p->type) || p->n < 3) continue;
-        *tex = p->tex;
+        *tex = p->tex; int n0 = n;
         for (int f = 1; f + 1 < p->n && n + 3 <= cap; f++)
             for (int c = 0; c < 3; c++, n++) {
                 const ObhVert *v = &G.verts[p->first + (c ? f + c - 1 : 0)];
                 float wx = x + v->x * cy + v->z * sy, wz = z - v->x * sy + v->z * cy;
                 out[n][0] = wx; out[n][1] = gfx_ground_cell(wx, wz) + T_SHADOW_LIFT; out[n][2] = wz; out[n][3] = v->u; out[n][4] = v->v;
             }
+        if (eye && n - n0 >= 3) {
+            Vector3 a = { out[n0][0], out[n0][1], out[n0][2] }, b = { out[n0 + 1][0], out[n0 + 1][1], out[n0 + 1][2] }, c = { out[n0 + 2][0], out[n0 + 2][1], out[n0 + 2][2] };
+            if (Vector3DotProduct(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(c, a)), Vector3Subtract((Vector3){ eye[0], eye[1], eye[2] }, a)) <= 0) n = n0;
+        }
     }
     return n;
 }
@@ -696,10 +746,11 @@ static void draw_effects(Camera3D cam, const EngSprite *sp, int n) {
         const EngSprite *s = &sp[o[i].i];
         if (s->kind == FX_SHADOW) {
             BLEND(3);
-            static float dv[192][5]; int tx = -1, nv = gfx_drape(s->frame, s->x, s->z, s->size, dv, 192, &tx);   /* size = yaw, frame = shadow object */
+            static float dv[384][5]; int tx = -1, nv = gfx_drape(s->frame, s->x, s->z, s->size, (float[3]){ cam.position.x, cam.position.y, cam.position.z }, dv, 384, &tx);   /* size = yaw, frame = shadow object */
+            BeginShaderMode(baked);
             rlSetTexture(gfx_tex(tx, NULL).id); rlBegin(RL_TRIANGLES); rlColor4ub(255, 255, 255, 255);
             for (int k = 0; k < nv; k++) { rlTexCoord2f(dv[k][3], dv[k][4]); rlVertex3f(dv[k][0], dv[k][1], dv[k][2]); }
-            rlEnd(); rlSetTexture(0);
+            rlEnd(); rlSetTexture(0); EndShaderMode();
             continue;
         }
         if (s->kind == FX_SMOKEB || s->kind == FX_SMOKE) {
@@ -744,7 +795,7 @@ int gfx_load_data(void) {                       /* no GL needed: tests use it */
 int gfx_init(void) {
     if (gfx_load_data()) return -1;
     lit = LoadShaderFromMemory(LIT_VS, LIT_FS);
-    envsh = LoadShaderFromMemory(ENV_VS, ENV_FS);
+    envsh = LoadShaderFromMemory(ENV_VS, ENV_FS); baked = LoadShaderFromMemory(BAKED_VS, BAKED_FS);
     static const char *un[] = { "uNight", "uSpotPos", "uSpotDir", "uSpotOn", "uFlare", "uFlares", "uLightMask" };
     for (int i = 0; i < 7; i++) lit_loc[i] = GetShaderLocation(lit, un[i]);
     for (int i = 0; i < G.n_polys; i++) { int t = G.polys[i].tex; if (t >= 0 && t < NTEX && !SLOTMODE[t]) SLOTMODE[t] = G.polys[i].mode; }
@@ -759,7 +810,7 @@ void gfx_shutdown(void) {
     for (int i = 0; i < NTEX; i++) if (TX[i].t.id) UnloadTexture(TX[i].t);
     for (int k = 0; k < FX_COUNT; k++) for (int i = 0; i < ST[k].nc; i++) UnloadTexture(ST[k].c[i]);
     for (int l = 0; l < 3; l++) for (int i = 0; i <= NTEX; i++) if (MAT[l][i].maps) { MAT[l][i].maps[MATERIAL_MAP_DIFFUSE].texture = (Texture2D){ 0 }; MAT[l][i].shader = (Shader){ 0 }; free(MAT[l][i].maps); }
-    UnloadShader(lit); UnloadShader(envsh); obh_geom_free(&G); obh_map_free(&HM);
+    UnloadShader(lit); UnloadShader(envsh); UnloadShader(baked); obh_geom_free(&G); obh_map_free(&HM);
     memset(M, 0, sizeof M); memset(MAT, 0, sizeof MAT); memset(SLOTMODE, 0, sizeof SLOTMODE); memset(TX, 0, sizeof TX); memset(ST, 0, sizeof ST);
     ready = 0;
 }
@@ -848,7 +899,7 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
         draw_tree(m[i].slot, t, tint, m[i].x, m[i].z, m[i].yaw2, m[i].ramp, m[i].gun_pitch, m[i].bare ? 5 : 0);     /* hull + linked children (turret, gun, rotor) */
     }
     draw_keyed(cam, s, ns);
-    if (!(v->hide & HIDE_GUN)) draw_weapons(v, tint);
+    if (!(v->hide & HIDE_GUN)) draw_weapons(v);
     if (!v->no_crosshair && !(v->hide & HIDE_HUD)) {                                      /* Crosshair object (535), linked to the gun mount, over the scene but under pieces and effects (SPEC-ENGINE-096) */
         rlDisableDepthTest(); draw_slot(535, gfx_weapon_matrix(v, &G, 535), (Color){ 255, 0, 32, 255 }, 0, 0); rlDrawRenderBatchActive(); rlEnableDepthTest();
     }
