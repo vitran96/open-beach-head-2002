@@ -585,3 +585,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** hanging troopers were drawn upright; the original tilts them with the parachute. The only pair had the swing towards the viewer. The first new pair was nearly upright too, and its 0.73 % looked like proof.
 - **Caught:** a verifier compared the matrix the original stores with our code.
 - **Prevention:** choose the tick from the trace so that the thing to prove is large on screen, then look at the picture. `test_sprite_tint` checks the axes against the stored matrix.
+
+## L120 - a difference explained as "resampling" was a half-pixel shift (2026-12-23)
+- **What:** all menu pictures sat half a pixel off. 5 to 11 % difference was called colour resampling and part of it was marked `accepted` (UI-18, UI-21). The same shift had been found in the game view and in single menu pages before, and was fixed there only.
+- **Caught:** a verifier asked for limits beside the numbers; the difference pictures showed outlines round every object.
+- **Prevention:** outlines round everything mean a shift, not a colour effect: try shifts of a quarter pixel before accepting a rest. Fix such a rule in the shared draw function, not per page.
