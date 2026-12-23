@@ -342,9 +342,9 @@ static void draw_scores(void) {      /* rows y=148 + 24 i, name x=154, score rig
         const char *nm = edit ? F.text : (F.rank >= 0 && i > F.rank ? C.hs_name[i - 1] : C.hs_name[i]);
         int sc = edit ? F.score : (F.rank >= 0 && i > F.rank ? C.hs_score[i - 1] : C.hs_score[i]);
         if (edit) DrawRectangle(154, y, 139, 22, (Color){ 33, 33, 160, 191 });   /* dst' = 0.25*dst + 0.50*(50,50,240) */
-        ftext(nm, 154, y, WHITE);
-        if (edit && caret_on) ftext("|", 154 + fwidth(F.text), y, WHITE);
-        const char *s = TextFormat("%d", sc); ftext(s, 369 - fwidth(s), y, WHITE);
+        ftext(nm, 154, y + 2, WHITE);          /* + 2: Comic Relief sits 2 px higher than the original's Comic Sans in every row (SPEC-UI-108) */
+        if (edit && caret_on) ftext("|", 154 + fwidth(F.text), y + 2, WHITE);
+        const char *s = TextFormat("%d", sc); ftext(s, 369 - fwidth(s), y + 2, WHITE);
     }
 }
 
