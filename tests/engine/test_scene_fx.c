@@ -117,7 +117,7 @@ int main(void) {
     *G = (Game){ 0 };
     G->fires[0] = (GameFire){ .active = 1, .frame = 12, .pos = { 100, 200, 300 }, .w = 0.25f, .h = 0.50f };
     eng_scene(G, &sc);
-    CHECK(sc.ns == 1 && S[0].kind == FX_FIRE && S[0].size == 70 && S[0].size_y == 180 && S[0].y == 200 && S[0].frame == 12);
+    CHECK(sc.ns == 1 && S[0].kind == FX_FIRE && S[0].size == 70 && S[0].size_y == 180 && S[0].y == 200 && S[0].frame == 11);   /* SPEC-ENGINE-103: the picture before the counter's step */
     G->fires[0].h = 0.10f;
     eng_scene(G, &sc);
     CHECK(sc.ns == 1 && S[0].size == 70 && fabsf(S[0].size_y - 36) < 1e-4f && S[0].y == 200);
@@ -156,13 +156,17 @@ int main(void) {
     { Color td = sprite_tint(FX_DIRT, 0), tn = sprite_tint(FX_DIRT, 1);
       CHECK(td.r == 128 && td.g == 128 && td.b == 128 && tn.r == 64 && tn.g == 64 && tn.b == 64); }
 
-    /* P3-02c (KG 82a): parented GK_CRATE emits Parachute (294) at y + 250 with carrier yaw and swings crate via game_ent_pos; unparented does not */
+    /* P3-02c (KG 82a): parented GK_CRATE swings under its carrier (Parachute 294) via game_ent_pos; unparented stays level */
     *G = (Game){ 0 };
     G->ents[0x1c6] = (GameEnt){ .kind = GK_CRATE, .active = 1, .slot = -1, .sub = 2, .parent = 0, .pos = { 10, 500, 20 }, .pitch = 30, .roll = 90 };
+    G->carrier[0].active = 1; G->carrier[0].pos[0] = 10; G->carrier[0].pos[1] = 750; G->carrier[0].pos[2] = 20; G->carrier[0].pitch = 30; G->carrier[0].yaw = 90;
     eng_scene(G, &sc);
-    CHECK(sc.nm == 2 && M[0].slot == 294 && fabsf(M[0].y - 750) < 1e-4f && M[0].yaw == 90 && M[0].pitch == 30 && M[0].roll == 0);
-    CHECK(M[1].slot == 462 && fabsf(M[1].x - (10 - 125)) < 1e-3f && fabsf(M[1].y - (500 + 250 - 250 * cosf(30 * 3.14159265f / 180))) < 1e-3f && M[1].yaw == 90 && M[1].pitch == 30 && M[1].roll == 0);
-    G->ents[0x1c6].parent = -1;
+    CHECK(sc.nm == 2 && M[1].slot == 294 && M[1].y == 750 && M[1].yaw == 90 && M[1].pitch == 30 && M[1].roll == 0);
+    CHECK(M[0].slot == 462 && fabsf(M[0].x - (10 - 125)) < 1e-3f && fabsf(M[0].y - (500 + 250 - 250 * cosf(30 * 3.14159265f / 180))) < 1e-3f && M[0].yaw == 90 && M[0].pitch == 30 && M[0].roll == 0);
+    /* SPEC-ENGINE-105: a thrown soldier carries its roll, others none */
+    G->ents[0x166] = (GameEnt){ .kind = GK_SOLDIER, .active = 1, .state = SO_BLAST, .parent = -1, .roll = 40 }; eng_scene(G, &sc); CHECK(S[0].roll == 40);
+    G->ents[0x166].state = SO_WALK; eng_scene(G, &sc); CHECK(S[0].roll == 0); G->ents[0x166].active = 0;
+    G->ents[0x1c6].parent = -1; G->carrier[0].active = 0;
     eng_scene(G, &sc);
     CHECK(sc.nm == 1 && M[0].slot == 462 && M[0].x == 10 && M[0].y == 500 && M[0].z == 20 && M[0].yaw == 0);
 

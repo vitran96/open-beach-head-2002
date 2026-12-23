@@ -93,7 +93,7 @@ static void test_kill_and_prize(void) {
     /* prize crate */
     GameEnt *c = &g->ents[GAME_LEVEL_ENTS]; memset(c, 0, sizeof *c);
     c->kind = GK_CRATE; c->active = 1; c->sub = PRIZE_SHELLS; c->pos[2] = 3000; c->pos[1] = 800; c->slot = -1;
-    c->parent = 0; g->carrier[0].active = 1; g->carrier[0].pos[1] = 1050; g->carrier[0].pos[2] = 3000;   /* crate hangs 250 under its carrier (SPEC-GAME-136) */
+    c->parent = 0; g->carrier[0].active = 1; g->carrier[0].child = (int)(c - g->ents); g->carrier[0].pos[1] = 1050; g->carrier[0].pos[2] = 3000;   /* crate hangs 250 under its carrier (SPEC-GAME-136) */
     g->shells = 1; g->pitch = 0; steps(g, &in, 12);
     CHECK(g->shells == 5 && g->countdown > 0);
     free(g);
@@ -1126,8 +1126,10 @@ static void test_fx33_34_40_destroy_events(void) {
     SPARK_IS(200, 600);
 
     GameEnt *sh = ent_alloc(g, GK_PSHELL); sh->active = 1; sh->pos[0] = 0; sh->pos[1] = 150; sh->pos[2] = 600; sh->vel[2] = 400;
+    tk->turret_yaw = 30;
     game_step(g, &in);
     CHECK(tk->state == GU_WRECK && tk->gun_pitch == -20 && count_ev(g, EV_SND_EXFAR) == 1 && count_ev(g, EV_FX_DEBRIS));
+    for (int i = 0; i < g->n_events; i++) if (g->events[i].type == EV_FX_DEBRIS) CHECK(g->events[i].yaw == tk->turret_yaw && tk->yaw != tk->turret_yaw);   /* SPEC-GAME-147 */
     SPARK_IS(800, 600);
 
     /* CH53 instant kill (shell) emits EV_FX_EXPLOSION + EV_SND_EXFAR; HP<=0 crash emits neither in mid-air */
@@ -1223,7 +1225,7 @@ static void test_s12d_canopy_carrier_pose(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nEnd\n", &w, 1); GameInput in = { 0 };
     g->carrier[0].active = 1; g->carrier[0].pos[0] = 0; g->carrier[0].pos[1] = 1000; g->carrier[0].pos[2] = 3000;
     g->carrier[0].yaw = 0; g->carrier[0].pitch = -5.6f; g->carrier[0].prate = 0;
-    GameEnt *s = ent_alloc(g, GK_SOLDIER); s->active = 1; s->state = SO_FALL; s->parent = 0; s->yaw = 127.87f; s->pos[0] = 0; s->pos[1] = 700; s->pos[2] = 3000;
+    GameEnt *s = ent_alloc(g, GK_SOLDIER); s->active = 1; s->state = SO_FALL; s->parent = 0; g->carrier[0].child = (int)(s - g->ents); s->yaw = 127.87f; s->pos[0] = 0; s->pos[1] = 700; s->pos[2] = 3000;
     GameEnt *sh = ent_alloc(g, GK_PSHELL); sh->active = 1; sh->pos[0] = 30; sh->pos[1] = 1000; sh->pos[2] = 2800; sh->vel[2] = 400;
     game_step(g, &in);
     CHECK(s->kind == GK_NONE);   /* shell hit the canopy */
@@ -1239,10 +1241,34 @@ static void test_crate_canopy_carrier_pose(void) {
     Game *g = mk("Ammo 400 5 10 0\nDaytime\nEnd\n", &w, 1); GameInput in = { 0 };
     g->carrier[0].active = 1; g->carrier[0].pos[0] = 0; g->carrier[0].pos[1] = 1000; g->carrier[0].pos[2] = 3000;
     g->carrier[0].yaw = 90; g->carrier[0].pitch = 45; g->carrier[0].prate = 0;
-    GameEnt *c = ent_alloc(g, GK_CRATE); c->active = 1; c->sub = PRIZE_SHELLS; c->parent = 0; c->pos[0] = 0; c->pos[1] = 750; c->pos[2] = 3000;
+    GameEnt *c = ent_alloc(g, GK_CRATE); c->active = 1; c->sub = PRIZE_SHELLS; c->parent = 0; g->carrier[0].child = (int)(c - g->ents); c->pos[0] = 0; c->pos[1] = 750; c->pos[2] = 3000;
     GameEnt *sh = ent_alloc(g, GK_PSHELL); sh->active = 1; sh->pos[0] = 20; sh->pos[1] = 1060; sh->pos[2] = 3020; sh->vel[0] = 200;
     game_step(g, &in);
     CHECK(c->kind == GK_NONE && g->shells == 9);   /* hits only when carrier yaw=90, pitch=45 are applied */
+    free(g);
+}
+
+/* SPEC-GAME-148: a second crate of the same kind and ring slot leaves the first parachute up, empty; shooting that one takes the slot's crate and prize, and the other parachute stays. */
+static void test_empty_canopy(void) {
+    static float verts[12] = { -40, -200, 0,  40, -200, 0,  40, 200, 0,  -40, 200, 0 };
+    static ObhShapePoly polys[1] = { { 0, 4, 1 } };
+    static ObhShape shapes[8] = { [7] = { 0, 1, 1 } };
+    GameWorld w = { 0 }; w.have_shapes = 1; w.shapes.n_shapes = 8; w.shapes.shapes = shapes; w.shapes.polys = polys; w.shapes.verts = verts;
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nEnd\n", &w, 1); GameInput in = { 0 };
+    GameEnt *c = spawn_unit(g, GK_C130, 0xD2, 0, 4000, 2000, 0); c->state = 3; c->speed = 0; c->timer = 1; c->i[0] = 1; c->yaw = 0;
+    g->c130_left[0][2] = 2; game_step(g, &in);
+    g->crate_ring[2] = 0; c->pos[0] = 3000; c->timer = 1; game_step(g, &in);      /* same slot 0x1CE again, 3000 to the side */
+    GameEnt *cr = &g->ents[0x1ce];
+    CHECK(g->carrier[0].active && g->carrier[1].active && g->carrier[0].child == 0x1ce && cr->active && cr->parent == 1);
+    g->carrier[0].pitch = g->carrier[0].prate = 0; g->shells = 5;
+    GameEnt *sh = ent_alloc(g, GK_PSHELL); sh->active = 1; sh->pos[0] = g->carrier[0].pos[0]; sh->pos[1] = g->carrier[0].pos[1] - 10; sh->pos[2] = g->carrier[0].pos[2] - 200; sh->vel[2] = 400;
+    game_step(g, &in);
+    CHECK(!g->carrier[0].active && g->carrier[1].active && !cr->active && g->shells == 9);
+    /* the parachute left over still pays for its slot, though the crate is gone */
+    g->carrier[1].pitch = g->carrier[1].prate = 0;
+    sh = ent_alloc(g, GK_PSHELL); sh->active = 1; sh->pos[0] = g->carrier[1].pos[0]; sh->pos[1] = g->carrier[1].pos[1] - 10; sh->pos[2] = g->carrier[1].pos[2] - 200; sh->vel[2] = 400;
+    game_step(g, &in);
+    CHECK(!g->carrier[1].active && !cr->active && g->shells == 13);
     free(g);
 }
 
@@ -4423,7 +4449,7 @@ int main(void) {
     test_f7h_dying_stops_bullet();
     test_f9_burn();
     test_f8_shell_blast();
-    test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_k4_tank_turret_entity(); test_s2_turret_flight(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_crate_hang_swing(); test_s12b_carrier_reparent(); test_s12d_canopy_carrier_pose(); test_crate_canopy_carrier_pose(); test_z3_move_wide(); test_z4_cobra_gun_origin();
+    test_s4_bullet_ring(); test_p1_player_shot_timing(); test_w120_brass_rolls(); test_p1_tank_kill_rolls_and_wreck_tail(); test_k4_tank_turret_entity(); test_s2_turret_flight(); test_p3_cobra_rocket_ring_overwrite(); test_s1b_shell_ring_overwrite(); test_z2_hang_swing(); test_crate_hang_swing(); test_s12b_carrier_reparent(); test_s12d_canopy_carrier_pose(); test_crate_canopy_carrier_pose(); test_empty_canopy(); test_z3_move_wide(); test_z4_cobra_gun_origin();
     test_ground_align_acos_tie();
     test_w3_polish_src();
     test_p103c_tank_shatter_and_turret_rates();

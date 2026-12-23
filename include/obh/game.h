@@ -134,7 +134,7 @@ typedef struct {
     GameEvent events[GAME_MAX_EVENTS]; int n_events;   /* valid after game_step; cleared at next step */
     float wob[4];                   /* internal: hover wobble phases in degrees, +4.1/6.0/9.5/12.2 per tick (0x401F8F), wrap above 360, kept across load_level, cleared by game_init */
     int crate_ring[4];              /* internal: drops so far per prize kind (ring of 4 slots, 0x40A059) */
-    struct { int active; float pos[3], yaw, pitch, prate; } carrier[64];   /* internal: parachute carriers (SPEC-GAME-136, orig 0x126..0x165), shared by trooper and crate drops; a child's parent is its index */
+    struct { int active, child; float pos[3], yaw, pitch, prate; } carrier[64];   /* internal: child = ents index of the last thing dropped under it; parachute carriers (SPEC-GAME-136, orig 0x126..0x165), shared by trooper and crate drops; a child's parent is its index */
     int carrier_ring;               /* internal: drop cursor, +1 per drop; the drop overwrites carrier[ring & 63] in place */
     int soldier_ring;               /* internal: linear non-wrapping cursor (0x447D20): 0..95 -> 0x166..0x1C5, past that the spawn overwrites slot 0x1C6+n and is dropped */
     float frame_tmp;                 /* internal: the AI pass frame local [ebp-0x48] CH53 slots share (0x40F313) */

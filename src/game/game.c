@@ -188,7 +188,7 @@ void soldier_blast(Game *g, GameEnt *t, const float p[3]) {
     static const int POSE[8][2] = { { 138, 145 }, { 138, 145 }, { 146, 153 }, { 146, 153 }, { 154, 161 }, { 154, 161 }, { 222, 229 }, { 270, 274 } };
     enemy_sub(g, 1);
     t->vel[0] = (t->pos[0] - p[0]) * 0.05f; t->vel[2] = (t->pos[2] - p[2]) * 0.05f;
-    t->vel[1] = 20 + rnd(g) * 0.0005f; t->rrate = (rnd(g) - 16384) * 0.0005f;
+    t->vel[1] = 20 + rnd(g) * 0.0005f; t->roll = t->rrate = (rnd(g) - 16384) * 0.0005f;   /* the body spins from this tick on (SPEC-ENGINE-105) */
     int r = rnd(g) >> 12;
     t->state = SO_BLAST; t->anim = POSE[r][0]; t->timer = POSE[r][1]; t->speed = 0;
 }
@@ -242,7 +242,7 @@ static void destroy(Game *g, GameEnt *e, int instant) {
         /* SPEC-GAME-118 / 132: the turret's four rolls, in draw order: pitch rate, roll rate (/8000), x speed, z speed (/1000). A wreck hit again makes none. */
         int pr = rnd(g) - 16384, rr = rnd(g) - 16384;
         int vx = rnd(g) - 16384, vz = rnd(g) - 16384;
-        ev_unit(g, EV_FX_DEBRIS, e); g->events[g->n_events - 1].slot = e->slot + 0xC;   /* debris = the turret object */
+        ev_unit(g, EV_FX_DEBRIS, e); g->events[g->n_events - 1].slot = e->slot + 0xC; g->events[g->n_events - 1].yaw = e->turret_yaw;   /* debris = the turret object; it keeps its own aim angle, not the hull's heading (SPEC-GAME-147) */
         int ti = e->slot - 0x25;   /* SPEC-GAME-127 / 132: the attached turret is detached at the hull, rising TURRET_VY0 */
         if (ti >= 0 && ti < 12) {
             g->turret[ti].parent = -1; memcpy(g->turret[ti].pos, e->pos, sizeof e->pos);
@@ -285,7 +285,6 @@ void apply_hit(Game *g, GameEnt *e, int part) {
             }
             g->countdown = 150; g->msg_prize = e->sub; ev(g, EV_SND_PRIZE, e->pos, e->sub);
         }
-        if ((unsigned)e->parent < 64) { g->carrier[e->parent].active = 0; e->parent = -1; }
         e->kind = GK_NONE; e->active = 0;
         break;
     case GK_TANK: case GK_APC1: case GK_APC2: case GK_APC3: case GK_BOMBER: destroy(g, e, 1); break;
@@ -605,22 +604,32 @@ static void flare_step(Game *g, GameEnt *f) {
     if (dead) { f->kind = GK_NONE; f->active = 0; }
 }
 
-/* mode: 0 = ent_hit(kind_lo..kind_hi), 1 = SO_FALL carrier parachute / prize crate (shape 7), 2 = ground soldiers (soldier_hit, first hit only) */
+/* Bullets and shells against the parachutes (0x415e96..0x416347, 0x4186c5): the test is on the carrier, and the hit takes the carrier and the slot last dropped
+   under it, also when that slot now hangs under another carrier (SPEC-GAME-148). */
+static void canopy_pass(Game *g, GameEnt *b, const GameRay *ray, int *dead) {
+    for (int ci = 0; ci < 64; ci++) {
+        if (!g->carrier[ci].active) continue;
+        GameEnt cr = { 0 }; cr.pitch = g->carrier[ci].pitch; cr.yaw = g->carrier[ci].yaw;
+        int part = ent_hit_shape(g, &cr, 7, g->carrier[ci].pos, 700, b->pos, ray);
+        if (part < 0) continue;
+        int c = g->carrier[ci].child; GameEnt *t = &g->ents[c];
+        *dead = 1; g->carrier[ci].active = 0;
+        float at[3] = { (float)ray->o[0], (float)ray->o[1], (float)ray->o[2] };
+        if (c >= 0x1c6 && c <= 0x1d5) { t->kind = GK_CRATE; t->sub = (c - 0x1c6) / 4; t->i[1] = c == 0x1d5; }   /* the prize goes by slot number, crate there or not */
+        if (t->kind == GK_CRATE) projectile_hit(g, t, part, b->kind, at, b->pos);
+        else if (c) { ev(g, EV_FX_BLOOD, at, 0); enemy_sub(g, 1); t->kind = GK_NONE; t->active = 0; }   /* a trooper slot always counts, whatever became of him */
+        if (t->parent == ci) t->parent = -1;
+    }
+}
+/* mode: 0 = ent_hit(kind_lo..kind_hi), 1 = crate / hanging trooper without a carrier (dev menu; shape 7), 2 = ground soldiers (soldier_hit, first hit only) */
 static void proj_pass(Game *g, GameEnt *b, const GameRay *ray, int kind_lo, int kind_hi, int mode, int *dead) {
     for (int j = 0; j < GAME_MAX_ENTS; j++) {
         GameEnt *t = &g->ents[j];
         if (mode != 2 && !targetable(t)) continue;   /* mode 2 has its own gate: dying and blasted soldiers stop bullets too (SPEC-GAME-086) */
         int part;
         if (mode == 1) {
-            if (t->kind != GK_CRATE && !(t->kind == GK_SOLDIER && t->state == SO_FALL)) continue;
-            /* the original tests the CARRIER entity: centre, gate and pose (pitch, yaw; roll 0) are the carrier's own (SPEC-GAME-082, SPEC-GAME-136, 0x415f2b, 0x4186b4, 0x418a36).
-               shortcut: a carrier-less crate/trooper keeps its own pose and +250/+300 fallback. */
+            if (t->parent >= 0 || (t->kind != GK_CRATE && !(t->kind == GK_SOLDIER && t->state == SO_FALL))) continue;
             GameEnt cr = *t; float pc[3] = { t->pos[0], t->pos[1] + (t->kind == GK_CRATE ? 250 : 300), t->pos[2] };
-            if (t->parent >= 0) {
-                const int ci = t->parent;
-                cr.pitch = g->carrier[ci].pitch; cr.yaw = g->carrier[ci].yaw; cr.roll = 0;
-                memcpy(pc, g->carrier[ci].pos, sizeof pc);
-            }
             part = ent_hit_shape(g, &cr, 7, pc, 700, b->pos, ray);
         } else if (mode == 2) {
             if (!t->active || t->kind != GK_SOLDIER || t->state == SO_DEAD || t->state == SO_FALL) continue;   /* state >= 2 (0x4249e9) */
@@ -714,6 +723,7 @@ static void update_projectiles(Game *g) {
                 }
             }
             proj_pass(g, b, &ray, GK_CH53, GK_CH53, 0, &dead);
+            canopy_pass(g, b, &ray, &dead);
             proj_pass(g, b, &ray, 0, 0, 1, &dead);
             if (is_shell || k == GK_EBULLET) {   /* shortcut: the bytes have no owner filter (0x41634c); a player bullet is never within 300 of the player after its first move */
                 float dd = sqrtf((b->pos[0] - P[0]) * (b->pos[0] - P[0]) + (b->pos[1] - P[1]) * (b->pos[1] - P[1]) + (b->pos[2] - P[2]) * (b->pos[2] - P[2]));

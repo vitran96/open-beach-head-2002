@@ -711,13 +711,17 @@ Vector3 sprite_yaw_right(Vector3 fwd) {
     float l = sqrtf(fwd.x * fwd.x + fwd.z * fwd.z);
     return l < 1e-6f ? (Vector3){ 1, 0, 0 } : (Vector3){ -fwd.z / l, 0, fwd.x / l };
 }
-static void draw_upright(Camera3D cam, Texture2D t, Rectangle src, Vector3 p, Vector2 size, Color tint) {
+/* p = centre of the unrolled quad; roll turns it about the middle of its bottom edge (SPEC-ENGINE-105) */
+static void draw_upright(Camera3D cam, Texture2D t, Rectangle src, Vector3 p, Vector2 size, float roll, Color tint) {
     Vector3 r = sprite_yaw_right(Vector3Subtract(cam.target, cam.position));
     float hw = size.x * 0.5f, hh = size.y * 0.5f, cx[4] = { -1, 1, 1, -1 }, cy[4] = { -1, -1, 1, 1 };   /* BL, BR, TR, TL */
     float u0 = src.x / t.width, u1 = (src.x + src.width) / t.width, v0 = src.y / t.height, v1 = (src.y + src.height) / t.height;
-    float tu[4] = { u0, u1, u1, u0 }, tv[4] = { v1, v1, v0, v0 };
+    float tu[4] = { u0, u1, u1, u0 }, tv[4] = { v1, v1, v0, v0 }, cr = cosf(roll * DEG2RAD), sr = sinf(roll * DEG2RAD);
     rlSetTexture(t.id); rlBegin(RL_QUADS); rlColor4ub(tint.r, tint.g, tint.b, tint.a);
-    for (int c = 0; c < 4; c++) { rlTexCoord2f(tu[c], tv[c]); rlVertex3f(p.x + cx[c] * hw * r.x, p.y + cy[c] * hh, p.z + cx[c] * hw * r.z); }
+    for (int c = 0; c < 4; c++) {
+        float x = cx[c] * hw, y = (cy[c] + 1) * hh, w = x * cr - y * sr, h = x * sr + y * cr;
+        rlTexCoord2f(tu[c], tv[c]); rlVertex3f(p.x + w * r.x, p.y - hh + h, p.z + w * r.z);
+    }
     rlEnd(); rlSetTexture(0);
 }
 static void draw_keyed(Camera3D cam, const EngSprite *sp, int n) {
@@ -732,7 +736,7 @@ static void draw_keyed(Camera3D cam, const EngSprite *sp, int n) {
         }
         Strip *st = strip_get(s->kind); if (!st) continue;
         int f = ((s->frame % st->frames) + st->frames) % st->frames;
-        draw_upright(cam, st->c[f / st->cf], (Rectangle){ 0, (float)(f % st->cf) * st->fh, (float)st->fw, (float)st->vis }, p, (Vector2){ s->size, s->size_y }, tint);
+        draw_upright(cam, st->c[f / st->cf], (Rectangle){ 0, (float)(f % st->cf) * st->fh, (float)st->fw, (float)st->vis }, p, (Vector2){ s->size, s->size_y }, s->roll, tint);
     }
     EndShaderMode();
 }

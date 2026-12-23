@@ -537,7 +537,7 @@ static void ai_soldier(Game *g, GameEnt *s) {
     case SO_BLAST:   /* counter climbs to its ceiling and holds; thrown flight until it falls below Y = 0 (SPEC-ENGINE-010a, BH2.exe @ 0x41422A) */
         if (s->pos[1] < 0) { s->kind = GK_NONE; s->active = 0; break; }
         s->anim++; if (s->anim > s->timer) s->anim = s->timer;
-        s->vel[0] *= 0.98f; s->vel[2] *= 0.98f; s->vel[1] -= 2;
+        s->vel[0] *= 0.98f; s->vel[2] *= 0.98f; s->vel[1] -= 2; s->roll += s->rrate;
         for (int c = 0; c < 3; c++) s->pos[c] += s->vel[c];
         break;
     case SO_DYING:
@@ -1034,13 +1034,14 @@ static int c130_drop(Game *g, GameEnt *e, int idx) {
     g->carrier[ci].active = 1; g->carrier[ci].pos[0] = e->pos[0]; g->carrier[ci].pos[1] = e->pos[1]; g->carrier[ci].pos[2] = e->pos[2];
     g->carrier[ci].yaw = e->yaw; g->carrier[ci].pitch = 45.0f; g->carrier[ci].prate = 0.0f;
     if (k == 4) {
-        spawn_soldier(g, e->pos[0], e->pos[2], e->pos[1] - 300, SO_FALL, ci);   /* local offset (0, -300, 0) under the carrier, no rolls (0x40A164) */
+        GameEnt *s = spawn_soldier(g, e->pos[0], e->pos[2], e->pos[1] - 300, SO_FALL, ci); g->carrier[ci].child = s ? (int)(s - g->ents) : 0;   /* local offset (0, -300, 0) under the carrier, no rolls (0x40A164) */
     }
     else {
         /* BH2.exe 0x40A059..0x40A13A / 0x409E0D: fixed 4-slot ring per prize kind at 0x1c6 + 4*k + (ring & 3) (SPEC-GAME-141);
            Only the 4th mdrop slot (0x1D5) gives no missiles (0x4161AC) -> i[1] = 1. */
         int ring = g->crate_ring[k]++ & 3;
         GameEnt *c = &g->ents[0x1c6 + k * 4 + ring];
+        g->carrier[ci].child = (int)(c - g->ents);   /* the carrier that held this slot's last crate stays up empty (SPEC-GAME-148) */
         memset(c, 0, sizeof *c);
         c->kind = GK_CRATE; c->slot = -1;
         c->pos[0] = e->pos[0]; c->pos[1] = e->pos[1] - 250; c->pos[2] = e->pos[2]; c->sub = k; c->active = 1; c->parent = ci;
