@@ -54,9 +54,9 @@ static Texture2D tex(const char *rel) {
     if (ntc < 200) { snprintf(TC[ntc].name, sizeof TC[ntc].name, "%s", rel); TC[ntc++].t = t; }
     return t;
 }
-static void blit(Texture2D t, float x, float y, float w, float h, Color c) {
-    if (t.id) DrawTexturePro(t, (Rectangle){ 0, 0, t.width, t.height }, (Rectangle){ x, y, w, h }, (Vector2){ 0 }, 0, c);
-}
+/* All menu art goes through here: D3D7 pixel centres are at whole pixels, so the original's pictures sit half a pixel right and down (SPEC-UI-112); 0.49 keeps the first row and column inside the quad */
+static void src_blit(Texture2D t, Rectangle s, Rectangle d, Color c) { if (t.id) DrawTexturePro(t, s, (Rectangle){ d.x + 0.49f, d.y + 0.49f, d.width, d.height }, (Vector2){ 0 }, 0, c); }
+static void blit(Texture2D t, float x, float y, float w, float h, Color c) { src_blit(t, (Rectangle){ 0, 0, t.width, t.height }, (Rectangle){ x, y, w, h }, c); }
 
 /* Original art in the title screen is a 3-plane RLE .pcx with a .gif mask (SPEC-UI-082): decode it by hand, raylib has no PCX. */
 static Texture2D pcx_masked(const char *pcx, const char *gif) {
@@ -99,8 +99,8 @@ static void page(const char *base, Color c) {
     Rectangle R[4]; for (int i = 0; i < 4; i++) { float r[4]; ui_page_tile(i, r); R[i] = (Rectangle){ r[0], r[1], r[2], r[3] }; }
     tiles(base, R, c);
 }
-static void page512(const char *base, Color c) {            /* fondo / interface: 512x512 shown 16 px off the top and bottom (+0.5 D3D7 pixel center, SPEC-UI-107) */
-    static const Rectangle R[4] = { { 64.5f, -15.5f, 256, 256 }, { 320.5f, -15.5f, 256, 256 }, { 64.5f, 240.5f, 256, 256 }, { 320.5f, 240.5f, 256, 256 } };
+static void page512(const char *base, Color c) {            /* fondo / interface: 512x512 shown 16 px off the top and bottom */
+    static const Rectangle R[4] = { { 64, -16, 256, 256 }, { 320, -16, 256, 256 }, { 64, 240, 256, 256 }, { 320, 240, 256, 256 } };
     tiles(base, R, c);
 }
 static void fullpage(const char *base, Color c) {           /* ini / fin: 2x2 tiles over the whole canvas */
@@ -249,7 +249,6 @@ static UiEvent update(void) {
 static void text(const char *s, int x, int y, int sz, Color c) { DrawText(s, x + 1, y + 1, sz, (Color){ 0, 0, 0, 160 }); DrawText(s, x, y, sz, c); }
 static int inside(Vector2 m, const UiBtn *k) { return m.x >= k->x && m.x < k->x + k->w && m.y >= k->y && m.y < k->y + k->h; }
 static void quad(Texture2D t, float fx, float fy, float fw, float fh, Color c) { blit(t, fx * UI_W, fy * UI_H, fw * UI_W, fh * UI_H, c); }   /* fractions of the canvas, like FUN_00405120 */
-static void src_blit(Texture2D t, Rectangle s, Rectangle d, Color c) { if (t.id) DrawTexturePro(t, s, d, (Vector2){ 0 }, 0, c); }
 
 /* SPEC-UI-080: camo sliding doors (d: 0 open .. .5 closed) and camo frame (b: 0 off screen .. .2 at rest), bh2.ews 0x405440 / 0x405600 */
 static void doors(float d) {
@@ -303,11 +302,11 @@ static void draw_icons(Vector2 m) {
     static const int BX[4] = { 138, 372, 138, 372 }, BY[4] = { 45, 45, 403, 403 };
     static const float V0[5] = { 65, 97, 129, 161, 192 };
     Texture2D sh = tex("TEXMENU/botones interior ALPHA");
-    for (int i = 0; i < 4; i++) src_blit(sh, (Rectangle){ i % 2 ? 127.f : 0.f, i < 2 ? 0.f : 33.f, i % 2 ? 129.f : 128.f, 32 }, (Rectangle){ (float)BX[i], (float)BY[i], 128, 32 }, WHITE);
+    for (int i = 0; i < 4; i++) src_blit(sh, (Rectangle){ i % 2 ? 127.f : 0.f, i < 2 ? 0.f : 33.f, i % 2 ? 129.f : 128.f, i < 2 ? 32.f : 31.f }, (Rectangle){ (float)BX[i], (float)BY[i], 128, 32 }, WHITE);
     UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128);
     for (int i = 0; i < n; i++) if (b[i].id >= B_ICON && b[i].id < B_ICON + I_COUNT) {
-        int ic = b[i].id - B_ICON, hov = F.trans == TR_NONE && inside(m, &b[i]);
-        src_blit(sh, (Rectangle){ 80.f * (ic % 3), V0[ic / 3] + (hov ? 16 : 0), 80, 16 }, (Rectangle){ (float)b[i].x + 0.5f, (float)b[i].y + 1, 80, 16 }, WHITE);   /* +0.5 x, +1 y: D3D7 pixel-center + measured row offset (SPEC-UI-106/107) */
+        int ic = b[i].id - B_ICON, hov = F.trans == TR_NONE && inside(m, &b[i]), wide = ic == 10 || ic == 13;   /* cuts 0x407001..0x407467 */
+        src_blit(sh, (Rectangle){ wide ? 78 : 80.f * (ic % 3), V0[ic / 3] + (hov ? ic > 11 ? 17 : 16 : 0), wide ? 82 : 80, ic > 11 && !hov ? 16 : 15 }, (Rectangle){ (float)b[i].x, (float)b[i].y, 80, 16 }, WHITE);
     }
 }
 static void draw_arrows(Vector2 m) {   /* 0x406450: flecha.tga 32x32 at (64,225) mirrored / (543,225), alpha F.arrow_a (0..150), a second pass at 150 under the mouse */
@@ -355,11 +354,12 @@ static const Texture2D *VT;      /* this frame's rendered vehicle (or NULL) */
 
 static void draw_vehlist(Vector2 m) {   /* 0x407880: fondo, frame square + thumbnail per cell, hover highlight */
     page512("TEXMENU/fondo", WHITE);
-    static const int CX[3] = { 134, 257, 380 }, CY[3] = { 80, 186, 292 }; /* frame squares .209375/.4016/.5922 x .1667/.3875/.6083 */
+    static const int CX[3] = { 134, 257, 379 }, CY[3] = { 80, 186, 292 }; /* frame squares .209375/.4016/.5922 x .1667/.3875/.6083 (0x4078FB) */
+    static const float SX[3] = { 0, 86, 171 }, SW[3] = { 85, 84, 85 };      /* thumbnail cuts in the 256 sheet (0x407D5B) */
     Texture2D sq = tex("TEXMENU/cuadrados"), th = tex("TEXMENU/listavehiculos01"), hl = tex("TEXMENU/highlight azul");
     for (int i = 0; i < 9; i++) {
         src_blit(sq, (Rectangle){ 128, 0, 64, 64 }, (Rectangle){ (float)CX[i % 3], (float)CY[i / 3], 133, 116 }, WHITE);
-        if (th.id) src_blit(th, (Rectangle){ (i % 3) * 85.3f, (i / 3) * 85.3f, 85.3f, 85.3f }, (Rectangle){ (float)(141 + 123 * (i % 3)), (float)(CY[i / 3] + 7), 113, 95 }, WHITE);
+        if (th.id) src_blit(th, (Rectangle){ SX[i % 3], SX[i / 3], SW[i % 3], SW[i / 3] }, (Rectangle){ (float)(141 + 123 * (i % 3)), (float)(i < 3 ? 87 : i < 6 ? 192 : 298), 113, 95 }, WHITE);
     }
     UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128);
     for (int i = 0; i < n; i++) if (b[i].id >= CELL_BASE && inside(m, &b[i])) blit(hl, b[i].x - 2.f, b[i].y - 2.f, b[i].w + 4.f, b[i].h + 4.f, WHITE);

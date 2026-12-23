@@ -30,7 +30,7 @@ static const float DOOR_EASE[17] = { .041f, .082f, .123f, .164f, .205f, .246f, .
 
 /* Main buttons (SPEC-UI-060): top bar y=6, bottom bar y=448; art rects in botones.tga (hover art 78 px lower). */
 static const UiBtn MAIN[] = {
-    { B_FILE,    130,   6,  71, 26,   0,  0,  71, 26 }, { B_OPTIONS, 207,   6,  70, 26,  71,  0,  70, 26 },
+    { B_FILE,    130,   6,  71, 26,   0,  0,  71, 26 }, { B_OPTIONS, 207,   6,  71, 26,  71,  0,  70, 26 },
     { B_CREDITS, 284,   6,  71, 26, 141,  0,  71, 26 }, { B_HELP,    361,   6,  71, 26,   0, 26,  71, 26 },
     { B_QUIT,    438,   6,  71, 26,  71, 26,  70, 26 }, { B_WEAPONS, 155, 448, 128, 26,   0, 52, 128, 25 },
     { B_PLAY,    289, 448,  66, 26, 142, 26,  66, 26 }, { B_SCORES,  361, 448, 128, 26, 129, 52, 127, 25 },
@@ -393,5 +393,5 @@ const char *ui_sheet(const UiFlow *f, int *x, int *y) {
 }
 
 void ui_page_tile(int i, float r[4]) {
-    r[0] = 62.5f + 256 * (i & 1); r[1] = 48.5f + 256 * (i >> 1); r[2] = 256; r[3] = i < 2 ? 256 : 128;
+    r[0] = 62.0f + 256 * (i & 1); r[1] = 48.0f + 256 * (i >> 1); r[2] = 256; r[3] = i < 2 ? 256 : 128;
 }
