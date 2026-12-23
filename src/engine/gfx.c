@@ -599,15 +599,32 @@ static void draw_puff(Camera3D cam, Texture2D t, const EngSprite *s) {
     rlEnd(); rlSetTexture(0);
 }
 
-typedef struct { const EngSprite *s; float d; } Sorted;
-static int sprite_tier(const EngSprite *s) {
-    return s->kind == FX_EXPLODE_V ? 2 : (s->kind == FX_SMOKEB || (s->kind == FX_SMOKE && !s->frame)) ? 1 : 0;   /* 0x449700 -> 0x447D40 -> ExplodeV */
+/* SPEC-ENGINE-096: colour-keyed quads (soldiers, grenades) are plain models: drawn before the effects, writing depth. Everything else is one list sorted by
+   view depth in buckets of 4, far first; inside a bucket the entity order (ground shadows, then the effect pools), then age.
+   shortcut: rotor discs belong to that list too but are drawn with their hull; upgrade if smoke behind a rotor ever looks wrong. */
+static int is_keyed(int kind) { return kind == FX_SOLDIER || kind == FX_SOLDIER2 || kind == FX_GRENADE; }
+static int pool_rank(const EngSprite *s) {
+    static const unsigned char R[FX_COUNT] = { [FX_SHADOW] = 0, [FX_TRACER] = 1, [FX_FLARE] = 2, [FX_SMOKE] = 4, [FX_SMOKEB] = 5, [FX_EXPLODE_V] = 6, [FX_EXPLODE_F] = 7, [FX_EXPLODE_A] = 8, [FX_FIRE] = 9, [FX_DIRT] = 10, [FX_BLOOD] = 11 };
+    return s->kind == FX_SMOKE && s->frame ? 3 : R[s->kind];       /* white missile smoke before the black pool */
 }
+typedef struct { int i, bucket, rank; } Sorted;
 static int by_far(const void *a, const void *b) {
-    const Sorted *sa = a, *sb = b;
-    int ta = sprite_tier(sa->s), tb = sprite_tier(sb->s);
-    if (ta != tb) return ta - tb;
-    float d = sb->d - sa->d; return d > 0 ? 1 : d < 0 ? -1 : 0;
+    const Sorted *x = a, *y = b;
+    return x->bucket != y->bucket ? (y->bucket > x->bucket) - (y->bucket < x->bucket) : x->rank != y->rank ? x->rank - y->rank : x->i - y->i;
+}
+/* indices of the effect sprites in draw order; dir = unit view direction */
+int gfx_effect_order(const float eye[3], const float dir[3], const EngSprite *sp, int n, const Sorted **out) {
+    static Sorted *o; static int ocap;                              /* grown, never freed: no per-frame malloc */
+    if (n > ocap) { Sorted *g = realloc(o, (size_t)n * sizeof *o); if (!g) return 0; o = g; ocap = n; }
+    int k = 0;
+    for (int i = 0; i < n; i++) {
+        if (is_keyed(sp[i].kind)) continue;
+        float d = (sp[i].x - eye[0]) * dir[0] + (sp[i].y - eye[1]) * dir[1] + (sp[i].z - eye[2]) * dir[2];
+        if (d < (sp[i].kind == FX_SHADOW ? -300 : T_NEAR)) continue;   /* a quad nearer than the near plane is dropped whole (0x42EDD2) */
+        o[k++] = (Sorted){ i, (int)lrintf(d) >> 2, pool_rank(&sp[i]) };
+    }
+    if (k) qsort(o, (size_t)k, sizeof *o, by_far);
+    *out = o; return k;
 }
 
 /* spec/re/day-night.md section 3: soldiers 0x282828 at night (215 by day), grenade 0x404040 at night, DirtHit 0.5 day / 0.25 night (0x4159AA..0x4159CF), rest untinted */
@@ -631,23 +648,30 @@ static void draw_upright(Camera3D cam, Texture2D t, Rectangle src, Vector3 p, Ve
     for (int c = 0; c < 4; c++) { rlTexCoord2f(tu[c], tv[c]); rlVertex3f(p.x + cx[c] * hw * r.x, p.y + cy[c] * hh, p.z + cx[c] * hw * r.z); }
     rlEnd(); rlSetTexture(0);
 }
-static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
-    static Sorted *o; static int ocap;                              /* grown, never freed: no per-frame malloc */
-    if (n > ocap) { Sorted *g = realloc(o, (size_t)n * sizeof *o); if (!g) return; o = g; ocap = n; }
-    Vector3 f = Vector3Subtract(cam.target, cam.position);
-    int k = 0;
-    for (int i = 0; i < n; i++) {                                    /* skip sprites behind the eye */
-        float dx = sp[i].x - cam.position.x, dy = sp[i].y - cam.position.y, dz = sp[i].z - cam.position.z;
-        if (dx * f.x + dy * f.y + dz * f.z < -(sp[i].kind == FX_SHADOW ? 300 : fmaxf(sp[i].size, sp[i].size_y))) continue;   /* a shadow's size field is its yaw */
-        o[k].s = &sp[i]; o[k++].d = dx * dx + dy * dy + dz * dz;
+static void draw_keyed(Camera3D cam, const EngSprite *sp, int n) {
+    BeginShaderMode(lit);                                           /* discards the key colour, so the quad can write depth */
+    for (int i = 0; i < n; i++) {
+        const EngSprite *s = &sp[i]; if (!is_keyed(s->kind)) continue;
+        Vector3 p = { s->x, s->y, s->z }; Color tint = sprite_tint(s->kind, night); tint.a = 250;   /* 250 = no light */
+        ST_PERF.sprites++;
+        if (s->kind == FX_GRENADE) {   /* u 0..31, v 0..57 minus the key-colour edge columns */
+            Texture2D t = gfx_tex(17, NULL); if (t.id) DrawBillboardRec(cam, t, (Rectangle){ 1, 1, 30, 56 }, p, (Vector2){ s->size, s->size * 56 / 30 }, tint);
+            continue;
+        }
+        Strip *st = strip_get(s->kind); if (!st) continue;
+        int f = ((s->frame % st->frames) + st->frames) % st->frames;
+        draw_upright(cam, st->c[f / st->cf], (Rectangle){ 0, (float)(f % st->cf) * st->fh, (float)st->fw, (float)st->vis }, p, (Vector2){ s->size, s->size_y }, tint);
     }
-    n = k;
-    qsort(o, (size_t)n, sizeof *o, by_far);
+    EndShaderMode();
+}
+static void draw_effects(Camera3D cam, const EngSprite *sp, int n) {
+    Vector3 f = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+    const Sorted *o; n = gfx_effect_order((float[3]){ cam.position.x, cam.position.y, cam.position.z }, (float[3]){ f.x, f.y, f.z }, sp, n, &o);
     rlDisableDepthMask();
     unsigned last_tex = 0; int cur = 0;                                                     /* 0 none, 1 screen, 2 alpha, 3 multiply: switch only on change (each switch flushes the batch) */
     #define BLEND(w) do { int _w = (w); if (_w != cur) { ST_PERF.blends++; if (cur) EndBlendMode(); cur = _w; if (_w == 1) begin_screen(); else if (_w == 4) begin_mode(TM_INV); else BeginBlendMode(_w == 2 ? BLEND_ALPHA : BLEND_MULTIPLIED); } } while (0)
     for (int i = 0; i < n; i++) {
-        const EngSprite *s = o[i].s; Vector3 p = { s->x, s->y, s->z };
+        const EngSprite *s = &sp[o[i].i]; Vector3 p = { s->x, s->y, s->z };
         if (s->kind == FX_SHADOW) {
             BLEND(3);
             static float dv[192][5]; int tx = -1, nv = gfx_drape(s->frame, s->x, s->z, s->size, dv, 192, &tx);   /* size = yaw, frame = shadow object */
@@ -674,18 +698,16 @@ static void draw_sprites(Camera3D cam, const EngSprite *sp, int n) {
             t = st->c[f / st->cf]; mode = st->mode;
             src = (Rectangle){ 0, (float)(f % st->cf) * st->fh, (float)st->fw, (float)st->vis };
         } else {
-            int slot = s->kind == FX_FLARE ? 8 : s->kind == FX_SMOKE ? 11 : s->kind == FX_TRACER ? 9 : s->kind == FX_GRENADE ? 17 : -1;
+            int slot = s->kind == FX_FLARE ? 8 : s->kind == FX_TRACER ? 9 : -1;
             if (slot < 0) continue;
             t = gfx_tex(slot, &mode); src = (Rectangle){ 0, 0, (float)t.width, (float)t.height };
-            if (s->kind == FX_GRENADE) { src.x = 1; src.y = 1; src.width = 30; src.height = 56; }   /* u 0..31, v 0..57 minus the key-colour edge columns */
         }
         if (!t.id) continue;
         ST_PERF.sprites++; if (t.id != last_tex) { ST_PERF.sprite_tex++; last_tex = t.id; }
         BLEND(mode == TM_ADD ? 1 : mode == TM_MULT ? 3 : 2);
         Color tint = sprite_tint(s->kind, night);
         float bh = s->size_y > 0 ? s->size_y : s->size * src.height / src.width;
-        if (s->kind == FX_SOLDIER || s->kind == FX_SOLDIER2) draw_upright(cam, t, src, p, (Vector2){ s->size, bh }, tint);
-        else DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, bh }, tint);
+        DrawBillboardRec(cam, t, src, p, (Vector2){ s->size, bh }, tint);
     }
     if (cur) EndBlendMode();
     rlDrawRenderBatchActive();                                      /* SPEC-ENGINE-089: submit the batched sprites while the mask is still off */
@@ -805,9 +827,14 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
         Matrix t = hull_matrix(m[i].roll, m[i].pitch, m[i].yaw, m[i].x, m[i].y, m[i].z);
         draw_tree(m[i].slot, t, tint, m[i].x, m[i].z, m[i].yaw2, m[i].ramp, m[i].gun_pitch, m[i].bare ? 5 : 0);     /* hull + linked children (turret, gun, rotor) */
     }
-    draw_sprites(cam, s, ns);
-    draw_pieces();
+    draw_keyed(cam, s, ns);
     if (!(v->hide & HIDE_GUN)) draw_weapons(v, tint);
+    if (!(v->hide & HIDE_HUD)) {                                      /* Crosshair object (535), linked to the gun mount, over the scene but under pieces and effects (SPEC-ENGINE-096) */
+        rlDisableDepthTest(); draw_slot(535, gfx_weapon_matrix(v, &G, 535), (Color){ 255, 0, 32, 255 }, 0, 0); rlDrawRenderBatchActive(); rlEnableDepthTest();
+    }
+    draw_pieces();
+    rlDrawRenderBatchActive();
+    draw_effects(cam, s, ns);
     if (gfx_overlay3d) gfx_overlay3d();
     EndMode3D();
     rlViewport(0, 0, scaled ? vr.w : ow, oh);

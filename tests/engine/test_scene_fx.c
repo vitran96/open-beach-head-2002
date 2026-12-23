@@ -193,5 +193,13 @@ int main(void) {
       int cnt40[16] = { 0 }, np40 = gfx_shatter_plan(&geom, 0, 40, cnt40, 16);
       CHECK(np20 == 3 && cnt20[0] == 18 && cnt20[1] == 18 && cnt20[2] == 9);
       CHECK(np40 == 2 && cnt40[0] == 36 && cnt40[1] == 9); }
+    /* SPEC-ENGINE-096: one far-to-near list, buckets of 4; same bucket = pool order then age; soldiers are not in it */
+    { typedef struct { int i, bucket, rank; } Ord; int gfx_effect_order(const float eye[3], const float dir[3], const EngSprite *sp, int n, const Ord **out);
+      const float eye[3] = { 0 }, dir[3] = { 0, 0, -1 }; const Ord *o;
+      EngSprite q[] = { { .kind = FX_SMOKEB, .z = -100 }, { .kind = FX_FIRE, .z = -900 }, { .kind = FX_SOLDIER, .z = -500 }, { .kind = FX_EXPLODE_F, .z = -401 }, { .kind = FX_EXPLODE_V, .z = -400 },
+                        { .kind = FX_EXPLODE_F, .z = -402 }, { .kind = FX_BLOOD, .z = 50 } };
+      static const int want[] = { 1, 4, 3, 5, 0 };
+      CHECK(gfx_effect_order(eye, dir, q, 7, &o) == 5);
+      for (int i = 0; i < 5; i++) CHECK(o[i].i == want[i]); }
     free(G); puts("scene fx ok"); return 0;
 }

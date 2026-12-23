@@ -203,7 +203,7 @@ static int frame(void) {
 #ifdef OBH_DEV
         if (!(dev_overlay_hidden() & HIDE_HUD))
 #endif
-        hud_draw(&h, 1, static_mode ? 0 : eng_banners(&G));
+        hud_draw(&h, static_mode ? 0 : eng_banners(&G));
 #ifdef OBH_DEV
         dev_overlay_draw();
 #endif

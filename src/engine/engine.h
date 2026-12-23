@@ -13,7 +13,7 @@ typedef struct { int kind; float x, y, z, size; int frame; float size_y, alpha; 
 enum { HIDE_FLASH = 1, HIDE_SHADOWS = 2, HIDE_PARTICLES = 4, HIDE_HUD = 8, HIDE_GUN = 16, HIDE_SKY = 32 };   /* dev toggles (SPEC-DEBUG-017) */
 typedef struct { float yaw, pitch, cannon_recoil; int weapon, altgun, spot, hide; int fly; float fx, fy, fz, fyaw, fpitch; float shake; } EngView;   /* weapon 0 MG / 1 cannon / 2 pistol, altgun 0..2: picks the in-view gun models (SPEC-GAME-047); spot: night searchlight on; fly: dev free-fly camera at (fx,fy,fz) with fyaw/fpitch instead of the gun's eye (SPEC-DEBUG-015) */
 typedef struct { int shield, ammo, ammo_max, enemy, enemy_total, level, flares, night, weapon;
-                 int missiles, missiles_flying, bomber; float shake; } EngHud;   /* trailing fields: weapon group state (SPEC-ENGINE-006) */
+                 int missiles, missiles_flying, bomber; } EngHud;   /* trailing fields: weapon group state (SPEC-ENGINE-006) */
 
 /* gfx.c */
 int  gfx_load_data(void);
@@ -52,7 +52,7 @@ extern void (*gfx_overlay3d)(void);   /* dev: called inside the 3D pass after th
 
 /* hud.c */
 enum { HUD_BANNER_WON = 1, HUD_BANNER_LOST = 2 };
-void hud_draw(const EngHud *h, int crosshair, int banners);
+void hud_draw(const EngHud *h, int banners);
 int  eng_banners(const Game *g);
 
 /* input.c: mouse + keys -> GameInput (SPEC-GAME-040..046). Mouse is relative, accumulated and clamped to the neutral-point offset. */

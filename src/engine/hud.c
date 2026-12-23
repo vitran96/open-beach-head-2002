@@ -1,4 +1,4 @@
-/* HUD at the 640x480 base layout, drawn unscaled with dX/dY offsets (SPEC-ENGINE-006) + crosshair. */
+/* HUD at the 640x480 base layout, drawn unscaled with dX/dY offsets (SPEC-ENGINE-006). */
 #include "engine.h"
 #include "gfx_priv.h"
 #include "tune.h"
@@ -33,23 +33,10 @@ static void panel(int x, int y, int w, int pct, Color c, const char *txt) {
     label(x, y, w, txt, (Color){ 232, 228, 232, 255 });
 }
 
-void hud_draw(const EngHud *h, int crosshair, int banners) {
+void hud_draw(const EngHud *h, int banners) {
     ViewFit vr = gfx_view_rect(); int k = vr.h / 600 > 1 ? vr.h / 600 : 1;   /* whole-number scale: 1 up to 1199 px high (SPEC-ENGINE-006/064), crisp icons */
     int W = vr.w / k, H = vr.h / k, dx = W - T_HUD_W, dy = H - T_HUD_H;
     rlDrawRenderBatchActive(); rlPushMatrix(); rlTranslatef((float)vr.x, (float)vr.y, 0); rlScalef((float)k, (float)k, 1);
-    if (crosshair) {   /* Crosshair object (535): 1000 x 1000 quad 14000 ahead in the Mount frame, colour (255,0,32), screen blend (SPEC-GAME-047) */
-        int mode; Texture2D t = gfx_tex(7, &mode);
-        float F = vr.h * (4.0f / 3) / k, sz = F * (1000.0f / 14000.0f), ox = F * (8.0f / 14000.0f), oy = F * (20.0f / 14000.0f);   /* focal = view_h * 4/3; x +8; Mount is 20 below the eye */
-        { float a = h->shake * (float)(M_PI / 180), c = cosf(a), sn = sinf(a), z = 14000 * c + 8 * sn;   /* the Mount keeps the unshaken yaw, the camera is shaken: Mount frame turned by `shake` about Y (SPEC-ENGINE-083) */
-          ox = F * (8 * c - 14000 * sn) / z; }
-        if (t.id) {
-            void gfx_blend_factors(int d3d_mode, int *src, int *dst);
-            int sf, df; gfx_blend_factors(5, &sf, &df);
-            rlSetBlendFactors(sf, df, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM);
-            DrawTexturePro(t, (Rectangle){ 0, 0, t.width, t.height }, (Rectangle){ W / 2 + ox, H / 2 + oy, sz, sz }, (Vector2){ sz / 2, sz / 2 }, 0, (Color){ 255, 0, 32, 255 });
-            EndBlendMode();
-        } else { DrawLine(W / 2 - 10, H / 2, W / 2 + 10, H / 2, GREEN); DrawLine(W / 2, H / 2 - 10, W / 2, H / 2 + 10, GREEN); }
-    }
     panel(4, 4, 108, h->shield, bar_color(h->shield), "SHIELD");
     int rem = h->enemy_total ? h->enemy * 100 / h->enemy_total : 0;
     panel(528 + dx, 4, 108, rem, (Color){ 255, 64, 0, 255 }, "ENEMY");
@@ -81,5 +68,5 @@ int eng_banners(const Game *g) {
 void eng_hud(const Game *g, EngHud *h) {
     *h = (EngHud){ g->shield, g->weapon == 0 ? g->bullets : g->weapon == 1 ? g->shells : g->clip,
                    g->weapon == 0 ? 500 : g->weapon == 1 ? 20 : 15, g->enemy, g->enemy_total, g->level, g->flares,
-                   !g->lv.daytime, g->weapon, g->missiles, g->missiles_flying, g->bomber_ready, g->view_shake };
+                   !g->lv.daytime, g->weapon, g->missiles, g->missiles_flying, g->bomber_ready };
 }
