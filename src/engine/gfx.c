@@ -839,7 +839,7 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
     }
     draw_keyed(cam, s, ns);
     if (!(v->hide & HIDE_GUN)) draw_weapons(v, tint);
-    if (!(v->hide & HIDE_HUD)) {                                      /* Crosshair object (535), linked to the gun mount, over the scene but under pieces and effects (SPEC-ENGINE-096) */
+    if (!v->no_crosshair && !(v->hide & HIDE_HUD)) {                                      /* Crosshair object (535), linked to the gun mount, over the scene but under pieces and effects (SPEC-ENGINE-096) */
         rlDisableDepthTest(); draw_slot(535, gfx_weapon_matrix(v, &G, 535), (Color){ 255, 0, 32, 255 }, 0, 0); rlDrawRenderBatchActive(); rlEnableDepthTest();
     }
     draw_pieces();
