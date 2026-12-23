@@ -30,6 +30,7 @@ static void add(Veh *v, int slot, Vector3 off, int depth) {
         float lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f }; int seen[16], ns = 0;
         for (int i = 0; i < cap; i++) {
             const ObhPoly *p = &G.polys[idx[i]];
+            if (p->type == OBH_PT_BOUNDINGVOL) continue;
             for (int k = 0; k < p->n; k++) { const ObhVert *q = &G.verts[p->first + k]; float c[3] = { q->x, q->y, q->z };
                 for (int a = 0; a < 3; a++) { if (c[a] < lo[a]) lo[a] = c[a]; if (c[a] > hi[a]) hi[a] = c[a]; } }
             int t = textured(p->type) ? p->tex : -1, j = 0;

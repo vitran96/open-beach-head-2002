@@ -3,7 +3,7 @@
 // The front-end clock is fixed at 1/60 s per stepped frame while the control channel is paused (SPEC-DEBUG-085), so waits are step counts.
 //   UPDATE_GOLDEN=1 node --test tests/play/ui-flow.test.mjs   rewrites the golden from the current output
 //   UI_GOLDEN_TOL=8  mean absolute luminance / colour difference (0..255) allowed against the golden
-// Optional: when out/trace/shot-b6-ui-<name>/orig.png exists (original captures, never committed) the shot must be within 12 % pixel diff of it.
+// Optional: when out/trace/shot-b6-ui-<name>/orig.png exists (original captures, never committed) the shot must be within PAIR_LIMIT percent pixel diff of it.
 import { it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

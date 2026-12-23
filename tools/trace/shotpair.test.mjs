@@ -207,12 +207,12 @@ test('applyInputSchedule gives BH2I row N to the step that yields record N (w4-c
 
 test('scripts/trace/ui-pairs.json aligns with MENU_STEPS front-end captures', () => {
   const shots = new Set(MENU_STEPS.filter((s) => s.shot).map((s) => `out/ref/menu-shots/${s.shot}`));
-  for (const [set, dir] of [['intro', 'menu-shots-intro'], ['introblank', 'menu-shots-introblank'], ['trans', 'menu-shots-trans'], ['play', 'menu-shots-play']]) {
+  for (const [set, dir] of [['intro', 'menu-shots-intro'], ['introblank', 'menu-shots-introblank'], ['trans', 'menu-shots-trans'], ['play', 'menu-shots-play'], ['menuhover', 'menuhover']]) {
     for (const st of EXTRA_SETS[set]) if (st.shot) shots.add(`out/ref/${dir}/${st.shot}`);
   }
   const uiRaw = JSON.parse(readFileSync(path.join(root, 'scripts/trace/ui-pairs.json'), 'utf8'));
   const uiEntries = normalizeBatchEntries(uiRaw);
-  assert.equal(uiEntries.length, 29 + 13 + 3 + 5 + 11);   // + 5 title hover + 11 weapdata (W2-T2, out/ref/wine-b)
+  assert.equal(uiEntries.length, 29 + 13 + 3 + 5 + 11 + 9);   // + 5 title hover + 11 weapdata (W2-T2, out/ref/wine-b) + 9 hover states
   for (const e of uiEntries) {
     assert.ok(e.ui, `missing ui screen on ${e.name}`);
     assert.equal(e.size.text, '640x480');

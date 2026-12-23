@@ -246,7 +246,6 @@ static UiEvent update(void) {
 }
 
 /* ---- drawing ---- */
-static void text(const char *s, int x, int y, int sz, Color c) { DrawText(s, x + 1, y + 1, sz, (Color){ 0, 0, 0, 160 }); DrawText(s, x, y, sz, c); }
 static int inside(Vector2 m, const UiBtn *k) { return m.x >= k->x && m.x < k->x + k->w && m.y >= k->y && m.y < k->y + k->h; }
 static void quad(Texture2D t, float fx, float fy, float fw, float fh, Color c) { blit(t, fx * UI_W, fy * UI_H, fw * UI_W, fh * UI_H, c); }   /* fractions of the canvas, like FUN_00405120 */
 
@@ -292,9 +291,9 @@ static void draw_dropdown(Vector2 m) {
     int x, y; const char *sh = ui_sheet(&F, &x, &y);
     if (!sh) return;
     UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128); Texture2D bt = tex("TEXMENU/botones"); int shown = 0;
-    blit(tex(sh), (float)x, (float)y, 256, 256, (Color){ 255, 255, 255, (unsigned char)(255 * (1 - fmaxf(F.fade, 0) / FILE_FADE_SECS)) });
     for (int i = 0; i < n; i++) if (b[i].id >= DD_BASE && b[i].id < OPT_BASE && inside(m, &b[i]) && !shown++)
         src_blit(bt, (Rectangle){ 0, 156, 256, 31 }, (Rectangle){ (float)b[i].x, (float)b[i].y, (float)b[i].w, (float)b[i].h }, WHITE);
+    blit(tex(sh), (float)x, (float)y, 256, 256, (Color){ 255, 255, 255, (unsigned char)(255 * (1 - fmaxf(F.fade, 0) / FILE_FADE_SECS)) });   /* the text goes over the hover bar (0x40127C, then 0x401369) */
 }
 
 /* The four corner icon slots (0x406d40): bars are always drawn, labels only where the screen assigns an icon. */
@@ -305,8 +304,10 @@ static void draw_icons(Vector2 m) {
     for (int i = 0; i < 4; i++) src_blit(sh, (Rectangle){ i % 2 ? 127.f : 0.f, i < 2 ? 0.f : 33.f, i % 2 ? 129.f : 128.f, i < 2 ? 32.f : 31.f }, (Rectangle){ (float)BX[i], (float)BY[i], 128, 32 }, WHITE);
     UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128);
     for (int i = 0; i < n; i++) if (b[i].id >= B_ICON && b[i].id < B_ICON + I_COUNT) {
-        int ic = b[i].id - B_ICON, hov = F.trans == TR_NONE && inside(m, &b[i]), wide = ic == 10 || ic == 13;   /* cuts 0x407001..0x407467 */
-        src_blit(sh, (Rectangle){ wide ? 78 : 80.f * (ic % 3), V0[ic / 3] + (hov ? ic > 11 ? 17 : 16 : 0), wide ? 82 : 80, ic > 11 && !hov ? 16 : 15 }, (Rectangle){ (float)b[i].x, (float)b[i].y, 80, 16 }, WHITE);
+        int ic = b[i].id - B_ICON, row = ic / 3, hov = F.trans == TR_NONE && inside(m, &b[i]);
+        float u = 80.f * (ic % 3), w = ic == I_SCHEMATIC || ic == I_INTERFACE ? 78 : 80;   /* cuts 0x407001..0x407467 */
+        if (ic == (hov ? I_DATA : I_MOUSE)) { u++; w--; }
+        src_blit(sh, (Rectangle){ u, V0[row] + (hov ? row == 4 ? 17 : 16 : 0), w, row == 4 && !hov ? 16 : 15 }, (Rectangle){ (float)b[i].x, (float)b[i].y, 80, 16 }, WHITE);
     }
 }
 static void draw_arrows(Vector2 m) {   /* 0x406450: flecha.tga 32x32 at (64,225) mirrored / (543,225), alpha F.arrow_a (0..150), a second pass at 150 under the mouse */
@@ -324,8 +325,8 @@ static void draw_slots(Vector2 m, int saving) {
     UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128);
     for (int i = 0; i < n; i++) if (b[i].id >= SLOT_BASE && b[i].id < CELL_BASE) {
         int s = b[i].id - SLOT_BASE;
-        if (inside(m, &b[i])) DrawRectangle(b[i].x, b[i].y, b[i].w, b[i].h, (Color){ 240, 50, 50, 32 });       /* hover tint (0x408850) */
-        if (s == F.slot_sel) DrawRectangle(b[i].x, b[i].y, b[i].w, b[i].h, (Color){ 50, 50, 240, 32 });
+        if (inside(m, &b[i])) DrawRectangle(b[i].x, b[i].y, b[i].w, b[i].h, (Color){ 160, 33, 33, 191 });    /* hover (240,50,50), selected (50,50,240): dst x 0.25 + colour x 0.5 (0x40D520, as in the score chart) */
+        if (s == F.slot_sel) DrawRectangle(b[i].x, b[i].y, b[i].w, b[i].h, (Color){ 33, 33, 160, 191 });
         int sel = s == F.slot_sel;      /* 0x408c7a: the selected row shows the edit buffer in yellow, the others their names in white, at the row origin (0x408b20); the field in the art stays empty */
         ftext(sel && saving ? F.text : F.slots[s].used ? F.slots[s].name : "", b[i].x, b[i].y, sel ? (Color){ 255, 255, 0, 255 } : WHITE);
     }
@@ -362,7 +363,8 @@ static void draw_vehlist(Vector2 m) {   /* 0x407880: fondo, frame square + thumb
         if (th.id) src_blit(th, (Rectangle){ SX[i % 3], SX[i / 3], SW[i % 3], SW[i / 3] }, (Rectangle){ (float)(141 + 123 * (i % 3)), (float)(i < 3 ? 87 : i < 6 ? 192 : 298), 113, 95 }, WHITE);
     }
     UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128);
-    for (int i = 0; i < n; i++) if (b[i].id >= CELL_BASE && inside(m, &b[i])) blit(hl, b[i].x - 2.f, b[i].y - 2.f, b[i].w + 4.f, b[i].h + 4.f, WHITE);
+    for (int i = 0; i < n; i++) if (b[i].id >= CELL_BASE && inside(m, &b[i])) {   /* added to the picture (0x4051C0: both blend factors ONE) */
+        BeginBlendMode(BLEND_ADD_COLORS); blit(hl, b[i].x, b[i].y, b[i].w, b[i].h, WHITE); EndBlendMode(); }
 }
 
 static void draw_slide(void) {

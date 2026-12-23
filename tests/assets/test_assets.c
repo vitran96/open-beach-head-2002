@@ -63,6 +63,10 @@ static void test_geom(void) {
     Mesh e = obh_geom_mesh(&g, 2, -1);
     CHECK(e.vertexCount == 0);
     obh_geom_free(&g);
+    CHECK(PARSE(obh_geom_parse, "Object 0 PolyType BoundingVol Polygon 3 0 0 0 1 0 0 0 1 0 PolyType Smooth Polygon 3 0 0 0 255 1 0 0 0 0 1 0 51 ObjectEnd", &g) == 0);
+    Mesh box = obh_geom_mesh(&g, 0, -2);                           /* the collision box is not drawn */
+    CHECK(g.n_polys == 2 && box.triangleCount == 1);
+    UnloadMesh(box); obh_geom_free(&g);
     CHECK(PARSE(obh_geom_parse, "Object 0 PolyType Bogus ObjectEnd", &g) != 0);
     CHECK(PARSE(obh_geom_parse, "Polygon 3 ", &g) != 0);          /* polygon outside object */
 

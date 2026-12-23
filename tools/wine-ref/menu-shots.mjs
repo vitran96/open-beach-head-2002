@@ -231,6 +231,27 @@ EXTRA_SETS.weapdata = [
   ]),
 ];
 
+// Hover art in the menus (UI-04, UI-09, UI-11, UI-13): pull-down row, vehicle cell, corner labels, save slot.
+const HOV = (n, x, y) => [{ name: `m-${n}`, waitMs: 600, action: ['move', x, y] }, { name: n, waitMs: 400, shot: `${n}.png` }];
+EXTRA_SETS.menuhover = [
+  { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },
+  { name: 'title', waitMs: 2500, action: ['click', 505, 448] },
+  { name: 'file', waitMs: 2500, action: ['move', 40, 300] },
+  ...HOV('row', 318, 211),
+  { name: 'save-open', waitMs: 300, action: ['click', 318, 185] },
+  { name: 'save-wait', waitMs: 2000, action: ['move', 40, 300] },
+  ...HOV('slot', 220, 175), ...HOV('label-save', 200, 421), ...HOV('label-cancel', 438, 421),
+  { name: 'save-exit', waitMs: 300, action: ['click', 438, 421] },
+  { name: 'weapons-open', waitMs: 2500, action: ['click', 219, 461] },
+  { name: 'weapons-wait', waitMs: 2000, action: ['move', 40, 300] },
+  ...HOV('cell', 320, 239), ...HOV('label-exit', 438, 421),
+  { name: 'weapons-exit', waitMs: 300, action: ['click', 438, 421] },
+  { name: 'help-open', waitMs: 2500, action: ['click', 396, 19] },
+  { name: 'ctl-open', waitMs: 900, action: ['click', 318, 211] },
+  { name: 'ctl-wait', waitMs: 2000, action: ['move', 40, 300] },
+  ...HOV('label-mouse', 200, 58), ...HOV('label-key', 438, 58), ...HOV('label-joy', 200, 421),
+];
+
 // First data page (cell 1), then one shot before each candidate tab / arrow click.
 EXTRA_SETS.weapprobe = [
   ...WEAP_OPEN,

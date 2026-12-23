@@ -590,3 +590,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** all menu pictures sat half a pixel off. 5 to 11 % difference was called colour resampling and part of it was marked `accepted` (UI-18, UI-21). The same shift had been found in the game view and in single menu pages before, and was fixed there only.
 - **Caught:** a verifier asked for limits beside the numbers; the difference pictures showed outlines round every object.
 - **Prevention:** outlines round everything mean a shift, not a colour effect: try shifts of a quarter pixel before accepting a rest. Fix such a rule in the shared draw function, not per page.
+
+## L121 - hover states were never compared (2026-12-23)
+- **What:** the vehicle under the mouse vanished behind a solid blue box, the hovered menu row turned grey, the hovered save slot was nearly invisible, and three corner labels were cut from the wrong place. All rows said `match`.
+- **Caught:** a verifier read the draw order and blend factors in the bytes. All menu pairs had the mouse beside the controls, and one with a hovered row (0.54 %) was under its limit.
+- **Prevention:** nine `ui-hover-*` pairs against the original with a limit of 0.2 %. A percentage of the whole screen hides a small wrong part: give small parts their own low limit.

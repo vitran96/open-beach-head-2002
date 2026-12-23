@@ -24,6 +24,8 @@ Image obh_map_to_rl(ObhMap *m) {
     return r;
 }
 
+/* The collision box and bare vertex lists are never drawn. */
+static int visible(const ObhPoly *p) { return p->n >= 3 && p->type != OBH_PT_BOUNDINGVOL && p->type != OBH_PT_VERTICES; }
 Mesh obh_geom_mesh(const ObhGeom *g, int slot, int tex) {
     Mesh m = {0};
     int cap = obh_geom_collect(g, slot, NULL, 0);
@@ -34,7 +36,7 @@ Mesh obh_geom_mesh(const ObhGeom *g, int slot, int tex) {
     int tris = 0;
     for (int i = 0; i < cap; i++) {
         const ObhPoly *p = &g->polys[idx[i]];
-        if (p->n >= 3 && (tex == -2 || p->tex == tex)) tris += p->n - 2;
+        if (visible(p) && (tex == -2 || p->tex == tex)) tris += p->n - 2;
     }
     if (tris) {
         m.triangleCount = tris; m.vertexCount = tris * 3;
@@ -49,7 +51,7 @@ Mesh obh_geom_mesh(const ObhGeom *g, int slot, int tex) {
         int o = 0;
         for (int i = 0; i < cap; i++) {
             const ObhPoly *p = &g->polys[idx[i]];
-            if (p->n < 3 || !(tex == -2 || p->tex == tex)) continue;
+            if (!visible(p) || !(tex == -2 || p->tex == tex)) continue;
             for (int f = 1; f + 1 < p->n; f++) {            /* fan-triangulate the convex polygon */
                 const int k[3] = { 0, f, f + 1 };
                 for (int c = 0; c < 3; c++, o++) {
