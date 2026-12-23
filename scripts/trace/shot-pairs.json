@@ -958,5 +958,56 @@
       ]
     },
     "out": "out/trace/shot-w7-crate-canopy"
+  },
+  {
+    "name": "w8-hang-side",
+    "rows": [
+      "VIS-10",
+      "VIS-09"
+    ],
+    "scenario": "squad-long",
+    "seed": 3,
+    "tick": 430,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 431,
+      "events": [
+        {
+          "tick": 400,
+          "dx": 0,
+          "dy": -175,
+          "duration": 31
+        }
+      ]
+    },
+    "out": "out/trace/shot-w8-hang-side"
+  },
+  {
+    "name": "w8-crate-hang",
+    "rows": [
+      "VIS-10"
+    ],
+    "scenario": "crate-ring",
+    "seed": 1,
+    "tick": 560,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 561,
+      "events": [
+        {
+          "tick": 400,
+          "dx": 319,
+          "dy": 0,
+          "duration": 15
+        },
+        {
+          "tick": 415,
+          "dx": 85,
+          "dy": 0,
+          "duration": 1
+        }
+      ]
+    },
+    "out": "out/trace/shot-w8-crate-hang"
   }
 ]

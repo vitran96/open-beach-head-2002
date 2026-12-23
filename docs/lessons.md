@@ -580,3 +580,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** the window has MSAA, the `--size` shots of the pair tool have not. White lines beside rocks were in the window only.
 - **Caught:** the `level1-enemy` play test (drawn in the window) moved from under 2 % to 2.02 %; the cause was looked for instead of taking a new baseline.
 - **Prevention:** before a new baseline, view the difference and explain every kind of changed pixel. `level1-enemy` now also checks for the white lines.
+
+## L119 - a pair from one side does not show a tilt (2026-12-23)
+- **What:** hanging troopers were drawn upright; the original tilts them with the parachute. The only pair had the swing towards the viewer. The first new pair was nearly upright too, and its 0.73 % looked like proof.
+- **Caught:** a verifier compared the matrix the original stores with our code.
+- **Prevention:** choose the tick from the trace so that the thing to prove is large on screen, then look at the picture. `test_sprite_tint` checks the axes against the stored matrix.
