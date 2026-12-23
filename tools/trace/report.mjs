@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { dropStubs } from '../../scripts/trace/run-ours.mjs';
 import { SCENARIOS, inputFor } from '../../scripts/trace/scenarios.mjs';
 import { selectScenarios, writeLevelTexts } from './select.mjs';
 import { buildInputBin } from './input.mjs';
@@ -28,6 +29,7 @@ if (!fs.existsSync(copyDir)) {
   execFileSync('node', ['tools/bh2-probe/run.mjs', '--level', '1', '--ticks', '1', '--seed', '1', '--recopy'], { stdio: 'inherit' });
 }
 fs.mkdirSync(scenDir, { recursive: true });
+dropStubs(scenDir);   // before the links below are made: a level change must load the shipped level (L101)
 for (const f of fs.readdirSync(wineDir)) {
   const dst = path.join(scenDir, f);
   if (!fs.existsSync(dst)) fs.symlinkSync(path.join(wineDir, f), dst);
