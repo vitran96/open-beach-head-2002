@@ -111,7 +111,6 @@ GameEnt *ent_alloc(Game *g, int kind) {
     if (kind == GK_SOLDIER) {   /* linear non-wrapping cursor 0x166.. (0x447D20, reset at 0x4292db); overflow >= 0x1C6 overwrites slot without running ai_soldier (SPEC-GAME-141) */
         int s = SLOT_SOLDIER_BASE + g->soldier_ring++;
         if (s >= GAME_MAX_ENTS) return NULL;
-        if (g->ents[s].kind == GK_MISSILE) g->missiles_flying--;
         int prev_parent = s >= 0x1c6 ? g->ents[s].parent : -1;
         GameEnt *e = alloc_slot(g, s, kind);
         if (s >= 0x1c6) e->parent = prev_parent;
@@ -340,7 +339,7 @@ static void load_level(Game *g, const ObhLevel *lv, int n) {
     g->bullets = lv->ammo[0]; g->shells = lv->ammo[1]; g->missiles = lv->ammo[2]; g->flares = lv->ammo[3];
     g->clip = 15; g->countdown = 150; g->msg_prize = -1;
     g->weapon = g->bullets ? 0 : 2;   /* every level load selects the MG (0x429201 wmode=0; orig tank-shot s1 t414: 1 -> 0), pistol when no rounds (0x42A350) */
-    g->missiles_flying = 0; g->bomber_ready = lv->bombers;
+    g->rail_loaded[0] = g->rail_loaded[1] = 0; g->bomber_ready = lv->bombers;
     g->yaw = 180; g->pitch = T_START_PITCH; g->shake = 0; g->gun_phase = 1; g->cannon_cd = g->pistol_held = 0;   /* Frame 0 runs 0x401af0 before 0x4050F1 (phase 0->1) */
     g->altgun2_spin = 0; g->altgun2_roll = 0;
     g->soldier_ring = 0;   /* 0x447868/0x44786c rocket rings persist across levels (0x429201) */
@@ -396,6 +395,13 @@ static GameEnt *pshot(Game *g, int kind, float speed, float ahead, float side, i
     return b;
 }
 
+/* SPEC-GAME-145: an empty rail takes a missile from stock once its own missile is gone, left rail first */
+static void rails_reload(Game *g) {
+    int spare = g->missiles - g->rail_loaded[0] - g->rail_loaded[1], busy[2] = { 0 };
+    for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++)
+        if (g->ents[i].active && g->ents[i].kind == GK_MISSILE) busy[g->ents[i].sub & 1] = 1;
+    for (int r = 0; r < 2; r++) if (spare > 0 && !g->rail_loaded[r] && !busy[r]) { g->rail_loaded[r] = 1; spare--; }
+}
 static void fire_select(Game *g, const GameInput *in) {
     if (in->next_weapon) {
         /* REA 0x4013F4..0x401480: MG -> cannon; pistol -> cannon; cannon -> MG if rounds, else pistol if clip, else MG. Shells are never read. */
@@ -403,12 +409,11 @@ static void fire_select(Game *g, const GameInput *in) {
         g->gun_phase = 0;   /* 0x401404: Spacebar weapon cycle resets phase */
     }
     if (in->pistol) g->weapon = 2;
-    if (in->missile && g->missiles > 0 && g->missiles_flying < 2) {
-        int rail = 0;   /* BH2.exe @ 0x420128..0x420160 scans 0x1d6 (rail 0) first and picks it whenever free */
-        for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++)
-            if (g->ents[i].active && g->ents[i].kind == GK_MISSILE && (g->ents[i].sub & 1) == 0) { rail = 1; break; }
+    rails_reload(g);
+    if (in->missile && g->missiles > 0 && (g->rail_loaded[0] || g->rail_loaded[1])) {
+        int rail = !g->rail_loaded[0];   /* left first (0x401612..0x401654) */
         GameEnt *m = pshot(g, GK_MISSILE, MISSILE_SPEED, 0, rail ? 100 : -100, 0, 0);
-        if (m) { m->pos[1] = GAME_PLAYER_Y; m->sub = rail; m->i[0] = 130; m->i[3] = 1; /* life 130 ticks (0x4154B7, 0x420233); i[3]: launch tick, no move */ g->missiles_flying++; if (!g->cheat_ammo) g->missiles--; ev(g, EV_SND_MISSILE, m->pos, 0); }
+        if (m) { m->pos[1] = GAME_PLAYER_Y; m->sub = rail; m->i[0] = 130; m->i[3] = 1; /* life 130 ticks (0x4154B7, 0x420233); i[3]: launch tick, no move */ g->rail_loaded[rail] = 0; if (!g->cheat_ammo) g->missiles--; ev(g, EV_SND_MISSILE, m->pos, 0); }
     }
     if (in->flare && g->lv.daytime == 0 && g->flares > 0) {   /* a flare is only a light (SPEC-GAME-031); at most 4 in flight, the oldest is replaced */
         GameEnt *fl = NULL; int live = 0; unsigned best = ~0u;
@@ -729,7 +734,7 @@ static void update_projectiles(Game *g) {
                 if (proj_sphere(g, b)) dead = 1;
             }
         }
-        if (dead) { if (k == GK_MISSILE) g->missiles_flying--; b->kind = GK_NONE; b->active = 0; }
+        if (dead) { b->kind = GK_NONE; b->active = 0; }
     }
     burn_pass(g);
     fire_step(g);
@@ -790,6 +795,7 @@ void game_step(Game *g, const GameInput *in) {
     if (g->shells > 20) g->shells = 20; else if (g->shells < 0) g->shells = 0;
     if (g->missiles > 20) g->missiles = 20; else if (g->missiles < 0) g->missiles = 0;
     if (g->flares > 20) g->flares = 20; else if (g->flares < 0) g->flares = 0;
+    rails_reload(g);   /* the original does it while drawing the panel, at the end of the frame (0x40276E) */
 
     /* Win & lose checks run sequentially on shared countdown 0x447d24 (0x402978..0x402a18, SPEC-GAME-103) */
     int won = g->level != GAME_DEBUG_LEVEL && g->enemy <= 0;

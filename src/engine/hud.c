@@ -47,10 +47,9 @@ void hud_draw(const EngHud *h, int banners) {
     { Font f = GetFontDefault(); const char *t = TextFormat("Level %d", h->level); DrawTextEx(f, t, (Vector2){ W / 2 - 34, 4 + (22 - T_HUD_FONT) / 2 }, T_HUD_FONT, 1, (Color){ 255, 32, 32, 255 }); }
     if (h->missiles > 0) {      /* missile launcher group: only drawn while missiles remain (0x4026FD) */
         icon(0, 0, 39, 31, W / 2 - 20, 446 + dy, 39, 31);
-        int loaded = h->missiles < 2 - h->missiles_flying ? h->missiles : 2 - h->missiles_flying;   /* two launcher slots reload from stock */
-        if (loaded > 0) icon(56, 0, 7, 31, W / 2 - 18, 446 + dy, 7, 31);
-        if (loaded > 1) icon(56, 0, 7, 31, W / 2 + 10, 446 + dy, 7, 31);
-        for (int i = 0; i < h->missiles - loaded; i++) icon(56, 0, 7, 31, W / 2 + 32 + 12 * i, 446 + dy, 7, 31);   /* pips = stock beyond the loaded pair */
+        if (h->rail[0]) icon(56, 0, 7, 31, W / 2 - 18, 446 + dy, 7, 31);
+        if (h->rail[1]) icon(56, 0, 7, 31, W / 2 + 10, 446 + dy, 7, 31);
+        for (int i = 0; i < h->missiles - h->rail[0] - h->rail[1]; i++) icon(56, 0, 7, 31, W / 2 + 32 + 12 * i, 446 + dy, 7, 31);   /* pips = stock beyond the loaded pair */
     }
     if (h->bomber) icon(63, 32, 63, 31, W / 2 - 96, 446 + dy, 63, 31);
     if (banners & HUD_BANNER_WON) icon(0, 64, 127, 31, W / 2 - 64, H / 2 - 16, 127, 31);
@@ -68,5 +67,5 @@ int eng_banners(const Game *g) {
 void eng_hud(const Game *g, EngHud *h) {
     *h = (EngHud){ g->shield, g->weapon == 0 ? g->bullets : g->weapon == 1 ? g->shells : g->clip,
                    g->weapon == 0 ? 500 : g->weapon == 1 ? 20 : 15, g->enemy, g->enemy_total, g->level, g->flares,
-                   !g->lv.daytime, g->weapon, g->missiles, g->missiles_flying, g->bomber_ready };
+                   !g->lv.daytime, g->weapon, g->missiles, { g->rail_loaded[0], g->rail_loaded[1] }, g->bomber_ready };
 }

@@ -575,7 +575,22 @@ static void test_missile_flight_length(void) {
         live++; game_step(g, &in);
         for (int i = 0; i < g->n_events; i++) if (g->events[i].type == EV_FX_SMOKE && !smoke++) CHECK(g->events[i].pos[1] == 800 && hypotf(g->events[i].pos[0], g->events[i].pos[2]) < 101);   /* the first puff stays at the launcher (SPEC-GAME-144) */
     }
-    CHECK(live == 90 && smoke == 90 && g->missiles_flying == 0);
+    CHECK(live == 90 && smoke == 90);
+    free(g);
+}
+
+/* SPEC-GAME-145: with 2 missiles left the fired left rail stays empty and the next one leaves from the right; stock reloads a rail only when its own missile is gone */
+static void test_missile_rails(void) {
+    Game *g = mk("Ammo 400 5 2 0\nDaytime\nObject TANK\nDelay 9000\nEnd\n", NULL, 3);
+    GameInput in = { 0 };
+    in.missile = 1; game_step(g, &in);
+    CHECK(g->missiles == 1 && g->rail_loaded[0] == 0 && g->rail_loaded[1] == 1);
+    in.missile = 0; steps(g, &in, 3); CHECK(g->rail_loaded[0] == 0 && g->rail_loaded[1] == 1);
+    in.missile = 1; game_step(g, &in);
+    int right = 0; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) right += g->ents[i].kind == GK_MISSILE && g->ents[i].sub == 1;
+    CHECK(right == 1 && g->missiles == 0 && !g->rail_loaded[0] && !g->rail_loaded[1]);
+    in.missile = 0; g->missiles = 3; game_step(g, &in); CHECK(!g->rail_loaded[0] && !g->rail_loaded[1]);   /* both still in flight */
+    steps(g, &in, 100); CHECK(g->rail_loaded[0] && g->rail_loaded[1] && g->missiles == 3);
     free(g);
 }
 
@@ -1428,7 +1443,7 @@ static void test_fx43_weapons_clamps(void) {
     GameEnt *m1 = NULL;
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_MISSILE && &g->ents[i] != m0) m1 = &g->ents[i];
     CHECK(m1 && m1->sub == 1);   /* WPN-17: rail 1 (0x1d7) picked while rail 0 is in flight */
-    m0->active = 0; m0->kind = GK_NONE; g->missiles_flying--;
+    m0->active = 0; m0->kind = GK_NONE;
     game_step(g, &in);
     GameEnt *m2 = NULL;
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].active && g->ents[i].kind == GK_MISSILE && &g->ents[i] != m1) m2 = &g->ents[i];
@@ -3094,8 +3109,8 @@ static void test_a12_lvl_states(void) {
     CHECK(g->soldier_ring == 96);
     s97 = spawn_soldier(g, 0, 1000, 100, SO_WALK, -1);
     CHECK(s97 == cz && s1->kind == GK_NONE && g->soldier_ring == 97 && cz->kind == GK_SOLDIER);   /* MD-6A / SPEC-GAME-141: slot 0x1c6 overwritten without running ai_soldier */
-    GameEnt *ms = &g->ents[0x1c7]; ms->kind = GK_MISSILE; ms->active = 1; g->missiles_flying = 1;   /* a wiped missile must free its flying count */
-    CHECK(spawn_soldier(g, 0, 1000, 100, SO_WALK, -1) == ms && ms->kind == GK_SOLDIER && g->missiles_flying == 0);
+    GameEnt *ms = &g->ents[0x1c7]; ms->kind = GK_MISSILE; ms->active = 1;
+    CHECK(spawn_soldier(g, 0, 1000, 100, SO_WALK, -1) == ms && ms->kind == GK_SOLDIER);
     in.clear_enemy = 1; game_step(g, &in); in.clear_enemy = 0;
     steps(g, &in, 150);
     CHECK(g->state == GS_PLAY && g->level == 2 && g->soldier_ring == 0);
@@ -3280,9 +3295,9 @@ static void test_f6c_apc3_fixed_slots(void) {
     GameEnt *a0 = &g->ents[0x51];
     for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) { g->ents[i].active = 0; g->ents[i].kind = GK_NONE; }
     s2_put(a0, 18, 0, 3000, 0, 0); a0->timer = 21; a0->i[3] = 1; a0->cmd = 2;
-    g->ents[0x1d8].kind = GK_MISSILE; g->ents[0x1d8].active = 1; g->missiles_flying = 1;   /* a player missile in the first pod slot */
+    g->ents[0x1d8].kind = GK_MISSILE; g->ents[0x1d8].active = 1;   /* a player missile in the first pod slot */
     enemy_fire(g);
-    CHECK(g->ents[0x1d8].kind == GK_EROCKET && g->ents[0x1d8].active && g->ents[0x1d8].i[0] == 0x82 && g->missiles_flying == 0);
+    CHECK(g->ents[0x1d8].kind == GK_EROCKET && g->ents[0x1d8].active && g->ents[0x1d8].i[0] == 0x82);
     a0->state = 18; a0->timer = 21; a0->i[3] = 0; a0->cmd = 2;
     enemy_fire(g);
     CHECK(g->ents[0x1dc].kind == GK_EROCKET && g->ents[0x1dc].active && g->ents[0x1dc].i[0] == 0x82);
@@ -3823,7 +3838,7 @@ static void test_f9_burn(void) {
             g->fires[0] = (GameFire){ .active = 1, .w = 0.25f, .h = 0.50f, .pos = { -5, 160, -805 } };
             GameEnt *p = ent_alloc(g, BPK[k]);
             p->active = 1; p->pos[0] = 0; p->pos[1] = 5; p->pos[2] = -800; p->vel[1] = -50;
-            if (BPK[k] == GK_MISSILE) { p->i[0] = 50; g->missiles_flying = 1; }
+            if (BPK[k] == GK_MISSILE) p->i[0] = 50;
             int e0 = g->enemy;
             game_step(g, &in);
             CHECK(burn->state == SO_BURN && ctrl->state == SO_BLAST && g->enemy == e0 - 1);
@@ -3865,7 +3880,6 @@ static void test_f8_shell_blast(void) {
         GameEnt *p = ent_alloc(g, S[i].kind);
         p->active = 1; p->sub = S[i].sub; p->pos[0] = S[i].px; p->pos[1] = 99.0f; p->pos[2] = S[i].pz; p->vel[1] = -10.0f;
         if (S[i].kind == GK_MISSILE || S[i].kind == GK_EROCKET) p->i[0] = 50;
-        if (S[i].kind == GK_MISSILE) g->missiles_flying = 1;
         if (S[i].kind == GK_BOMB) p->f[0] = -10.0f;
         int e0 = g->enemy;
         game_step(g, &in);
@@ -4363,7 +4377,7 @@ static void test_w2_crate_ring_and_overflow(void) {
 
 int main(void) {
     test_level_change_resets_weapon(); test_wpn_cycle_table(); test_empty_fire_keeps_weapon();
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_c130_exit_pre_move(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_missile_flight_length(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_c130_exit_pre_move(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_missile_rails(); test_missile_flight_length(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
     test_c1_dead_soldier_pitch(); test_c2_ownerless_shell(); test_c3_rocket_ring_alternation(); test_c4_global_wobble(); test_c6_dual_countdown();

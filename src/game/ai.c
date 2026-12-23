@@ -140,8 +140,8 @@ static void deploy_soldiers(Game *g, GameEnt *e) {
 static GameEnt *fire_along(Game *g, int slot, int kind, const float from[3], const float ax[3], float speed, int dmg, float radius, int life) {
     GameEnt *b;
     if (slot < 0) b = ent_alloc(g, kind);
-    else {                                                  /* fixed slot (APC3 pods): overwrites the occupant, a player missile drops its count (as the soldier overflow does) */
-        b = &g->ents[slot]; if (b->kind == GK_MISSILE) g->missiles_flying--;
+    else {                                                  /* fixed slot (APC3 pods): overwrites the occupant (as the soldier overflow does) */
+        b = &g->ents[slot];
         memset(b, 0, sizeof *b); b->kind = kind; b->slot = -1; b->parent = -1;
     }
     if (!b) return NULL;
@@ -1041,7 +1041,6 @@ static int c130_drop(Game *g, GameEnt *e, int idx) {
            Only the 4th mdrop slot (0x1D5) gives no missiles (0x4161AC) -> i[1] = 1. */
         int ring = g->crate_ring[k]++ & 3;
         GameEnt *c = &g->ents[0x1c6 + k * 4 + ring];
-        if (c->kind == GK_MISSILE) g->missiles_flying--;
         memset(c, 0, sizeof *c);
         c->kind = GK_CRATE; c->slot = -1;
         c->pos[0] = e->pos[0]; c->pos[1] = e->pos[1] - 250; c->pos[2] = e->pos[2]; c->sub = k; c->active = 1; c->parent = ci;

@@ -118,7 +118,7 @@ typedef struct {
     int soldier_pct, ground_min, flash_pct;   /* [COMFORT] options, defaults 100 / 0 / 100 (SPEC-GAME-070..072) */
     int msg_prize;                  /* last prize message; its 150-tick timer is the shared countdown */
     int win_emitted;                /* internal: EV_LEVEL_WON emitted for this level */
-    int missiles_flying;            /* launcher slots busy (max 2) */
+    int rail_loaded[2];             /* missile on the left / right launcher rail (0x47755A, 0x477558, SPEC-GAME-145) */
     int bomber_ready;               /* level has Bombers and not used yet */
     int cheat_ammo, cheat_shield, sound_on, loose, invert;
     /* view */
