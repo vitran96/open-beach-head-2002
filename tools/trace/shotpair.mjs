@@ -298,10 +298,10 @@ export function normalizeBatchEntries(raw, defaults = {}) {
   return list.map((e, idx) => {
     const size = parseSize(e.size ?? '800x600');
     const ui = e.ui ?? null;
-    // scenario: a lockstep scenario by name; it gives the level text, its number and the seed's input
+    // scenario: a lockstep scenario by name; it gives the level text, its number and the seed's input (the entry's own inputSpec wins)
     const sc = e.scenario ? SCENARIOS[e.scenario] : null;
     if (e.scenario && !sc) throw new Error(`batch[${idx}] unknown scenario: ${e.scenario}`);
-    if (sc) e = { ...e, level: sc.levelNo, inputSpec: inputFor(sc, e.seed ?? 1) };
+    if (sc) e = { ...e, level: sc.levelNo, inputSpec: e.inputSpec ?? inputFor(sc, e.seed ?? 1) };
     if (!ui && (!Number.isInteger(e.level) || e.level < 1 || e.level > 99)) throw new Error(`batch[${idx}] bad level: ${e.level}`);
     const tick = e.tick ?? 60;
     const dx = e.dx ?? 0, dy = e.dy ?? 0;

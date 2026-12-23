@@ -919,5 +919,44 @@
       ]
     },
     "out": "out/trace/shot-w6-pistol-kick"
+  },
+  {
+    "name": "w7-soldier-blast",
+    "rows": [
+      "WPN-12"
+    ],
+    "scenario": "wpn-cannon-sold",
+    "seed": 1,
+    "tick": 629,
+    "size": "800x600",
+    "out": "out/trace/shot-w7-soldier-blast"
+  },
+  {
+    "name": "w7-crate-canopy",
+    "rows": [
+      "VIS-10"
+    ],
+    "scenario": "crate-ring",
+    "seed": 1,
+    "tick": 440,
+    "size": "800x600",
+    "inputSpec": {
+      "ticks": 441,
+      "events": [
+        {
+          "tick": 400,
+          "dx": 319,
+          "dy": 0,
+          "duration": 12
+        },
+        {
+          "tick": 412,
+          "dx": 167,
+          "dy": 0,
+          "duration": 1
+        }
+      ]
+    },
+    "out": "out/trace/shot-w7-crate-canopy"
   }
 ]

@@ -212,7 +212,7 @@ test('scripts/trace/ui-pairs.json aligns with MENU_STEPS front-end captures', ()
   }
   const uiRaw = JSON.parse(readFileSync(path.join(root, 'scripts/trace/ui-pairs.json'), 'utf8'));
   const uiEntries = normalizeBatchEntries(uiRaw);
-  assert.equal(uiEntries.length, 29 + 13 + 3 + 4 + 11);   // + 4 title hover + 11 weapdata (W2-T2, out/ref/wine-b)
+  assert.equal(uiEntries.length, 29 + 13 + 3 + 5 + 11);   // + 5 title hover + 11 weapdata (W2-T2, out/ref/wine-b)
   for (const e of uiEntries) {
     assert.ok(e.ui, `missing ui screen on ${e.name}`);
     assert.equal(e.size.text, '640x480');
