@@ -52,7 +52,7 @@ void hud_draw(const EngHud *h, int banners) {
         if (h->rail[1]) icon(56, 0, 7, 31, W / 2 + 10, 446 + dy, 7, 31);
         for (int i = 0; i < h->missiles - h->rail[0] - h->rail[1]; i++) icon(56, 0, 7, 31, W / 2 + 32 + 12 * i, 446 + dy, 7, 31);   /* pips = stock beyond the loaded pair */
     }
-    if (h->bomber) icon(63, 32, 63, 31, W / 2 - 96, 446 + dy, 63, 31);
+    if (h->bomber) icon(63, 32, 64, 31, W / 2 - 96, 446 + dy, 63, 31);   /* 64 texels on 63 pixels (0x402F67) */
     if (banners & HUD_BANNER_WON) icon(0, 64, 127, 31, W / 2 - 64, H / 2 - 16, 127, 31);
     if (banners & HUD_BANNER_LOST) icon(0, 96, 127, 31, W / 2 - 128, H / 2 - 24, 255, 48);
     rlDrawRenderBatchActive(); rlPopMatrix();
