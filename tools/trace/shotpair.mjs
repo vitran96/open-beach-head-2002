@@ -8,7 +8,9 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launch } from '../../scripts/ctl-client.mjs';
 import { decodePng, pngDiff } from '../../scripts/png.mjs';
+import { SCENARIOS, inputFor } from '../../scripts/trace/scenarios.mjs';
 import { buildInputBin, compileInputSchedule } from './input.mjs';
+import { stageScenarios } from './select.mjs';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -244,8 +246,15 @@ export async function runShotPair(opts) {
   const inputSpec = loadInputSpec(opts);
   const paths = resolveOutPaths(opts.out);
   mkdirSync(paths.dirAbs, { recursive: true });
-  const hasOrig = captureOrig(opts, paths, inputSpec);
-  await captureOurs(opts, paths, inputSpec);
+  const stage = opts.scenario ? stageScenarios([opts.scenario], SCENARIOS) : null, assetDir = process.env.BH_ASSET_DIR;
+  let hasOrig;
+  try {
+    if (stage) process.env.BH_ASSET_DIR = stage.scenDir;
+    hasOrig = captureOrig(opts, paths, inputSpec);
+    await captureOurs(opts, paths, inputSpec);
+  } finally {
+    if (stage) { stage.restore(); if (assetDir === undefined) delete process.env.BH_ASSET_DIR; else process.env.BH_ASSET_DIR = assetDir; }
+  }
   const comparison = hasOrig ? diffShotFiles(paths.origPath, paths.oursPath, opts.mask ?? null) : null;
   const summary = {
     ...(opts.name ? { name: opts.name } : {}),
@@ -289,6 +298,10 @@ export function normalizeBatchEntries(raw, defaults = {}) {
   return list.map((e, idx) => {
     const size = parseSize(e.size ?? '800x600');
     const ui = e.ui ?? null;
+    // scenario: a lockstep scenario by name; it gives the level text, its number and the seed's input
+    const sc = e.scenario ? SCENARIOS[e.scenario] : null;
+    if (e.scenario && !sc) throw new Error(`batch[${idx}] unknown scenario: ${e.scenario}`);
+    if (sc) e = { ...e, level: sc.levelNo, inputSpec: inputFor(sc, e.seed ?? 1) };
     if (!ui && (!Number.isInteger(e.level) || e.level < 1 || e.level > 99)) throw new Error(`batch[${idx}] bad level: ${e.level}`);
     const tick = e.tick ?? 60;
     const dx = e.dx ?? 0, dy = e.dy ?? 0;
@@ -298,6 +311,7 @@ export function normalizeBatchEntries(raw, defaults = {}) {
     return {
       name: e.name ?? `pair-${idx}`,
       rows: e.rows ?? [],
+      scenario: e.scenario ?? null,
       level: ui ? null : e.level,
       seed: e.seed ?? 1,
       tick,

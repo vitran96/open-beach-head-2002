@@ -7,9 +7,8 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { dropStubs } from '../../scripts/trace/run-ours.mjs';
 import { SCENARIOS, inputFor } from '../../scripts/trace/scenarios.mjs';
-import { selectScenarios, writeLevelTexts } from './select.mjs';
+import { selectScenarios, stageScenarios } from './select.mjs';
 import { buildInputBin } from './input.mjs';
 import { recordOurs, levelHeader } from './ours.mjs';
 import { diffTraces } from './diff.mjs';
@@ -19,31 +18,10 @@ helpOnly(import.meta.url);
 
 const seeds = (process.env.SEEDS ? process.env.SEEDS.split(',').map(Number) : [1, 2, 3, 4, 5]);
 const only = selectScenarios(SCENARIOS, process.env.SCENARIO);
-const wineDir = path.resolve('out/wine/game/BH2Game');
-const copyDir = path.resolve('out/trace/game-copy/BH2Game');
-const scenDir = path.resolve('out/trace/scenarios');
 const traceVersion = process.env.TRACE_VERSION;
 for (const name of only) if (!SCENARIOS[name]) { console.error(`unknown scenario ${name} (known: ${Object.keys(SCENARIOS).join(', ')})`); process.exit(2); }
 
-if (!fs.existsSync(copyDir)) {
-  execFileSync('node', ['tools/bh2-probe/run.mjs', '--level', '1', '--ticks', '1', '--seed', '1', '--recopy'], { stdio: 'inherit' });
-}
-fs.mkdirSync(scenDir, { recursive: true });
-dropStubs(scenDir);   // before the links below are made: a level change must load the shipped level (L101)
-for (const f of fs.readdirSync(wineDir)) {
-  const dst = path.join(scenDir, f);
-  if (!fs.existsSync(dst)) fs.symlinkSync(path.join(wineDir, f), dst);
-}
-
-const backups = new Map();
-const restore = () => { for (const [p, buf] of backups) fs.writeFileSync(p, buf); backups.clear(); };
-for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { restore(); process.exit(130); });
-writeLevelTexts(only, SCENARIOS, copyDir, backups);
-for (const sc of only.map((n) => SCENARIOS[n])) {
-  const sp = path.join(scenDir, `Level_${sc.levelNo}`);
-  try { fs.unlinkSync(sp); } catch {}
-  fs.writeFileSync(sp, sc.text);
-}
+const { copyDir, scenDir, restore } = stageScenarios(only, SCENARIOS);
 
 const rows = [];
 let failed = false;

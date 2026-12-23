@@ -834,7 +834,7 @@
   {
     "name": "w5-air-shatter",
     "rows": [
-      "VIS-13"
+      "VIS-12"
     ],
     "level": 7,
     "seed": 1,
@@ -872,5 +872,16 @@
       ]
     },
     "out": "out/trace/shot-w5-air-shatter"
+  },
+  {
+    "name": "w6-air-shatter",
+    "rows": [
+      "VIS-13"
+    ],
+    "scenario": "wpn-missile-jet",
+    "seed": 1,
+    "tick": 200,
+    "size": "800x600",
+    "out": "out/trace/shot-w6-air-shatter"
   }
 ]

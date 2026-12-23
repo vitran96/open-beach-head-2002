@@ -271,3 +271,11 @@ test('assertCapturedPngValid rejects single-colour and black+cursor captures, ac
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a batch entry takes its level and input from a lockstep scenario', () => {
+  const [e] = normalizeBatchEntries([{ name: 'x', scenario: 'wpn-missile-jet', seed: 1, tick: 200 }]);
+  assert.equal(e.level, 89);
+  assert.equal(e.scenario, 'wpn-missile-jet');
+  assert.ok(e.inputSpec.events.some((v) => v.key === 'm'));
+  assert.throws(() => normalizeBatchEntries([{ scenario: 'nope' }]), /unknown scenario/);
+});

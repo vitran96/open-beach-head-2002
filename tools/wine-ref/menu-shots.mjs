@@ -133,6 +133,19 @@ EXTRA_SETS.level = [
   { name: 'last', waitMs: 500, shot: 'menu-after-ne.png' },
 ];
 
+// UI-15 progress: PLAY level 1, `=` clears the enemy count (the original's own key), level 2 loads, Esc, then CONTINUE. won-out = end state + level reached,
+// won-in = the level CONTINUE starts. Needs --timeout 200.
+EXTRA_SETS.won = [
+  { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },
+  { name: 'title', waitMs: 2500, action: ['click', 320, 448] },
+  { name: 'level1', waitFile: ['BH2Game/BeachheadIn', 60], waitMs: 12000, shot: 'level1.png', allowBlack: true, action: ['key', 'equal'] },
+  { name: 'banner', waitMs: 2000, shot: 'banner.png', allowBlack: true },
+  { name: 'level2', waitMs: 16000, shot: 'level2.png', allowBlack: true, action: ['key', 'Escape'] },
+  { name: 'back', waitFile: ['BH2Game/BeachheadOut', 60], waitMs: 6000, shot: 'menu.png', cp: ['BH2Game/BeachheadOut', 'won-out'], action: ['click', 320, 240] },
+  { name: 'cont', waitMs: 14000, shot: 'cont.png', allowBlack: true, cp: ['BH2Game/BeachheadIn', 'won-in'], action: ['key', 'Escape'] },
+  { name: 'end', waitMs: 4000 },
+];
+
 // ui-more sets (credits / help decks / score-name entry). Click map: next arrow (559,241), icons MOUSE (200,58) KEY (438,58) JOY (200,421), EXIT (438,421).
 const TO_MAIN = [
   { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },

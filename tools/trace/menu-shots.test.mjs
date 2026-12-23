@@ -38,3 +38,10 @@ test('new sets have the intended shape', () => {
   assert.equal(EXTRA_SETS.weapdata.filter((s) => /^c\d$/.test(s.name)).length, 9);
   assert.ok(EXTRA_SETS.weapprobe.some((s) => s.action && s.action[1] === 200 && s.action[2] === 58));
 });
+
+test('the won set clears level 1 before it leaves, and keeps both run files', () => {
+  const s = EXTRA_SETS.won, at = (n) => s.findIndex((x) => x.name === n);
+  assert.deepEqual(s[at('level1')].action, ['key', 'equal']);
+  assert.ok(at('level1') < at('level2') && at('level2') < at('back'));
+  assert.deepEqual([s[at('back')].cp[1], s[at('cont')].cp[1]], ['won-out', 'won-in']);
+});
