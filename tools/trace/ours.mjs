@@ -52,6 +52,10 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
     await g.call('pause', { on: true });
     await g.call('seed', { seed });
     await g.call('level', { n: level });
+    // Commands are queued a batch ahead (the game runs them strictly in order): waiting for each reply cost two idle frames per tick.
+    let queue = [];
+    const send = (cmd, args) => { const p = g.call(cmd, args); p.catch(() => {}); queue.push(p); return p; };
+    const states = [];
     for (let t = 0; t < ticks; t++) {
       if (t > 0) {
         // BH2I row N is consumed by the frame that yields record N (probe.c); row 0 has no step before record 0, so it joins t=1.
@@ -60,13 +64,17 @@ export async function recordOurs({ level, seed = 1, ticks = 300, assetDir = 'out
           if (ev.lbutton !== undefined) { args['game.fire'] = Boolean(ev.lbutton); args.ticks = ev.duration ?? 1; }
           const kn = ev.key !== undefined ? KEY_TO_CTL[typeof ev.key === 'number' ? String.fromCharCode(ev.key) : ev.key] : undefined;
           if (OURS_KEYS.has(kn)) args[`game.${kn}`] = true;
-          if (Object.keys(args).length) await g.call('input', args);
+          if (Object.keys(args).length) send('input', args);
         }
         const want = aimAt(t);
-        if (want.dx !== aim.dx || want.dy !== aim.dy) { aim = want; await g.call('input', { 'game.aim_x': aim.dx, 'game.aim_y': aim.dy }); }
-        await g.call('step', { n: 1 });   /* t=0 matches BH2.exe pre-0x4050F1 snapshot */
+        if (want.dx !== aim.dx || want.dy !== aim.dy) { aim = want; send('input', { 'game.aim_x': aim.dx, 'game.aim_y': aim.dy }); }
+        send('step', { n: 1 });   /* t=0 matches BH2.exe pre-0x4050F1 snapshot */
       }
-      const st = await g.call('state');
+      states.push(send('state'));
+      if (queue.length >= 40 || t === ticks - 1) { await Promise.all(queue); queue = []; }
+    }
+    for (const [t, p] of states.entries()) {
+      const st = await p;
       trace.push({ tick: st.tick, rng: st.rng >>> 0, enemy: st.enemy, countdown: st.countdown, spotlight: st.spot_on, shield: st.player?.shield, entities: st.entities ?? [], ...(spec ? { player: st.player } : {}) });
       if (t === 1) header.t1 = { daytime: st.daytime, spotlight: st.spotlight, enemy: st.enemy, enemy_total: st.enemy_total };
     }
