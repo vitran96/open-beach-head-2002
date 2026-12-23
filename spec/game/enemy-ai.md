@@ -227,7 +227,7 @@ Acceptance (sim): `test_squad_phases`: for the six soldiers of `test_apc_exit_qu
 - **`0x40` death pose (`0x413b85..0x413bb6`):** if incoming `STATE` is `0x1e` (`30`) or `0x26` (`38`), sets `STATE = 0x40` (`64`) and `anim_frame = 0xcf` (`207`).
 - **`SO_AIM` sway (`KG 35` closed):** `BH2.exe` has zero position/pose sway during `SO_AIM` raise frames.
 - **Even-tick air smoke (`AI-23`):** `0x44789c` (`g_air_smoke_toggle_parity`) is zero-initialized (`0` at tick 0) and toggled at frame end (`0x401ee7..0x401f06`); air smoke checks `0x44789c == 0` (`0x40a392`, `0x40bdf2`, `0x40e15e`, `0x40ff43`), so smoke spawns on **even ticks (`0, 2, 4, ...`)**.
-- **Acceptance:** `shot-para < 3.8%` and `w5-death-0x40 < 4.0%` (`node tools/trace/shotpair.mjs`); `node tools/trace/p9/ai23.mjs --scenario cobra-down --seed 1..3` and `--scenario ch53-down --seed 1..3` PASS (`crash_init` split); `ctest` and `tests/play/` pass.
+- **Acceptance:** `shot-para < 3.8%` and `w5-death-0x40 < 4.0%` (`node tools/trace/shotpair.mjs`); `node tools/trace/p9/ai23.mjs --scenario cobra-down --seed 1` and `--scenario ch53-down --seed 2` PASS (`crash_init` split; the other seeds have no fall in the original); `ctest` and `tests/play/` pass.
 
 **SPEC-GAME-143 - A falling hull can still be hit (`AI-23`, W4-VERIFY P0-01; confirmed from bytes `BH2.exe 0x415A29..0x415E88`, `0x416CE8..0x416E55`, `0x41748B..0x4175E6`, `0x417884..0x417A61`, trace `lock-ch53-down-s2` t=971, 2026-12-23).**
 - **Gate:** the bullet, shell and missile loops over jets, cobras, CH53s and C130s, and the missile's target scan (`0x419DD8..0x419F2C`), test only the entity's active flag. A unit in its shot-down states stays a target until it is removed.
