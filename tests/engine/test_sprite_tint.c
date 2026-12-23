@@ -18,5 +18,10 @@ int main(void) {
         CHECK(r.y == 0 && fabsf(r.x * r.x + r.z * r.z - 1) < 1e-5f && fabsf(r.x * 0.6f + r.z * 0.8f) < 1e-5f);
     }
     CHECK(sprite_yaw_right((Vector3){ 0, 1, 0 }).x == 1);
+    { /* SPEC-ENGINE-107: lock-squad-long-s3 t225 slot 0x166, carrier pitch 44.64 yaw 78.75, camera yaw 180 (looks along +Z): the original's stored axes */
+      EngSprite h = { .hang = 44.64f, .hang_yaw = 78.75f }; Vector3 r, u; sprite_axes(&h, (Vector3){ 0, 0, 1 }, &r, &u);
+      CHECK(fabsf(r.x + 0.723f) < 2e-3f && fabsf(r.y - 0.689f) < 2e-3f && fabsf(r.z - 0.055f) < 2e-3f);
+      CHECK(fabsf(u.x - 0.689f) < 2e-3f && fabsf(u.y - 0.712f) < 2e-3f && fabsf(u.z - 0.137f) < 2e-3f);
+      EngSprite b = { .roll = 90 }; sprite_axes(&b, (Vector3){ 0, 0, -1 }, &r, &u); CHECK(fabsf(r.y - 1) < 1e-5f && fabsf(u.x + 1) < 1e-5f); }
     puts("sprite tint ok"); return 0;
 }

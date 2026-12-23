@@ -1229,6 +1229,7 @@ static void test_s12d_canopy_carrier_pose(void) {
     GameEnt *sh = ent_alloc(g, GK_PSHELL); sh->active = 1; sh->pos[0] = 30; sh->pos[1] = 1000; sh->pos[2] = 2800; sh->vel[2] = 400;
     game_step(g, &in);
     CHECK(s->kind == GK_NONE);   /* shell hit the canopy */
+    CHECK(!count_ev(g, EV_FX_BLOOD) && count_ev(g, EV_FX_SPARK));   /* a shell flashes there, only a bullet draws blood (0x418873) */
     free(g);
 }
 

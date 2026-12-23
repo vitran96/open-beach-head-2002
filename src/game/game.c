@@ -617,7 +617,7 @@ static void canopy_pass(Game *g, GameEnt *b, const GameRay *ray, int *dead) {
         float at[3] = { (float)ray->o[0], (float)ray->o[1], (float)ray->o[2] };
         if (c >= 0x1c6 && c <= 0x1d5) { t->kind = GK_CRATE; t->sub = (c - 0x1c6) / 4; t->i[1] = c == 0x1d5; }   /* the prize goes by slot number, crate there or not */
         if (t->kind == GK_CRATE) projectile_hit(g, t, part, b->kind, at, b->pos);
-        else if (c) { ev(g, EV_FX_BLOOD, at, 0); enemy_sub(g, 1); t->kind = GK_NONE; t->active = 0; }   /* a trooper slot always counts, whatever became of him */
+        else if (c) { if (b->kind == GK_PBULLET || b->kind == GK_EBULLET) ev(g, EV_FX_BLOOD, at, 0); else ev(g, EV_FX_SPARK, at, 800); enemy_sub(g, 1); t->kind = GK_NONE; t->active = 0; }   /* a trooper slot always counts, whatever became of him */
         if (t->parent == ci) t->parent = -1;
     }
 }

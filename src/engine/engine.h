@@ -9,7 +9,7 @@
 typedef struct { int slot; float x, y, z, yaw, yaw2; int bare; float ramp, pitch, roll, gun_pitch; } EngModel;  /* slot = Geometry.3D hull slot; yaw2 = turret / rotor angle; bare = hull without children; ramp/pitch/roll/gun_pitch = 3D poses */
 enum { FX_TRACER, FX_EXPLODE_V, FX_EXPLODE_F, FX_EXPLODE_A, FX_FIRE, FX_DIRT, FX_BLOOD, FX_SMOKE,
        FX_SOLDIER, FX_SOLDIER2, FX_SHADOW, FX_FLARE, FX_GRENADE, FX_SMOKEB, FX_COUNT };
-typedef struct { int kind; float x, y, z, size; int frame; float size_y, alpha; int row; float roll; } EngSprite;   /* frame: animation frame (wraps), FX_SMOKE: 1 = missile; alpha: smoke only; row: ring row = quad orientation (SPEC-ENGINE-097); roll: soldiers only, degrees. ExplodeV, DirtHit and fire: x y z = the middle of the bottom edge */
+typedef struct { int kind; float x, y, z, size; int frame; float size_y, alpha; int row; float roll, hang, hang_yaw; } EngSprite;   /* frame: animation frame (wraps), FX_SMOKE: 1 = missile; alpha: smoke only; row: ring row = quad orientation (SPEC-ENGINE-097); roll, hang (carrier pitch), hang_yaw (carrier yaw): soldiers only, degrees. ExplodeV, DirtHit and fire: x y z = the middle of the bottom edge */
 enum { HIDE_FLASH = 1, HIDE_SHADOWS = 2, HIDE_PARTICLES = 4, HIDE_HUD = 8, HIDE_GUN = 16, HIDE_SKY = 32 };   /* dev toggles (SPEC-DEBUG-017) */
 typedef struct { float yaw, pitch, cannon_recoil, kick[4]; int weapon, altgun, spot, no_crosshair, hide; int fly; float fx, fy, fz, fyaw, fpitch; float shake; } EngView;   /* weapon 0 MG / 1 cannon / 2 pistol, altgun 0..2: picks the in-view gun models (SPEC-GAME-047); spot: night searchlight on; fly: dev free-fly camera at (fx,fy,fz) with fyaw/fpitch instead of the gun's eye (SPEC-DEBUG-015) */
 typedef struct { int shield, ammo, ammo_max, enemy, enemy_total, level, flares, night, weapon;
@@ -35,6 +35,7 @@ extern int gfx_widescreen, gfx_render_pct;     /* SPEC-ENGINE-062 (1 = whole win
 void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const EngSprite *s, int ns);
 int  gfx_light_mask(int slot, float x, float z, int daytime, int spot_on, const float (*flares)[3], int nflares);   /* SPEC-ENGINE-078 per-object night light bitmask */
 void gfx_spot(const EngView *v, float pos[3], float dir[3]);   /* player spotlight pose (SPEC-ENGINE-098) */
+void sprite_axes(const EngSprite *s, Vector3 fwd, Vector3 *r, Vector3 *u);   /* right and up axis of a soldier quad (SPEC-ENGINE-105/107) */
 Vector3 sprite_yaw_right(Vector3 fwd);        /* horizontal right axis of a soldier quad (SPEC-ENGINE-087) */
 const float (*gfx_effect_uv(int kind, int row))[2];   /* corner UVs (TL, BL, BR, TR) of a ring row (SPEC-ENGINE-097) */
 Color sprite_tint(int kind, int night);        /* billboard tint for a sprite kind (spec/re/day-night.md section 3) */

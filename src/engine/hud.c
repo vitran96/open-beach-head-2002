@@ -14,7 +14,7 @@ static Color bar_color(int v) { return v > 50 ? (Color){ 0, 128, 0, 255 } : v > 
 static void icon(int sx, int sy, int sw, int sh, int x, int y, int dw, int dh) {
     Texture2D t = gfx_tex(19, NULL);
     if (!t.id) return;
-    float k = 128.0f / 127, ox = sw * k / dw / 2 + 0.01f, oy = sh * k / dh / 2 + 0.01f;   /* half a pixel in texels; the 0.01 puts texel edges on the side D3D7 takes */
+    float k = 128.0f / 127, ox = sw * k / dw / 2 + 0.01f, oy = sh * k / dh / 2 - 0.01f;   /* half a pixel in texels; the 0.01 puts texel edges on the side D3D7 takes: left, but not up */
     rlDrawRenderBatchActive(); SetTextureFilter(t, dw > sw ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT);
     /* observed (Wine): opaque, the icon art carries its own dark background; additive washed it out */
     DrawTexturePro(t, (Rectangle){ sx * k - ox, sy * k - oy, sw * k, sh * k }, (Rectangle){ x, y, dw, dh }, (Vector2){ 0 }, 0, WHITE);

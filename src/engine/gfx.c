@@ -712,16 +712,21 @@ Vector3 sprite_yaw_right(Vector3 fwd) {
     float l = sqrtf(fwd.x * fwd.x + fwd.z * fwd.z);
     return l < 1e-6f ? (Vector3){ 1, 0, 0 } : (Vector3){ -fwd.z / l, 0, fwd.x / l };
 }
-/* p = centre of the unrolled quad; roll turns it about the middle of its bottom edge (SPEC-ENGINE-105) */
-static void draw_upright(Camera3D cam, Texture2D t, Rectangle src, Vector3 p, Vector2 size, float roll, Color tint) {
-    Vector3 r = sprite_yaw_right(Vector3Subtract(cam.target, cam.position));
-    float hw = size.x * 0.5f, hh = size.y * 0.5f, cx[4] = { -1, 1, 1, -1 }, cy[4] = { -1, -1, 1, 1 };   /* BL, BR, TR, TL */
-    float u0 = src.x / t.width, u1 = (src.x + src.width) / t.width, v0 = src.y / t.height, v1 = (src.y + src.height) / t.height;
-    float tu[4] = { u0, u1, u1, u0 }, tv[4] = { v1, v1, v0, v0 }, cr = cosf(roll * DEG2RAD), sr = sinf(roll * DEG2RAD);
+/* axes of a soldier quad: turned to the camera by yaw; a thrown one rolls in its own plane (SPEC-ENGINE-105), a hanging one swings with its carrier (SPEC-ENGINE-107) */
+void sprite_axes(const EngSprite *s, Vector3 fwd, Vector3 *r, Vector3 *u) {
+    *r = sprite_yaw_right(fwd); *u = (Vector3){ 0, 1, 0 };
+    Vector3 ax[2] = { Vector3CrossProduct(*r, *u), { cosf(s->hang_yaw * DEG2RAD), 0, -sinf(s->hang_yaw * DEG2RAD) } };
+    float a[2] = { s->roll * DEG2RAD, s->hang * DEG2RAD };
+    for (int i = 0; i < 2; i++) if (a[i] != 0) { *r = Vector3RotateByAxisAngle(*r, ax[i], a[i]); *u = Vector3RotateByAxisAngle(*u, ax[i], a[i]); }
+}
+/* p = middle of the bottom edge */
+static void draw_quad(Texture2D t, Rectangle src, Vector3 p, Vector3 r, Vector3 u, Vector2 size, Color tint) {
+    static const float X[4] = { -0.5f, 0.5f, 0.5f, -0.5f }, Y[4] = { 0, 0, 1, 1 };   /* BL, BR, TR, TL */
     rlSetTexture(t.id); rlBegin(RL_QUADS); rlColor4ub(tint.r, tint.g, tint.b, tint.a);
     for (int c = 0; c < 4; c++) {
-        float x = cx[c] * hw, y = (cy[c] + 1) * hh, w = x * cr - y * sr, h = x * sr + y * cr;
-        rlTexCoord2f(tu[c], tv[c]); rlVertex3f(p.x + w * r.x, p.y - hh + h, p.z + w * r.z);
+        float x = X[c] * size.x, y = Y[c] * size.y;
+        rlTexCoord2f((src.x + (X[c] + 0.5f) * src.width) / t.width, (src.y + (1 - Y[c]) * src.height) / t.height);
+        rlVertex3f(p.x + x * r.x + y * u.x, p.y + x * r.y + y * u.y, p.z + x * r.z + y * u.z);
     }
     rlEnd(); rlSetTexture(0);
 }
@@ -731,13 +736,16 @@ static void draw_keyed(Camera3D cam, const EngSprite *sp, int n) {
         const EngSprite *s = &sp[i]; if (!is_keyed(s->kind)) continue;
         Vector3 p = { s->x, s->y, s->z }; Color tint = sprite_tint(s->kind, night); tint.a = 250;   /* 250 = no light */
         ST_PERF.sprites++;
-        if (s->kind == FX_GRENADE) {   /* u 0..31, v 0..57 minus the key-colour edge columns */
-            Texture2D t = gfx_tex(17, NULL); if (t.id) DrawBillboardRec(cam, t, (Rectangle){ 1, 1, 30, 56 }, p, (Vector2){ s->size, s->size * 56 / 30 }, tint);
+        if (s->kind == FX_GRENADE) {                                /* 16 x 30, centred, turned with the whole camera (0x42280C); u 0..31, v 0..57 of 63 */
+            Texture2D t = gfx_tex(17, NULL); Matrix v = GetCameraMatrix(cam); Vector3 r = { v.m0, v.m4, v.m8 }, u = { v.m1, v.m5, v.m9 };
+            float h = s->size * 30 / 16;
+            if (t.id) draw_quad(t, (Rectangle){ 0, 0, t.width * 31.0f / 63, t.height * 57.0f / 63 }, Vector3Subtract(p, Vector3Scale(u, h / 2)), r, u, (Vector2){ s->size, h }, tint);
             continue;
         }
         Strip *st = strip_get(s->kind); if (!st) continue;
         int f = ((s->frame % st->frames) + st->frames) % st->frames;
-        draw_upright(cam, st->c[f / st->cf], (Rectangle){ 0, (float)(f % st->cf) * st->fh, (float)st->fw, (float)st->vis }, p, (Vector2){ s->size, s->size_y }, s->roll, tint);
+        Vector3 r, u; sprite_axes(s, Vector3Subtract(cam.target, cam.position), &r, &u); p.y -= s->size_y / 2;
+        draw_quad(st->c[f / st->cf], (Rectangle){ 0, (float)(f % st->cf) * st->fh, (float)st->fw, (float)st->vis }, p, r, u, (Vector2){ s->size, s->size_y }, tint);
     }
     EndShaderMode();
 }

@@ -200,7 +200,7 @@ static void add_model(EngScene *sc, int slot, const GameEnt *e, float yaw, float
     if (sc->nm < sc->mcap) sc->m[sc->nm++] = (EngModel){ slot, e->pos[0], e->pos[1], e->pos[2], yaw, yaw2, bare, e->ramp, e->pitch, e->roll, e->gun_pitch };
 }
 static void add_sprite_xy(EngScene *sc, int kind, const float *p, float w, float h, int frame) {
-    if (sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ kind, p[0], p[1], p[2], w, frame, h, 0, 0, 0 };
+    if (sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ kind, p[0], p[1], p[2], w, frame, h, 0, 0, 0, 0, 0 };
 }
 static void add_sprite(EngScene *sc, int kind, const float *p, float size, int frame) {
     add_sprite_xy(sc, kind, p, size, 0, frame);
@@ -232,13 +232,11 @@ void eng_scene(const Game *g, EngScene *sc) {
         case GK_JET: case GK_BOMBER: case GK_C130: add_model(sc, e->slot, e, yaw, (float)e->age); break;
         case GK_SOLDIER: {
             float p[3]; game_ent_pos(e, p);
-            if (e->state == SO_FALL) {                          /* SPEC-ENGINE-093: S.mat = C.mat * S.mat tilts the bottom-anchored (0..127) quad center (0, +63.5, 0) */
-                double d2r = 3.14159265358979323846 / 180.0, sp = sin(e->pitch * d2r), cp = cos(e->pitch * d2r), yw = e->roll * d2r, h = T_SOLDIER_H * 0.5;
-                p[0] += (float)(h * sp * sin(yw)); p[1] += (float)(h * cp); p[2] += (float)(h * sp * cos(yw));
-            } else p[1] += T_SOLDIER_H * 0.5f;                  /* SPEC-ENGINE-086: quad x -64..64, y 0..127 on the entity position, no scale */
+            p[1] += T_SOLDIER_H * 0.5f;                  /* SPEC-ENGINE-086: quad x -64..64, y 0..127 on the entity position, no scale */
             int f = eng_soldier_frame(e);
             add_sprite_xy(sc, f < 207 ? FX_SOLDIER : FX_SOLDIER2, p, T_SOLDIER_W, T_SOLDIER_H, f < 207 ? f : f - 207);
             if (e->state == SO_BLAST && sc->ns) sc->s[sc->ns - 1].roll = e->roll;   /* SPEC-ENGINE-105 */
+            if (e->state == SO_FALL && sc->ns) { sc->s[sc->ns - 1].hang = e->pitch; sc->s[sc->ns - 1].hang_yaw = e->roll; }   /* SPEC-ENGINE-107: roll holds the carrier yaw while hanging */
             break; }
         case GK_CRATE: {
             GameEnt c = *e; c.roll = 0;
@@ -265,12 +263,12 @@ void eng_scene(const Game *g, EngScene *sc) {
     for (int i = 0; i < NFX; i++) {
         int t = now - FX[i].born;
         if (t >= FX[i].frames || sc->ns >= sc->scap) continue;
-        sc->s[sc->ns++] = (EngSprite){ FX[i].kind, FX[i].p[0], FX[i].p[1], FX[i].p[2], FX[i].size, t, FX[i].kind == FX_DIRT ? FX[i].size * 1.25f : 0, 0, FX[i].row, 0 };
+        sc->s[sc->ns++] = (EngSprite){ FX[i].kind, FX[i].p[0], FX[i].p[1], FX[i].p[2], FX[i].size, t, FX[i].kind == FX_DIRT ? FX[i].size * 1.25f : 0, 0, FX[i].row, 0, 0, 0 };
     }
     for (int i = 0; i < NPUFF; i++)
-        if (PF[i].live && sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_SMOKEB, PF[i].p[0], PF[i].p[1], PF[i].p[2], 400, 0, 0, PF[i].alpha, 120 + i, 0 };   /* SMOKEBLACK quad 400 x scale 1.0, ring rows 120..155 */
+        if (PF[i].live && sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_SMOKEB, PF[i].p[0], PF[i].p[1], PF[i].p[2], 400, 0, 0, PF[i].alpha, 120 + i, 0, 0, 0 };   /* SMOKEBLACK quad 400 x scale 1.0, ring rows 120..155 */
     for (int i = 0; i < NSMOKE * 2; i++)
-        if (SM[i].live && sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_SMOKE, SM[i].p[0], SM[i].p[1], SM[i].p[2], SM[i].size, SM[i].missile, 0, SM[i].alpha, i % NSMOKE, 0 };
+        if (SM[i].live && sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_SMOKE, SM[i].p[0], SM[i].p[1], SM[i].p[2], SM[i].size, SM[i].missile, 0, SM[i].alpha, i % NSMOKE, 0, 0, 0 };
     for (int i = 0; i < 64; i++) {                              /* SPEC-ENGINE-085: every carrier is a Parachute (294), with or without a child, tilted by the swing */
         if (!g->carrier[i].active) continue;
         GameEnt c = { 0 }; memcpy(c.pos, g->carrier[i].pos, sizeof c.pos); c.pitch = g->carrier[i].pitch;
@@ -279,6 +277,6 @@ void eng_scene(const Game *g, EngScene *sc) {
     for (int i = 0; i < GAME_MAX_FIRES; i++) {
         const GameFire *f = &g->fires[i];
         if (!f->active) continue;
-        if (sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_FIRE, f->pos[0], f->pos[1], f->pos[2], 280.0f * f->w, (f->frame + 37) % 38, 360.0f * f->h, 0, i, 0 };   /* the picture is taken before the counter advances (0x421FD5..0x422024) */
+        if (sc->ns < sc->scap) sc->s[sc->ns++] = (EngSprite){ FX_FIRE, f->pos[0], f->pos[1], f->pos[2], 280.0f * f->w, (f->frame + 37) % 38, 360.0f * f->h, 0, i, 0, 0, 0 };   /* the picture is taken before the counter advances (0x421FD5..0x422024) */
     }
 }
