@@ -595,3 +595,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** the vehicle under the mouse vanished behind a solid blue box, the hovered menu row turned grey, the hovered save slot was nearly invisible, and three corner labels were cut from the wrong place. All rows said `match`.
 - **Caught:** a verifier read the draw order and blend factors in the bytes. All menu pairs had the mouse beside the controls, and one with a hovered row (0.54 %) was under its limit.
 - **Prevention:** nine `ui-hover-*` pairs against the original with a limit of 0.2 %. A percentage of the whole screen hides a small wrong part: give small parts their own low limit.
+
+## L122 - "it stays empty" was true only for the state in the capture (2026-12-23)
+- **What:** SPEC-UI-072a said the name field of the save screen is never drawn into. The capture had no slot picked; with one picked the original shows the name and a caret there.
+- **Caught:** a verifier read the call in the bytes and found two spec items that contradict each other.
+- **Prevention:** "never" needs the code, not one picture. Pairs now cover the picked slot, the option rows and the data page arrow.

@@ -1,4 +1,5 @@
 #include "ui_flow.h"
+#include <ctype.h>
 #include <string.h>
 
 const char *const UI_DECKS[DECK_COUNT][6] = {
@@ -294,7 +295,7 @@ UiEvent ui_flow_key(UiFlow *f, UiConfig *c, UiKey k) {
 
 void ui_flow_char(UiFlow *f, int ch) {
     int ok = (f->screen == US_SCORES && f->rank >= 0) || (f->screen == US_SAVE && f->slot_sel >= 0);
-    if (ok && ch >= 32 && ch < 127 && f->text_len < UI_NAME_MAX - 1) { f->text[f->text_len++] = (char)ch; f->text[f->text_len] = 0; }
+    if (ok && ch < 128 && (isalnum(ch) || ch == '.' || ch == ' ') && f->text_len < UI_NAME_MAX - 1) { f->text[f->text_len++] = (char)ch; f->text[f->text_len] = 0; }
 }
 
 float ui_flow_frame(const UiFlow *f) {

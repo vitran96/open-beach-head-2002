@@ -252,6 +252,26 @@ EXTRA_SETS.menuhover = [
   ...HOV('label-mouse', 200, 58), ...HOV('label-key', 438, 58), ...HOV('label-joy', 200, 421),
 ];
 
+// Save slot picked and edited (UI-09), hover on the option rows (UI-12) and on a data page arrow (UI-13).
+const OPT = (n, y, hy) => [{ name: `${n}-menu`, waitMs: 1500, action: ['click', 242, 19] }, { name: `${n}-open`, waitMs: 900, action: ['click', 318, y] },
+  { name: `${n}-wait`, waitMs: 2000, action: ['move', 40, 300] }, ...HOV(`opt-${n}`, 318, hy), { name: `${n}-exit`, waitMs: 300, action: ['click', 438, 421] }];
+EXTRA_SETS.menupick = [
+  { name: 'intro-skip', waitMs: 3500, action: ['click', 320, 240] },
+  { name: 'title', waitMs: 2500, action: ['click', 505, 448] },
+  { name: 'save-open', waitMs: 2500, action: ['click', 318, 185] },
+  { name: 'pick', waitMs: 2000, action: ['click', 220, 134] },
+  { name: 'pick-off', waitMs: 600, action: ['move', 40, 300] },
+  ...[1, 2, 3, 4].map((i) => ({ name: `picked-${i}`, waitMs: 170, shot: `picked-${i}.png` })),
+  { name: 'bs', waitMs: 300, action: ['key', 'BackSpace'] },
+  ...[1, 2, 3, 4].map((i) => ({ name: `edited-${i}`, waitMs: 370, shot: `edited-${i}.png` })),
+  { name: 'save-exit', waitMs: 300, action: ['click', 438, 421] },
+  ...OPT('video', 211, 212), ...OPT('audio', 237, 212), ...OPT('controls', 263, 212),
+  { name: 'weapons-open', waitMs: 2500, action: ['click', 219, 461] },
+  { name: 'cell-open', waitMs: 2000, action: ['click', 197, 134] },
+  { name: 'cell-wait', waitMs: 2500, action: ['move', 40, 300] },
+  ...HOV('arrow-next', 560, 240),
+];
+
 // First data page (cell 1), then one shot before each candidate tab / arrow click.
 EXTRA_SETS.weapprobe = [
   ...WEAP_OPEN,

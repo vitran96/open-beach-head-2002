@@ -225,7 +225,7 @@ static UiEvent update(void) {
     UiEvent e = { 0 }, t = { 0 };
     if (!hold_loading) t = ui_flow_tick(&F, dt_fixed >= 0 ? dt_fixed : GetFrameTime());
     if (t.act) e = t;
-    int ch; while ((ch = in_char())) ui_flow_char(&F, ch);
+    int ch; while ((ch = in_char())) if (fwidth(TextFormat("%s%c", F.text, ch)) <= (F.screen == US_SAVE ? 200 : 135)) ui_flow_char(&F, ch);   /* widest name: 0x408E53, 0x409DAE */
     int hk = IsKeyPressed(KEY_F11) || (in_alt_down() && IsKeyPressed(KEY_ENTER));   /* window hotkeys are not menu keys */
     int key = hk ? -1 : in_key_pressed(KEY_ESCAPE) || in_mouse_pressed(MOUSE_BUTTON_RIGHT) ? UK_ESC
             : in_key_pressed(KEY_ENTER) || in_key_pressed(KEY_KP_ENTER) ? UK_ENTER
@@ -320,6 +320,7 @@ static void draw_arrows(Vector2 m) {   /* 0x406450: flecha.tga 32x32 at (64,225)
     }
 }
 
+static int caret_on;             /* toggled every frame, in both name editors */
 static void draw_slots(Vector2 m, int saving) {
     page(saving ? "saveload/save" : "saveload/load", WHITE);
     UiBtn b[128]; int n = ui_buttons(&F, &C, b, 128);
@@ -327,14 +328,16 @@ static void draw_slots(Vector2 m, int saving) {
         int s = b[i].id - SLOT_BASE;
         if (inside(m, &b[i])) DrawRectangle(b[i].x, b[i].y, b[i].w, b[i].h, (Color){ 160, 33, 33, 191 });    /* hover (240,50,50), selected (50,50,240): dst x 0.25 + colour x 0.5 (0x40D520, as in the score chart) */
         if (s == F.slot_sel) DrawRectangle(b[i].x, b[i].y, b[i].w, b[i].h, (Color){ 33, 33, 160, 191 });
-        int sel = s == F.slot_sel;      /* 0x408c7a: the selected row shows the edit buffer in yellow, the others their names in white, at the row origin (0x408b20); the field in the art stays empty */
-        ftext(sel && saving ? F.text : F.slots[s].used ? F.slots[s].name : "", b[i].x, b[i].y, sel ? (Color){ 255, 255, 0, 255 } : WHITE);
+        int sel = s == F.slot_sel;      /* 0x408c7a: the selected row shows the edit buffer in yellow, the others their names in white, at the row origin (0x408b20); + 2 as in the score chart */
+        ftext(sel && saving ? F.text : F.slots[s].used ? F.slots[s].name : "", b[i].x, b[i].y + 2, sel ? (Color){ 255, 255, 0, 255 } : WHITE);
+    }
+    if (saving && F.slot_sel >= 0) {            /* the field in the art: same text, bold (weight 600) and a caret (0x408CE0) */
+        ftext(F.text, 185, 355, WHITE); ftext(F.text, 186, 355, WHITE);
+        if (caret_on) { ftext("|", 185 + fwidth(F.text), 355, WHITE); ftext("|", 186 + fwidth(F.text), 355, WHITE); }
     }
 }
 
 static void draw_scores(void) {      /* rows y=148 + 24 i, name x=154, score right edge x=369 (0x409850, 0x409B70) */
-    static int caret_on;
-    caret_on = !caret_on;
     page("scores/score", WHITE);
     for (int i = 0; i < UI_HS; i++) {
         int y = 148 + 24 * i; int edit = F.rank == i;
@@ -403,7 +406,7 @@ static void draw_screen(void) {
     case US_INTRO: draw_intro(); break;
     case US_TITLE: draw_title(m); break;
     case US_FINAL: quad(tex("TEXMENU/final"), .2765f, .4562f, .459f, .5436f, WHITE); break;
-    case US_SAVE: case US_LOAD: draw_slots(m, scr == US_SAVE); break;
+    case US_SAVE: case US_LOAD: caret_on = !caret_on; draw_slots(m, scr == US_SAVE); break;
     case US_OPT_AUDIO: page("Options/Audio", WHITE); break;
     case US_OPT_VIDEO: page("Options/Video", WHITE); break;
     case US_OPT_CONTROLS: page("Options/Controls", WHITE); break;
@@ -413,7 +416,7 @@ static void draw_screen(void) {
         page512("TEXMENU/fondo", WHITE); page(UI_VEH_PAGES[F.vehicle], WHITE);
         if (VT) DrawTexturePro(*VT, (Rectangle){ 0, 0, VEH_W, -VEH_H }, (Rectangle){ VEH_X, VEH_Y, VEH_W, VEH_H }, (Vector2){ 0 }, 0, WHITE);
         break;
-    case US_SCORES: draw_scores(); break;
+    case US_SCORES: caret_on = !caret_on; draw_scores(); break;
     case US_LOADING: {   /* BH2.exe 0x42540a: GDI TextOut at (width/2-40, height/2-20) of the game window, a fixed ~60 px wide system font; scaled to the canvas here */
         int w = RES[C.resolution < 0 || C.resolution > 2 ? 2 : C.resolution][0], h = RES[C.resolution < 0 || C.resolution > 2 ? 2 : C.resolution][1];
         int sz = (int)(16.f * (60.f * UI_W / w) / MeasureText("LOADING", 16) + .5f);

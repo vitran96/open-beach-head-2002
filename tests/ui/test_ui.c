@@ -306,8 +306,8 @@ static void test_flow(void) {
     e = tick_until(&f, UA_START); CHECK(e.arg == 12);
     ui_flow_init(&f); f.screen = US_SAVE; f.slot_sel = -1; int tl = f.text_len; ui_flow_char(&f, 'q'); CHECK(f.text_len == tl);   /* text ignored without a slot */
     click_id(&f, &c, B_ICON + I_SAVE, &e); CHECK(e.act == UA_NONE);
-    f.slots[4] = (UiSlot){ 1, 3, 0, "K" }; click_id(&f, &c, SLOT_BASE + 4, &e); CHECK(!strcmp(f.text, "K")); ui_flow_char(&f, '!');
-    click_id(&f, &c, B_ICON + I_SAVE, &e); CHECK(e.act == UA_SAVE && e.arg == 4 && !strcmp(c.name, "K!") && f.screen == US_SAVE);   /* stays on the screen */
+    f.slots[4] = (UiSlot){ 1, 3, 0, "K" }; click_id(&f, &c, SLOT_BASE + 4, &e); CHECK(!strcmp(f.text, "K")); ui_flow_char(&f, '!'); ui_flow_char(&f, 0x1EA1); ui_flow_char(&f, '.');   /* letters, digits, '.' and space only */
+    click_id(&f, &c, B_ICON + I_SAVE, &e); CHECK(e.act == UA_SAVE && e.arg == 4 && !strcmp(c.name, "K.") && f.screen == US_SAVE);   /* stays on the screen */
     click_id(&f, &c, B_ICON + I_CANCEL, &e); CHECK(f.screen == US_MAIN);
 }
 
