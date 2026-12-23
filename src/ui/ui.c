@@ -174,7 +174,6 @@ void ui_shutdown(void) {
 
 int ui_widescreen(void) { return C.widescreen; }
 int ui_render_pct(void) { return C.render_pct; }
-int ui_textures(void) { return 1; }   /* Texturas is read and written by the original menu but nothing consumes it (SPEC-UI-090) */
 UiScreen ui_screen(void) { return (UiScreen)F.screen; }
 void ui_abort_start(void) {
     F.screen = US_MAIN; F.trans = TR_NONE;

@@ -10,14 +10,15 @@
 /* SPEC-ENGINE-006: exact colours from the HUD routine (0x8000, 0xA09000, 0xFF0000). */
 static Color bar_color(int v) { return v > 50 ? (Color){ 0, 128, 0, 255 } : v > 25 ? (Color){ 160, 144, 0, 255 } : (Color){ 255, 0, 0, 255 }; }
 
-/* Icons128x128 sub-rects (texels; atlas /127 in the original). Banner icons are drawn stretched to dw x dh. */
+/* Icons128x128 sub-rects in the original's units: it divides them by 127, and D3D7 samples at the pixel's corner: nearest texel, smooth only when stretched (SPEC-ENGINE-104). dw x dh = size on screen. */
 static void icon(int sx, int sy, int sw, int sh, int x, int y, int dw, int dh) {
     Texture2D t = gfx_tex(19, NULL);
     if (!t.id) return;
-    static int crisp;
-    if (!crisp) { SetTextureFilter(t, TEXTURE_FILTER_POINT); crisp = 1; }
+    float k = 128.0f / 127, ox = sw * k / dw / 2 + 0.01f, oy = sh * k / dh / 2 + 0.01f;   /* half a pixel in texels; the 0.01 puts texel edges on the side D3D7 takes */
+    rlDrawRenderBatchActive(); SetTextureFilter(t, dw > sw ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT);
     /* observed (Wine): opaque, the icon art carries its own dark background; additive washed it out */
-    DrawTexturePro(t, (Rectangle){ sx, sy, sw, sh }, (Rectangle){ x, y, dw, dh }, (Vector2){ 0 }, 0, WHITE);
+    DrawTexturePro(t, (Rectangle){ sx * k - ox, sy * k - oy, sw * k, sh * k }, (Rectangle){ x, y, dw, dh }, (Vector2){ 0 }, 0, WHITE);
+    rlDrawRenderBatchActive();
 }
 /* observed (rec1 f100): solid light-grey (232,228,232) caps ~10 px high, centred over the panel, on top of the bar */
 static void label(int x, int y, int w, const char *txt, Color c) {

@@ -63,14 +63,9 @@ static void save_shot(const char *shot, int ticks, int nm, int ns) {
     printf("obh: wrote %s (level %d, %d ticks, %d models, %d sprites)\n", shot, level, ticks, nm, ns);
 }
 
-/* Texturas option (ui_textures): smooth vs nearest filtering on every model texture; also forces the lazy loads once. */
-static void apply_textures(int smooth) {
-    for (int s = 0; s < 256; s++) { Texture2D t = gfx_tex(s, NULL); if (t.id) SetTextureFilter(t, smooth ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT); }
-}
-
 static int start_level(int n) {
     if (game_init(&G, &W, n, seed_set ? seed_val : (unsigned)GetRandomValue(1, 1 << 30))) return -1;
-    level = n; eng_fx_reset(); sfx_silence(); gfx_warm(); apply_textures(ui_available ? ui_textures() : 1);
+    level = n; eng_fx_reset(); sfx_silence(); gfx_warm();
     return 0;
 }
 
