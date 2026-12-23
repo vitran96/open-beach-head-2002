@@ -229,7 +229,11 @@ static void test_flow(void) {
     CHECK(f.page == 4); ui_flow_key(&f, &c, UK_RIGHT); CHECK(f.page == 4); ui_flow_key(&f, &c, UK_ESC); settle(&f, &c);
 
     /* weapons chart: list cells -> data page */
+    CHECK(ui_flow_hover(&f, 197, 134) == SND_NONE);            /* other screens: silent (SPEC-UI-051) */
     click_id(&f, &c, B_WEAPONS, &e); CHECK(f.screen == US_VEHLIST); settle(&f, &c);
+    CHECK(ui_flow_hover(&f, 197, 134) == SND_LIST && ui_flow_hover(&f, 198, 135) == SND_NONE);   /* once per cell change */
+    CHECK(ui_flow_hover(&f, 320, 134) == SND_LIST && ui_flow_hover(&f, 256, 134) == SND_NONE);   /* the gap between cells: silent, keeps the cell */
+    CHECK(ui_flow_hover(&f, 320, 134) == SND_NONE && ui_flow_hover(&f, 197, 134) == SND_LIST);
     n = ui_buttons(&f, &c, b, 128); int cells = 0; for (int i = 0; i < n; i++) cells += b[i].id >= CELL_BASE;
     CHECK(cells == 9 && b[0].x == 141 && b[0].y == 87 && b[0].w == 113 && b[0].h == 95 && b[4].x == 264 && b[4].y == 192);
     click_id(&f, &c, CELL_BASE + 5, &e); CHECK(f.screen == US_VEHDATA && f.vehicle == 5 && !strcmp(UI_VEH_PAGES[3], "data/MBT70"));

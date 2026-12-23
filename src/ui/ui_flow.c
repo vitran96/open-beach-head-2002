@@ -113,7 +113,17 @@ int ui_buttons(const UiFlow *f, const UiConfig *c, UiBtn *o, int max) {
     return n;
 }
 
-void ui_flow_init(UiFlow *f) { *f = (UiFlow){ .screen = US_INTRO, .card = -1, .rank = -1, .slot_sel = -1 }; }
+void ui_flow_init(UiFlow *f) { *f = (UiFlow){ .screen = US_INTRO, .card = -1, .rank = -1, .slot_sel = -1, .hover_cell = -1 }; }
+
+int ui_flow_hover(UiFlow *f, int x, int y) {   /* 0x407f62..0x408057: also under the moving doors; never reset, so the same cell stays silent on a later visit */
+    if (f->screen != US_VEHLIST && !(f->trans == TR_CLOSE && f->prev == US_VEHLIST)) return SND_NONE;
+    for (int i = 0; i < 9; i++) {
+        int cx = CELL_X[i % 3], cy = CELL_Y[i / 3];
+        if (x < cx || x >= cx + 113 || y < cy || y >= cy + 95 || i == f->hover_cell) continue;
+        f->hover_cell = i; return SND_LIST;
+    }
+    return SND_NONE;
+}
 
 static UiEvent ev(int act, int arg, int snd) { return (UiEvent){ act, arg, snd }; }
 static int sub_screen(int s) { return s != US_MAIN && s != US_INTRO && s != US_TITLE && s != US_FINAL && s != US_PLAYING && s != US_LOADING; }

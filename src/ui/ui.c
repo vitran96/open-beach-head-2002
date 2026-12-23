@@ -237,6 +237,7 @@ static UiEvent update(void) {
         Vector2 m = mouse_canvas();
         t = ui_flow_click(&F, &C, (int)m.x, (int)m.y); if (t.act) e = t; if (t.snd >= 0) play(t.snd);
     }
+    Vector2 hm = mouse_canvas(); int hs = ui_flow_hover(&F, (int)hm.x, (int)hm.y); if (hs >= 0) play(hs);
     if (e.act == UA_QUIT) flush_cfg();
     if (e.act == UA_SETTINGS) apply_settings();
     else if (e.act == UA_SAVE) { ui_slot_write(save_dir, e.arg, &C, C.name); rescan(); save_cfg(); }

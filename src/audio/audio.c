@@ -30,6 +30,10 @@ static struct { Wave w; AudioStream st; size_t pos; int live; } LP[7];
 static Sound BANK[BANK_MAX]; static int bank_ok[BANK_MAX];
 static Music MU[3]; static int mu_ok[3], mu_cur = -1, mu_on = 1;
 static float mu_vol = 1.0f;
+/* SPEC-AUDIO-017: raylib's pan law plays a centred buffer at 0.5 * 0.5 * (3 - 0.25) = 0.6875; the original plays it at 1. Every volume goes through CENTRE. */
+#define CENTRE (1 / 0.6875f)
+#define BANK_VOL (0.125f * CENTRE)     /* menu sounds: 1/8 of full scale */
+#define MUSIC_VOL (0.243f * CENTRE)    /* menu music: level measured on the original */
 
 static float db_lin(float db) { return powf(10.0f, db / 20.0f); }
 
@@ -45,14 +49,14 @@ static void load_music(void) {
             MU[i] = LoadMusicStream(p);
         }
         mu_ok[i] = MU[i].frameCount > 0;
-        if (mu_ok[i]) SetMusicVolume(MU[i], 0.6f * mu_vol);
+        if (mu_ok[i]) SetMusicVolume(MU[i], MUSIC_VOL * mu_vol);
     }
 }
 static void load_bank(void) {              /* sonidos.dat: SPEC-AUDIO-008 */
     size_t len; unsigned char *buf = obh_asset_read("sfx/sonidos.dat", &len);
     ObhPcm pcm[OBH_SONIDOS_MAX]; int n = 0;
     if (buf && !obh_sonidos_parse(buf, len, pcm, &n))
-        for (int i = 0; i < n && i < BANK_MAX; i++) { Wave w = obh_pcm_to_wave(&pcm[i]); if (w.frameCount) { BANK[i] = LoadSoundFromWave(w); bank_ok[i] = 1; } UnloadWave(w); }
+        for (int i = 0; i < n && i < BANK_MAX; i++) { Wave w = obh_pcm_to_wave(&pcm[i]); if (w.frameCount) { BANK[i] = LoadSoundFromWave(w); SetSoundVolume(BANK[i], BANK_VOL); bank_ok[i] = 1; } UnloadWave(w); }
     free(buf);
 }
 
@@ -70,7 +74,7 @@ void audio_init(void) {
         }
         V[s][0] = LoadSoundFromWave(w); UnloadWave(w);
         for (int i = 1; i < DEF[s].voices; i++) V[s][i] = LoadSoundAlias(V[s][0]);
-        for (int i = 0; i < DEF[s].voices; i++) SetSoundVolume(V[s][i], db_lin(DEF[s].db));
+        for (int i = 0; i < DEF[s].voices; i++) SetSoundVolume(V[s][i], db_lin(DEF[s].db) * CENTRE);
         NV[s] = DEF[s].voices;
     }
     SetAudioStreamBufferSizeDefault(0);
@@ -130,7 +134,7 @@ void audio_explosion(float z) { int k = audio_explosion_pick(z); audio_play(k ==
 
 void audio_crash(float z) {
     if (!ok || !fx_on || !NV[S_EXBIG]) return;
-    SetSoundVolume(V[S_EXBIG][0], db_lin(audio_crash_volume(z) / 100.0f));
+    SetSoundVolume(V[S_EXBIG][0], db_lin(audio_crash_volume(z) / 100.0f) * CENTRE);
     audio_play(S_EXBIG);
 }
 
@@ -140,7 +144,7 @@ void audio_loop(int g, float d) {
     if (!ok || g < 0 || g > 6 || !LP[g].w.frameCount) return;
     float gain = fx_on ? audio_loop_gain(g, d) : -1;
     if (gain < 0) { loop_stop(g); return; }
-    SetAudioStreamVolume(LP[g].st, gain);
+    SetAudioStreamVolume(LP[g].st, gain * CENTRE);
     if (!LP[g].live) { LP[g].live = 1; PlayAudioStream(LP[g].st); }
 }
 
@@ -177,7 +181,7 @@ void audio_music(int t) { mu_cur = t; music_apply(); }
 void audio_music_enable(int on) { mu_on = on != 0; music_apply(); }
 void audio_music_volume(float v) {
     mu_vol = v < 0 ? 0 : v > 1 ? 1 : v;
-    for (int i = 0; i < 3; i++) if (mu_ok[i]) SetMusicVolume(MU[i], 0.6f * mu_vol);
+    for (int i = 0; i < 3; i++) if (mu_ok[i]) SetMusicVolume(MU[i], MUSIC_VOL * mu_vol);
 }
 
 void audio_update(void) {

@@ -44,6 +44,7 @@ typedef struct {
     int slot_sel; char text[UI_NAME_MAX]; int text_len;     /* save slot / score name entry */
     UiSlot slots[UI_SLOTS];                                 /* caller refreshes (ui_slots_scan) when entering SAVE/LOAD */
     int score, rank;                                        /* SCORES: pending score and its row (-1 = just viewing) */
+    int hover_cell;                                         /* VEHLIST: last cell that played the hover sound, -1 none yet (bh2.ews 0x427a50) */
     int vehicle, tab;                                       /* VEHDATA: 0..8 list cell, tab 0 data 1 testimonials 2 schematic */
     int sub_page;                                           /* controls help (rat key joy) / interface help (interface gamescreen) */
     int start_level;
@@ -57,6 +58,7 @@ int  ui_buttons(const UiFlow *f, const UiConfig *c, UiBtn *out, int max);
 UiEvent ui_flow_click(UiFlow *f, UiConfig *c, int x, int y);
 UiEvent ui_flow_key(UiFlow *f, UiConfig *c, UiKey k);
 void ui_flow_char(UiFlow *f, int ch);
+int  ui_flow_hover(UiFlow *f, int x, int y);                /* sound of the mouse being at x, y this frame (SPEC-UI-051), SND_NONE = none */
 UiEvent ui_flow_tick(UiFlow *f, float dt);                  /* advances intro / transitions; may return UA_START or UA_QUIT */
 void ui_flow_started(UiFlow *f);                            /* the level is loaded: LOADING -> PLAYING */
 void ui_flow_level_won(UiConfig *c, int level);             /* SPEC-UI-040 */
