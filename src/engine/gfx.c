@@ -754,7 +754,7 @@ int gfx_project(const float p[3], float out[2]) {
     float x = LC.vr.x + LC.vr.w / 2 + (d[0] * LC.r[0] + d[1] * LC.r[1] + d[2] * LC.r[2]) * LC.focal / z;
     float y = LC.vr.y + LC.vr.h / 2 - (d[0] * LC.u[0] + d[1] * LC.u[1] + d[2] * LC.u[2]) * LC.focal / z;
     if (x < LC.vr.x || y < LC.vr.y || x >= LC.vr.x + LC.vr.w || y >= LC.vr.y + LC.vr.h) return 0;
-    out[0] = x; out[1] = y; return 1;
+    out[0] = x + 0.5f; out[1] = y + 0.5f; return 1;                  /* as the projection in gfx_frame (SPEC-ENGINE-095) */
 }
 void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const EngSprite *s, int ns) {
     float d[3]; eng_view_dir(v, d);
@@ -789,7 +789,9 @@ void gfx_frame(const EngView *v, int daytime, const EngModel *m, int nm, const E
     rlSetClipPlanes(T_NEAR, T_FAR);
     BeginMode3D(cam);
     rlViewport(vr.x, oh - vr.y - vr.h, vr.w, vr.h);                  /* BeginMode3D takes its aspect from the whole framebuffer: use the view's */
-    rlSetMatrixProjection(MatrixPerspective(cam.fovy * DEG2RAD, aspect, T_NEAR, T_FAR));
+    Matrix proj = MatrixPerspective(cam.fovy * DEG2RAD, aspect, T_NEAR, T_FAR);
+    proj.m8 -= 1.0f / vr.w; proj.m9 += 1.0f / vr.h;                  /* D3D7 pixel centres are at whole pixels: the original's view sits half a pixel right and down (SPEC-ENGINE-095) */
+    rlSetMatrixProjection(proj);
     rlEnableBackfaceCulling();                                       /* BH2.exe uses D3DCULL_CCW (W3-1a) */
     rlDisableDepthMask(); rlDisableDepthTest();                       /* sky first, behind everything */
     if (!(v->hide & HIDE_SKY)) draw_slot(daytime ? 8 : 9, MatrixTranslate(0, -1000, 0), tint, 0, 0);
