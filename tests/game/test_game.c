@@ -594,6 +594,20 @@ static void test_missile_rails(void) {
     free(g);
 }
 
+/* SPEC-GAME-146: yaw error from acos(-z) of the 3D direction, wrapped at 40 degrees */
+float game_missile_turn(const float to[3], const float dir[3]);
+static void test_missile_turn(void) {
+    #define DIR(y, p) (float[3]){ -sinf((y) * 0.0174533f) * cosf((p) * 0.0174533f), sinf((p) * 0.0174533f), -cosf((y) * 0.0174533f) * cosf((p) * 0.0174533f) }
+    CHECK(fabsf(game_missile_turn(DIR(3, 0), DIR(0, 0)) - 3) < 0.05f && game_missile_turn(DIR(39, 0), DIR(0, 0)) == 5);
+    CHECK(game_missile_turn(DIR(42, 0), DIR(0, 0)) == -5 && game_missile_turn(DIR(-42, 0), DIR(0, 0)) == 5);   /* past 40: the other way */
+    CHECK(game_missile_turn(DIR(10, 30), DIR(10, 0)) == 5);                                                    /* same bearing, climbing target: still turns */
+    #undef DIR
+    Game *g = mk("Ammo 400 5 10 0\nDaytime\nObject JET\nDelay 9000\nEnd\n", NULL, 3); GameInput in = { 0 };   /* straight down the axis: the sign of a heading x of -2.4e-8 picks the side (trace: Level_01, launch tick 10, first turn +24.4) */
+    GameEnt *j = &g->ents[0x75]; g->yaw = 180; g->pitch = 6; g->missiles = 5; in.missile = 1;
+    for (int t = 0; t < 13; t++) { j->active = 1; j->state = 4; j->hp = 4; j->speed = 0; j->pos[0] = 1041; j->pos[1] = 1501; j->pos[2] = 32249; game_step(g, &in); in.missile = 0; }
+    GameEnt *m = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind == GK_MISSILE) m = &g->ents[i];
+    CHECK(m && fabsf(m->vel[0] - 24.4f) < 0.1f); free(g);
+}
 /* RE values (SPEC-GAME-031/032): missile 280/tick, 5 deg guidance after 10 ticks above Y=800, aircraft killed within 300;
    flares are lights (no decoy); enemy bullet jitter is the integer -amp..amp-1 of the original. */
 static void test_missile_flare_jitter(void) {
@@ -607,7 +621,10 @@ static void test_missile_flare_jitter(void) {
     in.missile = 1; in.mouse_x = 0; game_step(g, &in); in.missile = 0;
     GameEnt *m = NULL; for (int i = GAME_LEVEL_ENTS; i < GAME_MAX_ENTS; i++) if (g->ents[i].kind == GK_MISSILE) m = &g->ents[i];
     CHECK(m && fabsf(sqrtf(m->vel[0] * m->vel[0] + m->vel[1] * m->vel[1] + m->vel[2] * m->vel[2]) - 280) < 1);
-    CHECK(m && m->i[0] <= 130 && m->i[0] >= 128);
+    CHECK(m && m->i[0] == 130);                            /* SPEC-GAME-146: the original's counter after the launch tick */
+    float yv = m->vel[0] / m->vel[2]; for (int t = 0; t < 11; t++) { for (int i = 0; i < 3; i++) j->pos[i] = jp[i]; j->speed = 0; game_step(g, &in); CHECK(m->vel[0] / m->vel[2] == yv); }
+    for (int i = 0; i < 3; i++) j->pos[i] = jp[i];
+    game_step(g, &in); CHECK(m->vel[0] / m->vel[2] != yv);  /* first turn on the 12th tick after the launch tick */
     int killed = 0;
     for (int t = 0; t < 40 && !killed; t++) {
         for (int i = 0; i < 3; i++) j->pos[i] = jp[i];
@@ -4387,7 +4404,7 @@ static void test_w2_crate_ring_and_overflow(void) {
 
 int main(void) {
     test_level_change_resets_weapon(); test_wpn_cycle_table(); test_empty_fire_keeps_weapon();
-    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_c130_exit_pre_move(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_missile_rails(); test_missile_flight_length(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
+    test_load_and_delay(); test_aim(); test_weapons(); test_muzzle_flash(); test_flash_brass_launch(); test_kill_and_prize(); test_damage_matrix(); test_tank_wreck(); test_bomber_raid(); test_cobra_rocket_window(); test_c130_waves(); test_c130_exit_pre_move(); test_ch53_unload(); test_apc_deploy(); test_after_99(); test_flow(); test_damage_sources(); test_soldier_rifle(); test_sounds_and_grenade(); test_tank_cannon_sound(); test_missile_flare_jitter(); test_missile_rails(); test_missile_turn(); test_missile_flight_length(); test_ordnance_and_states(); test_bomber_spawn_drop(); test_cobra_volley(); test_comfort(); test_soldier_blast(); test_soldier_hit_box(); test_apc_exit_queue(); test_ch53_exit_queue(); test_paratrooper_fall(); test_soldier_choose(); test_soldier_roll_rate(); test_soldier_settle(); test_squad_phases(); test_soldier_strafe_run(); test_soldier_run_stats(); test_grenadier_cycle(); test_settled_roles(); test_grenade_flight(); test_grenade_order(); test_wave2a_air(); test_wave2a_fix(); test_s1_air(); test_s1_air2(); test_wave2b(); test_wave2b_guards(); test_s2_tank(); test_s2_apc(); test_s2_avoid(); test_s2_fire(); test_s2_shell(); test_s3_soldier(); test_s3_bullets();
     test_t1_spawn_ring_order(); test_t1_apc3_spawn_roll(); test_t1_tick0_no_delay(); test_a2_exit_state0(); test_a3_terrain_debris(); test_a4_grenade_launch_dir(); test_a5_gun_phase(); test_a6_sound_toggle();
     test_a9_shot_down_fall(); test_a10_wpn_and_lvl23(); test_a11_sound(); test_a12_lvl_states();
     test_c1_dead_soldier_pitch(); test_c2_ownerless_shell(); test_c3_rocket_ring_alternation(); test_c4_global_wobble(); test_c6_dual_countdown();

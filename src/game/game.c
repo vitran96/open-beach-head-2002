@@ -66,12 +66,12 @@ int game_land(const Game *g, float x, float z) {
 }
 
 void game_view_dir(const Game *g, float o[3]) {
-    float vy = D2R(g->yaw - g->shake), p = D2R(g->pitch);
-    o[0] = -sinf(vy) * cosf(p); o[1] = sinf(p); o[2] = -cosf(vy) * cosf(p);
+    double vy = D2R(g->yaw - g->shake), p = D2R(g->pitch);
+    o[0] = (float)(-sin(vy) * cos(p)); o[1] = (float)sin(p); o[2] = (float)(-cos(vy) * cos(p));
 }
 static void mount_dir(const Game *g, float o[3]) {   /* unshaken Mount 0x13 forward (0x401abf, 0x44b5c8..e0) */
-    float vy = D2R(g->yaw), p = D2R(g->pitch);
-    o[0] = -sinf(vy) * cosf(p); o[1] = sinf(p); o[2] = -cosf(vy) * cosf(p);
+    double vy = D2R(g->yaw), p = D2R(g->pitch);   /* wide until the sine: at yaw 180 the sign of x must stay negative (SPEC-GAME-146) */
+    o[0] = (float)(-sin(vy) * cos(p)); o[1] = (float)sin(p); o[2] = (float)(-cos(vy) * cos(p));
 }
 int game_is_hostile(int k) { return (k >= GK_TANK && k <= GK_C130) || k == GK_SOLDIER; }
 
@@ -386,7 +386,7 @@ int game_init(Game *g, const GameWorld *w, int level, unsigned seed) {
 static GameEnt *pshot(Game *g, int kind, float speed, float ahead, float side, int flash, float rise) {
     GameEnt *b = ent_alloc(g, kind); if (!b) return NULL;
     float f[3]; mount_dir(g, f);
-    float vy = D2R(g->yaw), r[3] = { cosf(vy), 0, -sinf(vy) };
+    double vy = D2R(g->yaw); float r[3] = { (float)cos(vy), 0, (float)-sin(vy) };
     float d[3] = { f[0], f[1], f[2] };
     float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
     b->pos[0] = f[0] * ahead + r[0] * side; b->pos[1] = GAME_PLAYER_Y + f[1] * ahead; b->pos[2] = f[2] * ahead + r[2] * side;
@@ -417,7 +417,7 @@ static void fire_select(Game *g, const GameInput *in) {
     if (in->missile && g->missiles > 0 && (g->rail_loaded[0] || g->rail_loaded[1])) {
         int rail = !g->rail_loaded[0];   /* left first (0x401612..0x401654) */
         GameEnt *m = pshot(g, GK_MISSILE, MISSILE_SPEED, 0, rail ? 100 : -100, 0, 0);
-        if (m) { m->pos[1] = GAME_PLAYER_Y; m->sub = rail; m->i[0] = 130; m->i[3] = 1; /* life 130 ticks (0x4154B7, 0x420233); i[3]: launch tick, no move */ g->rail_loaded[rail] = 0; if (!g->cheat_ammo) g->missiles--; ev(g, EV_SND_MISSILE, m->pos, 0); }
+        if (m) { m->pos[1] = GAME_PLAYER_Y; m->sub = rail; m->i[0] = 131; m->i[3] = 1; /* life reads 130 after this launch tick, which also counts one off (0x4154B7, 0x420233, SPEC-GAME-146); i[3]: launch tick, no move */ g->rail_loaded[rail] = 0; if (!g->cheat_ammo) g->missiles--; ev(g, EV_SND_MISSILE, m->pos, 0); }
     }
     if (in->flare && g->lv.daytime == 0 && g->flares > 0) {   /* a flare is only a light (SPEC-GAME-031); at most 4 in flight, the oldest is replaced */
         GameEnt *fl = NULL; int live = 0; unsigned best = ~0u;
@@ -533,6 +533,14 @@ static void bomb_blast(Game *g, const float p[3], int player_horiz) {
    120: the aircraft whose direction is within cos >= 0.8 of the heading (best cosine) is chased, pitch and yaw each turned by at
    most 5 degrees per tick. */
 static int is_aircraft(int k) { return k == GK_JET || k == GK_BOMBER || k == GK_COBRA || k == GK_CH53 || k == GK_C130; }
+/* Yaw error as the original computes it (0x41A055..0x41A145, SPEC-GAME-146): acos(-z) of the 3D unit vectors, not the compass bearing, and the wrap by 360 starts at
+   40 degrees, not 180, so a missile more than 40 degrees off turns the other way. */
+static float missile_yaw(float x, float z) { float a = R2D(acosf(clampf(-z, -1, 1))); return x > 0 ? -a : a; }
+float game_missile_turn(const float to[3], const float dir[3]) {
+    float d = missile_yaw(to[0], to[2]) - missile_yaw(dir[0], dir[2]);
+    d = d > 40 ? d - 360 : d < -40 ? d + 360 : d;
+    return clampf(d, -MISSILE_TURN, MISSILE_TURN);
+}
 static void missile_guide(Game *g, GameEnt *b) {
     if (b->i[0] >= 120 || b->pos[1] <= 800) return;
     float sp = sqrtf(b->vel[0] * b->vel[0] + b->vel[1] * b->vel[1] + b->vel[2] * b->vel[2]);
@@ -549,11 +557,11 @@ static void missile_guide(Game *g, GameEnt *b) {
     }
     if (!tg) return;
     float yaw = bearing(b->vel[0], b->vel[2]), pit = R2D(asinf(clampf(b->vel[1] / sp, -1, 1)));
-    float dy = clampf(wrap180(bearing(to[0], to[2]) - yaw), -MISSILE_TURN, MISSILE_TURN);
+    float dy = game_missile_turn(to, (float[3]){ b->vel[0] / sp, b->vel[1] / sp, b->vel[2] / sp });
     float dp = clampf(R2D(asinf(clampf(to[1], -1, 1))) - pit, -MISSILE_TURN, MISSILE_TURN);
     yaw += dy; pit += dp;
-    float cp = cosf(D2R(pit));
-    b->vel[0] = -sinf(D2R(yaw)) * cp * sp; b->vel[1] = sinf(D2R(pit)) * sp; b->vel[2] = -cosf(D2R(yaw)) * cp * sp;
+    double cp = cos(D2R(pit)) * sp;
+    b->vel[0] = (float)(-sin(D2R(yaw)) * cp); b->vel[1] = (float)(sin(D2R(pit)) * sp); b->vel[2] = (float)(-cos(D2R(yaw)) * cp);
 }
 /* after the move: returns 1 when the missile is gone. Low (Y<800): tanks/APCs within 500 + shape hit, CH53 within 900 + shape hit;
    high: any aircraft within 300 is destroyed. Terrain: ground blast, soldiers within 400 die. */
