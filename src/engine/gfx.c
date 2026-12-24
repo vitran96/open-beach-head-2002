@@ -58,6 +58,13 @@ Texture2D gfx_tex(int slot, int *mode) {
     return TX[slot].t;
 }
 
+/* Start textured triangles; id 0 = plain white. raylib 5.5 (web, Windows) drops the texture when rlBegin changes the mode, and a new texture starts
+   a draw with the old mode, so it is set before and after (SPEC-ENGINE-108). */
+static void begin_tris(unsigned id) {
+    if (!id) id = rlGetTextureIdDefault();
+    rlSetTexture(id); rlBegin(RL_TRIANGLES); rlSetTexture(id);
+}
+
 /* ---------- animation strips (Animated / Film) ---------- */
 typedef struct { Texture2D c[16]; int nc, cf, fw, fh, vis, frames, tried, mode; } Strip;   /* vis = visible rows of a frame */
 static Strip ST[FX_COUNT];
@@ -460,7 +467,7 @@ static void draw_gun(int slot, Matrix m) {
         if (k < 3) continue;
         Matrix vw = rlGetMatrixModelview(); Vector3 a = Vector3Transform(out[0].p, vw), b = Vector3Transform(out[1].p, vw), c3 = Vector3Transform(out[2].p, vw);
         if (Vector3DotProduct(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(c3, a)), a) >= 0) continue;   /* first three corners face away: the whole polygon goes (0x42E79F, SPEC-ENGINE-102) */
-        rlSetTexture(t.id); rlBegin(RL_TRIANGLES); rlColor4ub(255, 255, 255, 255);
+        begin_tris(t.id); rlColor4ub(255, 255, 255, 255);
         for (int f = 1; f + 1 < k; f++) { const GV *w[3] = { &out[0], &out[f], &out[f + 1] }; for (int c = 0; c < 3; c++) { rlTexCoord2f(w[c]->u, w[c]->v); rlVertex3f(w[c]->p.x, w[c]->p.y, w[c]->p.z); } }
         rlEnd();
     }
@@ -565,8 +572,7 @@ static void draw_pieces(void) {
             Texture2D tx = { 0 }; int mode = TM_OPAQUE, tex = is_env(p->type) ? p->tex : group_of(p);
             if (tex >= 0) tx = gfx_tex(tex, &mode);
             if (mode != TM_OPAQUE) tx.id = 0;                          /* keyed/blended textures: flat colour (shortcut) */
-            rlSetTexture(tx.id);
-            rlBegin(RL_TRIANGLES);
+            begin_tris(tx.id);
             for (int k = 1; k + 1 < p->n; k++) {
                 const int ix[3] = { 0, k, k + 1 };
                 for (int c = 0; c < 3; c++) {
@@ -761,7 +767,7 @@ static void draw_effects(Camera3D cam, const EngSprite *sp, int n) {
             BLEND(3);
             static float dv[384][5]; int tx = -1, nv = gfx_drape(s->frame, s->x, s->z, s->size, (float[3]){ cam.position.x, cam.position.y, cam.position.z }, dv, 384, &tx);   /* size = yaw, frame = shadow object */
             BeginShaderMode(baked);
-            rlSetTexture(gfx_tex(tx, NULL).id); rlBegin(RL_TRIANGLES); rlColor4ub(255, 255, 255, 255);
+            begin_tris(gfx_tex(tx, NULL).id); rlColor4ub(255, 255, 255, 255);
             for (int k = 0; k < nv; k++) { rlTexCoord2f(dv[k][3], dv[k][4]); rlVertex3f(dv[k][0], dv[k][1], dv[k][2]); }
             rlEnd(); rlSetTexture(0); EndShaderMode();
             continue;

@@ -46,6 +46,15 @@ const stats = (page, png) => page.evaluate(async b64 => {
   return { lit: lit / (d.length / 28), colours: seen.size };
 }, png.toString('base64'));
 
+// share of pure white pixels in the in-view gun's body (level 1 start, 1024x768)
+const gunWhite = (page, png) => page.evaluate(async b64 => {
+  const bmp = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob());
+  const g = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d'); g.drawImage(bmp, 0, 0);
+  const d = g.getImageData(700, 660, 140, 60).data; let n = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] === 765) n++;
+  return n / (d.length / 4);
+}, png.toString('base64'));
+
 async function visit(browser, name, url, { importDir, wait = 8000, after, viewport = { width: 1024, height: 768 }, deviceScaleFactor = 1 } = {}) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor });
   const page = await ctx.newPage(), errors = [];
@@ -125,6 +134,15 @@ async function runPlayChecks(browser, v, base, { importDir } = {}) {
       await page.waitForTimeout(1500);
       const run2 = await page.evaluate(() => window.__obh);
       check(run2.state === 1, `${v}-replay: 2nd PLAY stays in gameplay (state=${run2.state})`);
+    }
+  });
+
+  // the gun has its metal texture (SPEC-ENGINE-108)
+  await visit(browser, `${v}-gun`, `${base}?play=1&level=1`, {
+    importDir,
+    after: async (page, png) => {
+      const st = await page.evaluate(() => window.__obh), w = await gunWhite(page, png);
+      check(st.state === 1 && w < 0.05, `${v}-gun: gun is textured (state=${st.state}, ${(w * 100).toFixed(0)}% pure white)`);
     }
   });
 

@@ -605,3 +605,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** after leaving a page ours showed closed doors without a list, EXIT on a vehicle page went to the main screen, SAVE stayed on its page, names kept small letters and the score name was filled in. The rows said `match`; one test even asserted the wrong behaviour.
 - **Caught:** a verifier asked which button is lit when, and clicked through both programs. All pairs had used the `ui` jump, which sets the state itself.
 - **Prevention:** eight `ui-back-*` pairs use real clicks, six of them all the way from the title or main screen. A picture proves a page, not the way to it: for a flow, click the way in both programs. A test of behaviour cites the capture or bytes it follows.
+
+## L124 - the host's raylib hid white guns in the shipped builds (2026-12-24)
+- **What:** guns drew plain white on the web build. The Linux build links raylib 6.x from nix, web and Windows build raylib 5.5, where `rlBegin` after `rlSetTexture` drops the texture when the mode changes. Ground shadows and shatter pieces used the same order.
+- **Caught:** the maintainer played the published web build. All picture pairs run on the host build; the web test only checked that the canvas was not blank.
+- **Prevention:** `test-web.mjs` now looks at the gun (`*-gun`). A picture check on the host proves nothing about a build with another library version: look at a play screenshot of each shipped build.
