@@ -1,6 +1,6 @@
 # TODO
 The one list of open work. Take the top item of **Now**, then **Next**. One line per task: ID, what, why or where, how to know it is done.
-- Start a task: move it to **Now**. Finish it: delete the line in the same commit (the commit is the record). IDs are never reused; next free ID: T-10.
+- Start a task: move it to **Now**. Finish it: delete the line in the same commit (the commit is the record). IDs are never reused; next free ID: T-14.
 - Fidelity differences live in `spec/KNOWN-GAPS.md`, session state in `out/session/STATE.md`. Do not copy them here.
 
 ## Now
@@ -18,3 +18,10 @@ The one list of open work. Take the top item of **Now**, then **Next**. One line
 - **T-07** Script the release steps (both zips, `obh2002-*` names, start check, notes); done by hand for rc4. Done: one command makes `out/dist/<version>/`.
 - **T-08** `scripts/package.mjs` without `--win` always makes the Linux build, also on macOS. Done: it packages the native build on macOS, or says it cannot.
 - **T-09** Visual Studio and `cl.exe` support: SPEC-PLAT-010..015.
+
+## Enhancements (maintainer, 2026-12-25)
+Additions the original does not have. Each needs a spec item first, and must leave the original behaviour and the lockstep runs unchanged.
+- **T-10** Mobile support: touch screen controls (aim, fire, weapon and action buttons, menus). To decide: web build on phones only, or also a native Android app.
+- **T-11** Improve the keyboard controls. To decide: what exactly. Known today: letter keys work in lowercase only, as in the original (SPEC-GAME-046), so Caps Lock silently disables them; `Esc` ends the run with no question; keys cannot be changed.
+- **T-12** A page and in-game hints that show what each button really does. The correct key list is in `README.md`, "Controls".
+- **T-13** Add a secret cheat. To decide: what it does and how it is triggered. It must work in release builds, where the dev menu is compiled out (SPEC-DEBUG-001).
