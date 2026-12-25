@@ -26,7 +26,7 @@ Defaults: `out/BEACHHEAD2002.iso` -> `out/assets/` (gitignored; an ISO needs `7z
 Dev flags: `--static`, `--screenshot FILE [ticks]`, `--ui-screen NAME`, `--headless-check`. Settings and saves live in per-OS dirs (see `docs/USER-GUIDE.md`).
 
 ## Controls
-Mouse: aim, hold left button to fire. `Space` next weapon, `M` missile, `F` flare, `B` bomber, `G` pistol, `A` loose/tight aim, `I`/`R` invert mouse, `S` sound, `P` pause, `Esc` pause menu, `Backspace` recentre cursor, `1`/`2` cheat ammo/shield, `=` clear enemies. Menus: mouse, `Enter`, `Esc`, arrows.
+Mouse: aim, hold left button to fire. `Space` next weapon (machine gun, cannon, pistol), `G` pistol, `M` missile, `F` flare (night levels), `B` bombers, `A` tight/loose aim, `I`/`R` invert mouse, `S` sound, `P` pause, `Esc` ends the run at once, `F11` or `Alt+Enter` fullscreen. Letter keys only work in lowercase (no Caps Lock or Shift). Original cheats: `1` unlimited ammo, `2` unlimited shield, `=` enemy count to zero. Menus: mouse, `Enter`, `Esc`, arrows.
 
 ## Project layout
 `src/` code (assets, game sim, engine, ui, platform) | `spec/` requirements and RE findings (start with `spec/ROADMAP.md`, gaps in `spec/KNOWN-GAPS.md`) | `adr/` decisions | `tests/` | `tools/obh-view` asset viewer | `out/` all generated/extracted output (ignored).
