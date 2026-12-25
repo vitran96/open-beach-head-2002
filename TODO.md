@@ -1,6 +1,6 @@
 # TODO
 The one list of open work. Take the top item of **Now**, then **Next**. One line per task: ID, what, why or where, how to know it is done.
-- Start a task: move it to **Now**. Finish it: delete the line in the same commit (the commit is the record). IDs are never reused; next free ID: T-15.
+- Start a task: move it to **Now**. Finish it: delete the line in the same commit (the commit is the record). IDs are never reused; next free ID: T-16.
 - Fidelity differences live in `spec/KNOWN-GAPS.md`, session state in `out/session/STATE.md`. Do not copy them here.
 
 ## Now
@@ -29,3 +29,8 @@ Additions the original does not have. Each needs a spec item first, and must lea
   - Known: the sim runs at 32 ticks per second, measured from 42 videos of the original on Windows (SPEC-GAME-049, `spec/analysis/yt-tick-rate.md`); per tick, speeds match the original's traces.
   - Measure: (a) real ticks per second in the nix build and in the release zips, on Wayland and X11, at the monitor's refresh rate; (b) degrees the gun turns for the same mouse travel, ours against the original (SPEC-GAME-040), at several window sizes and mouse settings; (c) seconds a unit needs over a known distance, ours against the videos.
   - Done: a note in `spec/analysis/` with the numbers and a verdict: a bug to fix, an option to add (game speed, mouse sensitivity), or no change.
+- **T-15** Stop the view from spinning at the start of a run, until the mouse is moved (maintainer play test, 2026-12-25).
+  - Known: the original does spin at start in 800x600 and up; we left that out on purpose (`spec/re/yaw-startup.md`, SPEC-GAME-040), so a spin in ours is a bug. The gun turns at a rate set by the mouse offset, so one stray offset keeps it turning.
+  - Suspect, not proven: the first mouse delta after `DisableCursor()` holds the jump from the menu pointer, and `input_recentre` runs before it arrives (`src/main.c`, `src/engine/input.c`). The log also shows that Wayland refuses to set the cursor position.
+  - Check: log the first deltas of a run on Wayland, X11, Windows and web, entered from PLAY, from `--play`, and after the dev menu closes.
+  - Done: the yaw stays at 180 from the start of a run until the player moves the mouse, with a test that fails without the fix.
