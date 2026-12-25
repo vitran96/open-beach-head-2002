@@ -57,13 +57,14 @@ Examples: `spec(audio): document XM music and WAV sfx loading` · `feat(gfx): lo
 
 ## Builds, licenses, tests
 - Builds are all local (no CI): `scripts/build.mjs [--win|--msvc|--web|--web-static|--all-web]`, packaging `scripts/package.mjs`. Builds may bundle assets (`--with-assets`, default; `--no-assets` to skip); the source never does (`scripts/check-no-assets.mjs`, ctest `no_assets`, ADR-0017). Source license MIT (`LICENSE`); every build includes `LICENSE` + `THIRD-PARTY-LICENSES.txt` (`scripts/licenses.mjs`, ADR-0016).
+- **Windows releases MUST be the MSVC build** (`node scripts/build.mjs --msvc`: clang-cl + Windows SDK, `out/build-msvc/obh.exe`). The MinGW build (`--win`) is for dev and Wine tests only; never ship or publish it.
 - Tests: sim/unit in ctest; real-game play tests drive the control channel from Node (`tests/play/`, `node:test`, one game per test, serial, SPEC-DEBUG-076..079); web: `node scripts/test-web.mjs` (Playwright). Dev menu: Ctrl+Shift+D in dev builds. Scripts are Node `.mjs`, built-ins only.
 
 ## Other AI agents
 Claude format is the source of truth; Codex, Gemini CLI and Antigravity only get pointer files (`AGENTS.md`, `GEMINI.md`, `.agents/skills/`, `.agents/agents/`, `.codex/agents/`). Never copy rules into them; run `ai-agnostic-sync` after editing `CLAUDE.md` or `.claude/`.
 
 ## Lessons
-When a mistake is caught (by you, a verifier, a test, the maintainer), append an entry to `docs/lessons.md` (what went wrong, how it was caught, prevention) in the same commit as the fix; prefer a mechanical check (test/script) over a written rule. **Before saying a card is done, run ctest AND `flock /tmp/obh-run.lock node --test --test-concurrency=1 tests/play/` and report both**; ctest alone has missed regressions. After a CMake or link change, also build the release configuration once (`node scripts/package.mjs --win`, or `BUILD_TYPE=Release OBH_DEV=OFF node scripts/build.mjs`): dev-only links hid a release break (L105). A counter that stays constant in a trace proves nothing until you check the input that would change it, and the code (L102).
+When a mistake is caught (by you, a verifier, a test, the maintainer), append an entry to `docs/lessons.md` (what went wrong, how it was caught, prevention) in the same commit as the fix; prefer a mechanical check (test/script) over a written rule. **Before saying a card is done, run ctest AND `flock /tmp/obh-run.lock node --test --test-concurrency=1 tests/play/` and report both**; ctest alone has missed regressions. After a CMake or link change, also build the release configuration once (`BUILD_TYPE=Release OBH_DEV=OFF node scripts/build.mjs`, with `--msvc` for Windows): dev-only links hid a release break (L105). A counter that stays constant in a trace proves nothing until you check the input that would change it, and the code (L102).
 
 ## Layout
 `src/` game code · `include/` headers · `cmake/` toolchains/modules · `scripts/` extract/build/tools · `spec/` specs · `adr/` decisions · `docs/` process notes (`lessons.md`) · `out/` ALL temp/extracted/build output (ignored).
