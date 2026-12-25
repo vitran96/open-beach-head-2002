@@ -81,7 +81,9 @@ export function sections() {
     'Notice: the binary contains parts of the mingw-w64 C runtime (public domain and ZPL-2.1 licensed files) and of winpthreads (BSD-style/MIT-style licence). The licence files ship with the mingw-w64 sources (COPYING.MinGW-w64-runtime.txt, mingw-w64-libraries/winpthreads/COPYING) at https://www.mingw-w64.org/ and are not available offline in this build environment; consult them there.');
   add('Microsoft Visual C++ runtime (statically linked into the --msvc Windows build)', 'Windows build made with clang-cl against the Windows SDK (--msvc)',
     'Notice: the --msvc binary links the Microsoft Visual C++ runtime and Windows SDK import libraries (obtained by xwin under the Microsoft Software License Terms accepted at splat time). Those terms govern the runtime; they are not redistributed here.');
-  add('GNU C library (dynamically linked by the Linux build; not bundled)', 'Linux build', `The Linux binary loads the system's glibc (LGPL-2.1-or-later) and the raylib shared library of the build host dynamically; no glibc code is distributed in this package. See the licence files of your distribution (for example /usr/share/licenses/glibc).`);
+  add('GNU C library (dynamically linked by the Linux build; not bundled)', 'Linux build', `The Linux binary loads the system's glibc (LGPL-2.1-or-later) dynamically; no glibc code is distributed in this package. See the licence files of your distribution (for example /usr/share/licenses/glibc).`);
+  const zig = spawnSync('mise', ['where', 'zig'], { cwd: root, encoding: 'utf8' }).stdout?.trim();
+  add('Zig compiler runtime (MIT; compiler-rt parts linked into the portable Linux build)', 'Linux build made with zig cc (--linux)', read(`${zig}/LICENSE`));
   const e = emscriptenRoot();
   if (e) {
     add('Emscripten (MIT and University of Illinois/NCSA; runtime JS glue and system libraries in the web build)', 'web builds', whole(`${e}/LICENSE`));

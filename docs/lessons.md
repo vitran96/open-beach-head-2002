@@ -615,3 +615,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** `test-win.mjs` only ran the MinGW build. The clang-cl Release build failed `game_sim`: clang folds `a*b+c` on constants as one fused step, so the last float bit differed (in the test's own reference value; the sim matched).
 - **Caught:** `test-win.mjs --msvc`, added when Windows releases moved to MSVC.
 - **Prevention:** `-ffp-contract=off` for clang-cl in `CMakeLists.txt`; run `test-win.mjs --msvc` on every Windows package.
+
+## L126 - the Linux package only worked inside nix (2026-12-25)
+- **What:** the rc1..rc3 Linux zips held the nix dev binary (loader and raylib in `/nix/store`); `./obh` failed with "Failed to get EGL display" on Fedora and could not start at all on a machine without nix.
+- **Caught:** the maintainer ran the rc3 zip; tests always went through `run.mjs`, which sets the driver paths.
+- **Prevention:** `package.mjs` ships the `--linux` build and refuses a binary that mentions `/nix/store`. Start the unpacked package itself, with no wrapper or extra environment.

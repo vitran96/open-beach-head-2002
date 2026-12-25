@@ -7,7 +7,8 @@ All builds use at most 4 parallel jobs (ADR-0004). `scripts/build.mjs` does conf
 ## Linux
 Fedora: `sudo dnf install gcc cmake ninja-build raylib-devel` (or `mesa-libGL-devel libX11-devel libXrandr-devel libXi-devel libXcursor-devel libXinerama-devel alsa-lib-devel` to let raylib be fetched).
 Debian/Ubuntu: `sudo apt install build-essential cmake ninja-build libgl1-mesa-dev libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libasound2-dev`.
-Nix: `nix develop -c node scripts/build.mjs` (flake supplies raylib and tools).
+Nix: `nix develop -c node scripts/build.mjs` (flake supplies raylib and tools). This binary only runs on the build machine.
+Portable (**the release build**): `mise install && node scripts/build.mjs --linux` -> `out/build-linux/obh`; set `BUILD_TYPE=Release OBH_DEV=OFF` for a release (`package.mjs` does). zig comes from mise, CMake and the headers from the nix shell; needs glibc 2.35 or newer to run (ADR-0025).
 
     cmake -S . -B out/build -G Ninja && cmake --build out/build -j 4 && ctest --test-dir out/build
 
@@ -26,7 +27,7 @@ MSVC ABI from Linux (**the release build**): `node scripts/build.mjs --msvc` (cl
 `brew install cmake ninja` (optionally `brew install raylib`), then the Linux commands. For the other architecture add `-DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/macos-clang.cmake -DOBH_OSX_ARCH=x86_64|arm64`. Minimum macOS 11.
 
 ## Package
-`nix develop -c node scripts/package.mjs [--win]` -> `out/dist/obh-<rev>-<linux|windows>.zip` (binary, README, docs, `scripts/extract-assets.mjs`, licenses; game assets unless `--no-assets`). `--win` packages the MSVC build. It reconfigures `out/build` (`out/build-msvc` for `--win`) as Release. The Linux zip links the dev-shell raylib dynamically, so it is only for the same machine; the Windows zip is self-contained.
+`nix develop -c node scripts/package.mjs [--win]` -> `out/dist/obh-<rev>-<linux|windows>.zip` (binary, README, docs, `scripts/extract-assets.mjs`, licenses; game assets unless `--no-assets`). `--win` packages the MSVC build. It uses `out/build-linux` (`out/build-msvc` for `--win`), configured as Release. Both zips are self-contained.
 
 ## Profiling
 `obh --level N --perf [FRAMES]` prints frame times and draw-call counters (spec/engine/perf.md). Run it through `node scripts/run.mjs` so the GPU driver is found.

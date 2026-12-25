@@ -17,6 +17,8 @@
         packages = [ pkgs.ghidra pkgs.jdk25 pkgs.gcc pkgs.cmake pkgs.ninja pkgs.pkg-config pkgs.raylib pkgs.p7zip pkgs._7zz pkgs.wineWow64Packages.stable pkgs.pkgsCross.ucrt64.stdenv.cc
           # MSVC-ABI cross build from Linux (clang-cl + xwin SDK, see cmake/toolchains/msvc-clang-cl.cmake)
           pkgs.xwin pkgs.llvmPackages.clang-unwrapped pkgs.llvmPackages.lld pkgs.llvmPackages.llvm
+          # Headers for the portable Linux build (zig from mise.toml, see cmake/toolchains/linux-zig.cmake)
+          pkgs.libx11 pkgs.libxrandr pkgs.libxinerama pkgs.libxcursor pkgs.libxi pkgs.libxext pkgs.wayland pkgs.wayland-scanner pkgs.libxkbcommon
           # Web build (ADR-0015/0017) and its browser test: emcc, plus Playwright with nix-provided browsers (no npm install)
           pkgs.emscripten pkgs.playwright-driver
           # Video/screenshot capture of the original under Wine and of our game (ADR-0020): Xvfb virtual display, xdotool (XTEST input for scripted play, tools/wine-ref/play.mjs), grim/wf-recorder for niri
