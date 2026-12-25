@@ -3,7 +3,7 @@
 Clean-room-style reverse-engineering and reimplementation of *Beach Head 2002* in **C + raylib**, built with **CMake + Ninja**. Reverse engineering uses the REA MCP (`rea`, Ghidra) — see `.claude/skills/reverse-engineer-anything`.
 
 ## Start here (fresh session or new agent in this folder)
-Read in this order, then continue the first item under "In progress / next" in `out/session/STATE.md`: (1) this file, (2) `out/session/STATE.md` (current state, next steps, commands, gotchas), (3) `out/rea/CONTEXT.md` before any REA/Ghidra call, (4) `spec/ROADMAP-FIDELITY.md` (fidelity plan) and `spec/KNOWN-GAPS.md` (open gaps), (5) `jj log -n 20` and `jj st` (uncommitted work), (6) `docs/lessons.md` (mistakes made before and the rule that prevents each; read it, do not repeat them). `out/session/RESUME-LATEST.md` is only written by the limit watcher; if it is older than STATE.md, ignore it. The newest `out/session/HANDOFF-*.md` (if any) is the long-form briefing for a new agent. Update `STATE.md` at the end of every task so the next session starts from it.
+Read in this order, then continue the top item of `TODO.md`: (1) this file and `TODO.md` (the task list), (2) `out/session/STATE.md` (current state, commands, gotchas), (3) `out/rea/CONTEXT.md` before any REA/Ghidra call, (4) `spec/ROADMAP-FIDELITY.md` (fidelity plan) and `spec/KNOWN-GAPS.md` (open gaps), (5) `jj log -n 20` and `jj st` (uncommitted work), (6) `docs/lessons.md` (mistakes made before and the rule that prevents each; read it, do not repeat them). `out/session/RESUME-LATEST.md` is only written by the limit watcher; if it is older than STATE.md, ignore it. The newest `out/session/HANDOFF-*.md` (if any) is the long-form briefing for a new agent. Update `STATE.md` and `TODO.md` at the end of every task so the next session starts from them; new open work goes into `TODO.md`, not into STATE.
 
 ## Hard rules
 1. **VCS = `jj`** (not git unless jj cannot do it). 
@@ -16,7 +16,7 @@ Read in this order, then continue the first item under "In progress / next" in `
 8. Update `.gitignore` before a build introduces new artifacts.
 
 ## Workflow: spec-driven
-`spec/` is the source of truth. Flow: **RE finding -> spec -> task -> code -> verify against spec**. No code without a spec item (`spec/<area>/*.md`, each requirement has an ID like `SPEC-AUDIO-003`). Plan lives in `spec/ROADMAP.md`; layout in `spec/README.md`. Decisions go in `adr/NNNN-title.md` (template `adr/0000-template.md`).
+`spec/` is the source of truth. Flow: **RE finding -> spec -> task -> code -> verify against spec**. No code without a spec item (`spec/<area>/*.md`, each requirement has an ID like `SPEC-AUDIO-003`). Open tasks live in `TODO.md`, the plan in `spec/ROADMAP.md`; layout in `spec/README.md`. Decisions go in `adr/NNNN-title.md` (template `adr/0000-template.md`).
 
 ## Agent swarm
 Generic agents are global in `~/.claude/agents/` (global-planner, global-elephant, global-goldfish, global-verifier, global-proofreader, global-spec-maintainer, global-spec-verifier); the gate `.claude/hooks/swarm-gate.mjs` blocks non-swarm subagent types.

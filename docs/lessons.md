@@ -620,3 +620,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** the rc1..rc3 Linux zips held the nix dev binary (loader and raylib in `/nix/store`); `./obh` failed with "Failed to get EGL display" on Fedora and could not start at all on a machine without nix.
 - **Caught:** the maintainer ran the rc3 zip; tests always went through `run.mjs`, which sets the driver paths.
 - **Prevention:** `package.mjs` ships the `--linux` build and refuses a binary that mentions `/nix/store`. Start the unpacked package itself, with no wrapper or extra environment.
+
+## L127 - jj workspaces broke `nix develop` (2026-11-30, moved here from the deleted part-6 handoff)
+- **What:** a jj workspace writes `extensions.relativeWorktrees` into `.git/config`; every `nix develop` then fails with `libgit2 error code = 6`.
+- **Caught:** builds stopped in all checkouts during the part-6 work with parallel agents.
+- **Prevention:** no jj workspaces in this repo. Repair: `git config --unset extensions.relativeWorktrees`.
