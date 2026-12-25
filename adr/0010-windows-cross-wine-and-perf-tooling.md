@@ -11,5 +11,6 @@ ADR-0009 left the MinGW build untested. The nix flake already had Wine; the host
 - `obh --perf [N]` plus `gfx_stats()` give frame split and draw-call counters; `gfx_warm()` removes lazy-load hitches (spec/engine/perf.md).
 - `node scripts/package.mjs [--win]` zips binary + README + docs + extract script, never assets.
 - MSVC: flags and libm are guarded in CMake but the code has not been compiled with cl; still unsupported.
+- Update 2026-12-25 (maintainer): Windows releases are the MSVC-ABI build (clang-cl + xwin SDK, static CRT); `package.mjs --win` packages it. MinGW stays for dev and Wine tests. `cl.exe` itself is still unverified.
 ## Consequences
 Windows is verified as far as Wine allows (7/7 ctest, full render). Real Windows and macOS remain unverified. The Linux package links the dev-shell raylib dynamically, so it is not portable; a release build needs a static raylib. Windows exe needs the Universal CRT (Windows 10+, or the UCRT redistributable on 7/8).

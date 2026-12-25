@@ -2,7 +2,7 @@
 // Build Release and zip the game: binary + README + docs + extract script + LICENSE/THIRD-PARTY-LICENSES.txt + assets.
 // The source repo never holds assets, but a build output may bundle them (ADR-0017): --with-assets (default) copies the runtime set from
 // BH_ASSET_DIR / out/assets into <package>/assets; missing assets -> warning and a package without them; --no-assets skips them.
-// Usage: node scripts/package.mjs [--win] [--no-assets]   -> out/dist/obh-<rev>-<linux|windows>.zip  (--win = MinGW cross build, see build.mjs)
+// Usage: node scripts/package.mjs [--win] [--no-assets]   -> out/dist/obh-<rev>-<linux|windows>.zip  (--win = the MSVC build, `build.mjs --msvc`: Windows releases are never MinGW)
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -15,14 +15,14 @@ ensureToolchain(fileURLToPath(import.meta.url), process.argv.slice(2));   // cma
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const win = process.argv.includes('--win');
 const sh = (cmd, args, o = {}) => spawnSync(cmd, args, { cwd: root, encoding: 'utf8', ...o });
-const build = sh('node', ['scripts/build.mjs', ...(win ? ['--win'] : [])], { stdio: 'inherit', env: { ...process.env, BUILD_TYPE: 'Release', OBH_DEV: 'OFF' } });
+const build = sh('node', ['scripts/build.mjs', ...(win ? ['--msvc'] : [])], { stdio: 'inherit', env: { ...process.env, BUILD_TYPE: 'Release', OBH_DEV: 'OFF' } });
 if (build.status !== 0) process.exit(build.status ?? 1);   // OBH_DEV=OFF: no cheat menu or control channel in packages (SPEC-DEBUG-001). Debug dir out/build is reused for the host: reconfigured as Release
 
 const rev = (sh('jj', ['log', '-r', '@-', '--no-graph', '-T', 'commit_id.short()']).stdout || 'dev').trim() || 'dev';
 const name = `obh-${rev}-${win ? 'windows' : 'linux'}`, stage = `${root}/out/dist/${name}`;
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(`${stage}/docs`, { recursive: true });
-const exe = `${root}/out/${win ? 'build-win/obh.exe' : 'build/obh'}`;
+const exe = `${root}/out/${win ? 'build-msvc/obh.exe' : 'build/obh'}`;
 if (!existsSync(exe)) { console.error(`missing ${exe}`); process.exit(1); }
 cpSync(exe, `${stage}/${path.basename(exe)}`);
 cpSync(`${root}/README.md`, `${stage}/README.md`);

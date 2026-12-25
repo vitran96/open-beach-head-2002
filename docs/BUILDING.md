@@ -19,14 +19,14 @@ Cross from Linux (verified): `nix develop -c node scripts/build.mjs --win` (flak
     cmake --build out/build-win -j 4
 
 The exe is statically linked (needs only the Universal CRT: Windows 10+, or the UCRT redistributable on 7/8).
-Tests under Wine: `node scripts/test-win.mjs` (ctest + a headless render). The nix Wine finds no GL by itself; the script passes `LD_LIBRARY_PATH=/usr/lib64` so it uses the Fedora host Mesa. Needs `out/assets` for the render and the asset smoke test.
-MSVC: planned, see spec/platform/platform.md (SPEC-PLAT-010..015). CMake flags are guarded but the code was never compiled with cl.
+Tests under Wine: `flock -w 900 /tmp/obh-run.lock node scripts/test-win.mjs [--msvc]` (ctest + a headless render, CPU renderer). The nix Wine finds no GL by itself; the script passes `LD_LIBRARY_PATH=/usr/lib64` so it uses the Fedora host Mesa. Needs `out/assets` for the render and the asset smoke test.
+MSVC ABI from Linux (**the release build**): `node scripts/build.mjs --msvc` (clang-cl + lld-link, static CRT) -> `out/build-msvc/obh.exe`; needs only DLLs that ship with Windows. One-time SDK download: see `cmake/toolchains/msvc-clang-cl.cmake`. Visual Studio and `cl.exe` itself: planned, SPEC-PLAT-010..015.
 
 ## macOS
 `brew install cmake ninja` (optionally `brew install raylib`), then the Linux commands. For the other architecture add `-DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/macos-clang.cmake -DOBH_OSX_ARCH=x86_64|arm64`. Minimum macOS 11.
 
 ## Package
-`nix develop -c node scripts/package.mjs [--win]` -> `out/dist/obh-<rev>-<linux|windows>.zip` (binary, README, docs, `scripts/extract-assets.mjs`; never game assets). It reconfigures `out/build` as Release. The Linux zip links the dev-shell raylib dynamically, so it is only for the same machine; the Windows zip is self-contained.
+`nix develop -c node scripts/package.mjs [--win]` -> `out/dist/obh-<rev>-<linux|windows>.zip` (binary, README, docs, `scripts/extract-assets.mjs`, licenses; game assets unless `--no-assets`). `--win` packages the MSVC build. It reconfigures `out/build` (`out/build-msvc` for `--win`) as Release. The Linux zip links the dev-shell raylib dynamically, so it is only for the same machine; the Windows zip is self-contained.
 
 ## Profiling
 `obh --level N --perf [FRAMES]` prints frame times and draw-call counters (spec/engine/perf.md). Run it through `node scripts/run.mjs` so the GPU driver is found.

@@ -1,8 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
 project(open_beach_head C)
 set(CMAKE_C_STANDARD 11)
-if(MSVC)   # untested: flags only (ADR-0010)
+if(MSVC)   # clang-cl is the Windows release build; cl.exe itself is untested (ADR-0010)
   add_compile_options(/W3 /utf-8)
+  if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
+    add_compile_options(/clang:-ffp-contract=off)   # clang folds a*b+c on constants as one fused step: last bit differs from the other builds
+  endif()
   add_compile_definitions(_CRT_SECURE_NO_WARNINGS _USE_MATH_DEFINES)
   set(OBH_M "")
 else()

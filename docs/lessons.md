@@ -610,3 +610,8 @@ Pair w3-shatter showed no fireball and a few specks; game state (slot 75 killed 
 - **What:** guns drew plain white on the web build. The Linux build links raylib 6.x from nix, web and Windows build raylib 5.5, where `rlBegin` after `rlSetTexture` drops the texture when the mode changes. Ground shadows and shatter pieces used the same order.
 - **Caught:** the maintainer played the published web build. All picture pairs run on the host build; the web test only checked that the canvas was not blank.
 - **Prevention:** `test-web.mjs` now looks at the gun (`*-gun`). A picture check on the host proves nothing about a build with another library version: look at a play screenshot of each shipped build.
+
+## L125 - the MSVC build was never tested, and rounded constants differently (2026-12-25)
+- **What:** `test-win.mjs` only ran the MinGW build. The clang-cl Release build failed `game_sim`: clang folds `a*b+c` on constants as one fused step, so the last float bit differed (in the test's own reference value; the sim matched).
+- **Caught:** `test-win.mjs --msvc`, added when Windows releases moved to MSVC.
+- **Prevention:** `-ffp-contract=off` for clang-cl in `CMakeLists.txt`; run `test-win.mjs --msvc` on every Windows package.
