@@ -7,11 +7,12 @@ The one list of open work. Take the top item of **Now**, then **Next**. One line
 (nothing in progress)
 
 ## Next
-- **T-26** (high) Release build without game assets, and a simple way for players to add their own (maintainer, 2026-12-26).
+- **T-26** (high) Release build without game assets, and a simple way for players to add their own, so the project can be listed on Quiver (quiverlauncher.com) (maintainer, 2026-12-26).
   - Known: `scripts/package.mjs --no-assets` exists, but the zip ships `extract-assets.mjs` without the `lib.mjs` it imports, so the script cannot start there; it also needs Node, and `7z` for an ISO. The game reads `assets/` next to the executable (`src/assets/path.c`), with the original names and relative paths, in any letter case. The web build already has an import screen (SPEC-PLAT-020).
-  - Research: how Quiver gets the assets from the game on the player's machine (automatic, or copied by hand). Which project this is: link needed from the maintainer.
+  - Quiver (read 2026-12-26 in its README and source, not tried): it installs from our own GitHub release files and never hosts game files. For apps that support it, the player gives their own copy and Quiver puts it where the app needs it; that is set per app in Quiver's catalog (`setupFiles`). The copy can be a whole folder, checked by the names it must hold, and is put in the app's folder or passed by a flag or an environment variable (we already read `BH_ASSET_DIR`). An ISO would need our own import step. To find out: how to ask for this when submitting (quiverlauncher.com/submit).
   - Keep: the source uses the original asset names and relative paths as they are, so the release note can say "copy these folders here".
-  - To decide: copy by hand, a script, or an import step in the game; and whether CI (GitHub Actions) builds it. Today all builds are local by rule (`CLAUDE.md`) and T-05 removes the CI claims, so CI needs an ADR first and changes T-05.
+  - Decided (maintainer, 2026-12-26): GitHub Actions builds it. The rule today is local builds only (`CLAUDE.md`), so write an ADR and change that rule first; T-05 then describes the new CI instead of removing the claims. CI never has the assets, so its zips are always no-assets.
+  - To decide: copy by hand, a script, or an import step in the game.
   - Done: the no-assets zips start with a clear message when assets are missing, run after the steps in the release note, and hold no game file (checked by a script).
 - **T-16** (major bug, desktop) The Windows build opens a console window when the game starts. Same check for Linux.
   - Known: `CMakeLists.txt` never sets the Windows GUI subsystem (`WIN32_EXECUTABLE`), so `obh.exe` is a console program. Keep the text output of `--help` and `--headless-check` usable from a terminal.
@@ -33,7 +34,7 @@ The one list of open work. Take the top item of **Now**, then **Next**. One line
 - **T-02** Web build: set `-ffp-contract=off` as in the Windows and Linux release builds (L125); emcc is clang too. Done: flag in `CMakeLists.txt`, `scripts/test-web.mjs` passes.
 - **T-03** Release zips ship every `docs/*.md`, also our `lessons.md`. Copy only what a player needs. Where: `scripts/package.mjs`. Done: the zip holds `USER-GUIDE.md` and `BUILDING.md` only.
 - **T-04** `docs/USER-GUIDE.md` describes a build from source. Add how to start the release zips, and the controls. Done: a player can use it without the README.
-- **T-05** Docs still say CI builds Windows and macOS, but there is no `.github/`. Where: `README.md`, `docs/BUILDING.md`, SPEC-PLAT-006, SPEC-PLAT-015. Done: no CI claim left.
+- **T-05** Docs still say CI builds Windows and macOS, but there is no `.github/`. Where: `README.md`, `docs/BUILDING.md`, SPEC-PLAT-006, SPEC-PLAT-015. Wait for T-26, which adds GitHub Actions. Done: the docs say what CI really builds.
 - **T-06** `spec/ROADMAP.md` phase statuses are from November (audio "partial", fidelity "open"). Done: they match the scorecard and `KNOWN-GAPS.md`.
 
 ## Later
@@ -58,7 +59,7 @@ Additions the original does not have. Each needs a spec item first, and must lea
   - Done: the yaw stays at 180 from the start of a run until the player moves the mouse, with a test that fails without the fix.
 - **T-21** (low) Foot soldiers should not appear too far away: they are too easy to kill before they are a threat. To decide: how close, and for which carriers. Gather first where soldiers get out in ours and in the original (known: APCs unload below 2800, `spec/KNOWN-GAPS.md` row 3).
 - **T-22** (low) Mouse and `Esc` in play: the wheel changes the weapon, right click fires a missile, `Esc` pauses and `Esc` again resumes. Pressing `Esc` repeatedly must never end the run.
-  - Known: in the original `Esc` ends the run at once, also while paused (SPEC-GAME-061, ADR-0014), so both need a change. To decide: how the player leaves a run then (for example a Quit button on the pause screen).
+  - Known: in the original `Esc` ends the run at once, also while paused (SPEC-GAME-061, ADR-0014), so both need a change. Decided (maintainer, 2026-12-26): the player leaves a run with a Quit button in the pause menu.
 - **T-23** (lowest) Improve the debug menu (`src/engine/dev_overlay.c`, dev builds only). To decide: what exactly.
 - **T-24** (lowest) Mod support. To decide: what a mod can change (art, sounds, levels, unit values) and how it is loaded; mods must not need changes to the original files.
 - **T-25** (lowest) Level builder. To decide: a separate tool or inside the game, and whether it writes the original level format. Best after T-24, which would load its levels.
