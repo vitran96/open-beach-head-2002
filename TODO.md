@@ -1,12 +1,34 @@
 # TODO
 The one list of open work. Take the top item of **Now**, then **Next**. One line per task: ID, what, why or where, how to know it is done.
-- Start a task: move it to **Now**. Finish it: delete the line in the same commit (the commit is the record). IDs are never reused; next free ID: T-16.
+- Start a task: move it to **Now**. Finish it: delete the line in the same commit (the commit is the record). IDs are never reused; next free ID: T-27.
 - Fidelity differences live in `spec/KNOWN-GAPS.md`, session state in `out/session/STATE.md`. Do not copy them here.
 
 ## Now
 (nothing in progress)
 
 ## Next
+- **T-26** (high) Release build without game assets, and a simple way for players to add their own (maintainer, 2026-12-26).
+  - Known: `scripts/package.mjs --no-assets` exists, but the zip ships `extract-assets.mjs` without the `lib.mjs` it imports, so the script cannot start there; it also needs Node, and `7z` for an ISO. The game reads `assets/` next to the executable (`src/assets/path.c`), with the original names and relative paths, in any letter case. The web build already has an import screen (SPEC-PLAT-020).
+  - Research: how Quiver gets the assets from the game on the player's machine (automatic, or copied by hand). Which project this is: link needed from the maintainer.
+  - Keep: the source uses the original asset names and relative paths as they are, so the release note can say "copy these folders here".
+  - To decide: copy by hand, a script, or an import step in the game; and whether CI (GitHub Actions) builds it. Today all builds are local by rule (`CLAUDE.md`) and T-05 removes the CI claims, so CI needs an ADR first and changes T-05.
+  - Done: the no-assets zips start with a clear message when assets are missing, run after the steps in the release note, and hold no game file (checked by a script).
+- **T-16** (major bug, desktop) The Windows build opens a console window when the game starts. Same check for Linux.
+  - Known: `CMakeLists.txt` never sets the Windows GUI subsystem (`WIN32_EXECUTABLE`), so `obh.exe` is a console program. Keep the text output of `--help` and `--headless-check` usable from a terminal.
+  - Done: a double click on the MSVC release shows only the game window; the Linux release opens no terminal.
+- **T-17** (bug, desktop) Remember resolution, fullscreen and window position between starts.
+  - Known: `obh.ini` has `Width`, `Height` and `Fullscreen`, written when the front-end ends (`src/ui/ui.c`, `flush_cfg`); the position is not saved. Check first why size and fullscreen are lost, if they are. Wayland does not let a program set its position.
+  - Done: closing and starting again gives the same size, mode and position (position where the system allows it), also after closing during a run, and never off-screen when a monitor is gone.
+- **T-18** (bug, desktop) Resolution is chosen in the settings only; the player cannot resize the window, or at least not below a minimum. If the window size does change, the resolution stays and the picture is scaled.
+  - Known: the window is resizable with a 640x480 minimum (`src/main.c`), and the battlefield draws at window size. Tiling window managers (niri) resize windows anyway, so the scaling case is needed. The menu offers three sizes only. Changes SPEC-ENGINE-061.
+  - Done: dragging an edge does nothing on Windows; a forced resize keeps the chosen render size.
+- **T-19** (bug, desktop) Black bars left and right on a wide screen.
+  - Known: widescreen works but is off by default (`Widescreen=0`, decided 2026-11-24, SPEC-ENGINE-062) and can only be turned on in `obh.ini` or with `--widescreen 1`. Menus are 4:3 art and keep their bars (SPEC-ENGINE-066).
+  - To decide: a settings row only, or also on by default. Done: a player can turn it on in the game.
+- **T-20** (bug, render) Flying vehicles and objects disappear after some distance; helicopters are mostly fine (maintainer play test, 2026-12-26).
+  - Known: the original has no distance cull, only the 32700 far clip (SPEC-ENGINE-074), and our old cull was removed (FX-22). Jets turn back only past 25000 on x or z, so on a diagonal they can pass the far clip.
+  - Suspects, not proven: that far clip, or the view-cone test in `src/engine/gfx.c`. Check: log kind, position and active state when one vanishes, and compare with the original.
+  - Done: a cause with evidence; fixed if ours differs from the original, else a decision whether to draw farther.
 - **T-01** Try the Linux zip on Ubuntu 22.04 and Debian 12 (podman). The glibc 2.35 claim (ADR-0025) is only read from the binary. Done: `obh --headless-check` renders in both containers.
 - **T-02** Web build: set `-ffp-contract=off` as in the Windows and Linux release builds (L125); emcc is clang too. Done: flag in `CMakeLists.txt`, `scripts/test-web.mjs` passes.
 - **T-03** Release zips ship every `docs/*.md`, also our `lessons.md`. Copy only what a player needs. Where: `scripts/package.mjs`. Done: the zip holds `USER-GUIDE.md` and `BUILDING.md` only.
@@ -19,10 +41,10 @@ The one list of open work. Take the top item of **Now**, then **Next**. One line
 - **T-08** `scripts/package.mjs` without `--win` always makes the Linux build, also on macOS. Done: it packages the native build on macOS, or says it cannot.
 - **T-09** Visual Studio and `cl.exe` support: SPEC-PLAT-010..015.
 
-## Enhancements (maintainer, 2026-12-25)
+## Enhancements (maintainer, 2026-12-25 and 2026-12-26)
 Additions the original does not have. Each needs a spec item first, and must leave the original behaviour and the lockstep runs unchanged.
 - **T-10** Mobile support: touch screen controls (aim, fire, weapon and action buttons, menus). To decide: web build on phones only, or also a native Android app.
-- **T-11** Improve the keyboard controls. To decide: what exactly. Known today: letter keys work in lowercase only, as in the original (SPEC-GAME-046), so Caps Lock silently disables them; `Esc` ends the run with no question; keys cannot be changed.
+- **T-11** Improve the keyboard controls. To decide: what exactly. Known today: letter keys work in lowercase only, as in the original (SPEC-GAME-046), so Caps Lock silently disables them; `Esc` ends the run with no question (T-22); keys cannot be changed.
 - **T-12** A page and in-game hints that show what each button really does. The correct key list is in `README.md`, "Controls".
 - **T-13** Add a secret cheat. To decide: what it does and how it is triggered. It must work in release builds, where the dev menu is compiled out (SPEC-DEBUG-001).
 - **T-14** The gun movement and the objects feel too fast (maintainer play test, 2026-12-25). Gather data first, change nothing before that.
@@ -34,3 +56,9 @@ Additions the original does not have. Each needs a spec item first, and must lea
   - Suspect, not proven: the first mouse delta after `DisableCursor()` holds the jump from the menu pointer, and `input_recentre` runs before it arrives (`src/main.c`, `src/engine/input.c`). The log also shows that Wayland refuses to set the cursor position.
   - Check: log the first deltas of a run on Wayland, X11, Windows and web, entered from PLAY, from `--play`, and after the dev menu closes.
   - Done: the yaw stays at 180 from the start of a run until the player moves the mouse, with a test that fails without the fix.
+- **T-21** (low) Foot soldiers should not appear too far away: they are too easy to kill before they are a threat. To decide: how close, and for which carriers. Gather first where soldiers get out in ours and in the original (known: APCs unload below 2800, `spec/KNOWN-GAPS.md` row 3).
+- **T-22** (low) Mouse and `Esc` in play: the wheel changes the weapon, right click fires a missile, `Esc` pauses and `Esc` again resumes. Pressing `Esc` repeatedly must never end the run.
+  - Known: in the original `Esc` ends the run at once, also while paused (SPEC-GAME-061, ADR-0014), so both need a change. To decide: how the player leaves a run then (for example a Quit button on the pause screen).
+- **T-23** (lowest) Improve the debug menu (`src/engine/dev_overlay.c`, dev builds only). To decide: what exactly.
+- **T-24** (lowest) Mod support. To decide: what a mod can change (art, sounds, levels, unit values) and how it is loaded; mods must not need changes to the original files.
+- **T-25** (lowest) Level builder. To decide: a separate tool or inside the game, and whether it writes the original level format. Best after T-24, which would load its levels.
